@@ -7,16 +7,18 @@ import { decideStageProposal } from "./stage-proposals";
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/actor", () => ({ getActor: vi.fn(), NOT_A_CRM_USER: "nope" }));
 vi.mock("@/lib/deals/service", () => ({ moveDealToStage: vi.fn() }));
-vi.mock("@/lib/db", () => ({ db: { dealStageProposal: { findFirst: vi.fn(), updateMany: vi.fn() } } }));
+vi.mock("@/lib/db", () => ({ db: { dealStageProposal: { findFirst: vi.fn(), updateMany: vi.fn() }, deal: { findFirst: vi.fn() } } }));
 
 const p = (db as unknown as { dealStageProposal: Record<string, ReturnType<typeof vi.fn>> }).dealStageProposal;
+const dealM = (db as unknown as { deal: { findFirst: ReturnType<typeof vi.fn> } }).deal;
 const move = vi.mocked(moveDealToStage);
-const pending = { id: 1, tenantId: 1, dealId: 3, toStageId: 2, status: "pending" };
+const pending = { id: 1, tenantId: 1, dealId: 3, fromStageId: 1, toStageId: 2, status: "pending" };
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getActor).mockResolvedValue({ userId: 7, email: "a@b.hu" });
   p.findFirst.mockResolvedValue(pending);
+  dealM.findFirst.mockResolvedValue({ stageId: 1 });
   p.updateMany.mockResolvedValue({ count: 1 });
   move.mockResolvedValue({ success: true, changed: true });
 });
@@ -39,7 +41,8 @@ describe("decideStageProposal", () => {
   it("a failed move leaves the proposal pending", async () => {
     move.mockResolvedValue({ error: "Szakasz nem található" });
     expect(await decideStageProposal(1, "accept")).toEqual({ error: "Szakasz nem található" });
-    expect(p.updateMany).not.toHaveBeenCalled();
+    // claimed first, then released again so the proposal is pending
+    expect(p.updateMany.mock.calls.at(-1)![0].data).toMatchObject({ status: "pending", decidedById: null });
   });
   it("reject does not move the deal", async () => {
     expect(await decideStageProposal(1, "reject")).toEqual({ success: true });
@@ -60,5 +63,24 @@ describe("decideStageProposal", () => {
   it("someone deciding first (count 0) is reported", async () => {
     p.updateMany.mockResolvedValue({ count: 0 });
     expect("error" in (await decideStageProposal(1, "reject"))).toBe(true);
+  });
+
+  it("claims the proposal BEFORE moving the deal (a concurrent reject cannot win after the move)", async () => {
+    const order: string[] = [];
+    p.updateMany.mockImplementation(async () => { order.push("claim"); return { count: 1 }; });
+    move.mockImplementation(async () => { order.push("move"); return { success: true, changed: true }; });
+    await decideStageProposal(1, "accept");
+    expect(order).toEqual(["claim", "move"]);
+  });
+  it("losing the claim moves nothing", async () => {
+    p.updateMany.mockResolvedValue({ count: 0 });
+    expect("error" in (await decideStageProposal(1, "accept"))).toBe(true);
+    expect(move).not.toHaveBeenCalled();
+  });
+  it("a stale accept (the deal left the proposed-from stage) is refused and moves nothing", async () => {
+    dealM.findFirst.mockResolvedValue({ stageId: 9 });
+    expect("error" in (await decideStageProposal(1, "accept"))).toBe(true);
+    expect(move).not.toHaveBeenCalled();
+    expect(p.updateMany).not.toHaveBeenCalled();
   });
 });
