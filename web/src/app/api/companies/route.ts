@@ -4,7 +4,9 @@ import { serializeDates } from "@/lib/serialize";
 import { appKeyCtx, json, pagedQuerySchema, pageEnvelope, domainOf } from "@/lib/corvid-api";
 
 // GET /api/companies (scope companies:read): the tenant's companies, oldest change first so a
-// syncing client can page through with updated_since and never skip a row.
+// syncing client can page through with updated_since. Offset paging: a row changed mid-sync moves to the
+// end and can shift the page boundary, so clients re-sync with an overlap (updated_since = last max minus 1 hour,
+// upsert by id). Soft-deleted companies are not returned, so deletions do not propagate.
 const querySchema = pagedQuerySchema.extend({
   q: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().min(2).max(100).optional()),
 });

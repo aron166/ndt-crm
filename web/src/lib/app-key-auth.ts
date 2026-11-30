@@ -48,6 +48,7 @@ const MEMBERS_PATH = /^\/api\/campaigns\/[A-Za-z0-9_-]{1,80}\/members$/;
 
 /** The scope a request needs. "legacy" = only unscoped keys may call it. */
 export function requiredScope(method: string, pathname: string): AppKeyScope | "legacy" {
+  if (method === "HEAD") method = "GET"; // Next serves HEAD through the GET handler
   if (method === "GET" && pathname === "/api/companies") return "companies:read";
   if (method === "GET" && pathname === "/api/suppressions") return "suppressions:read";
   if (method === "POST" && pathname === "/api/activities") return "activities:write";
