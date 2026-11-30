@@ -20,7 +20,7 @@ export type AuditEntityType =
   | "company" | "person" | "contact"
   | "task" | "interaction" | "tag" | "tagging"
   | "deal" | "lead" | "proposal" | "invoice" | "quote"
-  | "equipment" | "integration_credential" | "custom_field"
+  | "equipment" | "integration_credential" | "app_api_key" | "custom_field"
   | "automation_rule"
   | "campaign" | "content_item" | "content_version" | "content_review" | "email_draft"
   | "cost_rate" | "suppression" | "user"

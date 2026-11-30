@@ -1,14 +1,17 @@
 import { db } from "@/lib/db";
 import { SettingsClient } from "./SettingsClient";
-import { listAppApiKeys } from "@/app/actions/app-keys";
+import { requireAdmin } from "@/lib/actor";
+import { listAppApiKeys, listAppKeyAudit } from "@/app/actions/app-keys";
 
 const TENANT_ID = 1;
 
 export default async function SettingsPage() {
-  const [tenant, credentials, appKeys] = await Promise.all([
+  const canManageKeys = (await requireAdmin(TENANT_ID)) === null;
+  const [tenant, credentials, appKeys, keyAudit] = await Promise.all([
     db.tenant.findFirst({ where: { id: TENANT_ID } }),
     db.integrationCredential.findMany({ where: { tenantId: TENANT_ID } }),
-    listAppApiKeys(),
+    canManageKeys ? listAppApiKeys() : Promise.resolve([]),
+    canManageKeys ? listAppKeyAudit() : Promise.resolve([]),
   ]);
 
   const connectedSlugs = new Set(credentials.filter((c) => c.isActive).map((c) => c.integrationSlug));
@@ -18,6 +21,8 @@ export default async function SettingsPage() {
       tenant={tenant ? { id: tenant.id, name: tenant.name, slug: tenant.slug } : null}
       connectedIntegrations={Array.from(connectedSlugs)}
       appKeys={appKeys}
+      canManageKeys={canManageKeys}
+      keyAudit={keyAudit}
     />
   );
 }
