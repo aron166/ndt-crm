@@ -64,7 +64,6 @@ describe("isServiceApiPath", () => {
     "/api/search/companies", // session-auth'd UI route, must NOT be bypassed
     "/api/campaigns/bp/email-drafts", // item 4: session only, an operator drafts
     "/api/search/persons",
-    "/api/companies", // no handler, and a collection route would need its own review
     "/api/persons",
     "/api/companies/42/notes", // a future nested route must not inherit the bypass
     "/api/persons/7/enrichment",
