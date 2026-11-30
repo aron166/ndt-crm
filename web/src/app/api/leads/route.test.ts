@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const ingest = vi.fn();
 vi.mock("@/lib/app-key-auth", () => ({ validateAppKey: vi.fn(async () => ({ keyId: 1, tenantId: 1, appSlug: "betonscan_landing" })), rateLimit: vi.fn(() => true) }));
-const dbm = vi.hoisted(() => ({ $transaction: async (f: (tx: unknown) => unknown) => f({}), $executeRaw: vi.fn(), lead: { findFirst: vi.fn(), findMany: vi.fn(async () => []), count: vi.fn(async () => 0) } }));
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const dbm = vi.hoisted(() => ({ $transaction: async (f: (tx: unknown) => unknown) => f({}), $executeRaw: vi.fn(), lead: { findFirst: vi.fn(), findMany: vi.fn(async (_a: { where: Record<string, any> }): Promise<unknown[]> => []), count: vi.fn(async (_a: { where: Record<string, any> }) => 0) } }));
 vi.mock("@/lib/db", () => ({ db: dbm }));
 vi.mock("@/lib/leads/ingest", () => ({ ingestLead: (...a: unknown[]) => ingest(...a), appThreadKey: (a: string, k: string) => `app~${a}~${k}` }));
 const side = { life: vi.fn(), alert: vi.fn(), ping: vi.fn(), reply: vi.fn(), intro: vi.fn(), auto: vi.fn() };

@@ -278,7 +278,7 @@ export async function ingestLead(
   const customFields: Record<string, unknown> = {};
   const passthrough: (keyof LeadIntake)[] = [
     "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
-    "referrer", "landing_variant", "lead_score", "priority",
+    "referrer", "landing_variant", "external_id", "lead_score", "priority",
     "gclid", "fbclid", "entry_path", "submit_path", "landing_route",
     "last_touch_utm_source", "last_touch_utm_medium", "last_touch_utm_campaign", "last_touch_utm_content",
     "last_touch_utm_term", "last_touch_referrer",
