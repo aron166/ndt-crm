@@ -184,6 +184,29 @@ describe("effect on the API", () => {
   });
 });
 
+describe("review findings", () => {
+  it("refuses to edit a legacy NULL-scope key (it would silently drop its old routes)", async () => {
+    signIn(1, "admin");
+    h.rows.push({ id: 9, tenantId: 1, appSlug: "old", keyHash: "x", label: null, isActive: true, createdAt: new Date(), lastUsedAt: null, scopes: null });
+    expect(await updateAppApiKeyScopes(9, ["read"])).toHaveProperty("error");
+    expect(h.rows[0].scopes).toBeNull();
+  });
+
+  it("revoking an already revoked key writes no second audit line", async () => {
+    signIn(1, "admin");
+    await createAppApiKey("corvid", "", ["read"]);
+    await revokeAppApiKey(1);
+    h.audit.mockClear();
+    expect(await revokeAppApiKey(1)).toHaveProperty("error");
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it("accepts a role written with other case or spaces", async () => {
+    signIn(1, " Admin ");
+    expect(await listAppApiKeys()).toEqual([]);
+  });
+});
+
 describe("audit", () => {
   it("writes one line per create, scope edit and revoke with who and what changed, never the secret", async () => {
     const email = signIn(1, "admin");
