@@ -286,7 +286,7 @@ function KeyRow({ appKey, isPending, run }: { appKey: AppKeyRow; isPending: bool
       </div>
       {appKey.isActive && !editing && (
         <div className={s.actions}>
-          <button className={k.btn} disabled={isPending} onClick={() => { setDraft(appKey.scopes ?? []); setErr(""); setEditing(true); setConfirming(false); }}>Jogosultságok</button>
+          {appKey.scopes !== null && <button className={k.btn} disabled={isPending} onClick={() => { setDraft(appKey.scopes ?? []); setErr(""); setEditing(true); setConfirming(false); }}>Jogosultságok</button>}
           {confirming ? (
             <>
               <span className={s.bad}>Biztosan visszavonod?</span>

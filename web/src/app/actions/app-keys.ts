@@ -62,14 +62,14 @@ export async function createAppApiKey(appSlug: string, label: string | undefined
   const denied = await requireAdmin(TENANT_ID);
   if (denied) return { error: denied };
 
-  const slug = appSlug?.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+  const slug = appSlug?.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 40);
   if (!slug) return { error: "App azonosító kötelező" };
   const clean = cleanScopes(scopes);
   if (!clean) return { error: "Válassz legalább egy jogosultságot" };
 
   const plaintext = generateAppKey();
   const key = await db.appApiKey.create({
-    data: { tenantId: TENANT_ID, appSlug: slug, keyHash: hashAppKey(plaintext), label: label?.trim() || null, scopes: clean.join(" ") },
+    data: { tenantId: TENANT_ID, appSlug: slug, keyHash: hashAppKey(plaintext), label: label?.trim().slice(0, 80) || null, scopes: clean.join(" ") },
     select: { id: true, appSlug: true },
   });
 
@@ -94,6 +94,8 @@ export async function updateAppApiKeyScopes(id: number, scopes: string[]) {
   });
   if (!key) return { error: "Kulcs nem található" };
   if (!key.isActive) return { error: "A visszavont kulcs nem módosítható" };
+  // A scope list would cut a legacy key off its old routes for good (no way back to NULL), so: revoke and re-create.
+  if (key.scopes == null) return { error: "Örökölt kulcs jogosultsága nem szerkeszthető: vond vissza, és hozz létre újat" };
 
   const res = await db.appApiKey.updateMany({ where: { id, tenantId: TENANT_ID, isActive: true }, data: { scopes: clean.join(" ") } });
   if (res.count === 0) return { error: "Kulcs nem található" };
@@ -115,10 +117,11 @@ export async function revokeAppApiKey(id: number) {
   });
   if (!key) return { error: "Kulcs nem található" };
 
-  await db.appApiKey.updateMany({
-    where: { id, tenantId: TENANT_ID },
+  const res = await db.appApiKey.updateMany({
+    where: { id, tenantId: TENANT_ID, isActive: true },
     data: { isActive: false },
   });
+  if (res.count === 0) return { error: "A kulcs már vissza van vonva" };
 
   const { email } = await getActor(TENANT_ID);
   audit("app_api_key", id, "update",

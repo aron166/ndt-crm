@@ -61,5 +61,5 @@ export async function requireAdmin(tenantId: number): Promise<string | null> {
   const { userId } = await getActor(tenantId);
   if (userId == null) return NOT_A_CRM_USER;
   const u = await db.user.findFirst({ where: { id: userId, tenantId }, select: { role: true } });
-  return u?.role === "admin" ? null : NOT_AN_ADMIN;
+  return u?.role?.trim().toLowerCase() === "admin" ? null : NOT_AN_ADMIN;
 }
