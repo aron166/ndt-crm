@@ -380,6 +380,7 @@ model Lead {
   demoDoneAt      DateTime? @map("demo_done_at")
   demoCreditUntil DateTime? @map("demo_credit_until")
   createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") // a DB trigger also bumps it (GET /api/leads?updated_since)
 
   tenant        Tenant              @relation(fields: [tenantId], references: [id])
   company       Company?            @relation(fields: [companyId], references: [id])

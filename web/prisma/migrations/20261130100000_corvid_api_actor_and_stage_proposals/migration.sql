@@ -1,10 +1,20 @@
 -- Corvid CRM plug (2026-11-30). Additive only: one nullable column, one new table, no data change.
 -- interactions.actor_agent_id: the app key slug behind an activity written through POST /api/activities.
 -- deal_stage_proposals: an app proposes a deal stage move, a CRM user accepts or rejects it.
+-- leads.updated_at: for GET /api/leads?updated_since. A trigger keeps it current on EVERY write (Prisma, raw SQL, scripts).
 -- Rollback (no other code reads these):
+--   DROP TRIGGER IF EXISTS "leads_set_updated_at" ON "leads"; DROP FUNCTION IF EXISTS "leads_touch_updated_at"();
+--   ALTER TABLE "leads" DROP COLUMN "updated_at";
 --   DROP TABLE "deal_stage_proposals";
 --   ALTER TABLE "interactions" DROP COLUMN "actor_agent_id";
 ALTER TABLE "interactions" ADD COLUMN IF NOT EXISTS "actor_agent_id" TEXT;
+
+ALTER TABLE "leads" ADD COLUMN IF NOT EXISTS "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+UPDATE "leads" SET "updated_at" = GREATEST("created_at", COALESCE("status_entered_at", "created_at"), COALESCE("closed_at", "created_at"));
+CREATE OR REPLACE FUNCTION "leads_touch_updated_at"() RETURNS trigger AS $$
+BEGIN NEW."updated_at" = CURRENT_TIMESTAMP; RETURN NEW; END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS "leads_set_updated_at" ON "leads";
+CREATE TRIGGER "leads_set_updated_at" BEFORE UPDATE ON "leads" FOR EACH ROW EXECUTE FUNCTION "leads_touch_updated_at"();
 
 CREATE TABLE "deal_stage_proposals" (
     "id" SERIAL NOT NULL,
