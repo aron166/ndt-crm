@@ -669,3 +669,35 @@ describe("ingestLead - idempotency repeat reports what the route needs to recove
     expect(r.viaIdempotencyKey).toBeUndefined();
   });
 });
+
+describe("ingestLead - external_id", () => {
+  const landing = { tenantId: 1, appSlug: "corvid" };
+  const form = (extra: Record<string, unknown> = {}) =>
+    parse({ company_name: "Minta Kft.", contact_email: "a@minta.hu", channel: "landing", ...extra });
+
+  it("schema trims, lowercases and caps at 190", () => {
+    expect(form({ external_id: "  ABC-1 " }).external_id).toBe("abc-1");
+    expect(form({ external_id: "  " }).external_id).toBeUndefined();
+    expect(leadIntakeSchema.safeParse({ company_name: "x", contact_email: "a@b.hu", external_id: "x".repeat(190) }).success).toBe(true);
+    expect(leadIntakeSchema.safeParse({ company_name: "x", contact_email: "a@b.hu", external_id: "x".repeat(191) }).success).toBe(false);
+  });
+  it("lands in customFields on create", async () => {
+    const { tx, lastLeadData } = makeTx({});
+    await ingestLead(form({ external_id: "ABC-1", idempotency_key: "ext~abc-1" }), landing, tx);
+    expect((lastLeadData.value as { customFields: Record<string, unknown> }).customFields.external_id).toBe("abc-1");
+  });
+  it("absent: no external_id key in customFields", async () => {
+    const { tx, lastLeadData } = makeTx({});
+    await ingestLead(form(), landing, tx);
+    expect((lastLeadData.value as { customFields: Record<string, unknown> }).customFields).not.toHaveProperty("external_id");
+  });
+  it("two app slugs with the same external_id look up different thread keys", async () => {
+    const a = makeTx({}); const b = makeTx({});
+    await ingestLead(form({ idempotency_key: "ext~abc-1" }), { tenantId: 1, appSlug: "corvid" }, a.tx);
+    await ingestLead(form({ idempotency_key: "ext~abc-1" }), { tenantId: 1, appSlug: "other" }, b.tx);
+    const ka = (a.tx.lead.findFirst as ReturnType<typeof vi.fn>).mock.calls[0][0].where.threadKey;
+    const kb = (b.tx.lead.findFirst as ReturnType<typeof vi.fn>).mock.calls[0][0].where.threadKey;
+    expect(ka).toBe("app~corvid~idem~ext~abc-1");
+    expect(kb).not.toBe(ka);
+  });
+});

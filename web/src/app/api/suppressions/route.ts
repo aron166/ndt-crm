@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { reportError } from "@/lib/report-error";
 import { validateAppKey, rateLimit } from "@/lib/app-key-auth";
+import { appKeyCtx, pagedQuerySchema, pageEnvelope } from "@/lib/corvid-api";
+import { serializeDates } from "@/lib/serialize";
 import { normalizeEmail } from "@/lib/suppression";
 import { cancelQueuedDraftsFor } from "@/lib/suppression/cancel";
 
@@ -25,6 +27,30 @@ const bodySchema = z.object({
 }).strict();
 
 const json = (body: unknown, status: number) => Response.json(body, { status });
+
+// GET /api/suppressions (scope suppressions:read): the shared opt-out list, id order, for a syncing client.
+// `domain` blocks a whole company, `email` one person. There is no phone-number column, so a phone
+// opt-out shows as channel "phone" with the email or domain it was recorded under. `note` is free
+// text and is never returned; updated_since filters createdAt (the table has no updated_at).
+export async function GET(request: Request) {
+  const auth = await appKeyCtx(request);
+  if ("res" in auth) return auth.res;
+  const q = pagedQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+  if (!q.success) return json({ error: "Validation failed", details: q.error.flatten() }, 400);
+  const { page, page_size, updated_since } = q.data;
+  const where = { tenantId: auth.key.tenantId, ...(updated_since ? { createdAt: { gte: updated_since } } : {}) };
+  const [items, total] = await Promise.all([
+    db.suppression.findMany({
+      where,
+      select: { id: true, email: true, domain: true, channel: true, requestedAt: true, source: true, createdAt: true },
+      orderBy: { id: "asc" },
+      skip: (page - 1) * page_size,
+      take: page_size,
+    }),
+    db.suppression.count({ where }),
+  ]);
+  return json(pageEnvelope(serializeDates(items), total, page, page_size), 200);
+}
 
 export async function POST(request: Request) {
   const key = await validateAppKey(request);

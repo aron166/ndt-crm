@@ -86,6 +86,8 @@ export const leadIntakeSchema = z
     // A client-generated key for one submission (header Idempotency-Key or this field; the route
     // merges them). A repeat returns the first result: see ingest.ts. Lowercased like thread_key.
     idempotency_key: z.preprocess(emptyToUndef, z.string().trim().toLowerCase().max(200).optional()),
+    // The caller system's own id for this lead (Corvid). The route turns it into idempotency_key "ext~<id>".
+    external_id: z.preprocess(emptyToUndef, z.string().trim().toLowerCase().max(190).optional()),
     lead_score: z.preprocess(emptyToUndef, z.coerce.number().optional()),
     priority: optStr,
 
