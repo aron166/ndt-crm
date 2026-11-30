@@ -73,6 +73,7 @@ function signIn(tenantId: number, role: string) {
   h.session.email = email;
   return email;
 }
+const secretOf = (r: { plaintext?: string }) => r.plaintext ?? (() => { throw new Error("no plaintext"); })();
 const call = (secret: string, method: string, path: string) =>
   resolveAppKey(new Request(`http://x${path}`, { method, headers: { authorization: `Bearer ${secret}` } }));
 
@@ -133,11 +134,11 @@ describe("the secret", () => {
   it("is returned once at creation, stored only as a hash, and never listed again", async () => {
     signIn(1, "admin");
     const created = await createAppApiKey("corvid", "", ["read"]);
-    if (!("plaintext" in created)) throw new Error("no plaintext");
-    expect(created.plaintext).toMatch(/^helm_[0-9a-f]{48}$/);
-    expect(JSON.stringify(h.rows)).not.toContain(created.plaintext);
+    const secret = secretOf(created);
+    expect(secret).toMatch(/^helm_[0-9a-f]{48}$/);
+    expect(JSON.stringify(h.rows)).not.toContain(secret);
     expect(JSON.stringify(await listAppApiKeys())).not.toMatch(/helm_|keyHash|key_hash/);
-    expect(JSON.stringify(h.audit.mock.calls)).not.toContain(created.plaintext);
+    expect(JSON.stringify(h.audit.mock.calls)).not.toContain(secret);
     expect(await updateAppApiKeyScopes(1, ["read", "leads:write"])).not.toHaveProperty("plaintext");
   });
 
@@ -154,8 +155,7 @@ describe("effect on the API", () => {
   it("a scope edit applies on the next call, and revoke answers 401 at once", async () => {
     signIn(1, "admin");
     const created = await createAppApiKey("corvid", "", ["companies:read", "activities:write"]);
-    if (!("plaintext" in created)) throw new Error("no plaintext");
-    const s = created.plaintext;
+    const s = secretOf(created);
     expect(await call(s, "GET", "/api/companies")).toHaveProperty("key");
     expect(await call(s, "POST", "/api/activities")).toHaveProperty("key");
     expect(await call(s, "GET", "/api/suppressions")).toEqual({ status: 403 });
@@ -195,7 +195,7 @@ describe("audit", () => {
     expect(calls[1][3]).toMatchObject({ scopes: ["read"] });
     expect(calls[1][4]).toMatchObject({ scopes: ["read", "leads:write"], by: email });
     expect(calls[2][4]).toMatchObject({ isActive: false, revoked: true, by: email });
-    if ("plaintext" in created) expect(JSON.stringify(calls)).not.toContain(created.plaintext);
+    expect(JSON.stringify(calls)).not.toContain(secretOf(created));
   });
 
   it("lists the recent audit lines of this tenant's keys with the actor", async () => {
