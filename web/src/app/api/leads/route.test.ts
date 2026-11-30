@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const ingest = vi.fn();
 vi.mock("@/lib/app-key-auth", () => ({ validateAppKey: vi.fn(async () => ({ keyId: 1, tenantId: 1, appSlug: "betonscan_landing" })), rateLimit: vi.fn(() => true) }));
-const dbm = vi.hoisted(() => ({ $transaction: async (f: (tx: unknown) => unknown) => f({}), $executeRaw: vi.fn(), lead: { findFirst: vi.fn() } }));
+const dbm = vi.hoisted(() => ({ $transaction: async (f: (tx: unknown) => unknown) => f({}), $executeRaw: vi.fn(), lead: { findFirst: vi.fn(), findMany: vi.fn(async () => []), count: vi.fn(async () => 0) } }));
 vi.mock("@/lib/db", () => ({ db: dbm }));
 vi.mock("@/lib/leads/ingest", () => ({ ingestLead: (...a: unknown[]) => ingest(...a), appThreadKey: (a: string, k: string) => `app~${a}~${k}` }));
 const side = { life: vi.fn(), alert: vi.fn(), ping: vi.fn(), reply: vi.fn(), intro: vi.fn(), auto: vi.fn() };
@@ -15,7 +15,8 @@ const reportErrorMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/report-error", () => ({ reportError: reportErrorMock }));
 
 import { Prisma } from "@prisma/client";
-import { POST, OPTIONS } from "./route";
+import { POST, GET, OPTIONS } from "./route";
+import { LEAD_API_SELECT } from "@/lib/leads/api";
 
 const body = { company_name: "Minta Kft.", contact_email: "a@minta.hu", send_intro: true };
 const post = (b: unknown, h: Record<string, string> = {}) =>
@@ -129,5 +130,44 @@ describe("Idempotency-Key: a failed stamp never fails the request", () => {
     const r = await post(body, { "Idempotency-Key": "k" });
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ deduped: true, effectsRecovered: true });
+  });
+});
+
+describe("GET /api/leads updated_since", () => {
+  const get = (qs = "") => GET(new Request(`http://x/api/leads${qs}`, { headers: { authorization: "Bearer k" } }));
+  beforeEach(() => { dbm.lead.findMany.mockClear(); dbm.lead.count.mockClear(); });
+  it("becomes where.updatedAt.gte and keeps the tenant filter", async () => {
+    expect((await get("?updated_since=2026-11-01T00:00:00Z")).status).toBe(200);
+    expect(dbm.lead.findMany.mock.calls[0][0].where).toEqual({ tenantId: 1, updatedAt: { gte: new Date("2026-11-01T00:00:00Z") } });
+    expect(dbm.lead.count.mock.calls[0][0].where.updatedAt.gte).toEqual(new Date("2026-11-01T00:00:00Z"));
+  });
+  it("invalid is 400", async () => {
+    expect((await get("?updated_since=nope")).status).toBe(400);
+  });
+  it("absent: no updatedAt in where", async () => {
+    await get();
+    expect(dbm.lead.findMany.mock.calls[0][0].where).toEqual({ tenantId: 1 });
+  });
+  it("the select exposes updatedAt", () => {
+    expect(LEAD_API_SELECT.updatedAt).toBe(true);
+  });
+});
+
+describe("POST /api/leads external_id", () => {
+  it("becomes the idempotency key ext~<lowercased id>, winning over a header", async () => {
+    ingest.mockResolvedValue({ leadId: 5, deduped: false, companyId: 1, personId: 2, tier: null });
+    expect((await post({ ...body, external_id: " ABC-1 " }, { "Idempotency-Key": "other" })).status).toBe(201);
+    expect(ingest.mock.calls[0][0]).toMatchObject({ idempotency_key: "ext~abc-1", external_id: "abc-1" });
+  });
+  it("a repeat answers 200 deduped and fires no side effects", async () => {
+    ingest.mockResolvedValue({ leadId: 5, deduped: true, companyId: 1 });
+    const r = await post({ ...body, external_id: "ABC-1" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ ok: true, leadId: 5, deduped: true });
+    for (const [n, f] of Object.entries(side)) expect(f, n).not.toHaveBeenCalled();
+  });
+  it("too long is 400 before any write", async () => {
+    expect((await post({ ...body, external_id: "x".repeat(191) })).status).toBe(400);
+    expect(ingest).not.toHaveBeenCalled();
   });
 });
