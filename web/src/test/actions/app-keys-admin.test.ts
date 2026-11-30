@@ -31,8 +31,12 @@ vi.mock("@/lib/db", () => ({
     },
     auditLog: { findMany: h.auditFind },
     appApiKey: {
-      findMany: async ({ where }: { where: Record<string, unknown> }) => h.rows.filter((r) => match(r, where)),
-      findFirst: async ({ where }: { where: Record<string, unknown> }) => h.rows.find((r) => match(r, where)) ?? null,
+      findMany: async ({ where, select }: { where: Record<string, unknown>; select: Record<string, boolean> }) =>
+        h.rows.filter((r) => match(r, where)).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => select[k]))), // honours select, like Prisma
+      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+        const r = h.rows.find((x) => match(x, where));
+        return r ? { ...r } : null; // a copy, like Prisma
+      },
       findUnique: async ({ where }: { where: { keyHash: string } }) => h.rows.find((r) => r.keyHash === where.keyHash) ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const row = { id: h.rows.length + 1, createdAt: new Date(), lastUsedAt: null, isActive: true, label: null, scopes: null, ...data } as (typeof h.rows)[number];

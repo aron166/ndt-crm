@@ -11,7 +11,7 @@ import ts from "typescript";
 //   const denied = await requireCrmUser(TENANT_ID);
 // Guards: requireCrmUser (lib/actor.ts), getActor, userLeadCtx, and the few
 // local wrappers below that call getActor first thing.
-const GUARDS = new Set(["requireCrmUser", "getActor", "userLeadCtx", "requireUser", "userActor", "isCrmUser"]);
+const GUARDS = new Set(["requireCrmUser", "requireAdmin", "getActor", "userLeadCtx", "requireUser", "userActor", "isCrmUser"]);
 
 const ROOT = path.join(__dirname, "..", "..", "..");
 
