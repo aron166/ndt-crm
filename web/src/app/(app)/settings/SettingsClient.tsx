@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { saveIntegrationCredential, disconnectIntegration } from "@/app/actions/integrations";
 import { sendResendTest } from "@/app/actions/email";
-import { createAppApiKey, revokeAppApiKey, type AppKeyRow } from "@/app/actions/app-keys";
+import { createAppApiKey, revokeAppApiKey, updateAppApiKeyScopes, type AppKeyRow, type AppKeyAuditLine } from "@/app/actions/app-keys";
+import { SCOPE_INFO, SCOPE_ORDER, CORVID_PRESET } from "@/lib/app-key-scopes";
+import type { AppKeyScope } from "@/lib/app-key-auth";
 import { CheckCircle, Circle, ExternalLink, Zap, KeyRound, Copy, Check, Trash2, Plus, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { formatRelativeTime } from "@/lib/utils";
@@ -84,6 +86,8 @@ interface SettingsClientProps {
   tenant: { id: number; name: string; slug: string } | null;
   connectedIntegrations: string[];
   appKeys: AppKeyRow[];
+  canManageKeys: boolean;
+  keyAudit: AppKeyAuditLine[];
 }
 
 function IntegrationCard({
@@ -216,125 +220,220 @@ function IntegrationCard({
   );
 }
 
-function ApiKeysSection({ appKeys }: { appKeys: AppKeyRow[] }) {
+function ScopePicker({ value, onChange, disabled }: { value: AppKeyScope[]; onChange: (v: AppKeyScope[]) => void; disabled?: boolean }) {
+  return (
+    <div className={s.scopeList}>
+      {SCOPE_ORDER.map((sc) => (
+        <label key={sc} className={s.scopeItem}>
+          <input
+            type="checkbox"
+            checked={value.includes(sc)}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.checked ? [...value, sc] : value.filter((x) => x !== sc))}
+          />
+          <span className={s.scopeText}>
+            <span className={s.scopeName}>{SCOPE_INFO[sc].label}</span>
+            <span className={k.muted}>{SCOPE_INFO[sc].hint}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+type Run = (fn: () => Promise<{ error?: string } | undefined>, onOk: () => void, onErr: (e: string) => void) => void;
+
+function KeyRow({ appKey, isPending, run }: { appKey: AppKeyRow; isPending: boolean; run: Run }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<AppKeyScope[]>([]);
+  const [confirming, setConfirming] = useState(false);
+  const [err, setErr] = useState("");
+
+  return (
+    <div className={s.keyRow}>
+      <div className={s.keyMain}>
+        <div className={s.titleLine}>
+          <span className={`font-mono-ndt ${s.keySlug} ${appKey.isActive ? "" : s.revoked}`}>{appKey.appSlug}</span>
+          {!appKey.isActive && <span className={s.bad}>visszavonva</span>}
+          {appKey.isActive && <span className={s.ok}>aktív</span>}
+          {appKey.scopes === null && <span className={s.pill}>örökölt: csak a régi útvonalak</span>}
+        </div>
+        <div className={k.muted}>
+          {appKey.label ? `${appKey.label} · ` : ""}létrehozva {new Date(appKey.createdAt).toLocaleDateString("hu-HU")} · {appKey.lastUsedAt ? `utoljára ${formatRelativeTime(appKey.lastUsedAt)}` : "még nem használt"}
+        </div>
+        {appKey.scopes && (
+          <div className={s.chips}>
+            {appKey.scopes.map((sc) => <span key={sc} className={s.pill}>{SCOPE_INFO[sc]?.label ?? sc}</span>)}
+          </div>
+        )}
+        {editing && (
+          <div className={s.expand}>
+            <ScopePicker value={draft} onChange={setDraft} disabled={isPending} />
+            {err && <div className={s.alert} role="alert">{err}</div>}
+            <div className={s.footer}>
+              <button className={k.btn} disabled={isPending} onClick={() => { setEditing(false); setErr(""); }}>Mégsem</button>
+              <button
+                className={`${k.btn} ${k.btnPrimary}`}
+                disabled={isPending || draft.length === 0}
+                onClick={() => run(() => updateAppApiKeyScopes(appKey.id, draft), () => setEditing(false), setErr)}
+              >
+                Mentés
+              </button>
+            </div>
+          </div>
+        )}
+        {confirming && !editing && err && <div className={s.alert} role="alert">{err}</div>}
+      </div>
+      {appKey.isActive && !editing && (
+        <div className={s.actions}>
+          <button className={k.btn} disabled={isPending} onClick={() => { setDraft(appKey.scopes ?? []); setErr(""); setEditing(true); setConfirming(false); }}>Jogosultságok</button>
+          {confirming ? (
+            <>
+              <span className={s.bad}>Biztosan visszavonod?</span>
+              <button className={k.btn} disabled={isPending} onClick={() => run(() => revokeAppApiKey(appKey.id), () => setConfirming(false), setErr)}>Igen, visszavonom</button>
+              <button className={k.btn} disabled={isPending} onClick={() => { setConfirming(false); setErr(""); }}>Mégsem</button>
+            </>
+          ) : (
+            <button className={k.btn} disabled={isPending} onClick={() => { setConfirming(true); setErr(""); }}>
+              <Trash2 style={{ width: 13, height: 13 }} /> Visszavonás
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyRow[]; canManageKeys: boolean; keyAudit: AppKeyAuditLine[] }) {
   const [appSlug, setAppSlug] = useState("");
   const [label, setLabel] = useState("");
+  const [scopes, setScopes] = useState<AppKeyScope[]>([]);
+  const [error, setError] = useState("");
   const [created, setCreated] = useState<{ plaintext: string; appSlug: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
 
+  if (!canManageKeys) {
+    // PROPOSAL copy
+    return <div className={`${k.muted} ${s.narrow}`}>Az app kulcsokat csak adminisztrátor kezelheti.</div>;
+  }
+
   function handleCreate() {
-    if (!appSlug.trim()) return;
+    if (!appSlug.trim() || scopes.length === 0) return;
+    setError("");
     startTransition(async () => {
-      const res = await createAppApiKey(appSlug, label);
-      if (res?.success && res.plaintext) {
+      const res = await createAppApiKey(appSlug, label, scopes);
+      if ("error" in res && res.error) { setError(res.error); return; }
+      if ("plaintext" in res && res.plaintext) {
         setCreated({ plaintext: res.plaintext, appSlug: res.appSlug });
         setAppSlug("");
         setLabel("");
+        setScopes([]);
       }
     });
   }
 
-  function handleRevoke(id: number) {
-    startTransition(async () => { await revokeAppApiKey(id); });
-  }
+  const run: Run = (fn, onOk, onErr) => {
+    startTransition(async () => {
+      const res = await fn();
+      if (res?.error) onErr(res.error);
+      else onOk();
+    });
+  };
 
-  function copyKey() {
+  async function copyKey() {
     if (!created) return;
-    navigator.clipboard.writeText(created.plaintext);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(created.plaintext);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
   }
 
   return (
     <div className={`mount ${s.stack}`}>
+      {/* PROPOSAL copy */}
       <div className={`${k.muted} ${s.intro}`}>
-        <KeyRound style={{ width: 14, height: 14, color: "var(--ui-accent)" }} />
-        Per-app kulcsok a <code className={s.code}>POST /api/leads</code> végponthoz. A kulcs csak hash-elve tárolódik: a teljes érték egyszer jelenik meg, létrehozáskor.
+        <KeyRound style={{ width: 14, height: 14, color: "var(--ui-accent)", flexShrink: 0 }} />
+        <span>Per-app kulcsok a CRM API-hoz. A kulcs csak hash-elve tárolódik, így a teljes érték egyszer jelenik meg, létrehozáskor.</span>
       </div>
 
-      {/* Create */}
       <section className={`${k.card} ${s.narrow}`}>
         <h2 className={k.h2}>Új kulcs</h2>
         <div className={s.form}>
           <div className={s.fieldGrid}>
             <div>
-              <label className={s.label}>App azonosító</label>
-              <input
-                value={appSlug}
-                onChange={(e) => setAppSlug(e.target.value)}
-                placeholder="betonscan_landing"
-                className={`${s.field} ${s.mono}`}
-              />
+              <label className={s.label} htmlFor="appkey-slug">App azonosító</label>
+              <input id="appkey-slug" value={appSlug} onChange={(e) => setAppSlug(e.target.value)} placeholder="corvid" className={`${s.field} ${s.mono}`} />
             </div>
             <div>
-              <label className={s.label}>Címke (opcionális)</label>
-              <input
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="BetonRadar landing oldal"
-                className={s.field}
-              />
+              <label className={s.label} htmlFor="appkey-label">Címke (opcionális)</label>
+              <input id="appkey-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Corvid összekötő" className={s.field} />
             </div>
           </div>
+          <div className={s.scopeHead}>
+            <span className={s.label}>Jogosultságok</span>
+            <button type="button" className={k.btn} onClick={() => setScopes([...CORVID_PRESET])}>Corvid előbeállítás</button>
+          </div>
+          <ScopePicker value={scopes} onChange={setScopes} disabled={isPending} />
+          {error && <div className={s.alert} role="alert">{error}</div>}
           <div className={s.footer}>
-            <button onClick={handleCreate} disabled={isPending || !appSlug.trim()} className={`${k.btn} ${k.btnPrimary}`}>
+            <button onClick={handleCreate} disabled={isPending || !appSlug.trim() || scopes.length === 0} className={`${k.btn} ${k.btnPrimary}`}>
               <Plus style={{ width: 13, height: 13 }} />
               Kulcs létrehozása
             </button>
           </div>
-
-          {created && (
-            <div className={s.created}>
-              <div className={s.warnLine}>
-                <AlertTriangle size={13} aria-hidden="true" /> Másold ki most: ez az érték többé nem jelenik meg.
-              </div>
-              <div className={s.keyLine}>
-                <code className={s.keyValue}>{created.plaintext}</code>
-                <button onClick={copyKey} className={k.btn}>
-                  {copied ? <Check style={{ width: 13, height: 13, color: "var(--ui-success-text)" }} /> : <Copy style={{ width: 13, height: 13 }} />}
-                  {copied ? "Másolva" : "Másolás"}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
-      {/* Existing keys */}
+      {created && (
+        <section className={`${s.created} ${s.narrow}`}>
+          <div className={s.warnLine}>
+            <AlertTriangle size={13} aria-hidden="true" /> Másold ki most: ez az érték többé nem jelenik meg, és nem kérhető le újra.
+          </div>
+          <div className={s.keyLine}>
+            <code className={s.keyValue}>{created.plaintext}</code>
+            <button onClick={copyKey} className={k.btn}>
+              {copied ? <Check style={{ width: 13, height: 13, color: "var(--ui-success-text)" }} /> : <Copy style={{ width: 13, height: 13 }} />}
+              {copied ? "Másolva" : "Másolás"}
+            </button>
+          </div>
+          <div className={s.footer}>
+            <button className={`${k.btn} ${k.btnPrimary}`} onClick={() => { setCreated(null); setCopied(false); }}>Kész, elmentettem</button>
+          </div>
+        </section>
+      )}
+
       <section className={`${k.card} ${s.narrow}`}>
         <h2 className={k.h2}>Kulcsok</h2>
         {appKeys.length === 0 ? (
           <div className={k.muted}>Még nincs kulcs.</div>
         ) : (
           <div>
-            {appKeys.map((appKey) => (
-              <div key={appKey.id} className={s.keyRow}>
-                <div className={s.keyMain}>
-                  <div className={s.titleLine}>
-                    <span className={`font-mono-ndt ${s.keySlug} ${appKey.isActive ? "" : s.revoked}`}>{appKey.appSlug}</span>
-                    {!appKey.isActive && <span className={s.bad}>visszavonva</span>}
-                  </div>
-                  <div className={k.muted}>
-                    {appKey.label ? `${appKey.label} · ` : ""}{appKey.lastUsedAt ? `utoljára ${formatRelativeTime(appKey.lastUsedAt)}` : "még nem használt"}
-                  </div>
-                </div>
-                {/* PROPOSAL copy */}
-                {appKey.isActive && (
-                  <button onClick={() => handleRevoke(appKey.id)} disabled={isPending} title="Visszavonás" aria-label="Visszavonás" className={`${k.btn} ${k.btnIcon}`}>
-                    <Trash2 style={{ width: 13, height: 13 }} />
-                  </button>
-                )}
-              </div>
-            ))}
+            {appKeys.map((appKey) => <KeyRow key={appKey.id} appKey={appKey} isPending={isPending} run={run} />)}
           </div>
+        )}
+      </section>
+
+      <section className={`${k.card} ${s.narrow}`}>
+        <h2 className={k.h2}>Napló</h2>
+        {keyAudit.length === 0 ? (
+          <div className={k.muted}>Még nincs bejegyzés.</div>
+        ) : (
+          keyAudit.map((l) => (
+            <div key={l.id} className={`${k.muted} ${s.auditLine}`}>
+              {new Date(l.at).toLocaleString("hu-HU")} · {l.by ?? "ismeretlen"} · <span className="font-mono-ndt">{l.appSlug ?? "-"}</span> · {l.change}
+            </div>
+          ))
         )}
       </section>
     </div>
   );
 }
 
-export function SettingsClient({ tenant, connectedIntegrations, appKeys }: SettingsClientProps) {
+export function SettingsClient({ tenant, connectedIntegrations, appKeys, canManageKeys, keyAudit }: SettingsClientProps) {
   const [tab, setTab] = useState<"general" | "integrations" | "apikeys">("general");
 
   const categories = Array.from(new Set(INTEGRATIONS.map((i) => i.category)));
@@ -385,7 +484,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys }: Setti
         </section>
       )}
 
-      {tab === "apikeys" && <ApiKeysSection appKeys={appKeys} />}
+      {tab === "apikeys" && <ApiKeysSection appKeys={appKeys} canManageKeys={canManageKeys} keyAudit={keyAudit} />}
 
       {tab === "integrations" && (
         <div className={`mount ${s.stack}`}>
