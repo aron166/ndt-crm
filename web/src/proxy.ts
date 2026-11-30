@@ -35,6 +35,9 @@ export function isServiceApiPath(pathname: string): boolean {
     pathname === "/api/conversations" ||
     pathname === "/api/leads" ||
     pathname === "/api/suppressions" ||
+    pathname === "/api/companies" || // GET, scope companies:read
+    pathname === "/api/activities" ||
+    pathname === "/api/stage-proposals" ||
     pathname === "/api/outreach/unsubscribe" || // signed link, recipients have no session
     pathname === "/api/webhooks/resend" || // signed by Resend, no session
     pathname.startsWith("/api/leads/") ||

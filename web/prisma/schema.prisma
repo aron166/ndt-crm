@@ -808,6 +808,8 @@ model Interaction {
   autoConfidence          Float?   @map("auto_confidence")
   supersedesInteractionId Int?     @map("supersedes_interaction_id")
   callId                  String?  @map("call_id")
+  /// The app key slug that wrote this row through POST /api/activities (null = a person or older code).
+  actorAgentId            String?  @map("actor_agent_id")
   occurredAt              DateTime @default(now()) @map("occurred_at")
   // Call label (raw60 D20), NOT a sequence: qualification | support | booking | offer_followup.
   callType                String?  @map("call_type")
@@ -1787,4 +1789,28 @@ model EmailProviderEvent {
   @@index([tenantId, eventType])
   @@index([providerMessageId])
   @@map("email_provider_events")
+}
+
+// Corvid (or any app with the stage-proposals scope) PROPOSES a deal stage move; a CRM user accepts or
+// rejects it in /deals/proposals. A proposal never moves a deal by itself. One pending row per deal+stage.
+model DealStageProposal {
+  id           Int       @id @default(autoincrement())
+  tenantId     Int       @map("tenant_id")
+  dealId       Int       @map("deal_id")
+  /// The stage the deal was in when proposed (informational; accept does not require it to still match).
+  fromStageId  Int?      @map("from_stage_id")
+  toStageId    Int       @map("to_stage_id")
+  reason       String?
+  /// pending | accepted | rejected
+  status       String    @default("pending")
+  proposedBy   String    @map("proposed_by") // app key slug
+  externalId   String?   @map("external_id") // the proposer's own id, unique per tenant + proposer
+  decidedById  Int?      @map("decided_by_id")
+  decidedAt    DateTime? @map("decided_at")
+  decisionNote String?   @map("decision_note")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, dealId])
+  @@map("deal_stage_proposals")
 }
