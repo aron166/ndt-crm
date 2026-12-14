@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lineAmount, netTotal, quoteTotals, subtotalsByCode, discountError, discountAmount, discountLabel } from "./calc";
+import { lineAmount, netTotal, quoteTotals, subtotalsByCode, discountError, discountAmount, discountLabel, templateQuoteEditError } from "./calc";
 
 describe("lineAmount", () => {
   it("multiplies quantity by unit rate", () => {
@@ -101,6 +101,20 @@ describe("discount", () => {
   it("labels the line with the percent or the plain label", () => {
     expect(discountLabel({ type: "percent", value: 10 })).toBe("Kedvezmény (10%)");
     expect(discountLabel({ type: "amount", value: 5000, label: "Törzsvásárlói kedvezmény" })).toBe("Törzsvásárlói kedvezmény");
+  });
+  it("rejects a label longer than 100 characters (Vanda #222-4)", () => {
+    expect(discountError({ type: "percent", value: 5, label: "x".repeat(101) }, 100000)).not.toBeNull();
+    expect(discountError({ type: "percent", value: 5, label: "x".repeat(100) }, 100000)).toBeNull();
+  });
+  it("lead-offer quotes take no discount or unchecked line (Vanda #222-1)", () => {
+    expect(templateQuoteEditError("demo", { discount: { type: "percent", value: 5 }, lines: [] })).not.toBeNull();
+    expect(templateQuoteEditError("demo", { discount: null, lines: [{ included: false }] })).not.toBeNull();
+    expect(templateQuoteEditError("demo", { discount: null, lines: [{ included: true }, {}] })).toBeNull();
+    expect(templateQuoteEditError(null, { discount: { type: "percent", value: 5 }, lines: [{ included: false }] })).toBeNull();
+  });
+  it("subtotalsByCode skips unchecked lines (Vanda #222-7)", () => {
+    expect(subtotalsByCode([{ costCode: "KID", quantity: 1, unitRate: 100 }, { costCode: "KID", quantity: 1, unitRate: 50, included: false }]))
+      .toEqual([{ code: "KID", amount: 100 }]);
   });
   it("an old quote with a negative line totals as before", () => {
     expect(quoteTotals([{ quantity: 1, unitRate: 100000 }, { description: "Kedvezmény", quantity: 1, unitRate: -10000 }], 27))
