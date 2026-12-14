@@ -3,6 +3,7 @@ import Link from "next/link";
 import { serializeDates } from "@/lib/serialize";
 import { getLeadStatuses, getScriptVariants } from "@/lib/leads/queries";
 import { LeadsKanban } from "./LeadsKanban";
+import { CreateLeadButton } from "./CreateLeadButton";
 import { Settings2 } from "lucide-react";
 import { getLeadExtras } from "@/lib/leads/board";
 import { firstContactByLead } from "@/lib/leads/first-contact-query";
@@ -255,6 +256,7 @@ export default async function LeadsPage({
         owner: { current: ownerParam, users },
         actions: (
           <div className="flex flex-wrap items-center gap-2">
+            <CreateLeadButton />
             {TierFilter}
             {SideFilter}
             <Link href="/leads/setup" className="btn sm" style={{ gap: 6 }}>
