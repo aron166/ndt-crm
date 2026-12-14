@@ -3,12 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Trash2, Plus, FileText, ArrowLeft, Check, AlertTriangle } from "lucide-react";
+import { Trash2, Plus, FileText, ArrowLeft, Check, AlertTriangle, ChevronUp, ChevronDown } from "lucide-react";
 import type { QuoteDTO } from "@/app/actions/quotes";
 import { updateQuote, setQuoteStatus, deleteQuote } from "@/app/actions/quotes";
 import type { CostRateEntry } from "@/app/actions/cost-rates";
 import { COST_CODES, costCodeUnitHint } from "@/lib/tasks/costing";
-import { quoteTotals, lineAmount } from "@/lib/quotes/calc";
+import { quoteTotals, lineAmount, discountError, discountLabel, type QuoteDiscount } from "@/lib/quotes/calc";
 import { QUOTE_STATUS_META, type QuoteStatus } from "@/lib/quotes/status";
 import { formatHUF, formatDate } from "@/lib/utils";
 import { PageHeader } from "@/components/astryx/PageHeader";
@@ -21,6 +21,7 @@ interface EditableLine {
   quantity: string;
   unit: string;
   unitRate: string;
+  included: boolean;
 }
 
 const toEditable = (q: QuoteDTO): EditableLine[] =>
@@ -30,6 +31,7 @@ const toEditable = (q: QuoteDTO): EditableLine[] =>
     quantity: i.quantity != null ? String(i.quantity) : "",
     unit: i.unit ?? "",
     unitRate: i.unitRate != null ? String(i.unitRate) : "",
+    included: i.included,
   }));
 
 const numOrNull = (s: string): number | null => {
@@ -66,10 +68,22 @@ export function QuoteBuilderClient({
   const [notes, setNotes] = useState(quote.notes ?? "");
   const [lines, setLines] = useState<EditableLine[]>(toEditable(quote));
 
-  const linesForCalc = lines.map((l) => ({ quantity: numOrNull(l.quantity), unitRate: numOrNull(l.unitRate) }));
-  const totals = quoteTotals(linesForCalc, Number(vatRate.replace(",", ".")) || 0);
+  const [discType, setDiscType] = useState<"none" | "percent" | "amount">(quote.discount?.type ?? "none");
+  const [discValue, setDiscValue] = useState(quote.discount ? String(quote.discount.value) : "");
+  const [discLabel, setDiscLabel] = useState(quote.discount?.label ?? "");
 
-  function setLine(idx: number, key: keyof EditableLine, value: string) {
+  const discount: QuoteDiscount | null =
+    discType === "none" || numOrNull(discValue) == null
+      ? null
+      : { type: discType, value: numOrNull(discValue) as number, label: discLabel.trim() || null };
+
+  const linesForCalc = lines.map((l) => ({ quantity: numOrNull(l.quantity), unitRate: numOrNull(l.unitRate), included: l.included }));
+  const vatNum = Number(vatRate.replace(",", ".")) || 0;
+  const subtotalOnly = quoteTotals(linesForCalc, vatNum);
+  const totals = quoteTotals(linesForCalc, vatNum, discount);
+  const discErr = discount ? discountError(discount, subtotalOnly.subtotal) : null;
+
+  function setLine<K extends keyof EditableLine>(idx: number, key: K, value: EditableLine[K]) {
     setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, [key]: value } : l)));
   }
 
@@ -79,16 +93,34 @@ export function QuoteBuilderClient({
       if (i !== idx) return l;
       const next = { ...l, costCode: code };
       const rate = rates.find((r) => r.code === code);
-      if (rate) {
-        if (!l.unit.trim() && rate.unit) next.unit = rate.unit;
-        if (!l.unitRate.trim() && rate.unitRate != null) next.unitRate = String(rate.unitRate);
-      }
+      const cc = COST_CODES.find((c) => c.value === code);
+      if (cc && !l.description.trim()) next.description = cc.quoteName;
+      if (!l.unit.trim()) next.unit = rate?.unit || costCodeUnitHint(code);
+      if (rate && !l.unitRate.trim() && rate.unitRate != null) next.unitRate = String(rate.unitRate);
       return next;
     }));
   }
 
+  function addCoded(code: string) {
+    const cc = COST_CODES.find((c) => c.value === code);
+    if (!cc) return;
+    const rate = rates.find((r) => r.code === code);
+    setLines((ls) => [...ls, {
+      costCode: code, description: cc.quoteName, quantity: "1",
+      unit: rate?.unit ?? cc.unitHint, unitRate: rate?.unitRate != null ? String(rate.unitRate) : "", included: true,
+    }]);
+  }
   function addLine() {
-    setLines((ls) => [...ls, { costCode: "", description: "", quantity: "", unit: "", unitRate: "" }]);
+    setLines((ls) => [...ls, { costCode: "", description: "", quantity: "", unit: "", unitRate: "", included: true }]);
+  }
+  function moveLine(idx: number, dir: -1 | 1) {
+    setLines((ls) => {
+      const j = idx + dir;
+      if (j < 0 || j >= ls.length) return ls;
+      const n = [...ls];
+      [n[idx], n[j]] = [n[j], n[idx]];
+      return n;
+    });
   }
   function removeLine(idx: number) {
     setLines((ls) => ls.filter((_, i) => i !== idx));
@@ -98,6 +130,7 @@ export function QuoteBuilderClient({
     setMsg(null);
     const rate = Number(vatRate.replace(",", "."));
     if (!Number.isFinite(rate) || rate < 0) { setMsg({ ok: false, text: "Érvénytelen ÁFA-kulcs" }); return; }
+    if (discErr) { setMsg({ ok: false, text: discErr }); return; }
     startTransition(async () => {
       const res = await updateQuote(quote.id, {
         companyId: quote.companyId,
@@ -108,7 +141,9 @@ export function QuoteBuilderClient({
         vatRate: rate,
         validUntil: validUntil || null,
         notes,
+        discount,
         lines: lines.map((l) => ({
+          included: l.included,
           costCode: l.costCode || null,
           description: l.description,
           quantity: numOrNull(l.quantity),
@@ -201,23 +236,32 @@ export function QuoteBuilderClient({
 
       {/* Line items */}
       <div className={boxCls}>
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className={k.h2} style={{ fontSize: 16 }}>Tételek</h2>
-          <button className={k.btn} onClick={addLine}><Plus className="size-3.5" /> Sor</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select className={q.input} style={{ width: 220 }} value="" aria-label="Tétel hozzáadása" onChange={(e) => addCoded(e.target.value)}>
+              <option value="">Tétel hozzáadása</option>
+              {COST_CODES.map((c) => <option key={c.value} value={c.value}>{c.quoteName}</option>)}
+            </select>
+            <button className={k.btn} onClick={addLine}><Plus className="size-3.5" /> Egyedi tétel</button>
+          </div>
         </div>
 
         <div className={k.tableWrap}>
           <table className={k.table} style={{ minWidth: 760 }}>
             <thead>
               <tr>
-                {["Kód", "Megnevezés", "Menny.", "Egység", "Egységár", "Összeg", ""].map((h, i) => (
-                  <th key={i} style={{ textAlign: i >= 2 && i <= 5 ? "right" : "left" }}>{h}</th>
+                {["", "Kód", "Megnevezés", "Menny.", "Egység", "Egységár", "Összeg", ""].map((h, i) => (
+                  <th key={i} style={{ textAlign: i >= 3 && i <= 6 ? "right" : "left" }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {lines.map((l, idx) => (
-                <tr key={idx}>
+                <tr key={idx} style={l.included ? undefined : { opacity: 0.5 }}>
+                  <td style={{ width: 36 }}>
+                    <input type="checkbox" checked={l.included} aria-label="Szerepel az ajánlatban" onChange={(e) => setLine(idx, "included", e.target.checked)} />
+                  </td>
                   <td style={{ width: 110 }}>
                     <select className={q.input} value={l.costCode} onChange={(e) => setCostCode(idx, e.target.value)}>
                       <option value="">-</option>
@@ -239,7 +283,13 @@ export function QuoteBuilderClient({
                   <td className={q.numCell} style={{ width: 110, whiteSpace: "nowrap" }}>
                     {formatHUF(lineAmount({ quantity: numOrNull(l.quantity), unitRate: numOrNull(l.unitRate) }))}
                   </td>
-                  <td style={{ width: 48 }}>
+                  <td style={{ width: 130, whiteSpace: "nowrap" }}>
+                    <button type="button" onClick={() => moveLine(idx, -1)} disabled={idx === 0} className={`${k.btn} ${k.btnIcon}`} title="Feljebb" aria-label="Feljebb">
+                      <ChevronUp className="size-3.5" />
+                    </button>
+                    <button type="button" onClick={() => moveLine(idx, 1)} disabled={idx === lines.length - 1} className={`${k.btn} ${k.btnIcon}`} title="Lejjebb" aria-label="Lejjebb">
+                      <ChevronDown className="size-3.5" />
+                    </button>
                     <button type="button" onClick={() => removeLine(idx)} className={`${k.btn} ${k.btnIcon}`} title="Sor törlése" aria-label="Sor törlése" /* PROPOSAL copy */>
                       <Trash2 className="size-3.5" />
                     </button>
@@ -247,7 +297,7 @@ export function QuoteBuilderClient({
                 </tr>
               ))}
               {lines.length === 0 && (
-                <tr><td colSpan={7} style={{ padding: "16px 6px", textAlign: "center", color: "var(--ui-text-muted)" }}>Nincs tétel: adj hozzá sort.</td></tr>
+                <tr><td colSpan={8} style={{ padding: "16px 6px", textAlign: "center", color: "var(--ui-text-muted)" }}>Nincs tétel: adj hozzá sort.</td></tr>
               )}
             </tbody>
           </table>
@@ -255,7 +305,32 @@ export function QuoteBuilderClient({
 
         {/* Totals */}
         <div className="flex justify-end mt-4">
-          <div style={{ width: 280, fontVariantNumeric: "tabular-nums" }}>
+          <div style={{ width: "100%", maxWidth: 320, fontVariantNumeric: "tabular-nums" }}>
+            {/* PROPOSAL copy */}
+            <div className="flex flex-wrap items-center gap-2 pb-2">
+              <select className={q.input} style={{ flex: "1 1 140px" }} aria-label="Kedvezmény típusa" value={discType} onChange={(e) => setDiscType(e.target.value as "none" | "percent" | "amount")}>
+                <option value="none">Nincs</option>
+                <option value="percent">Százalék (%)</option>
+                <option value="amount">Összeg (Ft)</option>
+              </select>
+              {discType !== "none" && (
+                <>
+                  <input type="number" inputMode="decimal" step="any" min={0} className={`${q.input} ${q.numCell}`} style={{ flex: "1 1 80px" }}
+                    aria-label="Kedvezmény értéke" value={discValue} onChange={(e) => setDiscValue(e.target.value)} />
+                  <input className={q.input} style={{ flex: "1 1 100%" }} aria-label="Felirat a dokumentumon" placeholder="Kedvezmény"
+                    value={discLabel} onChange={(e) => setDiscLabel(e.target.value)} />
+                </>
+              )}
+            </div>
+            {discErr && <div role="alert" style={{ fontSize: 13, color: "var(--ui-danger-text)", paddingBottom: 8 }}>{discErr}</div>}
+            <div className="flex justify-between py-1" style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>
+              <span>Részösszeg</span><span>{formatHUF(totals.subtotal)}</span>
+            </div>
+            {totals.discount > 0 && discount && (
+              <div className="flex justify-between py-1" style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>
+                <span>{discountLabel(discount)}</span><span>{formatHUF(-totals.discount)}</span>
+              </div>
+            )}
             <div className="flex justify-between py-1" style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>
               <span>Nettó összesen</span><span>{formatHUF(totals.net)}</span>
             </div>
