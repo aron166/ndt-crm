@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lineAmount, netTotal, quoteTotals, subtotalsByCode } from "./calc";
+import { lineAmount, netTotal, quoteTotals, subtotalsByCode, discountError, discountAmount, discountLabel, templateQuoteEditError } from "./calc";
 
 describe("lineAmount", () => {
   it("multiplies quantity by unit rate", () => {
@@ -32,7 +32,7 @@ describe("netTotal", () => {
 describe("quoteTotals", () => {
   it("applies the Hungarian 27% VAT", () => {
     const t = quoteTotals([{ quantity: 1, unitRate: 100000 }], 27);
-    expect(t).toEqual({ net: 100000, vat: 27000, gross: 127000 });
+    expect(t).toEqual({ subtotal: 100000, discount: 0, net: 100000, vat: 27000, gross: 127000 });
   });
   it("rounds VAT to whole HUF", () => {
     const t = quoteTotals([{ quantity: 1, unitRate: 333 }], 27);
@@ -61,5 +61,63 @@ describe("subtotalsByCode", () => {
     expect(subtotalsByCode([{ description: "x", quantity: 1, unitRate: 100 }])).toEqual([
       { code: "", amount: 100 },
     ]);
+  });
+});
+
+describe("line choice (included flag)", () => {
+  it("an unchecked line does not count", () => {
+    expect(netTotal([
+      { quantity: 1, unitRate: 20000 },
+      { quantity: 1, unitRate: 5000, included: false },
+    ])).toBe(20000);
+  });
+  it("a custom line without cost code counts", () => {
+    expect(quoteTotals([{ costCode: "KID", quantity: 10, unitRate: 200 }, { description: "Egyedi", quantity: 2, unitRate: 1500 }], 27).net).toBe(5000);
+  });
+});
+
+describe("discount", () => {
+  const lines = [{ quantity: 1, unitRate: 100000 }];
+  it("percent discount lowers the net, VAT on the discounted net", () => {
+    expect(quoteTotals(lines, 27, { type: "percent", value: 10 })).toEqual({ subtotal: 100000, discount: 10000, net: 90000, vat: 24300, gross: 114300 });
+  });
+  it("fixed forint discount", () => {
+    expect(quoteTotals(lines, 27, { type: "amount", value: 25000 })).toEqual({ subtotal: 100000, discount: 25000, net: 75000, vat: 20250, gross: 95250 });
+  });
+  it("rejects negative, over 100 percent, over the net", () => {
+    expect(discountError({ type: "percent", value: -1 }, 100000)).not.toBeNull();
+    expect(discountError({ type: "amount", value: -1 }, 100000)).not.toBeNull();
+    expect(discountError({ type: "percent", value: 101 }, 100000)).not.toBeNull();
+    expect(discountError({ type: "amount", value: 100001 }, 100000)).not.toBeNull();
+    expect(discountError({ type: "amount", value: Number.NaN }, 100000)).not.toBeNull();
+    expect(discountError({ type: "percent", value: 100 }, 100000)).toBeNull();
+    expect(discountError({ type: "amount", value: 100000 }, 100000)).toBeNull();
+    expect(discountError(null, 100000)).toBeNull();
+  });
+  it("totals never go below 0 (amount clamped to the net)", () => {
+    expect(discountAmount({ type: "amount", value: 500000 }, 100000)).toBe(100000);
+    expect(quoteTotals(lines, 27, { type: "amount", value: 500000 }).gross).toBe(0);
+  });
+  it("labels the line with the percent or the plain label", () => {
+    expect(discountLabel({ type: "percent", value: 10 })).toBe("Kedvezmény (10%)");
+    expect(discountLabel({ type: "amount", value: 5000, label: "Törzsvásárlói kedvezmény" })).toBe("Törzsvásárlói kedvezmény");
+  });
+  it("rejects a label longer than 100 characters (Vanda #222-4)", () => {
+    expect(discountError({ type: "percent", value: 5, label: "x".repeat(101) }, 100000)).not.toBeNull();
+    expect(discountError({ type: "percent", value: 5, label: "x".repeat(100) }, 100000)).toBeNull();
+  });
+  it("lead-offer quotes take no discount or unchecked line (Vanda #222-1)", () => {
+    expect(templateQuoteEditError("demo", { discount: { type: "percent", value: 5 }, lines: [] })).not.toBeNull();
+    expect(templateQuoteEditError("demo", { discount: null, lines: [{ included: false }] })).not.toBeNull();
+    expect(templateQuoteEditError("demo", { discount: null, lines: [{ included: true }, {}] })).toBeNull();
+    expect(templateQuoteEditError(null, { discount: { type: "percent", value: 5 }, lines: [{ included: false }] })).toBeNull();
+  });
+  it("subtotalsByCode skips unchecked lines (Vanda #222-7)", () => {
+    expect(subtotalsByCode([{ costCode: "KID", quantity: 1, unitRate: 100 }, { costCode: "KID", quantity: 1, unitRate: 50, included: false }]))
+      .toEqual([{ code: "KID", amount: 100 }]);
+  });
+  it("an old quote with a negative line totals as before", () => {
+    expect(quoteTotals([{ quantity: 1, unitRate: 100000 }, { description: "Kedvezmény", quantity: 1, unitRate: -10000 }], 27))
+      .toEqual({ subtotal: 90000, discount: 0, net: 90000, vat: 24300, gross: 114300 });
   });
 });
