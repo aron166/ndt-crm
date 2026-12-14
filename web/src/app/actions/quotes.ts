@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
-import { quoteTotals, lineAmount, netTotal, discountError, type QuoteDiscount } from "@/lib/quotes/calc";
+import { quoteTotals, lineAmount, netTotal, discountError, templateQuoteEditError, type QuoteDiscount } from "@/lib/quotes/calc";
 import { readQuoteMeta } from "@/lib/quotes/document";
 import { nextQuoteNumber } from "@/lib/quotes/number";
 import { QUOTE_STATUSES, type QuoteStatus } from "@/lib/quotes/status";
@@ -145,6 +145,7 @@ function toDTO(q: {
   sentAt: Date | null; acceptedAt: Date | null; createdAt: Date; updatedAt: Date;
   items: Array<{ costCode: string | null; description: string; quantity: unknown; unit: string | null; unitRate: unknown; amount: unknown }>;
 }): QuoteDTO {
+  const qm = readQuoteMeta(q.meta);
   return {
     id: q.id,
     companyId: q.companyId,
@@ -167,7 +168,7 @@ function toDTO(q: {
     acceptedAt: q.acceptedAt,
     createdAt: q.createdAt,
     updatedAt: q.updatedAt,
-    discount: readQuoteMeta(q.meta).discount,
+    discount: qm.discount,
     items: q.items.map((i, idx) => ({
       costCode: i.costCode,
       description: i.description,
@@ -175,7 +176,7 @@ function toDTO(q: {
       unit: i.unit,
       unitRate: i.unitRate != null ? num(i.unitRate) : null,
       amount: num(i.amount),
-      included: !readQuoteMeta(q.meta).excluded.includes(idx),
+      included: !qm.excluded.includes(idx),
     })),
   };
 }
@@ -296,9 +297,11 @@ export async function updateQuote(
 
   const existing = await db.quote.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { id: true, grossAmount: true, meta: true },
+    select: { id: true, grossAmount: true, meta: true, template: true },
   });
   if (!existing) return { error: "Árajánlat nem található" };
+  const tplErr = templateQuoteEditError(existing.template, input);
+  if (tplErr) return { error: tplErr };
   const linkErr = await linkedIdError(input);
   if (linkErr) return { error: linkErr };
 

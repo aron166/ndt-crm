@@ -81,7 +81,9 @@ export function QuoteBuilderClient({
   const vatNum = Number(vatRate.replace(",", ".")) || 0;
   const subtotalOnly = quoteTotals(linesForCalc, vatNum);
   const totals = quoteTotals(linesForCalc, vatNum, discount);
-  const discErr = discount ? discountError(discount, subtotalOnly.subtotal) : null;
+  const discErr = discType !== "none" && numOrNull(discValue) == null
+    ? "Adja meg a kedvezmény értékét."
+    : discount ? discountError(discount, subtotalOnly.subtotal) : null;
 
   function setLine<K extends keyof EditableLine>(idx: number, key: K, value: EditableLine[K]) {
     setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, [key]: value } : l)));

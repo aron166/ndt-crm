@@ -52,9 +52,23 @@ export function netTotal(lines: ReadonlyArray<QuoteLineInput>): number {
 /** Hungarian error for an invalid discount against the pre-discount net, else null. PROPOSAL copy. */
 export function discountError(d: QuoteDiscount | null | undefined, subtotal: number): string | null {
   if (!d) return null;
+  if ((d.label?.length ?? 0) > 100) return "A kedvezmény felirata legfeljebb 100 karakter lehet.";
   if (!Number.isFinite(d.value) || d.value < 0) return "A kedvezmény nem lehet negatív.";
   if (d.type === "percent" && d.value > 100) return "A kedvezmény legfeljebb 100% lehet.";
   if (d.type === "amount" && d.value > Math.max(0, subtotal)) return "A kedvezmény nem lehet nagyobb a nettó összegnél.";
+  return null;
+}
+
+/**
+ * Lead-generated offers (template set) render from lib/offers/pdf.tsx, which knows no discount or
+ * unchecked line; refusing both here keeps their stored totals equal to their PDF (Vanda #222-1).
+ */
+export function templateQuoteEditError(
+  template: string | null,
+  input: { discount?: QuoteDiscount | null; lines: ReadonlyArray<{ included?: boolean | null }> },
+): string | null {
+  if (!template) return null;
+  if (input.discount || input.lines.some((l) => l.included === false)) return "Leadből készült ajánlaton nem adható kedvezmény, és tétel sem kapcsolható ki.";
   return null;
 }
 
@@ -98,6 +112,7 @@ export function subtotalsByCode(
 ): { code: string; amount: number }[] {
   const totals = new Map<string, number>();
   for (const line of lines) {
+    if (line.included === false) continue;
     const code = line.costCode ?? "";
     totals.set(code, (totals.get(code) ?? 0) + lineAmount(line));
   }
