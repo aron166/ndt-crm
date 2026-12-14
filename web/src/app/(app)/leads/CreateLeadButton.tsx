@@ -32,10 +32,16 @@ export function CreateLeadButton() {
     const s = (k: string) => (fd.get(k) as string | null) ?? "";
     setError(null);
     startTransition(async () => {
-      const res = await createLead({
-        name: s("name"), phone: s("phone"), email: s("email"), company: s("company"),
-        source: s("source") as (typeof MANUAL_LEAD_SOURCES)[number], note: s("note"),
-      });
+      let res: Awaited<ReturnType<typeof createLead>>;
+      try {
+        res = await createLead({
+          name: s("name"), phone: s("phone"), email: s("email"), company: s("company"),
+          source: s("source") as (typeof MANUAL_LEAD_SOURCES)[number], note: s("note"),
+        });
+      } catch {
+        // Keep the dialog and what was typed: a dropped connection must not lose the lead.
+        setError("A mentés nem sikerült, próbáld újra."); return;
+      }
       if ("error" in res) { setError(res.error ?? "Hiba"); return; }
       // A known phone or email: saved anyway (as the intake does), but say so before leaving.
       if (res.duplicateOf != null) { setDupe({ leadId: res.leadId, duplicateOf: res.duplicateOf }); return; }
@@ -48,7 +54,7 @@ export function CreateLeadButton() {
     <>
       <Button type="button" size="sm" onClick={() => setOpen(true)}>+ Új lead</Button>
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
-        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Új lead</DialogTitle>
           </DialogHeader>
@@ -64,7 +70,7 @@ export function CreateLeadButton() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 12 }}>
                 <FormField label="Név" required full>
                   <Input name="name" required autoFocus autoComplete="off" />
                 </FormField>

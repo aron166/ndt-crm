@@ -553,7 +553,7 @@ const manualLeadSchema = z.object({
   phone: optText(100),
   email: z.preprocess(blankToUndef, z.string().trim().email("Érvénytelen e-mail-cím.").max(300).optional()),
   company: optText(300),
-  source: z.enum(MANUAL_LEAD_SOURCES).default("telefon"),
+  source: z.preprocess(blankToUndef, z.enum(MANUAL_LEAD_SOURCES).default("telefon")),
   note: optText(2000),
 }).refine((d) => d.phone || d.email, { message: "Telefonszám vagy e-mail-cím megadása kötelező." });
 export type ManualLeadInput = z.input<typeof manualLeadSchema>;
@@ -571,29 +571,36 @@ export async function createLead(input: ManualLeadInput) {
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
   const { name, phone, email, company, source, note } = parsed.data;
 
-  // Ingest makes a new lead even for a known person (it reuses the person by email), so say so.
-  // shortcut: exact phone match only, "+36 30 ..." vs "06 30 ..." slips through; normalise when it bites.
-  const existing = await db.lead.findFirst({
-    where: {
-      tenantId: TENANT_ID,
-      OR: [
-        ...(email ? [{ contact: { email: { equals: email, mode: "insensitive" as const } } }] : []),
-        ...(phone ? [{ contact: { phone } }] : []),
-      ],
-    },
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-  });
-
   // No company typed: the landing's per-person fallback, so private leads never share one company row.
   const intake = leadIntakeSchema.safeParse({
-    company_name: (company || `(érdeklődő) ${name} (${email || phone})`).slice(0, 300),
+    company_name: company || `(érdeklődő) ${name.slice(0, 200)} (${email || phone})`,
     contact_name: name, contact_email: email, contact_phone: phone,
     message: note, source, channel: "manual",
   });
   if (!intake.success) return { error: intake.error.issues[0]?.message ?? "Érvénytelen adat" };
 
+  // Ingest makes a new lead even for a known person (it reuses the person by email), so say so.
+  // Phones compare on the last 9 digits: "+36 30 123 4567", "06 30 123 4567" and "+36301234567" are one number.
+  const phoneTail = phone ? phone.replace(/\D/g, "").slice(-9) : "";
+  const byEmail = email
+    ? await db.lead.findFirst({
+        where: { tenantId: TENANT_ID, contact: { email: { equals: email, mode: "insensitive" } } },
+        orderBy: { createdAt: "desc" }, select: { id: true },
+      })
+    : null;
+  const byPhone = !byEmail && phoneTail.length >= 6
+    ? (await db.$queryRaw<{ id: number }[]>`
+        SELECT l."id" FROM "leads" l JOIN "contacts" c ON c."id" = l."contact_id" AND c."tenant_id" = l."tenant_id"
+         WHERE l."tenant_id" = ${TENANT_ID} AND right(regexp_replace(c."phone", '\\D', '', 'g'), 9) = ${phoneTail}
+         ORDER BY l."created_at" DESC LIMIT 1`)[0] ?? null
+    : null;
+  const existing = byEmail ?? byPhone;
+
   const result = await db.$transaction((tx) => ingestLead(intake.data, { tenantId: TENANT_ID, appSlug: "ndt-crm" }, tx));
+  // The user who took the call owns the lead, so the first-call task is theirs, not the default host's.
+  await db.lead.updateMany({ where: { id: result.leadId, tenantId: TENANT_ID }, data: { assignedToId: ctx.userId } });
+  await audit("lead", result.leadId, "update", { assignedToId: null },
+    { assignedToId: ctx.userId, enteredByUserId: ctx.userId, channel: "manual", source });
   await startLeadLifecycle(TENANT_ID, result.leadId);
   await runAutomations({
     type: "lead_created", tenantId: TENANT_ID, leadId: result.leadId, companyId: result.companyId,
