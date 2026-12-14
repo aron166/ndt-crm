@@ -16,11 +16,13 @@ vi.mock("@/app/actions/persons", () => ({ deletePerson: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: {
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn({ tx: true })),
-    lead: { findFirst: vi.fn() },
+    lead: { findFirst: vi.fn(), updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }));
 
 import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
 import { userLeadCtx } from "@/lib/actor";
 import { runAutomations } from "@/lib/automations/engine";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
@@ -33,11 +35,17 @@ import { createLead } from "./leads";
 type M = ReturnType<typeof vi.fn>;
 const leadFind = (db as unknown as { lead: { findFirst: M } }).lead.findFirst;
 const ingest = ingestLead as unknown as M;
+const leadUpdate = (db as unknown as { lead: { updateMany: M } }).lead.updateMany;
+const queryRaw = (db as unknown as { $queryRaw: M }).$queryRaw;
+/** The bound values of the tagged-template raw phone lookup. */
+const rawValues = () => queryRaw.mock.calls[0].slice(1);
 
 beforeEach(() => {
   vi.clearAllMocks();
   (userLeadCtx as unknown as M).mockResolvedValue({ tenantId: 1, userId: 7, actor: "user" });
   leadFind.mockResolvedValue(null);
+  queryRaw.mockResolvedValue([]);
+  leadUpdate.mockResolvedValue({ count: 1 });
   ingest.mockResolvedValue({
     leadId: 501, deduped: false, draftId: null, tier: null, companyId: 11, personId: 12,
     companyReused: false, personReused: false,
@@ -82,7 +90,30 @@ describe("createLead (manual entry)", () => {
     expect(ingest).not.toHaveBeenCalled();
   });
 
-  it("duplicate phone or email: still created as ingest does, and the existing lead is reported", async () => {
+  it("duplicate phone across formats (+36 vs 06): the existing lead is reported (Vanda #221-2)", async () => {
+    queryRaw.mockResolvedValue([{ id: 43 }]);
+    const res = await createLead({ ...BASE, phone: "06 30 123 4567" });
+    expect(res).toMatchObject({ success: true, duplicateOf: 43 });
+    expect(rawValues()).toEqual([1, "301234567"]);
+    queryRaw.mockClear();
+    await createLead({ ...BASE, phone: "+36 30 123 4567" });
+    expect(rawValues()).toEqual([1, "301234567"]);
+  });
+
+  it("the entering user owns the lead (before the SLA task) and is in the audit log (Vanda #221-1, #221-7)", async () => {
+    await createLead({ ...BASE, phone: "+36 1 000 0000" });
+    expect(leadUpdate).toHaveBeenCalledWith({ where: { id: 501, tenantId: 1 }, data: { assignedToId: 7 } });
+    expect(leadUpdate.mock.invocationCallOrder[0]).toBeLessThan((startLeadLifecycle as unknown as M).mock.invocationCallOrder[0]);
+    expect(audit).toHaveBeenCalledWith("lead", 501, "update", expect.anything(), expect.objectContaining({ assignedToId: 7, enteredByUserId: 7, channel: "manual" }));
+  });
+
+  it("blank source falls back to telefon", async () => {
+    const res = await createLead({ ...BASE, phone: "+36 1 000 0000", source: "" as never });
+    expect(res).toMatchObject({ success: true });
+    expect(ingest.mock.calls[0][0].source).toBe("telefon");
+  });
+
+  it("duplicate email: still created as ingest does, and the existing lead is reported", async () => {
     leadFind.mockResolvedValue({ id: 42 });
     ingest.mockResolvedValue({
       leadId: 502, deduped: false, draftId: null, tier: null, companyId: 11, personId: 12,
@@ -92,8 +123,7 @@ describe("createLead (manual entry)", () => {
     expect(res).toMatchObject({ success: true, leadId: 502, duplicateOf: 42, personReused: true });
     const where = leadFind.mock.calls[0][0].where;
     expect(where.tenantId).toBe(1);
-    expect(JSON.stringify(where.OR)).toContain("teszt@example.invalid");
-    expect(JSON.stringify(where.OR)).toContain("+36 1 000 0000");
+    expect(where.contact.email).toEqual({ equals: "teszt@example.invalid", mode: "insensitive" });
   });
 
   it("never sends: no auto reply, no intro, no form alert, no ping; outbound automations skipped", async () => {
@@ -116,6 +146,7 @@ describe("createLead (manual entry)", () => {
     const res = await createLead({ ...BASE, phone: "+36 1 000 0000" });
     expect(res).toEqual({ error: "Nincs jogosultság" });
     expect(leadFind).not.toHaveBeenCalled();
+    expect(queryRaw).not.toHaveBeenCalled();
     expect(ingest).not.toHaveBeenCalled();
     expect(runAutomations).not.toHaveBeenCalled();
   });
@@ -123,6 +154,6 @@ describe("createLead (manual entry)", () => {
   it("tenant comes from the server, never from the input", async () => {
     await createLead({ ...BASE, phone: "+36 1 000 0000", tenantId: 2 } as never);
     expect(ingest.mock.calls[0][1].tenantId).toBe(1);
-    expect(leadFind.mock.calls[0][0].where.tenantId).toBe(1);
+    expect(rawValues()[0]).toBe(1);
   });
 });
