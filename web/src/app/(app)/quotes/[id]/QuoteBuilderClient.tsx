@@ -107,7 +107,7 @@ export function QuoteBuilderClient({
     const rate = rates.find((r) => r.code === code);
     setLines((ls) => [...ls, {
       costCode: code, description: cc.quoteName, quantity: "1",
-      unit: rate?.unit ?? cc.unitHint, unitRate: rate?.unitRate != null ? String(rate.unitRate) : "", included: true,
+      unit: rate?.unit || cc.unitHint, unitRate: rate?.unitRate != null ? String(rate.unitRate) : "", included: true,
     }]);
   }
   function addLine() {
@@ -308,6 +308,7 @@ export function QuoteBuilderClient({
           <div style={{ width: "100%", maxWidth: 320, fontVariantNumeric: "tabular-nums" }}>
             {/* PROPOSAL copy */}
             <div className="flex flex-wrap items-center gap-2 pb-2">
+              <span style={labelStyle}>Kedvezmény</span>
               <select className={q.input} style={{ flex: "1 1 140px" }} aria-label="Kedvezmény típusa" value={discType} onChange={(e) => setDiscType(e.target.value as "none" | "percent" | "amount")}>
                 <option value="none">Nincs</option>
                 <option value="percent">Százalék (%)</option>
