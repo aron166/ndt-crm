@@ -27,18 +27,18 @@ export function CallbackButton({ leadId }: { leadId: number }) {
       if ("error" in r && r.error) { setMsg({ ok: false, text: r.error }); return; }
       setOpen(false);
       setNote("");
-      setMsg("warning" in r && r.warning ? { ok: false, text: r.warning } : { ok: true, text: "Visszahívás elmentve." });
+      setMsg("warning" in r && r.warning ? { ok: false, text: r.warning } : { ok: true, text: "Hívás beütemezve." });
       router.refresh();
     });
   }
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => { setMsg(null); setOpen(true); }}>Visszahívás</Button>
+      <Button type="button" variant="outline" onClick={() => { setMsg(null); setOpen(true); }}>Hívás ütemezése</Button>
       {msg && !open && <p role="status" aria-live="polite" style={{ color: msg.ok ? "var(--ui-success-text)" : "var(--ui-danger-text)" }}>{msg.text}</p>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Visszahívás ütemezése</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Hívás ütemezése</DialogTitle></DialogHeader>
           <div className="flex flex-col gap-3">
             <FormField label="Nap" required><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
             <FormField label="Időpont" required><Input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></FormField>

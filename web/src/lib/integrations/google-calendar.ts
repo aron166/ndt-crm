@@ -134,7 +134,7 @@ async function deleteEvent(tenantId: number, userId: number, eventId: string, fe
 
 export type EventSync = { ok: true; eventId: string | null } | { warning: string };
 // PROPOSAL copy
-const WARN = "A visszahívás elmentve, de a Google Naptárba nem sikerült beírni.";
+const WARN = "A hívás beütemezve, de a Google Naptárba nem sikerült beírni.";
 
 /**
  * Bring the Google event of a callback task in line with the task: create it when the task is
@@ -142,7 +142,9 @@ const WARN = "A visszahívás elmentve, de a Google Naptárba nem sikerült beí
  * assignee changed, delete it when the task is done, cancelled or undated. Never throws: a
  * calendar failure must not lose or block the task.
  */
-export async function syncCallbackEvent(tenantId: number, taskId: number, fetchImpl: typeof fetch = fetch): Promise<EventSync> {
+export async function syncCallbackEvent(
+  tenantId: number, taskId: number, fetchImpl: typeof fetch = fetch, fallbackUserId: number | null = null,
+): Promise<EventSync> {
   try {
     const task = await db.task.findFirst({
       where: { id: taskId, tenantId },
@@ -156,14 +158,21 @@ export async function syncCallbackEvent(tenantId: number, taskId: number, fetchI
       await db.task.updateMany({ where: { id: task.id, tenantId }, data: { setMembership: tags } });
     };
 
-    if (prev && (!live || prev.userId !== task.assignedToId)) {
+    // Whose calendar: the assignee's when connected; otherwise where the event already is, else the
+    // person who scheduled it (Áron 12-15: his callback on Péter's lead made no event). Moves to the
+    // assignee on the first sync after they connect.
+    const target = live && (await isCalendarConnected(tenantId, task.assignedToId!))
+      ? task.assignedToId! : (prev?.userId ?? fallbackUserId);
+
+    if (prev && (!live || prev.userId !== target)) {
       await deleteEvent(tenantId, prev.userId, prev.eventId, fetchImpl);
       await setTag(null);
       if (!live) return { ok: true, eventId: null };
     }
     if (!live) return { ok: true, eventId: null };
 
-    const token = await accessTokenFor(tenantId, task.assignedToId!, fetchImpl);
+    if (target == null) return { ok: true, eventId: null };
+    const token = await accessTokenFor(tenantId, target, fetchImpl);
     if (!token) return { ok: true, eventId: null };
     const start = task.dueDate!;
     const body = JSON.stringify({
@@ -174,7 +183,7 @@ export async function syncCallbackEvent(tenantId: number, taskId: number, fetchI
       reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 1440 }, { method: "popup", minutes: 15 }] },
     });
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-    const keep = prev && prev.userId === task.assignedToId ? prev : null;
+    const keep = prev && prev.userId === target ? prev : null;
     if (keep) {
       const r = await fetchImpl(`${EVENTS_URL}/${encodeURIComponent(keep.eventId)}`, { method: "PATCH", headers, body });
       if (r.ok) return { ok: true, eventId: keep.eventId };
@@ -183,7 +192,7 @@ export async function syncCallbackEvent(tenantId: number, taskId: number, fetchI
     const r = await fetchImpl(EVENTS_URL, { method: "POST", headers, body });
     if (!r.ok) throw new Error(`google event create ${r.status}`);
     const id = ((await r.json()) as { id: string }).id;
-    await setTag(`${EVENT_TAG}${task.assignedToId}:${id}`);
+    await setTag(`${EVENT_TAG}${target}:${id}`);
     return { ok: true, eventId: id };
   } catch (err) {
     reportError("gcal.syncCallbackEvent", err, { taskId });

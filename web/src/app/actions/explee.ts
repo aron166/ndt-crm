@@ -38,7 +38,7 @@ export async function runExpleeSync() {
   if (userId == null) return { error: NOT_A_CRM_USER };
   if (!(await isAdmin(userId))) return { error: "Csak admin indíthatja a szinkront." };
   try {
-    const r = await syncExplee(TENANT_ID);
+    const r = await syncExplee(TENANT_ID, fetch, true);
     if ("error" in r) return { error: r.error };
     revalidatePath("/leads");
     return {

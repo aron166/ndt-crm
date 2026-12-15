@@ -12,7 +12,7 @@ export async function scheduleLeadCallback(leadId: number, input: CallbackInput)
   const { userId } = await getActor(TENANT_ID);
   if (userId == null) return { error: NOT_A_CRM_USER };
   if (!Number.isInteger(leadId)) return { error: "Lead nem található" };
-  const r = await scheduleCallback(TENANT_ID, leadId, input);
+  const r = await scheduleCallback(TENANT_ID, leadId, input, fetch, userId);
   if ("error" in r) return { error: r.error };
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads");

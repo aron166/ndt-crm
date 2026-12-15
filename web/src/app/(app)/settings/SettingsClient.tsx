@@ -39,7 +39,7 @@ const INTEGRATIONS: Integration[] = [
   {
     slug: "google_calendar",
     name: "Google Calendar",
-    description: "A visszahívások eseményként bekerülnek a felelős saját Google Naptárába, emlékeztetővel.",
+    description: "Az ütemezett hívások eseményként bekerülnek a felelős Google Naptárába, emlékeztetővel. Ha a felelős még nem kapcsolta össze a naptárát, annak a naptárába kerül, aki a hívást beütemezte.",
     category: "Naptár",
     available: true,
     docsUrl: "https://console.cloud.google.com/apis/credentials",
