@@ -63,7 +63,8 @@ export async function syncExplee(
   if (!creds) return { error: "Az Explee nincs bekötve, vagy az API kulcs nem jó." };
   const startedAt = new Date().toISOString();
   const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
-  const since = full ? EXPLEE_FIRST_SINCE : ((tenant?.settings as Record<string, unknown> | null)?.[LAST_SYNC_KEY] as string | undefined) ?? EXPLEE_FIRST_SINCE);
+  const stored = (tenant?.settings as Record<string, unknown> | null)?.[LAST_SYNC_KEY] as string | undefined;
+  const since = full ? EXPLEE_FIRST_SINCE : (stored ?? EXPLEE_FIRST_SINCE);
 
   const client = expleeClient(creds.apiKey, fetchImpl);
   const { campaigns } = await client.get<{ campaigns: { id: number; name?: string | null }[] }>(
