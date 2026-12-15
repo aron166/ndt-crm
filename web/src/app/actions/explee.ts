@@ -11,10 +11,16 @@ const TENANT_ID = 1;
 
 // PROPOSAL copy (all Hungarian strings in this file)
 
+async function isAdmin(userId: number): Promise<boolean> {
+  const me = await db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { role: true } });
+  return me?.role === "admin";
+}
+
 /** Teszt: one read (campaign list) with the stored key. */
 export async function testExpleeConnection() {
   const { userId } = await getActor(TENANT_ID);
   if (userId == null) return { error: NOT_A_CRM_USER };
+  if (!(await isAdmin(userId))) return { error: "Csak admin használhatja." };
   const creds = await getExpleeCreds(TENANT_ID);
   if (!creds) return { error: "Nincs mentett Explee API kulcs vagy projekt azonosító." };
   try {
@@ -30,8 +36,7 @@ export async function testExpleeConnection() {
 export async function runExpleeSync() {
   const { userId } = await getActor(TENANT_ID);
   if (userId == null) return { error: NOT_A_CRM_USER };
-  const me = await db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { role: true } });
-  if (me?.role !== "admin") return { error: "Csak admin indíthatja a szinkront." };
+  if (!(await isAdmin(userId))) return { error: "Csak admin indíthatja a szinkront." };
   try {
     const r = await syncExplee(TENANT_ID);
     if ("error" in r) return { error: r.error };

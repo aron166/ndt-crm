@@ -1,6 +1,9 @@
 import { syncExplee } from "@/lib/leads/explee-sync";
 import { reportError } from "@/lib/report-error";
 
+// One GET per replied contact, serially: give it the same headroom as reply-intake.
+export const maxDuration = 60;
+
 // Daily Explee reply import (web/vercel.json). Same gate as the other crons:
 // Vercel sends `Authorization: Bearer <CRON_SECRET>`, anything else is refused.
 // Read-only against Explee; see lib/leads/explee-sync.ts.

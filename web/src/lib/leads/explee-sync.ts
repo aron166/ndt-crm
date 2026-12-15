@@ -9,7 +9,7 @@ import { changeLeadStatus, type LeadCtx } from "./service";
 import { ingestLead, appThreadKey } from "./ingest";
 import { leadIntakeSchema } from "./schema";
 import {
-  expleeClient, getExpleeCreds, getAllPages,
+  expleeClient, getExpleeCreds, getAllPages, ExpleeError,
   type ExpleeHotLead, type ExpleeInboxContact, type ExpleeThread,
 } from "@/lib/integrations/explee";
 
@@ -80,7 +80,10 @@ export async function syncExplee(
 
   for (const [key, item] of todo) {
     try {
-      const t = await client.get<ExpleeThread>(`/autogtm/campaigns/${item.campaignId}/inbox/${encodeURIComponent(item.personId)}`);
+      // A thread Explee no longer has (erased person, deleted campaign) is skipped, not retried forever.
+      const t = await client.get<ExpleeThread>(`/autogtm/campaigns/${item.campaignId}/inbox/${encodeURIComponent(item.personId)}`)
+        .catch((e) => { if (e instanceof ExpleeError && (e.status === 404 || e.status === 410)) return null; throw e; });
+      if (!t) { res.skipped++; continue; }
       const intent = t.latest_intent ?? item.intent;
       if (t.erased || (intent && NOT_A_REPLY.has(intent))) { res.skipped++; continue; }
       const p = t.lead ?? {};
@@ -96,7 +99,7 @@ export async function syncExplee(
 
       // Match: our own earlier sync (Explee key), then any lead with this e-mail, else a new lead.
       const threadKey = appThreadKey(EXPLEE_APP, `idem~${key}`);
-      const select = { id: true, companyId: true, customFields: true, outcome: true, contact: { select: { personId: true } } } as const;
+      const select = { id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true, contact: { select: { personId: true } } } as const;
       let lead = await db.lead.findFirst({ where: { tenantId, threadKey }, select });
       if (!lead && email) {
         lead = await db.lead.findFirst({
@@ -144,16 +147,18 @@ export async function syncExplee(
       if (rows.length) res.messages += (await db.interaction.createMany({ data: rows, skipDuplicates: true })).count;
 
       if (negative) {
-        if (lead?.outcome !== "lost") {
-          const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
-          if ("error" in r) reportError("explee.sync.lost", new Error(r.error), { leadId });
-        }
+        // Suppression first: it is the compliance write, the lost close is the convenience.
         if (intent === "unsubscribe" && email) {
           await db.suppression.upsert({
             where: { tenantId_email: { tenantId, email: email.toLowerCase() } },
             update: {},
             create: { tenantId, email: email.toLowerCase(), requestedAt: new Date(), channel: "email", source: EXPLEE_APP, note: "Explee: leiratkozás" },
           });
+        }
+        // Only an open, unconverted lead is closed: a won customer answering a cold mail stays won.
+        if (isNew || (lead?.outcome === "open" && !lead.convertedDealId)) {
+          const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
+          if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);
         }
       } else if (isNew) {
         // Same internal effects as a manual lead: SLA call task, lead_created rules minus anything outbound.
