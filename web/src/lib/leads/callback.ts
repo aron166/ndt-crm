@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { resolveDemoHost } from "@/lib/booking/queries";
 import { atBudapest, budapestParts } from "./lifecycle";
+import { LIFECYCLE_TASK_TAG } from "./service";
 import { appBaseUrl, syncCallbackEvent, CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 
 // Visszahívás (Áron 2026-12-15): one open callback task per lead, carrying everything the
@@ -13,6 +14,7 @@ const OPEN = ["created", "in_progress"];
 
 export async function scheduleCallback(
   tenantId: number, leadId: number, input: CallbackInput, fetchImpl: typeof fetch = fetch,
+  scheduledById: number | null = null,
 ): Promise<{ taskId: number; warning: string | null } | { error: string }> {
   const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.date ?? "");
   const tm = /^(\d{2}):(\d{2})$/.exec(input.time ?? "");
@@ -23,7 +25,7 @@ export async function scheduleCallback(
   if (!back || back.y !== +dm[1] || back.m !== +dm[2] || back.d !== +dm[3] || back.h !== +tm[1] || back.min !== +tm[2]) {
     return { error: "Érvénytelen időpont." };
   }
-  if (due.getTime() <= Date.now()) return { error: "A visszahívás időpontja a jövőben legyen." };
+  if (due.getTime() <= Date.now()) return { error: "A hívás időpontja a jövőben legyen." };
   const note = (input.note ?? "").trim().slice(0, 2000);
 
   const lead = await db.lead.findFirst({
@@ -54,7 +56,7 @@ export async function scheduleCallback(
     note && `Megjegyzés: ${note}`,
     `Lead: ${appBaseUrl()}/leads/${lead.id}`,
   ].filter(Boolean).join("\n");
-  const title = `Visszahívás: ${[who, company].filter(Boolean).join(", ") || `Lead #${lead.id}`}`;
+  const title = `Ütemezett hívás: ${[who, company].filter(Boolean).join(", ") || `Lead #${lead.id}`}`;
   const assignedToId = lead.assignedToId ?? (await resolveDemoHost(tenantId, "peter"));
 
   // One open callback per lead: a second one reschedules the first (no duplicate tasks).
@@ -80,6 +82,14 @@ export async function scheduleCallback(
     audit("task", taskId, "create", null, { title, leadId, dueDate: due.toISOString(), callback: true });
   }
 
-  const ev = await syncCallbackEvent(tenantId, taskId, fetchImpl);
+  // The asked-for date replaces the automatic first-call deadline (Áron 12-15: a lead who wrote
+  // "call me in January" still showed "Első hívás (SLA)"): cancel that task, point the lead at the date.
+  await db.task.updateMany({
+    where: { tenantId, leadId, status: { in: OPEN }, setMembership: { has: LIFECYCLE_TASK_TAG } },
+    data: { status: "cancelled" },
+  });
+  await db.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: "Ütemezett hívás", nextDue: due } });
+
+  const ev = await syncCallbackEvent(tenantId, taskId, fetchImpl, scheduledById);
   return { taskId, warning: "warning" in ev ? ev.warning : null };
 }

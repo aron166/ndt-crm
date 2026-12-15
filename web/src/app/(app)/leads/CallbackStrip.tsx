@@ -22,8 +22,8 @@ export async function CallbackStrip({ userId }: { userId: number | null }) {
   const fmt = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   // PROPOSAL copy
   return (
-    <section className="card" aria-label="Esedékes visszahívások" style={{ marginBlockEnd: 12 }}>
-      <strong>Esedékes visszahívások ({rows.length})</strong>
+    <section className="card" aria-label="Esedékes ütemezett hívások" style={{ marginBlockEnd: 12 }}>
+      <strong>Esedékes ütemezett hívások ({rows.length})</strong>
       <ul>
         {rows.map((t) => (
           <li key={t.id}>

@@ -8,9 +8,10 @@ vi.mock("@/lib/booking/queries", () => ({ resolveDemoHost: vi.fn().mockResolvedV
 vi.mock("@/lib/crypto", () => ({
   encrypt: (v: string) => `enc:${v}`, decrypt: (v: string) => v.replace(/^enc:/, ""), isEncrypted: (v: string) => v.startsWith("enc:"),
 }));
+vi.mock("./service", () => ({ LIFECYCLE_TASK_TAG: "w2_lifecycle" }));
 vi.mock("@/lib/db", () => ({
   db: {
-    lead: { findFirst: vi.fn() },
+    lead: { findFirst: vi.fn(), updateMany: vi.fn() },
     interaction: { findFirst: vi.fn() },
     task: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
     integrationCredential: { findUnique: vi.fn() },
@@ -61,10 +62,15 @@ beforeEach(() => {
   d.interaction.findFirst.mockResolvedValue({ notes: "Árajánlatot kért a jövő hétre", occurredAt: new Date("2026-12-10T10:00:00Z"), type: "call" });
   d.task.findFirst.mockImplementation(async (a: { where: { id?: number } }) => (a.where.id != null ? row : null));
   d.task.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => { row = { id: 900, ...data }; return { id: 900 }; });
-  d.task.updateMany.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => { row = { ...row!, ...data }; return { count: 1 }; });
+  d.task.updateMany.mockImplementation(async ({ where, data }: { where: { setMembership?: { has?: string } }; data: Record<string, unknown> }) => {
+    if (where.setMembership?.has === "w2_lifecycle") { slaCancelled.push(data); return { count: 1 }; } // the automatic first-call task, not `row`
+    row = { ...row!, ...data }; return { count: 1 };
+  });
+  slaCancelled.length = 0;
   connected(true);
 });
 
+const slaCancelled: Record<string, unknown>[] = [];
 const input = { date: "2099-12-20", time: "10:30", note: "Kérdezze meg a határidőt" };
 
 describe("scheduleCallback", () => {
@@ -81,12 +87,31 @@ describe("scheduleCallback", () => {
     }
   });
 
+  it("replaces the automatic first-call task: cancels it and points the lead at the asked date", async () => {
+    await scheduleCallback(1, 7, input, googleFake().fetchImpl);
+    expect(slaCancelled).toEqual([{ status: "cancelled" }]);
+    expect(d.lead.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { nextAction: "Ütemezett hívás", nextDue: new Date("2099-12-20T09:30:00.000Z") } }));
+  });
+
   it("no connected calendar: no Google call at all, no warning", async () => {
     connected(false);
     const { fetchImpl, calls } = googleFake();
     const res = await scheduleCallback(1, 7, input, fetchImpl);
     expect(res).toMatchObject({ warning: null });
     expect(calls).toHaveLength(0);
+  });
+
+  it("owner has no calendar: the event goes to the scheduler's calendar and stays there on reschedule", async () => {
+    d.integrationCredential.findUnique.mockResolvedValue({
+      isActive: true, credentials: { clientId: "enc:cid", clientSecret: "enc:sec", "user:7": "enc:refresh-7" },
+    });
+    const { fetchImpl, calls } = googleFake();
+    await scheduleCallback(1, 7, input, fetchImpl, 7);
+    expect(row!.setMembership).toContain("gcal:7:ev1");
+    d.task.findFirst.mockImplementation(async () => row); // the open callback now exists
+    await scheduleCallback(1, 7, { date: "2099-12-21", time: "09:00", note: "" }, fetchImpl, null);
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
+    expect(row!.setMembership).toContain("gcal:7:ev1");
   });
 
   it("connected: creates a 30 min event with 1 day and 15 min popups, stores the event id on the task", async () => {
