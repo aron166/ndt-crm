@@ -184,6 +184,32 @@ describe("syncExplee", () => {
     expect(calls.every((c) => c.method === "GET")).toBe(true);
   });
 
+  it("negative reply on a won lead matched by e-mail: thread saved, lead stays won", async () => {
+    d.lead.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 9, companyId: 3, contact: { personId: 4 }, customFields: {}, outcome: "won", convertedDealId: 77 });
+    await syncExplee(1, fakeExplee("not_interested").fetchImpl);
+    expect(changeLeadStatus).not.toHaveBeenCalled();
+    expect(d.interaction.createMany).toHaveBeenCalled();
+  });
+
+  it("a lost move the transition table refuses counts as an error, so the mark does not advance", async () => {
+    vi.mocked(changeLeadStatus).mockResolvedValueOnce({ error: "Nem engedélyezett lépés" });
+    const res = await syncExplee(1, fakeExplee("unsubscribe").fetchImpl);
+    expect(res).toMatchObject({ errors: 1 });
+    expect(d.suppression.upsert).toHaveBeenCalled(); // the unsubscribe is recorded first
+    expect(setTenantSettings).not.toHaveBeenCalled();
+  });
+
+  it("a thread Explee no longer has (404) is skipped and does not block the mark", async () => {
+    const { fetchImpl } = fakeExplee();
+    const f = vi.fn(async (u: URL | string, init?: RequestInit) =>
+      String(u).includes("/inbox/p1") ? new Response("gone", { status: 404 }) : fetchImpl(u, init));
+    const res = await syncExplee(1, f as unknown as typeof fetch);
+    expect(res).toMatchObject({ skipped: 1, errors: 0 });
+    expect(setTenantSettings).toHaveBeenCalled();
+  });
+
   it("not connected: returns an error and calls nothing", async () => {
     d.integrationCredential.findUnique.mockResolvedValue(null);
     const { fetchImpl, calls } = fakeExplee();
