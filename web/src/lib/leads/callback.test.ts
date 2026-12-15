@@ -12,7 +12,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     lead: { findFirst: vi.fn() },
     interaction: { findFirst: vi.fn() },
-    task: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+    task: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
     integrationCredential: { findUnique: vi.fn() },
     $executeRaw: vi.fn(),
   },
@@ -20,12 +20,14 @@ vi.mock("@/lib/db", () => ({
 
 import { db } from "@/lib/db";
 import { scheduleCallback } from "./callback";
-import { syncCallbackEvent, removeCallbackEvent, CALLBACK_TAG } from "@/lib/integrations/google-calendar";
+import {
+  syncCallbackEvent, removeCallbackEvent, syncLeadCallbackEvents, connectWithCode, disconnectCalendar, CALLBACK_TAG,
+} from "@/lib/integrations/google-calendar";
 
 type M = ReturnType<typeof vi.fn>;
 const d = db as unknown as {
   lead: { findFirst: M }; interaction: { findFirst: M };
-  task: { findFirst: M; create: M; updateMany: M }; integrationCredential: { findUnique: M }; $executeRaw: M;
+  task: { findFirst: M; findMany: M; create: M; updateMany: M }; integrationCredential: { findUnique: M }; $executeRaw: M;
 };
 
 const LEAD = {
@@ -40,7 +42,7 @@ function googleFake(opts: { fail?: boolean } = {}) {
   const calls: { url: string; method: string; body?: string }[] = [];
   const f = vi.fn(async (input: URL | string, init?: RequestInit) => {
     const url = String(input);
-    calls.push({ url, method: init?.method ?? "GET", body: typeof init?.body === "string" ? init.body : undefined });
+    calls.push({ url, method: init?.method ?? "GET", body: init?.body != null ? String(init.body) : undefined });
     if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "at-1" });
     if (opts.fail) return new Response("boom", { status: 500 });
     if (init?.method === "POST") return Response.json({ id: "ev1" });
@@ -63,7 +65,7 @@ beforeEach(() => {
   connected(true);
 });
 
-const input = { date: "2026-12-20", time: "10:30", note: "Kérdezze meg a határidőt" };
+const input = { date: "2099-12-20", time: "10:30", note: "Kérdezze meg a határidőt" };
 
 describe("scheduleCallback", () => {
   it("creates a call task on the lead with the context, assigned to the owner (default Péter)", async () => {
@@ -73,7 +75,7 @@ describe("scheduleCallback", () => {
     const data = d.task.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ tenantId: 1, leadId: 7, companyId: 3, personId: 4, assignedToId: 42, type: "call", status: "created" });
     expect(data.setMembership).toContain(CALLBACK_TAG);
-    expect(data.dueDate.toISOString()).toBe("2026-12-20T09:30:00.000Z"); // 10:30 Budapest, winter time
+    expect(data.dueDate.toISOString()).toBe("2099-12-20T09:30:00.000Z"); // 10:30 Budapest, winter time
     for (const s of ["Teszt Elek", "Példa Kft.", "+36 1 000 0000", "Födémvizsgálat", "Árajánlatot kért", "Kérdezze meg a határidőt", "/leads/7"]) {
       expect(data.description).toContain(s);
     }
@@ -92,8 +94,8 @@ describe("scheduleCallback", () => {
     await scheduleCallback(1, 7, input, fetchImpl);
     const create = calls.find((c) => c.method === "POST" && c.url.includes("/calendars/primary/events"));
     const ev = JSON.parse(create!.body!);
-    expect(ev.start.dateTime).toBe("2026-12-20T09:30:00.000Z");
-    expect(ev.end.dateTime).toBe("2026-12-20T10:00:00.000Z");
+    expect(ev.start.dateTime).toBe("2099-12-20T09:30:00.000Z");
+    expect(ev.end.dateTime).toBe("2099-12-20T10:00:00.000Z");
     expect(ev.reminders).toEqual({ useDefault: false, overrides: [{ method: "popup", minutes: 1440 }, { method: "popup", minutes: 15 }] });
     expect(ev.description).toContain("Példa Kft.");
     expect(row!.setMembership).toContain("gcal:42:ev1");
@@ -103,9 +105,9 @@ describe("scheduleCallback", () => {
     const { fetchImpl, calls } = googleFake();
     await scheduleCallback(1, 7, input, fetchImpl);
     d.task.findFirst.mockImplementation(async () => row); // the open callback now exists
-    await scheduleCallback(1, 7, { date: "2026-12-21", time: "09:00", note: "" }, fetchImpl);
+    await scheduleCallback(1, 7, { date: "2099-12-21", time: "09:00", note: "" }, fetchImpl);
     expect(d.task.create).toHaveBeenCalledTimes(1);
-    expect((row!.dueDate as Date).toISOString()).toBe("2026-12-21T08:00:00.000Z");
+    expect((row!.dueDate as Date).toISOString()).toBe("2099-12-21T08:00:00.000Z");
     expect(calls.filter((c) => c.method === "PATCH" && c.url.endsWith("/events/ev1"))).toHaveLength(1);
   });
 
@@ -121,6 +123,13 @@ describe("scheduleCallback", () => {
     const out = JSON.stringify([res, row]);
     expect(out).not.toContain("refresh-1");
     expect(out).not.toContain("at-1");
+  });
+
+  it("rejects an impossible or past date (no silent rollover)", async () => {
+    for (const bad of [{ date: "2026-02-31", time: "10:00" }, { date: "2099-12-20", time: "25:00" }, { date: "2020-01-01", time: "10:00" }]) {
+      expect(await scheduleCallback(1, 7, { ...bad, note: "" }, googleFake().fetchImpl)).toMatchObject({ error: expect.any(String) });
+    }
+    expect(d.task.create).not.toHaveBeenCalled();
   });
 
   it("rejects a bad date or an unknown lead without writing", async () => {
@@ -151,5 +160,30 @@ describe("syncCallbackEvent", () => {
     const { fetchImpl, calls } = googleFake();
     await removeCallbackEvent(1, [CALLBACK_TAG, "gcal:42:ev1"], fetchImpl);
     expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/events/ev1"))).toBe(true);
+  });
+});
+
+describe("review fixes (PR 224)", () => {
+  it("syncLeadCallbackEvents: a callback closed by a lead move or call log loses its event", async () => {
+    row = { id: 900, title: "t", description: null, dueDate: new Date(), status: "done", assignedToId: 42, leadId: 7, setMembership: [CALLBACK_TAG, "gcal:42:ev1"] };
+    d.task.findMany.mockResolvedValue([{ id: 900 }]);
+    const { fetchImpl, calls } = googleFake();
+    await syncLeadCallbackEvents(1, 7, fetchImpl);
+    expect(d.task.findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 1, leadId: 7, setMembership: { has: CALLBACK_TAG } });
+    expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/events/ev1"))).toBe(true);
+  });
+
+  it("connectWithCode refuses a grant without the calendar scope", async () => {
+    const f = vi.fn(async () => Response.json({ refresh_token: "r", scope: "openid email" }));
+    expect(await connectWithCode(1, 42, "c", f as unknown as typeof fetch)).toEqual({ error: "missing_scope" });
+    expect(d.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it("disconnect revokes with the token in the body, not the URL", async () => {
+    const { fetchImpl, calls } = googleFake();
+    await disconnectCalendar(1, 42, fetchImpl);
+    const revoke = calls.find((c) => c.url.includes("/revoke"))!;
+    expect(revoke.url).not.toContain("refresh-1");
+    expect(revoke.body).toContain("token=refresh-1");
   });
 });
