@@ -116,6 +116,13 @@ describe("scheduleCallback", () => {
     expect(res && "warning" in res && res.warning).toBeTruthy();
   });
 
+  it("tokens never leave the server: results and the task carry no refresh or access token", async () => {
+    const res = await scheduleCallback(1, 7, input, googleFake().fetchImpl);
+    const out = JSON.stringify([res, row]);
+    expect(out).not.toContain("refresh-1");
+    expect(out).not.toContain("at-1");
+  });
+
   it("rejects a bad date or an unknown lead without writing", async () => {
     expect(await scheduleCallback(1, 7, { date: "x", time: "10:00", note: "" }, googleFake().fetchImpl)).toMatchObject({ error: expect.any(String) });
     d.lead.findFirst.mockResolvedValue(null);

@@ -27,6 +27,18 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
     select: { id: true },
   });
 
+  // Google Calendar keeps each user's calendar link ("user:<id>") in the same row: re-saving the
+  // client id/secret must not disconnect everyone.
+  if (slug === "google_calendar") {
+    const row = await db.integrationCredential.findUnique({
+      where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },
+      select: { credentials: true },
+    });
+    for (const [k, v] of Object.entries((row?.credentials ?? {}) as Record<string, string>)) {
+      if (k.startsWith("user:") && !(k in encrypted)) encrypted[k] = v;
+    }
+  }
+
   const saved = await db.integrationCredential.upsert({
     where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },
     update: { credentials: encrypted as Prisma.InputJsonValue, isActive: true },

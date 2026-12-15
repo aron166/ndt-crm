@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { audit, diff } from "@/lib/audit";
 import { computeCostAmount } from "@/lib/tasks/costing";
 import { requireCrmUser } from "@/lib/actor";
+import { syncCallbackEvent, removeCallbackEvent } from "@/lib/integrations/google-calendar";
 
 const TENANT_ID = 1;
 
@@ -105,6 +106,8 @@ export async function updateTask(id: number, formData: FormData) {
       updatedAt: new Date(),
     },
   });
+  // A callback's Google event follows its date and status; a failure only reports, never blocks.
+  await syncCallbackEvent(TENANT_ID, id);
 
   if (before) {
     const beforeForDiff = {
@@ -139,6 +142,7 @@ export async function completeTask(id: number) {
     where: { id, tenantId: TENANT_ID },
     data: { status: "done", completedAt: new Date(), updatedAt: new Date() },
   });
+  await syncCallbackEvent(TENANT_ID, id);
   await audit("task", id, "update", { status: before?.status }, { status: "done" });
   revalidatePath("/tasks");
   if (before?.companyId) revalidatePath(`/companies/${before.companyId}`);
@@ -156,6 +160,7 @@ export async function reopenTask(id: number) {
     where: { id, tenantId: TENANT_ID },
     data: { status: "created", completedAt: null, updatedAt: new Date() },
   });
+  await syncCallbackEvent(TENANT_ID, id);
   await audit("task", id, "update", { status: before?.status }, { status: "created" });
   revalidatePath("/tasks");
   if (before?.companyId) revalidatePath(`/companies/${before.companyId}`);
@@ -179,6 +184,7 @@ export async function moveTask(id: number, newStatus: string) {
       updatedAt: new Date(),
     },
   });
+  await syncCallbackEvent(TENANT_ID, id);
   await audit("task", id, "update", { status: task.status }, { status: newStatus });
   revalidatePath("/tasks");
   if (task.companyId) revalidatePath(`/companies/${task.companyId}`);
@@ -190,8 +196,9 @@ export async function deleteTask(id: number) {
   if (denied) return { error: denied };
   const task = await db.task.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { title: true, status: true },
+    select: { title: true, status: true, setMembership: true },
   });
+  if (task) await removeCallbackEvent(TENANT_ID, task.setMembership);
   await db.task.deleteMany({ where: { id, tenantId: TENANT_ID } });
   await audit("task", id, "delete", { title: task?.title, status: task?.status }, null);
   revalidatePath("/tasks");

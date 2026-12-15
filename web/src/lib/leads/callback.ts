@@ -1,0 +1,80 @@
+import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { resolveDemoHost } from "@/lib/booking/queries";
+import { atBudapest } from "./lifecycle";
+import { appBaseUrl, syncCallbackEvent, CALLBACK_TAG } from "@/lib/integrations/google-calendar";
+
+// Visszahívás (Áron 2026-12-15): one open callback task per lead, carrying everything the
+// caller needs; the Google event (if the assignee connected a calendar) follows the task.
+
+export interface CallbackInput { date: string; time: string; note?: string }
+// PROPOSAL copy (all Hungarian strings in this file)
+const OPEN = ["created", "in_progress"];
+
+export async function scheduleCallback(
+  tenantId: number, leadId: number, input: CallbackInput, fetchImpl: typeof fetch = fetch,
+): Promise<{ taskId: number; warning: string | null } | { error: string }> {
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.date ?? "");
+  const tm = /^(\d{2}):(\d{2})$/.exec(input.time ?? "");
+  if (!dm || !tm) return { error: "Adj meg dátumot és időpontot." };
+  const due = atBudapest(+dm[1], +dm[2], +dm[3], +tm[1], +tm[2]);
+  if (Number.isNaN(due.getTime())) return { error: "Érvénytelen időpont." };
+  const note = (input.note ?? "").trim().slice(0, 2000);
+
+  const lead = await db.lead.findFirst({
+    where: { id: leadId, tenantId },
+    select: {
+      id: true, companyId: true, assignedToId: true, serviceInterest: true, message: true, customFields: true,
+      company: { select: { name: true } },
+      contact: { select: { personId: true, phone: true, email: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
+    },
+  });
+  if (!lead) return { error: "Lead nem található" };
+  const last = await db.interaction.findFirst({
+    where: { tenantId, leadId }, orderBy: { occurredAt: "desc" }, select: { notes: true, occurredAt: true, type: true },
+  });
+
+  const p = lead.contact?.person;
+  const who = p ? `${p.lastName} ${p.firstName}`.trim() : null;
+  const company = lead.company?.name ?? null;
+  const phone = lead.contact?.phone ?? p?.phone ?? null;
+  const asked = lead.serviceInterest ?? lead.message
+    ?? ((lead.customFields as { explee?: { whyHot?: string | null } } | null)?.explee?.whyHot ?? null);
+  const description = [
+    who && `Kontakt: ${who}`,
+    company && `Cég: ${company}`,
+    phone && `Telefon: ${phone}`,
+    asked && `Mit kért: ${asked.slice(0, 500)}`,
+    last?.notes && `Utolsó interakció (${last.occurredAt.toISOString().slice(0, 10)}): ${last.notes.slice(0, 500)}`,
+    note && `Megjegyzés: ${note}`,
+    `Lead: ${appBaseUrl()}/leads/${lead.id}`,
+  ].filter(Boolean).join("\n");
+  const title = `Visszahívás: ${[who, company].filter(Boolean).join(", ") || `Lead #${lead.id}`}`;
+  const assignedToId = lead.assignedToId ?? (await resolveDemoHost(tenantId, "peter"));
+
+  // One open callback per lead: a second one reschedules the first (no duplicate tasks).
+  const open = await db.task.findFirst({
+    where: { tenantId, leadId, status: { in: OPEN }, setMembership: { has: CALLBACK_TAG } },
+    select: { id: true },
+  });
+  let taskId: number;
+  if (open) {
+    taskId = open.id;
+    await db.task.updateMany({ where: { id: taskId, tenantId }, data: { title, description, dueDate: due, assignedToId } });
+    audit("task", taskId, "update", null, { dueDate: due.toISOString(), callback: true });
+  } else {
+    const t = await db.task.create({
+      data: {
+        tenantId, leadId, companyId: lead.companyId, personId: lead.contact?.personId ?? null, assignedToId,
+        title, description, type: "call", category: "revenue_generating", status: "created", dueDate: due,
+        setMembership: [CALLBACK_TAG],
+      },
+      select: { id: true },
+    });
+    taskId = t.id;
+    audit("task", taskId, "create", null, { title, leadId, dueDate: due.toISOString(), callback: true });
+  }
+
+  const ev = await syncCallbackEvent(tenantId, taskId, fetchImpl);
+  return { taskId, warning: "warning" in ev ? ev.warning : null };
+}
