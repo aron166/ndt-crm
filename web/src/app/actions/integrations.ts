@@ -15,9 +15,11 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
 
   if (!slug || Object.keys(credentials).length === 0) return { error: "Hiányzó adatok" };
 
-  // Encrypt every value before storing — keys stay as plaintext labels
+  // Encrypt every value before storing — keys stay as plaintext labels.
+  // "user:<id>" keys are per-user calendar links written only by the OAuth callback, never by a client.
   const encrypted: Record<string, string> = {};
   for (const [k, v] of Object.entries(credentials)) {
+    if (k.startsWith("user:")) continue;
     encrypted[k] = encrypt(v);
   }
 
@@ -26,6 +28,18 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
     where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },
     select: { id: true },
   });
+
+  // Google Calendar keeps each user's calendar link ("user:<id>") in the same row: re-saving the
+  // client id/secret must not disconnect everyone.
+  if (slug === "google_calendar") {
+    const row = await db.integrationCredential.findUnique({
+      where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },
+      select: { credentials: true },
+    });
+    for (const [k, v] of Object.entries((row?.credentials ?? {}) as Record<string, string>)) {
+      if (k.startsWith("user:")) encrypted[k] = v;
+    }
+  }
 
   const saved = await db.integrationCredential.upsert({
     where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },

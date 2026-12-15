@@ -13,6 +13,7 @@ import { DEFAULT_TRANSITIONS } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
 import { moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
 import { LeadEditModal } from "./LeadEditModal";
+import { CallbackButton } from "./CallbackButton";
 import { LeadQualificationPanel } from "./LeadQualificationPanel";
 import { CallOutcomeModal } from "../CallOutcomeModal";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
@@ -438,6 +439,7 @@ export function LeadDetailClient({
           />
         </div>
         <div className={s.right}>
+          {!closed && <CallbackButton leadId={lead.id} />}
           <Details
             open={detailsOpen}
             onToggle={setDetailsOpen}

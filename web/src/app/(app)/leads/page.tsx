@@ -4,6 +4,7 @@ import { serializeDates } from "@/lib/serialize";
 import { getLeadStatuses, getScriptVariants } from "@/lib/leads/queries";
 import { LeadsKanban } from "./LeadsKanban";
 import { CreateLeadButton } from "./CreateLeadButton";
+import { CallbackStrip } from "./CallbackStrip";
 import { Settings2 } from "lucide-react";
 import { getLeadExtras } from "@/lib/leads/board";
 import { firstContactByLead } from "@/lib/leads/first-contact-query";
@@ -107,6 +108,7 @@ export default async function LeadsPage({
           help: ownerHelp ?? "Felülről lefelé haladj. A Hívás gomb tárcsáz és megnyitja a lead lapját.",
           owner: { current: ownerParam, users },
         })}
+        <CallbackStrip userId={actor.userId} />
         <div className={qcss.split}>
           <CallQueue
             groups={groups} statuses={statuses} now={now} recall={counts.recall} lost={counts.lost}
@@ -266,6 +268,7 @@ export default async function LeadsPage({
           </div>
         ),
       })}
+      <CallbackStrip userId={actor.userId} />
 
       <LeadsKanban
         statuses={boardStatuses}

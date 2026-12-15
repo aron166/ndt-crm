@@ -189,7 +189,7 @@ export function transitionsBetween(table: readonly LeadTransition[], from: strin
 
 const TZ = "Europe/Budapest";
 
-function budapestParts(d: Date) {
+export function budapestParts(d: Date) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: TZ, year: "numeric", month: "numeric", day: "numeric",

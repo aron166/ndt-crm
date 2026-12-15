@@ -24,6 +24,7 @@ import { ingestLead } from "@/lib/leads/ingest";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
+import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 
 const TENANT_ID = 1;
 
@@ -78,6 +79,7 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
   const res = await changeLeadStatus(leadId, newStatus, ctx, parsed.data);
   if ("error" in res) return res;
+  await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   // Moving the card completes the lead's open callback task and creates the
@@ -92,6 +94,7 @@ export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome,
   if ("error" in ctx) return ctx;
   const res = await setLeadOutcome(leadId, outcome, ctx, lostReason);
   if ("error" in res) return res;
+  await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   if (outcome === "won") revalidatePath("/deals");
@@ -140,6 +143,7 @@ export async function logLeadCall(leadId: number, input: {
     ctx,
   );
   if ("error" in res) return { error: res.error };
+  await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/tasks");
