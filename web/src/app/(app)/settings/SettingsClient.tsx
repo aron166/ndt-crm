@@ -73,7 +73,6 @@ const INTEGRATIONS: Integration[] = [
     docsUrl: "https://api.explee.com/public/api/llms.txt",
     fields: [
       { key: "apiKey", label: "API kulcs", placeholder: "Explee API kulcs", type: "password" },
-      { key: "projectId", label: "Projekt azonosító", placeholder: "12345" },
     ],
   },
   {
