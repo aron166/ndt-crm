@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { saveIntegrationCredential, disconnectIntegration } from "@/app/actions/integrations";
 import { sendResendTest } from "@/app/actions/email";
 import { disconnectMyCalendar } from "@/app/actions/callbacks";
+import { testExpleeConnection, runExpleeSync } from "@/app/actions/explee";
 import { createAppApiKey, revokeAppApiKey, type AppKeyRow } from "@/app/actions/app-keys";
 import { CheckCircle, Circle, ExternalLink, Zap, KeyRound, Copy, Check, Trash2, Plus, AlertTriangle } from "lucide-react";
 import Link from "next/link";
@@ -21,6 +22,8 @@ interface Integration {
   docsUrl?: string;
   available: boolean;
   testable?: boolean;
+  /** Shows the "Explee szinkron" button (admin-only on the server). */
+  syncable?: boolean;
 }
 
 const INTEGRATIONS: Integration[] = [
@@ -57,6 +60,20 @@ const INTEGRATIONS: Integration[] = [
       { key: "apiKey", label: "API kulcs", placeholder: "re_...", type: "password" },
       { key: "fromEmail", label: "Feladó email", placeholder: "peter.z.nagy@controllabor.hu" },
       { key: "fromName", label: "Feladó név", placeholder: "Nagy Péter" },
+    ],
+  },
+  {
+    slug: "explee",
+    name: "Explee",
+    description: "A hidegmegkeresések válaszai: aki válaszolt, leadként kerül a CRM-be a teljes levélváltással, felelőse Péter. Az Explee-be semmit nem ír, csak olvas.",
+    category: "Lead források",
+    available: true,
+    testable: true,
+    syncable: true,
+    docsUrl: "https://api.explee.com/public/api/llms.txt",
+    fields: [
+      { key: "apiKey", label: "API kulcs", placeholder: "Explee API kulcs", type: "password" },
+      { key: "projectId", label: "Projekt azonosító", placeholder: "12345" },
     ],
   },
   {
@@ -170,10 +187,23 @@ function IntegrationCard({
   function handleTest() {
     setTestMsg(null);
     startTransition(async () => {
+      if (integration.slug === "explee") {
+        const res = await testExpleeConnection().catch(() => ({ error: "A teszt nem sikerült.", text: undefined }));
+        setTestMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: res.text ?? "" });
+        return;
+      }
       const res = await sendResendTest().catch(() => ({ error: "Nem sikerült elküldeni a teszt emailt." }));
       setTestMsg(res && "error" in res && res.error
         ? { ok: false, text: res.error }
         : { ok: true, text: "Teszt email elküldve a feladó címre: nézd meg a postafiókod." });
+    });
+  }
+
+  function handleSync() {
+    setTestMsg(null);
+    startTransition(async () => {
+      const res = await runExpleeSync().catch(() => ({ error: "A szinkron nem sikerült.", text: undefined }));
+      setTestMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: res.text ?? "" });
     });
   }
 
@@ -231,7 +261,12 @@ function IntegrationCard({
               <>
                 {integration.testable && (
                   <button onClick={handleTest} disabled={isPending} className={k.btn}>
-                    {isPending ? "Küldés..." : "Teszt küldése"}
+                    {isPending ? "Folyamatban..." : integration.slug === "explee" ? "Teszt" : "Teszt küldése"}
+                  </button>
+                )}
+                {integration.syncable && (
+                  <button onClick={handleSync} disabled={isPending} className={k.btn}>
+                    Explee szinkron
                   </button>
                 )}
                 <button onClick={handleDisconnect} disabled={isPending} className={k.btn}>
