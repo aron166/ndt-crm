@@ -20,6 +20,8 @@ vi.mock("@/lib/db", () => ({
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
     interaction: { createMany: vi.fn() },
     suppression: { upsert: vi.fn() },
+    person: { updateMany: vi.fn() },
+    contact: { updateMany: vi.fn() },
   },
 }));
 
@@ -32,7 +34,7 @@ import { ingestLead } from "@/lib/leads/ingest";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { expleeClient, getExpleeCreds } from "@/lib/integrations/explee";
-import { syncExplee, EXPLEE_FIRST_SINCE } from "./explee-sync";
+import { syncExplee, EXPLEE_FIRST_SINCE, phoneFromReplies } from "./explee-sync";
 
 type M = ReturnType<typeof vi.fn>;
 const d = db as unknown as {
@@ -250,5 +252,14 @@ describe("getExpleeCreds", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 401 })));
     await expect(getExpleeCreds(1)).resolves.toBeNull();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("phoneFromReplies", () => {
+  const msg = (type: string, body_text: string) => ({ id: "m", type, body_text });
+  it("takes the number from the contact's own reply, never from our sent mail or quoted text", () => {
+    expect(phoneFromReplies([msg("sent", "Hívjon: +36 30 111 1111"), msg("reply", "Januárban hívjon.\nÜdv, Teszt Elek\n06 20/222-2222")])).toBe("06 20/222-2222");
+    expect(phoneFromReplies([msg("reply", "Rendben.\n\n2026. dec. 15. írta:\n> Hívjon: +36 30 111 1111")])).toBeNull();
+    expect(phoneFromReplies([msg("sent", "+36 30 111 1111")])).toBeNull();
   });
 });

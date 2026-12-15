@@ -10,7 +10,7 @@ import { ingestLead, appThreadKey } from "./ingest";
 import { leadIntakeSchema } from "./schema";
 import {
   expleeClient, getExpleeCreds, getAllPages, ExpleeError,
-  type ExpleeHotLead, type ExpleeInboxContact, type ExpleeThread,
+  type ExpleeHotLead, type ExpleeInboxContact, type ExpleeThread, type ExpleeMessage,
 } from "@/lib/integrations/explee";
 
 // Explee replies into the CRM (Áron 2026-12-15: everyone who replied, owner Péter).
@@ -39,15 +39,31 @@ async function findPeter(tenantId: number): Promise<number | null> {
   return u?.id ?? null;
 }
 
+/**
+ * First Hungarian phone number in the contact's own replies, above any quoted mail (our outgoing
+ * mail carries our number, so quoted text is cut off first).
+ * shortcut: Hungarian formats only (+36 / 06), add others when campaigns go abroad.
+ */
+export function phoneFromReplies(messages: ExpleeMessage[]): string | null {
+  for (const m of [...messages].reverse()) {
+    if (m.type !== "reply" || m.erased || !m.body_text) continue;
+    const own = m.body_text.split(/^(?:>|-{3,}|_{3,}|.*(?:írta:|wrote:|Eredeti üzenet|Original Message)).*$/m)[0];
+    const hit = /(?:\+36|\b06)[\s\-/().]*\d{1,2}[\s\-/().]*\d{3}[\s\-/().]*\d{3,4}\b/.exec(own);
+    if (hit) return hit[0].replace(/\s+/g, " ").trim();
+  }
+  return null;
+}
+
 export async function syncExplee(
   tenantId: number,
   fetchImpl: typeof fetch = fetch,
+  full = false, // the button re-reads every thread (new sent mails, late phone numbers); the cron only what is new
 ): Promise<ExpleeSyncResult | { error: string }> {
   const creds = await getExpleeCreds(tenantId);
-  if (!creds) return { error: "Az Explee nincs bekötve (API kulcs és projekt azonosító kell)." };
+  if (!creds) return { error: "Az Explee nincs bekötve, vagy az API kulcs nem jó." };
   const startedAt = new Date().toISOString();
   const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
-  const since = ((tenant?.settings as Record<string, unknown> | null)?.[LAST_SYNC_KEY] as string | undefined) ?? EXPLEE_FIRST_SINCE;
+  const since = full ? EXPLEE_FIRST_SINCE : ((tenant?.settings as Record<string, unknown> | null)?.[LAST_SYNC_KEY] as string | undefined) ?? EXPLEE_FIRST_SINCE);
 
   const client = expleeClient(creds.apiKey, fetchImpl);
   const { campaigns } = await client.get<{ campaigns: { id: number; name?: string | null }[] }>(
@@ -90,6 +106,8 @@ export async function syncExplee(
       const email = p.email?.trim() || null;
       const negative = intent != null && NEGATIVE.has(intent);
       const lastInbound = [...t.messages].reverse().find((m) => m.type === "reply" && !m.erased)?.body_text ?? null;
+      // Explee profiles rarely carry a phone; people write it in their reply (signature).
+      const phone = p.phone?.trim() || phoneFromReplies(t.messages);
       const meta = {
         personId: item.personId, campaignId: item.campaignId, campaignName: campaignName.get(item.campaignId) ?? null,
         intent, whyHot: item.whyHot ?? (intent === "hot_lead" ? lastInbound : null),
@@ -117,8 +135,8 @@ export async function syncExplee(
       } else {
         const name = p.name?.trim() || email || item.personId;
         const intake = leadIntakeSchema.safeParse({
-          company_name: p.company_name?.trim() || `(érdeklődő) ${name.slice(0, 200)} (${email ?? p.phone ?? ""})`,
-          contact_name: p.name ?? undefined, contact_email: email ?? undefined, contact_phone: p.phone ?? undefined,
+          company_name: p.company_name?.trim() || `(érdeklődő) ${name.slice(0, 200)} (${email ?? phone ?? ""})`,
+          contact_name: p.name ?? undefined, contact_email: email ?? undefined, contact_phone: phone ?? undefined,
           message: (meta.whyHot ?? lastInbound ?? "").slice(0, 2000) || undefined,
           source: "explee", channel: "cold_email", campaign: meta.campaignName ?? undefined,
           idempotency_key: key,
@@ -127,6 +145,12 @@ export async function syncExplee(
         const r = await db.$transaction((tx) => ingestLead(intake.data, { tenantId, appSlug: EXPLEE_APP }, tx));
         leadId = r.leadId; companyId = r.companyId; personId = r.personId; isNew = !r.deduped;
         if (isNew) await db.lead.updateMany({ where: { id: leadId, tenantId }, data: { assignedToId: ownerId } });
+      }
+
+      // A lead synced before the number was known gets it now; a number someone typed is never overwritten.
+      if (phone && personId != null) {
+        await db.person.updateMany({ where: { id: personId, tenantId, phone: null }, data: { phone } });
+        await db.contact.updateMany({ where: { tenantId, personId, endedAt: null, phone: null }, data: { phone } });
       }
 
       // A new lead already carries ingest's contact snapshot in customFields: merge onto it.

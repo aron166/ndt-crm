@@ -27,7 +27,7 @@ import {
 
 type M = ReturnType<typeof vi.fn>;
 const d = db as unknown as {
-  lead: { findFirst: M }; interaction: { findFirst: M };
+  lead: { findFirst: M; updateMany: M }; interaction: { findFirst: M };
   task: { findFirst: M; findMany: M; create: M; updateMany: M }; integrationCredential: { findUnique: M }; $executeRaw: M;
 };
 
