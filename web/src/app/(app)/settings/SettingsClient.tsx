@@ -99,6 +99,7 @@ const GCAL_RESULT: Record<string, { ok: boolean; text: string }> = {
   ok: { ok: true, text: "A naptárad össze van kapcsolva." },
   bad_state: { ok: false, text: "Az összekapcsolás lejárt vagy érvénytelen volt, próbáld újra." },
   denied: { ok: false, text: "A Google nem adott hozzáférést." },
+  missing_scope: { ok: false, text: "A Google-nál a naptár-hozzáférést is engedélyezni kell, próbáld újra." },
   not_configured: { ok: false, text: "Előbb mentsd el a Client ID-t és a Client secretet." },
 };
 

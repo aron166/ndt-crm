@@ -15,9 +15,11 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
 
   if (!slug || Object.keys(credentials).length === 0) return { error: "Hiányzó adatok" };
 
-  // Encrypt every value before storing — keys stay as plaintext labels
+  // Encrypt every value before storing — keys stay as plaintext labels.
+  // "user:<id>" keys are per-user calendar links written only by the OAuth callback, never by a client.
   const encrypted: Record<string, string> = {};
   for (const [k, v] of Object.entries(credentials)) {
+    if (k.startsWith("user:")) continue;
     encrypted[k] = encrypt(v);
   }
 
@@ -35,7 +37,7 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
       select: { credentials: true },
     });
     for (const [k, v] of Object.entries((row?.credentials ?? {}) as Record<string, string>)) {
-      if (k.startsWith("user:") && !(k in encrypted)) encrypted[k] = v;
+      if (k.startsWith("user:")) encrypted[k] = v;
     }
   }
 

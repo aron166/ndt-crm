@@ -54,7 +54,7 @@ export async function authorizeUrl(tenantId: number, state: string): Promise<str
   if (!app) return null;
   const q = new URLSearchParams({
     client_id: app.clientId, redirect_uri: gcalRedirectUri(), response_type: "code", scope: GCAL_SCOPE,
-    access_type: "offline", prompt: "consent", include_granted_scopes: "true", state,
+    access_type: "offline", prompt: "consent", state,
   });
   return `${AUTH_URL}?${q.toString()}`;
 }
@@ -85,7 +85,9 @@ export async function connectWithCode(
     }),
   });
   if (!res.ok) return { error: "token_exchange" };
-  const tok = (await res.json()) as { refresh_token?: string };
+  const tok = (await res.json()) as { refresh_token?: string; scope?: string };
+  // Granular consent: the user can untick the calendar scope and still return a token.
+  if (!(tok.scope ?? "").split(" ").includes(GCAL_SCOPE)) return { error: "missing_scope" };
   if (!tok.refresh_token) return { error: "no_refresh_token" };
   await setCredKey(tenantId, userKey(userId), encrypt(tok.refresh_token));
   return { ok: true };
@@ -96,7 +98,11 @@ export async function disconnectCalendar(tenantId: number, userId: number, fetch
   const refresh = app ? plain(app.creds[userKey(userId)]) : "";
   await setCredKey(tenantId, userKey(userId), null);
   // Best effort: also revoke at Google so the grant does not linger.
-  if (refresh) await fetchImpl(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(refresh)}`, { method: "POST" }).catch(() => undefined);
+  if (refresh) {
+    await fetchImpl("https://oauth2.googleapis.com/revoke", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: refresh }),
+    }).catch(() => undefined);
+  }
 }
 
 async function accessTokenFor(tenantId: number, userId: number, fetchImpl: typeof fetch): Promise<string | null> {
@@ -182,6 +188,19 @@ export async function syncCallbackEvent(tenantId: number, taskId: number, fetchI
   } catch (err) {
     reportError("gcal.syncCallbackEvent", err, { taskId });
     return { warning: WARN };
+  }
+}
+
+/**
+ * After a lead move or a logged call: the lead service closes open call tasks in bulk
+ * (updateMany), so their events are brought in line here. Run after the commit. Never throws.
+ */
+export async function syncLeadCallbackEvents(tenantId: number, leadId: number, fetchImpl: typeof fetch = fetch): Promise<void> {
+  try {
+    const tasks = await db.task.findMany({ where: { tenantId, leadId, setMembership: { has: CALLBACK_TAG } }, select: { id: true } });
+    for (const t of tasks) await syncCallbackEvent(tenantId, t.id, fetchImpl);
+  } catch (err) {
+    reportError("gcal.syncLeadCallbackEvents", err, { leadId });
   }
 }
 

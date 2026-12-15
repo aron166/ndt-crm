@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { resolveDemoHost } from "@/lib/booking/queries";
-import { atBudapest } from "./lifecycle";
+import { atBudapest, budapestParts } from "./lifecycle";
 import { appBaseUrl, syncCallbackEvent, CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 
 // Visszahívás (Áron 2026-12-15): one open callback task per lead, carrying everything the
@@ -18,7 +18,12 @@ export async function scheduleCallback(
   const tm = /^(\d{2}):(\d{2})$/.exec(input.time ?? "");
   if (!dm || !tm) return { error: "Adj meg dátumot és időpontot." };
   const due = atBudapest(+dm[1], +dm[2], +dm[3], +tm[1], +tm[2]);
-  if (Number.isNaN(due.getTime())) return { error: "Érvénytelen időpont." };
+  // Date.UTC rolls 02-31 into March: the round trip must give back exactly what was typed.
+  const back = Number.isNaN(due.getTime()) ? null : budapestParts(due);
+  if (!back || back.y !== +dm[1] || back.m !== +dm[2] || back.d !== +dm[3] || back.h !== +tm[1] || back.min !== +tm[2]) {
+    return { error: "Érvénytelen időpont." };
+  }
+  if (due.getTime() <= Date.now()) return { error: "A visszahívás időpontja a jövőben legyen." };
   const note = (input.note ?? "").trim().slice(0, 2000);
 
   const lead = await db.lead.findFirst({
