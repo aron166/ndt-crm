@@ -31,7 +31,7 @@ import { sendAutoReply, sendLeadPing } from "@/lib/leads/intake-notify";
 import { ingestLead } from "@/lib/leads/ingest";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
-import { expleeClient } from "@/lib/integrations/explee";
+import { expleeClient, getExpleeCreds } from "@/lib/integrations/explee";
 import { syncExplee, EXPLEE_FIRST_SINCE } from "./explee-sync";
 
 type M = ReturnType<typeof vi.fn>;
@@ -239,5 +239,16 @@ describe("expleeClient", () => {
     const { fetchImpl } = fakeExplee();
     await expect(expleeClient("secret-k", fetchImpl).get("/nope")).rejects.toThrow(/404/);
     await expect(expleeClient("secret-k", fetchImpl).get("/nope")).rejects.not.toThrow(/secret-k/);
+  });
+});
+
+describe("getExpleeCreds", () => {
+  it("finds the project from the key when no project id is stored", async () => {
+    d.integrationCredential.findUnique.mockResolvedValue({ isActive: true, credentials: { apiKey: "k" } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ projects: [{ id: 71 }] }), { status: 200 })));
+    await expect(getExpleeCreds(1)).resolves.toEqual({ apiKey: "k", projectId: 71 });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 401 })));
+    await expect(getExpleeCreds(1)).resolves.toBeNull();
+    vi.unstubAllGlobals();
   });
 });

@@ -18,8 +18,15 @@ export async function getExpleeCreds(tenantId: number): Promise<ExpleeCreds | nu
   const c = cred.credentials as Record<string, string>;
   const plain = (v: string | undefined) => (v ? (isEncrypted(v) ? decrypt(v) : v) : "");
   const apiKey = plain(c.apiKey).trim();
-  const projectId = Number(plain(c.projectId).trim());
-  if (!apiKey || !Number.isInteger(projectId) || projectId <= 0) return null;
+  if (!apiKey) return null;
+  // The key already knows its projects: a typed id is optional (only needed with several projects).
+  let projectId = Number(plain(c.projectId).trim());
+  if (!Number.isInteger(projectId) || projectId <= 0) {
+    // shortcut: first project of the key, add a picker when an account has more than one
+    const r = await expleeClient(apiKey).get<{ projects?: { id: number }[] }>("/autogtm/projects").catch(() => null);
+    projectId = Number(r?.projects?.[0]?.id);
+    if (!Number.isInteger(projectId) || projectId <= 0) return null;
+  }
   return { apiKey, projectId };
 }
 
