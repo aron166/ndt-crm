@@ -15,8 +15,8 @@ export function RunEnrichmentButton({ companyIds }: Props) {
 
   function handleClick() {
     startTransition(async () => {
-      const runId = await triggerBulkEnrichment("company", companyIds);
-      router.push(`/enrichment?run=${runId}`);
+      await triggerBulkEnrichment("company", companyIds);
+      router.refresh(); // /enrichment is hidden (next.config.ts HIDDEN_PAGES)
     });
   }
 

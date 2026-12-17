@@ -41,36 +41,17 @@ beforeEach(() => {
 });
 
 describe("createLeadOffer", () => {
-  it("from contacting: qualified then offer_sent, one quote with template, meta, items", async () => {
+  it("moves no stage: one quote with template, meta, items", async () => {
     d.lead.findFirst.mockResolvedValue(lead() as never);
     const r = await createLeadOffer(7, { template: "demo" }, ctx);
     expect(r).toMatchObject({ success: true, quoteId: 42 });
-    expect(change).toHaveBeenCalledTimes(2);
-    expect(change).toHaveBeenNthCalledWith(1, 7, "qualified", ctx, { event: "call_qualified", offerType: "service" });
-    expect(change.mock.calls[1][1]).toBe("offer_sent");
-    expect(change.mock.calls[1][3]).toMatchObject({ event: "offer_sent" });
+    expect(change).not.toHaveBeenCalled();
     expect(d.quote.create).toHaveBeenCalledTimes(1);
     const data = d.quote.create.mock.calls[0][0].data as unknown as { template: string; meta: { template: string }; items: { create: unknown[] } };
     expect(data.template).toBe("demo");
     expect(data.meta.template).toBe("demo");
     expect(data.items.create).toHaveLength(1);
     expect(send).not.toHaveBeenCalled();
-  });
-
-  it("from qualified: only offer_sent", async () => {
-    d.lead.findFirst.mockResolvedValue(lead({ status: "qualified" }) as never);
-    await createLeadOffer(7, { template: "demo" }, ctx);
-    expect(change).toHaveBeenCalledTimes(1);
-    expect(change.mock.calls[0][1]).toBe("offer_sent");
-  });
-
-  it("deletes the draft and returns the error when the qualified move fails", async () => {
-    d.lead.findFirst.mockResolvedValue(lead() as never);
-    change.mockResolvedValueOnce({ error: "nem lehet" } as never);
-    const r = await createLeadOffer(7, { template: "demo" }, ctx);
-    expect(r).toEqual({ error: "nem lehet" });
-    expect(d.quote.deleteMany).toHaveBeenCalledWith({ where: { id: 42, tenantId: 1, status: "draft" } });
-    expect(change).toHaveBeenCalledTimes(1);
   });
 
   it("retries the quote number on a unique collision (Vanda #5)", async () => {
@@ -100,8 +81,8 @@ const docQuote = (over: Record<string, unknown> = {}) => ({
   company: { name: "ZMT" }, person: null, ...over,
 });
 const sendRow = (email: string | null) => ({
-  id: 42, status: "draft", leadId: 7, companyId: 3, personId: 5, validUntil: null as Date | null,
-  lead: { outcome: "open", customFields: {}, contact: { email, person: null } },
+  id: 42, status: "draft", template: "demo", leadId: 7, companyId: 3, personId: 5, validUntil: null as Date | null,
+  lead: { status: "contacting", outcome: "open", customFields: {}, contact: { email, person: null } },
 });
 
 describe("sendLeadOffer", () => {
@@ -128,6 +109,42 @@ describe("sendLeadOffer", () => {
     expect(arg.to).toBe("lead@x.hu");
     expect(arg.attachments?.[0].content).toBe(Buffer.from([1, 2, 3]).toString("base64"));
     expect(d.quote.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "sent" }) }));
+  });
+
+  it("a sent offer moves the lead: qualified, then offer_sent", async () => {
+    d.quote.findFirst.mockResolvedValueOnce(sendRow("lead@x.hu") as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: true } as never);
+    await sendLeadOffer(42, ctx);
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(change).toHaveBeenNthCalledWith(1, 7, "qualified", ctx, { event: "call_qualified", offerType: "service" });
+    expect(change).toHaveBeenNthCalledWith(2, 7, "offer_sent", ctx, { event: "offer_sent", offerType: "service" });
+  });
+
+  it("from qualified only offer_sent; already offer_sent moves nothing", async () => {
+    const row = (st: string) => ({ ...sendRow("lead@x.hu"), lead: { ...sendRow("lead@x.hu").lead, status: st } });
+    send.mockResolvedValue({ ok: true } as never);
+    d.quote.findFirst.mockResolvedValueOnce(row("qualified") as never).mockResolvedValueOnce(docQuote() as never);
+    await sendLeadOffer(42, ctx);
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(change.mock.calls[0][1]).toBe("offer_sent");
+    change.mockClear();
+    d.quote.findFirst.mockResolvedValueOnce(row("offer_sent") as never).mockResolvedValueOnce(docQuote() as never);
+    await sendLeadOffer(42, ctx);
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("a refused stage move after the mail went out is a warning, not a failed send", async () => {
+    d.quote.findFirst.mockResolvedValueOnce(sendRow("lead@x.hu") as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: true } as never);
+    change.mockResolvedValue({ error: "nem lehet" } as never);
+    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, to: "lead@x.hu", warning: expect.stringContaining("nem lehet") });
+  });
+
+  it("a failed send moves no stage", async () => {
+    d.quote.findFirst.mockResolvedValueOnce(sendRow("lead@x.hu") as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: false, error: "Resend hiba" } as never);
+    await sendLeadOffer(42, ctx);
+    expect(change).not.toHaveBeenCalled();
   });
 
   it("a concurrent second click loses the claim and sends nothing (Vanda #6)", async () => {

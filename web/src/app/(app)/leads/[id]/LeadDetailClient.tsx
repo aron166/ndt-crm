@@ -227,7 +227,7 @@ export function LeadDetailClient({
     setActionError(null);
     if (x.kind === "call") setMode(true);
     else if (x.kind === "booking") setBooking({ kind: x.bookingKind ?? "single_machine_demo", event: x.event, to: x.to });
-    else if (x.kind === "offer") openDetails("offers");
+    else if (x.kind === "offer") document.getElementById("offers")?.scrollIntoView({ behavior: "smooth", block: "start" });
     else if (x.kind === "email") setEmailing(true);
     else if (x.kind === "signoff") router.push(`/leads/${lead.id}/signoff`);
     else if (x.to === "lost" || x.to === "recall") setMoveTarget(x.to); // needs a reason: the dialog asks for it
@@ -265,7 +265,7 @@ export function LeadDetailClient({
       if (Date.now() - p.at > 10_000) {
         sessionStorage.removeItem(pendingKey);
         const label = CALL_OUTCOMES.find((o) => o.key === p.outcome)?.label ?? p.outcome;
-        toast({ body: `A call log may not have been saved: ${label}, open the timeline to check`, type: "error", autoHideDuration: 15000 }); // PROPOSAL copy
+        toast({ body: `Előfordulhat, hogy a hívás nem mentődött el: ${label}. Ellenőrizni kell a történetben.`, type: "error", autoHideDuration: 15000 }); // PROPOSAL copy
       }
     } catch { /* unreadable: ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -297,9 +297,9 @@ export function LeadDetailClient({
     try { sessionStorage.setItem(pendingKey, JSON.stringify({ outcome: k, at: Date.now() })); } catch { /* storage blocked */ }
     // PROPOSAL copy
     const dismiss = toast({
-      body: `Logged: ${label}`, autoHideDuration: DEFER_MS,
-      endContent: <AButton variant="ghost" size="sm" label="Undo" onClick={() => {
-        if (quickCall.cancel(k)) clearPending(k); else toast({ body: "Already saved", autoHideDuration: 3000 });
+      body: `Rögzítve: ${label}`, autoHideDuration: DEFER_MS,
+      endContent: <AButton variant="ghost" size="sm" label="Visszavonás" onClick={() => {
+        if (quickCall.cancel(k)) clearPending(k); else toast({ body: "Már elmentve", autoHideDuration: 3000 });
         dismiss();
       }} />,
     });
@@ -317,8 +317,8 @@ export function LeadDetailClient({
   // The drawer already booked: a failed log is retried with the same task id, never re-booked.
   function logBookedCall(taskId: number, note: string) {
     const fail = () => toast({
-      body: "Booked, but the call was not logged", type: "error", autoHideDuration: 15000,
-      endContent: <AButton variant="ghost" size="sm" label="Log it again" onClick={() => logBookedCall(taskId, note)} />,
+      body: "Lefoglalva, de a hívás rögzítése nem sikerült", type: "error", autoHideDuration: 15000,
+      endContent: <AButton variant="ghost" size="sm" label="Rögzítés újra" onClick={() => logBookedCall(taskId, note)} />,
     });
     logLeadCall(lead.id, { outcome: "meeting_booked", note, existingBookingTaskId: taskId }).then((res) => {
       if ("error" in res) { fail(); return; }
@@ -384,7 +384,7 @@ export function LeadDetailClient({
 
   return (
     <div className={s.page}>
-      {params.get("from") === "drive" && <Link href="/drive" className={s.back}>Back to the queue</Link>}
+      {params.get("from") === "drive" && <Link href="/drive" className={s.back}>Vissza a hívólistához</Link>}
       <Header
         name={displayName}
         companyId={lead.company?.id ?? null}
@@ -430,7 +430,14 @@ export function LeadDetailClient({
             last={last}
             strip={{ status, stageLabel, nextAction: lead.nextAction, nextDue: lead.nextDue, ownerName, attempts: lead.attempts }}
           />
+          {lead.message?.trim() && (
+            <section className={s.card} aria-label="Üzenet">
+              <h2 className={s.h2}>{/* PROPOSAL copy */}Üzenet</h2>
+              <p className={s.msg}>{lead.message.trim()}</p>
+            </section>
+          )}
           <Suggestions items={suggestions} pending={movePending} firstPrimary={firstPrimary} onRun={runSuggestion} />
+          <section id="offers">{offersPanel}</section>
           <Timeline
             items={timeline}
             phone={phone}
@@ -468,11 +475,6 @@ export function LeadDetailClient({
                 sets={questionSets}
                 machineSale={isMachineSale(lead)}
               />
-            </section>
-            <section id="offers" className={s.section}>
-              <h3 className={s.h3}>{/* PROPOSAL copy */}Ajánlatok és dokumentumok</h3>
-              {/* Wrapped: a server-built node as a direct sibling here trips a dev key warning. */}
-              <div>{offersPanel}</div>
             </section>
             <section id="tasks" className={s.section}>
               <h3 className={s.h3}>{/* PROPOSAL copy */}Nyitott feladatok</h3>
