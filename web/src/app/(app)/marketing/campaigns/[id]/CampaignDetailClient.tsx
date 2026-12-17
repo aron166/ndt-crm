@@ -172,10 +172,6 @@ export function CampaignDetailClient({
               <Link href={`/campaigns?type=outreach&campaign=${encodeURIComponent(campaign.slug)}`} className={k.link}>
                 Outreach dashboard
               </Link>
-              {/* PROPOSAL (unreviewed HU) */}
-              <Link href={`/outreach?campaign=${campaign.slug}`} className={k.link}>
-                Piszkozat sor
-              </Link>
             </div>
           )}
           {campaign.audienceViewId !== null && audience.count > 0 && (
