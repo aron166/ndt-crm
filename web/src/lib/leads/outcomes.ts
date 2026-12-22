@@ -74,6 +74,7 @@ const CALL_OUTCOME_KEYS = CALL_OUTCOMES.map((o) => o.key) as [CallOutcomeKey, ..
 
 export function callOutcomeLabel(key: string | null): string {
   // A call logged from /calls or Régi ügyfelek carries that list's own keys ("wants", "note").
+  if (key === "reached") return "Elértem"; // PROPOSAL copy
   return CALL_OUTCOMES.find((o) => o.key === key)?.label
     ?? COMPANY_CALL_OUTCOMES.find((o) => o.interactionOutcome === key)?.label ?? key ?? "-";
 }

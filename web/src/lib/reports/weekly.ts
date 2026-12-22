@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { CALL_OUTCOMES } from "@/lib/leads/outcomes";
+import { CALL_OUTCOMES as COMPANY_CALL_OUTCOMES } from "@/lib/outreach/queue";
 import { revenueBreakdown, type Revenue, type RevenueRow } from "@/lib/campaigns/analytics";
 
 /**
@@ -11,8 +12,8 @@ import { revenueBreakdown, type Revenue, type RevenueRow } from "@/lib/campaigns
  *
  * Definitions (keep in sync with docs/api.md):
  * - window: [from, to) in UTC.
- * - call outcome: an interaction of type `call` whose outcome is one of the six
- *   CALL_OUTCOMES keys (so `transcribed` queue rows never count). Superseded rows
+ * - call outcome: an interaction of type `call` whose outcome is in
+ *   CALL_OUTCOME_KEYS below (so plain notes and `transcribed` queue rows never count). Superseded rows
  *   (a human correction of an auto-outcome) are skipped: the latest word counts.
  * - tier-A time to first contact: from the lead's INTAKE `call` task (the #118
  *   rule creates it at intake; a call task created more than 5 minutes after
@@ -33,7 +34,12 @@ import { revenueBreakdown, type Revenue, type RevenueRow } from "@/lib/campaigns
 
 export const MAX_WINDOW_DAYS = 92;
 const DAY_MS = 86_400_000;
-const CALL_OUTCOME_KEYS: string[] = CALL_OUTCOMES.map((o) => o.key);
+// The lead page's outcomes, the /calls ones and "Elértem" from Régi ügyfelek. A plain note is not an outcome.
+const CALL_OUTCOME_KEYS: string[] = [...new Set([
+  ...CALL_OUTCOMES.map((o) => o.key as string),
+  ...COMPANY_CALL_OUTCOMES.map((o) => o.interactionOutcome).filter((o) => o !== "note"),
+  "reached",
+])];
 
 export interface ReportWindow { from: Date; to: Date }
 

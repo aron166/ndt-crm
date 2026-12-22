@@ -36,6 +36,10 @@ export async function getToday(userId: number | null, now: Date) {
   const mine = { OR: [...(userId != null ? [{ assignedToId: userId }] : []), { assignedToId: null }] };
   // Someone who owns no open lead sees everyone's leads (same rule as the lead list). Tasks stay their own.
   const everyone = userId == null || (await getQueueTotal(userId)) === 0;
+  // A parked (recall) lead whose day has come is due like any other.
+  const dueWhere: Prisma.LeadWhereInput = {
+    AND: [{ tenantId: TENANT_ID, outcome: "open", convertedDealId: null }, ...(everyone ? [] : [mine])],
+  };
   const leadWhere: Prisma.LeadWhereInput = { AND: [queueWhere(null, TENANT_ID), ...(everyone ? [] : [mine])] };
   const taskWhere: Prisma.TaskWhereInput = {
     tenantId: TENANT_ID, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null, ...mine,
@@ -45,13 +49,13 @@ export async function getToday(userId: number | null, now: Date) {
   const otherWhere: Prisma.TaskWhereInput = { AND: [taskWhere, { OR: [{ type: null }, { type: { not: "call" } }] }] };
 
   const leadsDue = (nextDue: { lt: Date }, take: number) =>
-    db.lead.findMany({ where: { ...leadWhere, nextDue }, select: LEAD_SELECT, orderBy: [{ nextDue: "asc" }, { createdAt: "asc" }], take });
+    db.lead.findMany({ where: { ...dueWhere, nextDue }, select: LEAD_SELECT, orderBy: [{ nextDue: "asc" }, { createdAt: "asc" }], take });
   const callsDue = (dueDate: { lt: Date }, take: number) =>
     db.task.findMany({ where: { ...callWhere, dueDate }, select: CALL_SELECT, orderBy: [{ dueDate: "asc" }, { id: "asc" }], take });
 
   const [lateLeads, todayLeads, leadTotal, undated, lateCalls, todayCalls, callTotal, tasks, taskTotal] = await Promise.all([
     leadsDue(late, LATE_LIMIT), leadsDue(today, TODAY_LIMIT),
-    db.lead.count({ where: { ...leadWhere, nextDue: { lt: tomorrow } } }),
+    db.lead.count({ where: { ...dueWhere, nextDue: { lt: tomorrow } } }),
     db.lead.count({ where: { ...leadWhere, nextDue: null } }),
     callsDue(late, LATE_LIMIT), callsDue(today, TODAY_LIMIT),
     db.task.count({ where: { ...callWhere, dueDate: { lt: tomorrow } } }),

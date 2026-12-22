@@ -36,6 +36,9 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
       if (item.outcome === "do_not_call" && !r.suppressed) {
         toast({ body: `${item.row.name} lekerült a listáról. A tiltólistára nem került, mert nincs e-mail-címe.`, autoHideDuration: 10000 });
       }
+      if (r.keptLeadId != null) {
+        toast({ body: `${item.row.name}: van futó megrendelése, ezért az a lead nyitva maradt.`, autoHideDuration: 10000 });
+      }
       router.refresh();
       undo(item.row.id); // the refreshed row carries the stored result
     });

@@ -14,6 +14,11 @@ function clean(v: string): string {
   return s.replace(/^mailto:/i, "").replace(/[;,.\s]+$/, "").toLowerCase();
 }
 
+/** Imported cells can hold several addresses in one field ("a@b.hu:::c@b.hu"). */
+export function splitAddresses(...fields: (string | null | undefined)[]): string[] {
+  return [...new Set(fields.flatMap((f) => (f ?? "").split(/:::|[;,\n]/)).map(normalizeEmail).filter(Boolean))];
+}
+
 export function normalizeEmail(v: string): string {
   const s = clean(v);
   const at = s.lastIndexOf("@");

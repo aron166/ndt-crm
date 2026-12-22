@@ -1,6 +1,6 @@
 // Pure rules of the Régi ügyfelek list. No DB import.
 import { firstPhone } from "@/lib/phone";
-import { isSuppressed, type SuppressionSet } from "@/lib/suppression/match";
+import { isSuppressed, splitAddresses, type SuppressionSet } from "@/lib/suppression/match";
 import { fullName } from "@/lib/utils";
 
 /** They bought different things, so they are called with a different offer. PROPOSAL copy. */
@@ -23,7 +23,7 @@ export interface PastContact {
   person: { id: number; firstName: string; lastName: string; phone: string | null; email: string | null; deletedAt: Date | null };
 }
 export interface PastCompany {
-  id: number; name: string; city: string | null; website: string | null;
+  id: number; name: string; city: string | null; website: string | null; pipelineStatus: string | null;
   industryCode: string | null; teaorCode: string | null; contacts: PastContact[];
 }
 export interface InvoiceStat { count: number; lastYear: number | null }
@@ -87,22 +87,23 @@ function siteAddress(website: string | null): string | null {
 /**
  * Companies we have invoiced, the most recent year first, then the most invoices. Left out: a company whose
  * domain asked not to be contacted, and one where every reachable contact asked the same. A suppressed
- * contact is never the one shown. A company whose latest call ended in "not interested" stays off (/calls drops
- * it too), and one called lately goes to the end, so the top of the list is always who to call next.
+ * contact is never the one shown. A company in status 0 or 4 stays off, as on /calls, and so does one in `refused`:
+ * it asked us not to call and has not asked for anything since. One called lately goes to the end, so the top of
+ * the list is always who to call next.
  */
-export function pastCustomers(companies: PastCompany[], stats: Map<number, InvoiceStat>, suppressed: SuppressionSet, now: Date, lastCalls: Map<number, LastCall> = new Map()): PastRow[] {
+export function pastCustomers(companies: PastCompany[], stats: Map<number, InvoiceStat>, suppressed: SuppressionSet, now: Date, lastCalls: Map<number, LastCall> = new Map(), refused: Set<number> = new Set()): PastRow[] {
   const domains: SuppressionSet = { emails: new Set(), domains: suppressed.domains };
   const rows: PastRow[] = [];
   for (const c of companies) {
     const stat = stats.get(c.id);
     if (!stat || stat.count === 0) continue;
+    if (c.pipelineStatus === "0" || c.pipelineStatus === "4" || refused.has(c.id)) continue;
     const lastCall = lastCalls.get(c.id) ?? null;
-    if (lastCall?.outcome === "not_interested") continue;
-    const addresses = [siteAddress(c.website), ...c.contacts.flatMap((x) => [x.email, x.person.email])];
+    const addresses = [siteAddress(c.website), ...c.contacts.flatMap((x) => splitAddresses(x.email, x.person.email))];
     if (addresses.some((a) => isSuppressed(a, domains))) continue;
 
     const current = c.contacts.filter((x) => (!x.endedAt || x.endedAt > now) && !x.person.deletedAt);
-    const allowed = current.filter((x) => !isSuppressed(x.email, suppressed) && !isSuppressed(x.person.email, suppressed));
+    const allowed = current.filter((x) => !splitAddresses(x.email, x.person.email).some((e) => isSuppressed(e, suppressed)));
     if (current.length > 0 && allowed.length === 0) continue;
 
     const best = allowed

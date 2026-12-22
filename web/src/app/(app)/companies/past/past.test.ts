@@ -9,7 +9,7 @@ const contact = (o: Partial<Omit<PastContact, "person">> = {}, person: Partial<P
   person: { id: nextId++, firstName: "Anna", lastName: "Minta", phone: null, email: null, deletedAt: null, ...person },
 });
 const company = (id: number, contacts: PastContact[] = [], website: string | null = null): PastCompany =>
-  ({ id, name: `Minta ${id} Kft.`, city: "Győr", website, industryCode: null, teaorCode: null, contacts });
+  ({ id, name: `Minta ${id} Kft.`, city: "Győr", website, pipelineStatus: "8", industryCode: null, teaorCode: null, contacts });
 const stats = (...rows: [id: number, count: number, lastYear: number][]) =>
   new Map(rows.map(([id, count, lastYear]) => [id, { count, lastYear }]));
 const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
@@ -59,6 +59,9 @@ describe("pastCustomers suppression", () => {
   it("drops the company when its only contact is suppressed", () => {
     expect(run(company(1, [contact({ phone: "+36300000001" }, { email: "a@minta.example" })]), { emails: new Set(["a@minta.example"]) })).toEqual([]);
   });
+  it("reads every address in a field that holds several", () => {
+    expect(run(company(1, [contact({ email: "x@minta.example:::a@minta.example; y@minta.example" })]), { emails: new Set(["a@minta.example"]) })).toEqual([]);
+  });
   it("shows the colleague instead of a suppressed contact", () => {
     const c = company(1, [
       contact({ phone: "+36300000001", email: "a@minta.example", isPrimary: true }),
@@ -83,8 +86,10 @@ describe("pastCustomers after a call", () => {
   it("puts a company called lately at the end and keeps the rest in order", () => {
     expect(ids(run([[1, "note", 0]]))).toEqual([2, 3, 1]);
   });
-  it("leaves off a company whose latest call ended in not interested", () => {
-    expect(ids(run([[2, "not_interested", 400]]))).toEqual([1, 3]);
+  it("leaves off a company that asked us not to call, whatever the latest call was", () => {
+    const cs = [1, 2, 3].map((id) => company(id));
+    const s = stats([1, 9, 2023], [2, 5, 2023], [3, 1, 2023]);
+    expect(ids(pastCustomers(cs, s, none, now, new Map([[2, { outcome: "no_answer", at: ago(400) }]]), new Set([2])))).toEqual([1, 3]);
   });
   it("brings an unanswered call back after 3 days, any other result after 90", () => {
     expect(isResting({ outcome: "no_answer", at: ago(2) }, now)).toBe(true);

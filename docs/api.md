@@ -1325,7 +1325,7 @@ Definitions:
 | Metric | Meaning |
 |---|---|
 | window | `[from, to)` in UTC. |
-| call outcome | An interaction of type `call` whose outcome is one of the six call-outcome keys (so `transcribed` queue rows never count). Superseded rows (a human correction of an auto-outcome) are skipped: the latest word counts. |
+| call outcome | An interaction of type `call` whose outcome is one of the six call-outcome keys, one of the /calls ones (`interested`, `wants`, `bad_number`) or `reached` (so `transcribed` queue rows and plain notes never count). Superseded rows (a human correction of an auto-outcome) are skipped: the latest word counts. |
 | tier-A time to first contact | From the lead's intake `call` task (the #118 rule creates it at intake) to the first logged call outcome on that lead. A call logged before the task counts as 0 minutes. Only the INTAKE task counts (created within 5 minutes of the lead); a later callback task is ignored. This is time to first CALL from the intake task, deliberately different from the board's 'Első kontakt' (lead creation to any first contact). Median and p90 are linear-interpolated and rounded to whole minutes; uncontacted leads are excluded. |
 | `tier_a.without_task` / `awaiting_call` | Tier-A leads with no call task / with a task but no call outcome yet. |
 | demo held | A lead booking task (type meeting, `starts_at` set) starting in the window with status `done`. `scheduled` counts such tasks that are not cancelled; `booked` counts `meeting_booked` call outcomes. |

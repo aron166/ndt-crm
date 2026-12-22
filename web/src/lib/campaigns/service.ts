@@ -27,7 +27,7 @@ import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import { stopTouchesAfterReply } from "@/lib/outreach/stop-touches";
-import { nextStatusFor, outcomeMeta } from "@/lib/outreach/queue";
+import { leavesCallOpen, nextStatusFor, outcomeMeta } from "@/lib/outreach/queue";
 import { createItem } from "@/lib/content/service";
 import type { ContentCategory } from "@/lib/content/types";
 import {
@@ -733,8 +733,9 @@ export interface OutcomeInput {
  * first campaign of a /calls tap. This touch then moves only the member: no second interaction,
  * no company status write, no lead move (the lead path moved it). A missing lead is still
  * created by the promotion rule.
+ * `keepStatus` and `logAs`: see RecordCallInput in app/actions/outreach.ts.
  */
-export async function recordOutcome(ctx: CampaignCtx, slug: string, input: OutcomeInput, now: Date = new Date(), opts: { callAlreadyLogged?: boolean } = {}) {
+export async function recordOutcome(ctx: CampaignCtx, slug: string, input: OutcomeInput, now: Date = new Date(), opts: { callAlreadyLogged?: boolean; keepStatus?: boolean; logAs?: "reached" } = {}) {
   const tenantId = ctx.tenantId;
   const c = await db.campaign.findFirst({
     where: { tenantId, slug },
@@ -785,14 +786,14 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
       const it = await tx.interaction.create({
         data: {
           tenantId, companyId: m.companyId, personId: m.personId, leadId: lockedLead?.id ?? null, userId: ctx.userId, type: "call", direction: "outbound",
-          notes, outcome: meta.interactionOutcome, occurredAt: now, campaign: c.slug,
+          notes, outcome: opts.logAs ?? meta.interactionOutcome, occurredAt: now, campaign: c.slug,
         },
         select: { id: true },
       });
       interactionId = it.id;
       // The call happened: the linked lead's open callback tasks are done (same as the lead path).
-      if (lockedLead) await completeOpenLeadCallTasks(tx, lockedLead.id, tenantId, now);
-      const newStatus = nextStatusFor(input.outcome, m.company.pipelineStatus);
+      if (lockedLead && (!leavesCallOpen(input.outcome) || followup)) await completeOpenLeadCallTasks(tx, lockedLead.id, tenantId, now);
+      const newStatus = opts.keepStatus ? null : nextStatusFor(input.outcome, m.company.pipelineStatus);
       await tx.company.updateMany({ where: { id: m.companyId, tenantId }, data: { lastInteractionDate: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) } });
     }
     let leadId: number | null = lockedLead?.id ?? null;

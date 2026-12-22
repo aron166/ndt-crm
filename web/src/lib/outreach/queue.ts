@@ -38,6 +38,9 @@ export const CALL_OUTCOMES: CallOutcome[] = [
   { key: "note_only",      label: "Csak jegyzet",   interactionOutcome: "note",           tone: "var(--ui-text-muted)",  followupDays: 0 },
 ];
 
+/** Nobody was reached, so a call that was still to be made still is. */
+export const leavesCallOpen = (key: string): boolean => key === "no_answer" || key === "bad_number";
+
 const OUTCOME_BY_KEY = new Map(CALL_OUTCOMES.map((o) => [o.key, o]));
 
 export function outcomeMeta(key: string): CallOutcome | undefined {
