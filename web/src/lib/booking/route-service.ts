@@ -417,6 +417,8 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   // once) must not both see a free machine. The check reads on the transaction's
   // connection; a second booking waits on the lock until the first commits.
   const write = async (tx: Tx) => {
+    // The lead first: a booking that also moves the lead already holds it when it gets here (changeLeadStatus).
+    await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${lead.id} AND "tenant_id" = ${ctx.tenantId} FOR UPDATE`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('w8b_booking'), ${ctx.tenantId})`;
     const old = input.replaceTaskId == null ? null : await tx.task.findFirst({
       where: { id: input.replaceTaskId, tenantId: ctx.tenantId, leadId: lead.id, type: "meeting", status: { in: ["created", "in_progress"] } }, select: { id: true },

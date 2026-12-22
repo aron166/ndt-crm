@@ -36,16 +36,19 @@ export interface ReplyCheck { id: number; name: string; personName: string | nul
 async function getReplyChecks(waiting: HeldReply[]): Promise<ReplyCheck[]> {
   const ids = waiting.map((h) => h.id);
   if (ids.length === 0) return [];
+  const no = new Map(waiting.flatMap((h) => (h.no ? [[h.id, h.no] as const] : [])));
   const [leads, replies] = await Promise.all([
     db.lead.findMany({ where: { tenantId: TENANT_ID, id: { in: ids } }, select: LEAD_SELECT }),
     db.interaction.findMany({
-      where: { tenantId: TENANT_ID, leadId: { in: ids }, type: "email", direction: "inbound" },
+      where: { tenantId: TENANT_ID, type: "email", direction: "inbound", OR: [{ leadId: { in: ids } }, { callId: { in: [...no.values()] } }] },
       select: { leadId: true, callId: true, notes: true, occurredAt: true }, orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
     }),
   ]);
   const last = new Map<number, (typeof replies)[number]>();
-  const no = new Map(waiting.flatMap((h) => (h.no ? [[h.id, h.no] as const] : [])));
-  for (const r of replies) if (r.leadId != null && (!last.has(r.leadId) || r.callId === no.get(r.leadId))) last.set(r.leadId, r);
+  for (const r of replies) if (r.leadId != null && !last.has(r.leadId)) last.set(r.leadId, r);
+  // The no itself, though it may be saved on another lead of the same person.
+  const byCallId = new Map(replies.map((r) => [r.callId, r]));
+  for (const [id, key] of no) { const r = byCallId.get(key); if (r) last.set(id, r); }
   const at = (id: number) => last.get(id)?.occurredAt.getTime() ?? 0;
   return leads.sort((a, b) => at(b.id) - at(a.id) || b.id - a.id).map((l) => {
     const { id, name, personName } = toQueueRow(l);

@@ -32,11 +32,12 @@ const NO_ANSWERED = { actorUserId: { not: null }, OR: [{ event: REPLY_CONFIRMED_
  */
 export const isHot = (e: ExpleeState): boolean => !e.saidNo && (e.intent === HOT_INTENT || e.hot || Boolean(e.whyHot?.trim()));
 
-export interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean; hotAt?: number; noAt?: number; askNo?: AskedNo | null; askedNos?: string[] }
+export interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean; hotAt?: number; noAt?: number; askNo?: AskedNo | null; askedNos?: string[]; mails?: string[] }
 
 /**
  * What the last sync saved on the lead. `hotAt`, `noAt`: when they last wrote it in any campaign (ms, 0 = not known).
  * `askNo`: the no a person has to decide on; `askedNos`: every one asked about so far, so none is asked twice.
+ * `mails`: call ids of replies that counted for this lead but are saved on another lead of the same person.
  */
 export function readExplee(customFields: unknown): ExpleeState {
   const e = (customFields as { explee?: { [k in keyof ExpleeState]?: unknown } } | null)?.explee;
@@ -50,8 +51,15 @@ export function readExplee(customFields: unknown): ExpleeState {
     noAt: Number(e?.noAt) || 0,
     askNo: (e?.askNo as AskedNo | null | undefined) ?? null,
     askedNos: Array.isArray(e?.askedNos) ? (e.askedNos as string[]) : [],
+    mails: Array.isArray(e?.mails) ? (e.mails as string[]) : [],
   };
 }
+
+/** A lead's own touches and the replies that counted for it but are saved on another lead of the same person. */
+export const leadTouches = (lead: { id: number; customFields: unknown }): Prisma.InteractionWhereInput[] => {
+  const { mails = [] } = readExplee(lead.customFields);
+  return [{ leadId: lead.id }, ...(mails.length ? [{ callId: { in: mails } }] : [])];
+};
 
 /** Uncached, for a check inside a transaction (`leadId`) or a job. */
 export async function findHeldReplies(client: Client, tenantId: number, leadId?: number): Promise<HeldReply[]> {

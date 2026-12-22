@@ -5,8 +5,8 @@ import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { reopenOnHotReply, startHeldReply, startLeadLifecycle } from "./lifecycle-sweep";
-import { HOT_INTENT, NEGATIVE_INTENTS, isHot, ownText, readExplee } from "./reply-check";
-import { splitAddresses } from "@/lib/suppression/match";
+import { HOT_INTENT, NEGATIVE_INTENTS, isHot, ownText, readExplee, type ExpleeState } from "./reply-check";
+import { splitAddresses, suppressionKey } from "@/lib/suppression/match";
 import { changeLeadStatus, type LeadCtx } from "./service";
 import { ingestLead, appThreadKey } from "./ingest";
 import { leadIntakeSchema } from "./schema";
@@ -56,6 +56,27 @@ function clearWords(messages: ExpleeMessage[], latest: string | null) {
 
 /** The last sync looked for a no and found none. Leads saved before `saidNo` existed do not say. */
 const knewNoNo = (customFields: unknown): boolean => (customFields as { explee?: { saidNo?: unknown } } | null)?.explee?.saidNo === false;
+
+const LEAD_SELECT = {
+  id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true,
+  contact: { select: { personId: true, email: true, person: { select: { email: true } } } },
+} as const;
+
+const addressesOf = (l: { contact: { email: string | null; person: { email: string | null } | null } | null } | null) =>
+  splitAddresses(l?.contact?.email, l?.contact?.person?.email).filter((a) => a.includes("@"));
+
+/** Every lead of whoever has one of these addresses, however it was typed there, the newest first. */
+async function leadsWithAddress(tenantId: number, addresses: string[]) {
+  const keys = new Set(addresses.map(suppressionKey));
+  if (keys.size === 0) return [];
+  // The database narrows it to the domain, the key decides: tags, dots and several addresses in a field are not for SQL.
+  const domains = [...keys].map((k) => k.slice(k.lastIndexOf("@"))).flatMap((d) => (d === "@gmail.com" ? [d, "@googlemail.com"] : [d]));
+  const at = domains.map((d) => ({ email: { contains: d, mode: "insensitive" as const } }));
+  const rows = await db.lead.findMany({
+    where: { tenantId, contact: { OR: [...at, ...at.map((person) => ({ person }))] } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: LEAD_SELECT,
+  });
+  return rows.filter((l) => addressesOf(l).some((a) => keys.has(suppressionKey(a))));
+}
 
 async function findPeter(tenantId: number): Promise<number | null> {
   const u = await db.user.findFirst({
@@ -132,29 +153,27 @@ export async function syncExplee(
       const email = p.email?.trim() || null;
       const words = clearWords(t.messages, latest);
       const saved = new Map((await db.interaction.findMany({
-        where: { tenantId, callId: { in: [words.hot, words.no].flatMap((m) => (m?.id ? [callIdOf(m.id)] : [])) } }, select: { callId: true, leadId: true },
+        where: { tenantId, callId: { in: t.messages.flatMap((m) => (m.id ? [callIdOf(m.id)] : [])) } }, orderBy: { id: "asc" }, select: { callId: true, leadId: true },
       })).map((i) => [i.callId, i.leadId]));
       // News = no earlier sync saved this very mail. A mail without an id cannot be looked up: `other` answers for it.
       const isNews = (m: ExpleeMessage | null, other: boolean) => (m?.id ? !saved.has(callIdOf(m.id)) : other);
 
-      // Match: our own earlier sync (Explee key), else a lead with this e-mail, an open one first: that is the one somebody
-      // calls. A new no moves on to it from a closed lead of ours too. None: a new lead.
+      // The thread's mails go to one lead: its own (Explee key), else the one they are saved on already, else a lead with
+      // this address, an open one first. None: a new lead. What they say goes further: a clear reply counts for every open
+      // lead with the address (`others`), whatever became of the thread's own.
       const threadKey = appThreadKey(EXPLEE_APP, `idem~${key}`);
-      const select = { id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true, contact: { select: { personId: true, email: true, person: { select: { email: true } } } } } as const;
-      let lead = await db.lead.findFirst({ where: { tenantId, threadKey }, select });
-      if (email && (!lead || (!isOpen(lead) && words.noAt >= words.hotAt && isNews(words.no, false)))) {
-        const same = { equals: email, mode: "insensitive" as const };
-        const where = { tenantId, contact: { OR: [{ email: same }, { person: { email: same } }] } };
-        const newest = { orderBy: { createdAt: "desc" as const }, select };
-        lead = (await db.lead.findFirst({ where: { ...where, outcome: "open", convertedDealId: null }, ...newest }))
-          ?? lead ?? (await db.lead.findFirst({ where, ...newest }));
-      }
+      const savedOn = [...saved.values()].filter((id) => id != null).at(-1);
+      const own = (await db.lead.findFirst({ where: { tenantId, threadKey }, select: LEAD_SELECT }))
+        ?? (savedOn != null ? await db.lead.findFirst({ where: { id: savedOn, tenantId }, select: LEAD_SELECT }) : null);
+      const addresses = splitAddresses(email).filter((a) => a.includes("@"));
+      const same = await leadsWithAddress(tenantId, addresses.length ? addresses : addressesOf(own));
+      const lead = own ?? same.find(isOpen) ?? same[0] ?? null;
+      const others = same.filter((l) => isOpen(l) && l.id !== lead?.id);
 
       // Asked once, asked for good, whatever they wrote after it. Before the skip below: an auto-reply may be their last mail.
       const unsubscribed = t.messages.find((m) => m.intent === "unsubscribe");
       // No address in the thread, or erased there: the one we have for them. An erased person's own data is not taken over.
-      const ours = splitAddresses(lead?.contact?.email, lead?.contact?.person?.email).filter((a) => a.includes("@"));
-      for (const address of unsubscribed || latest === "unsubscribe" ? (email && !t.erased ? [email.toLowerCase()] : ours) : []) {
+      for (const address of unsubscribed || latest === "unsubscribe" ? (addresses.length && !t.erased ? addresses : addressesOf(lead)) : []) {
         await db.suppression.upsert({
           where: { tenantId_email: { tenantId, email: address } },
           update: {},
@@ -176,12 +195,13 @@ export async function syncExplee(
         country: p.country ?? null, syncedAt: startedAt,
       };
 
-      // On the hot list an auto-reply is only their last mail: they did answer before it. And a new no under it still holds the lead we have.
+      // On the hot list an auto-reply is only their last mail: they did answer before it. And a new clear reply under it still counts for the leads we have.
       // Explee may mark a no only after we saved the mail: then it is news to the lead it was saved on, if its last sync knew of no no.
       const isNewNo = (other: boolean) => isNews(words.no, other)
         || (lead != null && words.no != null && knewNoNo(lead.customFields) && (!words.no.id || saved.get(callIdOf(words.no.id)) === lead.id));
       const newNoUnder = lead != null && words.no != null && words.noAt >= Math.max(words.hotAt, readExplee(lead.customFields).hotAt ?? 0) && isNewNo(false);
-      if (intent && NOT_A_REPLY.has(intent) && !item.hot && !newNoUnder) { res.skipped++; continue; }
+      const newHotUnder = lead != null && words.hotAt > words.noAt && isNews(words.hot, false);
+      if (intent && NOT_A_REPLY.has(intent) && !item.hot && !newNoUnder && !newHotUnder) { res.skipped++; continue; }
 
       let leadId: number;
       let companyId: number | null;
@@ -214,55 +234,74 @@ export async function syncExplee(
       const current = lead ?? (await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { customFields: true } }));
       const cf = ((current?.customFields as Record<string, unknown> | null) ?? {});
       const before = readExplee(cf);
-      const whyHot = meta.whyHot ?? before.whyHot;
       // Their newest clear word decides, by the time it was written and in whichever campaign; neutral mails do not. The hot
       // list keeps its old entries, so being on it is no news after a no, and neither is a hot reply an earlier sync saved.
       // After an unsubscribe a hot reply counts too: they asked for the call themselves, and the address stays suppressed.
-      const hotAt = Math.max(words.hotAt, before.hotAt ?? 0);
-      const noAt = Math.max(words.noAt, before.noAt ?? 0);
       const hotNews = isNews(words.hot, !isHot(before));
       const newHotWord = hotNews && (latest === HOT_INTENT || words.hot != null);
-      const saidNo = (noAt > 0 ? hotAt <= noAt : negative) || (before.saidNo && !newHotWord);
-      const hot = isHot({ intent: latest, hot: item.hot || words.hot != null || isHot(before), whyHot, saidNo });
-      // Everything below comes before the two writes that remember this run: a run that fails here sees the same news again.
-      if (!isNew && hot && !isHot(before)) await startHeldReply(tenantId, leadId, { userId: null, agentId: EXPLEE_APP });
-      if (hot && lead?.outcome === "lost") await reopenOnHotReply(tenantId, leadId, EXPLEE_APP, { hotAt, noAt: before.noAt ? noAt : 0, news: hotNews });
+      /** Where a lead stands with this thread read, by what the lead knew before it. */
+      const stand = (known: ExpleeState) => {
+        const hotAt = Math.max(words.hotAt, known.hotAt ?? 0);
+        const noAt = Math.max(words.noAt, known.noAt ?? 0);
+        const saidNo = (noAt > 0 ? hotAt <= noAt : negative) || (known.saidNo && !newHotWord);
+        const whyHot = meta.whyHot ?? known.whyHot;
+        const hot = isHot({ intent: latest, hot: item.hot || words.hot != null || isHot(known), whyHot, saidNo });
+        return { hotAt, noAt: Number.isFinite(noAt) ? noAt : (known.noAt ?? 0), noFor: noAt, saidNo, whyHot, hot };
+      };
+      const now = stand(before);
       // Only a no that is news: an old one, read again by a full sync, must not undo what a person decided since.
-      const newNo = saidNo && (negative || words.no != null)
+      const newNo = now.saidNo && (negative || words.no != null)
         && isNewNo(!before.saidNo || ((before.noAt ?? 0) > 0 && Number.isFinite(words.noAt) && words.noAt > before.noAt!));
+      const noKey = words.no?.id ? callIdOf(words.no.id) : `${key}~${words.no?.ts ?? "undated"}`;
+
+      /** `hold`: ask a person about this no, unless they were asked before. `thread`: what we know of it, on its own lead only. */
+      const save = async (id: number, st: ReturnType<typeof stand>, hold: boolean, thread: object | null, mail?: string) => {
+        const asked = await db.$transaction(async (tx) => {
+          // Read again under a lock: the no we ask about must not be lost to, or asked twice by, another write.
+          await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${id} AND "tenant_id" = ${tenantId} FOR UPDATE`;
+          const fresh = ((await tx.lead.findFirst({ where: { id, tenantId }, select: { customFields: true } }))?.customFields ?? (id === leadId ? cf : {})) as Record<string, unknown>;
+          let { askNo, askedNos = [], mails = [] } = readExplee(fresh);
+          const ask = st.saidNo && hold && !askedNos.includes(noKey);
+          if (!st.saidNo) askNo = null; // a newer hot reply answers it
+          else if (ask) {
+            const newest = await tx.leadStatusHistory.findFirst({ where: { tenantId, leadId: id }, orderBy: { id: "desc" }, select: { id: true } });
+            askNo = { key: noKey, after: newest?.id ?? 0 };
+            askedNos = [...askedNos, noKey];
+          }
+          if (mail) mails = [...new Set([...mails, mail])];
+          const { hot, whyHot, saidNo, hotAt, noAt } = st;
+          await tx.lead.updateMany({
+            where: { id, tenantId },
+            data: { customFields: { ...fresh, explee: { ...(thread ?? (fresh.explee as object | undefined)), whyHot, hot, saidNo, hotAt, noAt, askNo, askedNos, mails } } as unknown as Prisma.InputJsonValue },
+          });
+          return ask;
+        });
+        if (asked) res.held++;
+      };
+
+      // Everything below comes before the write that remembers this run's mails: a run that fails here sees the same news
+      // again. The thread's own lead is last, because a no marked late is news only until that lead knows of it.
+      const newYes = newHotWord && !now.saidNo;
+      const mail = newNo ? words.no : words.hot;
+      for (const o of newNo || newYes ? others : []) {
+        const was = readExplee(o.customFields);
+        const st = stand(was);
+        if (st.hot && !isHot(was)) await startHeldReply(tenantId, o.id, { userId: null, agentId: EXPLEE_APP });
+        const whyHot = st.hot ? meta.whyHot ?? words.hot?.body_text ?? was.whyHot : was.whyHot;
+        await save(o.id, { ...st, whyHot }, newNo, null, mail?.id ? callIdOf(mail.id) : undefined);
+      }
+      if (!isNew && now.hot && !isHot(before)) await startHeldReply(tenantId, leadId, { userId: null, agentId: EXPLEE_APP });
+      // Another open lead takes the reply: one person is not called from two.
+      if (now.hot && lead?.outcome === "lost" && others.length === 0) {
+        await reopenOnHotReply(tenantId, leadId, EXPLEE_APP, { hotAt: now.hotAt, noAt: before.noAt ? now.noFor : 0, news: hotNews });
+      }
       // A lead made in this very run from a no is saved as closed: nobody can have touched it. The sync closes no other lead:
       // one we already had waits for a person's decision, with everything on it as it is.
       if (isNew && negative) {
         const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
         if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);
       }
-      const holds = newNo && (isNew ? !negative : isOpen(lead));
-      const noKey = words.no?.id ? callIdOf(words.no.id) : `${key}~${words.no?.ts ?? "undated"}`;
-      let asked = false;
-      await db.$transaction(async (tx) => {
-        // Read again under a lock: the no we ask about must not be lost to, or asked twice by, another write.
-        await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
-        const fresh = (await tx.lead.findFirst({ where: { id: leadId, tenantId }, select: { customFields: true } }))?.customFields ?? cf;
-        let { askNo, askedNos = [] } = readExplee(fresh);
-        if (!saidNo) askNo = null; // a newer hot reply answers it
-        else if (holds && !askedNos.includes(noKey)) {
-          const newest = await tx.leadStatusHistory.findFirst({ where: { tenantId, leadId }, orderBy: { id: "desc" }, select: { id: true } });
-          askNo = { key: noKey, after: newest?.id ?? 0 };
-          askedNos = [...askedNos, noKey];
-          asked = true;
-        }
-        await tx.lead.updateMany({
-          where: { id: leadId, tenantId },
-          data: {
-            customFields: {
-              ...(fresh as Record<string, unknown>),
-              explee: {
-                ...meta, intent: saidNo ? latest : intent, whyHot, hot, saidNo, hotAt, noAt: Number.isFinite(noAt) ? noAt : (before.noAt ?? 0), askNo, askedNos,
-              },
-            } as unknown as Prisma.InputJsonValue,
-          },
-        });
-      });
+      await save(leadId, now, newNo && (isNew ? !negative : isOpen(lead)), { ...meta, intent: now.saidNo ? latest : intent });
 
       const rows = t.messages.filter((m) => m.id && !m.erased).map((m) => ({
         tenantId, leadId, companyId, personId, userId: null,
@@ -273,7 +312,7 @@ export async function syncExplee(
       }));
       if (rows.length) res.messages += (await db.interaction.createMany({ data: rows, skipDuplicates: true })).count;
 
-      if (isNew && hot) {
+      if (isNew && now.hot) {
         // Same internal effects as a manual lead: SLA call task, lead_created rules minus anything outbound.
         await startLeadLifecycle(tenantId, leadId);
         await runAutomations({
@@ -286,7 +325,6 @@ export async function syncExplee(
         });
       }
       if (isNew) res.created++; else res.updated++;
-      if (asked) res.held++;
     } catch (err) {
       res.errors++;
       reportError("explee.sync.contact", err, { campaignId: item.campaignId });

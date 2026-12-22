@@ -17,7 +17,9 @@ vi.mock("@/lib/automations/engine", async (orig) => ({ ...(await orig<object>())
 vi.mock("@/lib/tenant-settings", async (orig) => ({ ...(await orig<object>()), setTenantSettings: vi.fn() }));
 vi.mock("@/lib/integrations/explee", async (orig) => ({ ...(await orig<object>()), getExpleeCreds: async () => ({ apiKey: "test", projectId: 71 }) }));
 vi.mock("@/lib/leads/api", async (orig) => ({ ...(await orig<object>()), leadApiCtx: async () => ({ ctx: { tenantId: 1, userId: null, actor: "agent", actorAgentId: "other-app" } }) }));
-vi.mock("@/lib/actor", () => ({
+vi.mock("@/lib/actor", async (orig) => ({
+  ...(await orig<object>()),
+  getActor: async () => ({ userId: actor.userId }), requireCrmUser: async () => null,
   userLeadCtx: async (tenantId: number) => (actor.userId == null ? { error: "nincs jogosultság" } : { tenantId, userId: actor.userId, actor: "user" }),
 }));
 
@@ -909,12 +911,166 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
       }
     });
 
-    it("a hot reply newer than the no stays on their own closed lead, the other open one is left alone", async () => {
-      await syncAll(fresh("ujraforro"));
-      const { contact, lead } = await withPerson({ sourceApp: "landing", source: "landing", customFields: {} });
-      await db.contact.update({ where: { id: contact.id }, data: { email: "ujraforro@pelda.example.test" } });
-      await syncAll(fresh("ujraforro", { intent: "hot_lead", onHotList: true, messages: [...fresh("ujraforro").messages!, now("not_interested"), now("hot_lead", 1000)] }));
-      expect((await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).customFields).toEqual({});
+    /** Another lead of the same person, from the landing page: an address, and an open call when it is on the list. */
+    const other = async (email: string, over: object = {}, call = true) => {
+      const { contact, lead } = await withPerson({ sourceApp: "landing", source: "landing", status: "contacting", customFields: {}, ...over });
+      await db.contact.update({ where: { id: contact.id }, data: { email } });
+      await db.leadStatusHistory.create({ data: { tenantId: 1, leadId: lead.id, toStatus: "new", event: "lead_created" } });
+      if (call) await db.task.create({ data: { tenantId: 1, leadId: lead.id, assignedToId: userId, title: `${MARK} hívás`, type: "call", status: "created", dueDate: new Date() } });
+      return lead.id;
+    };
+    const mail = (key: string) => `${key}@pelda.example.test`;
+    const calls = async (id: number) => (await openTasks(id)).filter((t) => t.type === "call").length;
+    /** The mails the lead's own page lists, and the API with them. */
+    const shown = async (id: number) => {
+      const page = await (await import("@/app/(app)/leads/[id]/page")).default({ params: Promise.resolve({ id: String(id) }) } as never);
+      const find = (n: unknown): { notes: string | null }[] | null => {
+        if (Array.isArray(n)) { for (const x of n) { const hit = find(x); if (hit) return hit; } return null; }
+        const props = (n as { props?: { interactions?: { notes: string | null }[]; children?: unknown } } | null)?.props;
+        return props ? props.interactions ?? find(props.children) : null;
+      };
+      const listed = find(page)!.map((i) => i.notes);
+      const { GET } = await import("@/app/api/leads/[id]/route");
+      const api = await (await GET(new Request("http://localhost"), { params: Promise.resolve({ id: String(id) }) })).json() as { lead: { interactions: { notes: string | null }[] } };
+      for (const text of ["Most sem kérjük.", "Mégis érdekel."]) expect(api.lead.interactions.filter((i) => i.notes?.includes(text)).length).toBe(listed.filter((n) => n?.includes(text)).length);
+      return listed;
+    };
+    const hotThread = (t: Thread, at = 1000): Thread => ({ ...t, intent: "hot_lead", onHotList: true, messages: [...t.messages!, { ...now("hot_lead", at), body_text: "Mégis érdekel." }] });
+
+    it.each(["closed by the sync", "became a deal", "closed by a person"])("own lead %s: a new no holds every open lead with the address, a newer hot reply frees them all, with the mail and one call each", async (own) => {
+      const key = `mind${own.replace(/[^a-z]/g, "")}`;
+      const thread = fresh(key);
+      await syncAll(thread);
+      const [mine] = await leadsOf(key);
+      await db.lead.update({ where: { id: mine.id }, data: { assignedToId: userId } });
+      if (own === "became a deal") await db.lead.update({ where: { id: mine.id }, data: { status: "won", outcome: "won", customFields: { explee: { intent: "question", saidNo: false } } } });
+      if (own === "closed by a person") { await byHand(mine.id, "new"); await byHand(mine.id, "lost"); }
+      const ids = [await other(mail(key)), await other(mail(key), {}, false), await other(mail(key), { status: "new", nextDue: new Date() })];
+      const closed = await other(mail(key), { status: "lost", outcome: "lost" }, false);
+      const mails = await db.interaction.count({ where: { tenantId: 1 } });
+
+      const no: Thread = { ...thread, messages: [...thread.messages!, { ...now("not_interested"), body_text: "Most sem kérjük." }] };
+      expect(await syncAll(no)).toMatchObject({ created: 0, held: 3, errors: 0 });
+      for (const id of ids) {
+        expect([await waits(id), await callable(id)]).toEqual([true, []]);
+        expect((await getToday(userId, new Date(), true)).checks.find((c) => c.id === id)).toMatchObject({ text: "Most sem kérjük.", saidNo: true });
+      }
+      expect(await syncAll(no)).toMatchObject({ held: 0, errors: 0 });
+
+      for (let run = 0; run < 2; run++) expect(await syncAll(hotThread(no))).toMatchObject({ created: 0, held: 0, errors: 0 });
+      const after = [];
+      for (const id of ids) after.push([await waits(id), await calls(id), (await shown(id)).filter((x) => x?.includes("Mégis érdekel.")).length]);
+      expect(after).toEqual([[false, 1, 1], [false, 0, 1], [false, 1, 1]]); // as it was before the no
+      expect(await db.interaction.count({ where: { tenantId: 1 } })).toBe(mails + 2);
+      // Closed ones stay closed: the open leads take the reply.
+      for (const id of [mine.id, closed]) expect([(await state(id))[0] === "open", await calls(id)]).toEqual([false, 0]);
+    });
+
+    it("no open lead left: the hot reply opens the sync's own close again, not one a person closed", async () => {
+      const thread = fresh("nincsnyitott");
+      await syncAll(thread);
+      const [mine] = await leadsOf("nincsnyitott");
+      await db.lead.update({ where: { id: mine.id }, data: { assignedToId: userId } });
+      const id = await other(mail("nincsnyitott"));
+      const no: Thread = { ...thread, messages: [...thread.messages!, now("not_interested")] };
+      await syncAll(no);
+      expect(await act.dismissReply(id)).toEqual({ success: true });
+      await syncAll(hotThread(no));
+      expect([(await state(id))[0], await calls(id)]).toEqual(["lost", 0]);
+      expect([(await state(mine.id))[0], await calls(mine.id)]).toEqual(["open", 1]);
+    });
+
+    it("what the other leads know of their own stays, and nothing of this thread's lead lands on them", async () => {
+      const thread = fresh("sajatadat");
+      await syncAll(thread);
+      const none = await other(mail("sajatadat"), { customFields: undefined });
+      const own = await other(mail("sajatadat"), { customFields: { utm_source: "x", explee: { personId: "masik", campaignId: 6, intent: "question" } } });
+      await syncAll({ ...thread, messages: [...thread.messages!, now("not_interested")] });
+      const cf = async (id: number) => (await db.lead.findUniqueOrThrow({ where: { id } })).customFields as Record<string, object>;
+      expect(Object.keys(await cf(none))).toEqual(["explee"]);
+      expect(await cf(none)).not.toHaveProperty("explee.personId");
+      expect(await cf(own)).toMatchObject({ utm_source: "x", explee: { personId: "masik", campaignId: 6, intent: "question", saidNo: true } });
+    });
+
+    it("a reply that waited unstarted gets its first call from the hot reply, once", async () => {
+      const thread = fresh("elsohivas");
+      await syncAll(thread);
+      const { contact, lead } = await withPerson();
+      await db.contact.update({ where: { id: contact.id }, data: { email: mail("elsohivas") } });
+      const no: Thread = { ...thread, messages: [...thread.messages!, now("not_interested")] };
+      await syncAll(no);
+      for (let run = 0; run < 2; run++) await syncAll(hotThread(no));
+      expect([await waits(lead.id), await calls(lead.id)]).toEqual([false, 1]);
+    });
+
+    it("each lead is judged by its own newest word, and a person's answer stands", async () => {
+      const thread = fresh("sajatszo");
+      await syncAll(thread);
+      const newer = await other(mail("sajatszo"), { customFields: { explee: { intent: "hot_lead", hot: true, saidNo: false, hotAt: Date.now() + DAY } } });
+      const answered = await other(mail("sajatszo"));
+      const no: Thread = { ...thread, messages: [...thread.messages!, now("not_interested")] };
+      expect(await syncAll(no)).toMatchObject({ held: 1, errors: 0 });
+      expect([await waits(newer), await waits(answered)]).toEqual([false, true]);
+      expect(await act.confirmReply(answered)).toEqual({ success: true });
+      expect(await syncAll(no)).toMatchObject({ held: 0, errors: 0 });
+      // The mails were lost before they were saved: the same no comes again as news.
+      await db.interaction.deleteMany({ where: { callId: { startsWith: "explee:sajatszo-" } } });
+      expect(await syncAll(no)).toMatchObject({ held: 0, errors: 0 });
+      expect([await waits(newer), await waits(answered)]).toEqual([false, false]);
+    });
+
+    it("a hot reply older than the no frees nothing", async () => {
+      const thread = fresh("regiforro");
+      await syncAll(thread);
+      const id = await other(mail("regiforro"));
+      const no: Thread = { ...thread, messages: [...thread.messages!, now("not_interested")] };
+      await syncAll(no);
+      await syncAll({ ...hotThread(no, -DAY), intent: "question" });
+      expect(await waits(id)).toBe(true);
+      const later = await other(mail("regiforro")); // opened after the no: neither word is news to it
+      const old = hotThread(no, -DAY);
+      await syncAll({ ...old, intent: "question", messages: [...old.messages!, { ...now("hot_lead", -DAY + 1000) }] });
+      expect((await db.lead.findUniqueOrThrow({ where: { id: later } })).customFields).toEqual({});
+    });
+
+    it("a thread without an address uses the one we have for them", async () => {
+      const key = "cimtelen";
+      await syncAll(fresh(key));
+      const id = await other(mail(key));
+      expect(await syncAll({ ...fresh(key), email: undefined, messages: [...fresh(key).messages!, now("not_interested")] })).toMatchObject({ created: 0, held: 1, errors: 0 });
+      expect(await waits(id)).toBe(true);
+    });
+
+    it("a hot reply under an auto-reply frees them too", async () => {
+      const thread = fresh("alatta");
+      await syncAll(thread);
+      const id = await other(mail("alatta"));
+      const no: Thread = { ...thread, messages: [...thread.messages!, now("not_interested")] };
+      await syncAll(no);
+      const hot = hotThread(no);
+      await syncAll({ ...hot, intent: "auto_reply", onHotList: false, messages: [...hot.messages!, now("auto_reply", 2000)] });
+      expect(await waits(id)).toBe(false);
+      expect((await db.lead.findUniqueOrThrow({ where: { id } })).customFields).toMatchObject({ explee: { hot: true, whyHot: "Mégis érdekel." } }); // Ma shows it as the reason to call
+    });
+
+    it.each([
+      ["two addresses in one field", (m: string) => `iroda@masik.example.test; ${m}`], ["spaces", (m: string) => `  ${m} `], ["capitals", (m: string) => m.toUpperCase()],
+      ["a tag", (m: string) => m.replace("@", "+ajanlat@")], ["a name around it", (m: string) => `Teszt Elek <${m}>`],
+    ])("the address is recognised with %s", async (what, write) => {
+      const key = `cim${what.replace(/[^a-z]/g, "")}`;
+      const id = await other(write(mail(key)));
+      const near = await other(`x${mail(key)}`);
+      expect(await syncAll(fresh(key))).toMatchObject({ created: 0, held: 1, errors: 0 });
+      expect([await waits(id), await waits(near)]).toEqual([true, false]);
+    });
+
+    it("a tag or dots on their side, on Gmail too; another tenant's lead is not touched", async () => {
+      const id = await other("tesztelek@gmail.com");
+      const longName = await other("teszt.elek@googlemail.com");
+      const theirs = await other("teszt.elek@gmail.com");
+      await db.lead.update({ where: { id: theirs }, data: { tenantId: tenant2 } });
+      expect(await syncAll({ ...fresh("gmailes"), email: "Teszt.Elek+hirlevel@googlemail.com" })).toMatchObject({ created: 0, held: 2, errors: 0 });
+      expect([await waits(id) && await waits(longName), (await db.lead.findUniqueOrThrow({ where: { id: theirs } })).customFields]).toEqual([true, {}]);
     });
 
     it("a no we already saw on their closed lead does not hold a lead opened with that address since", async () => {
@@ -928,7 +1084,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
         expect(await syncAll(thread)).toMatchObject({ created: 0, held: 0, errors: 0 });
         expect([key, await waits(lead.id), (await state(closed.id))[0]]).toEqual([key, false, "lost"]);
         // Their own closed lead takes the old thread, so nothing of it lands on the open one.
-        if (key === "regi1") expect((await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).customFields).toEqual({ explee: { intent: "question", saidNo: false } });
+        expect((await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).customFields).toEqual({ explee: { intent: "question", saidNo: false } });
         // A new one does.
         thread.messages = [...thread.messages!, now("not_interested")];
         expect(await syncAll(thread)).toMatchObject({ created: 0, held: 1, errors: 0 });

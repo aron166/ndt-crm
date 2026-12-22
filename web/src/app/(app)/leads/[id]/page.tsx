@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { heldReplies } from "@/lib/leads/reply-check";
+import { heldReplies, leadTouches } from "@/lib/leads/reply-check";
 import { ReplyDecision } from "../../_today/ReplyDecision";
 import today from "../../_today/today.module.css";
 import { notFound } from "next/navigation";
@@ -51,7 +51,7 @@ export default async function LeadDetailPage({
       where: {
         tenantId: TENANT_ID,
         OR: [
-          { leadId },
+          ...leadTouches(lead),
           ...(lead.companyId ? [{ companyId: lead.companyId }] : []),
           ...(personId ? [{ personId }] : []),
         ],

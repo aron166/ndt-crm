@@ -605,6 +605,17 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await meetings(other.id)).toHaveLength(0);
   });
 
+  it("a demo and a job booked on one lead at the same moment: both are saved, no deadlock", async () => {
+    const book = await booker();
+    for (let round = 0; round < 6; round++) {
+      const { id } = await make({ status: "qualified", offerType: "service" });
+      await sent(id);
+      const both = await Promise.all([book(id, "single_machine_demo", { event: "demo_booked" }), book(id, "job")]);
+      expect(both).toMatchObject([{ success: true }, { success: true }]);
+      expect(await meetings(id)).toHaveLength(2);
+    }
+  });
+
   it.each(["new", "contacting"])("the first visit booked from %s moves the lead, also one nobody owns", async (status) => {
     const { id } = await make({ status, assignedToId: null });
     const r = await (await booker())(id, "job", { event: "call_meeting_booked" });

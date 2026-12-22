@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { leadTouches } from "@/lib/leads/reply-check";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { audit } from "@/lib/audit";
@@ -21,7 +22,7 @@ export async function GET(request: Request, { params }: Params) {
 
   const [interactions, openTasks] = await Promise.all([
     db.interaction.findMany({
-      where: { tenantId, leadId: id },
+      where: { tenantId, OR: leadTouches(lead) },
       select: { id: true, type: true, direction: true, outcome: true, notes: true, occurredAt: true, userId: true },
       orderBy: { occurredAt: "desc" },
       take: 50,
