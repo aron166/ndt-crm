@@ -30,9 +30,9 @@ export default async function DealsPage({
   if (pipelines.length === 0) {
     return (
       <div className={k.empty} style={{ alignItems: "center", textAlign: "center", minHeight: "60vh", justifyContent: "center" }}>
-        <span className={k.strong}>NINCS PIPELINE</span>
+        <span className={k.strong}>Még nincs munkafolyamat</span>
         <p className={k.muted} style={{ maxWidth: 360, margin: 0 }}>
-          Hozz létre egy pipeline-t a deals kezeléséhez.
+          Hozz létre egyet, és itt követheted a megnyert munkákat.
         </p>
         <Link href="/deals/setup" className={`${k.btn} ${k.btnPrimary}`}>
           Folyamat létrehozása

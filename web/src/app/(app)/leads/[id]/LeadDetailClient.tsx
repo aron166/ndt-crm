@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallNote } from "./useCallNote";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -145,7 +146,7 @@ export function LeadDetailClient({
   const [assignedTo, setAssignedTo] = useState(String(lead.assignedToId ?? ""));
   const [editing, setEditing] = useState(false);
   const [emailing, setEmailing] = useState(false);
-  const [callNote, setCallNote] = useState("");
+  const { note: callNote, type: setCallNote, logged: noteLogged } = useCallNote(lead.id);
   // Non-null while the modal is open to correct THAT auto-derived interaction.
   const [correcting, setCorrecting] = useState<number | null>(null);
   // ?book=1 (from the board / drive "Időpontot foglaltunk" outcome) opens the drawer on arrival.
@@ -293,8 +294,7 @@ export function LeadDetailClient({
     logLeadCall(lead.id, item).then((res) => {
       if ("error" in res) { failed(res.error, item.outcome); return; }
       clearPending(item.outcome);
-      // Keep what was typed since the click.
-      setCallNote((cur) => (cur.trim() === item.note ? "" : cur));
+      noteLogged(item.note); // keeps what was typed since the click
       router.refresh();
     }).catch(() => failed("Mentés sikertelen: próbáld újra", item.outcome));
   });
@@ -314,16 +314,8 @@ export function LeadDetailClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Board / drive hand the typed note over once; ?book=1 is consumed here.
+  // ?book=1 is consumed here.
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(`callNote:${lead.id}`);
-      if (raw) {
-        sessionStorage.removeItem(`callNote:${lead.id}`);
-        const v = JSON.parse(raw) as { note?: string; at?: number };
-        if (v.note && typeof v.at === "number" && Date.now() - v.at < 30 * 60_000) setCallNote(v.note);
-      }
-    } catch { /* storage blocked */ }
     if (params.get("book") === "1") {
       const q = new URLSearchParams(params.toString());
       q.delete("book");
@@ -359,7 +351,7 @@ export function LeadDetailClient({
       try {
         const res = await logLeadCall(lead.id, { ...a, note: callNote.trim() || answerLabel(k) });
         if ("error" in res) { setActionError(res.error); return; }
-        setCallNote("");
+        noteLogged();
         setMode(false);
         if (k === "wants_offer") setOffering(true); else setActionNote(`Rögzítve: ${answerLabel(k)}.`); // PROPOSAL copy
         router.refresh();
@@ -377,7 +369,7 @@ export function LeadDetailClient({
     });
     logLeadCall(lead.id, { outcome: "meeting_booked", note, existingBookingTaskId: taskId }).then((res) => {
       if ("error" in res) { fail(); return; }
-      setCallNote("");
+      noteLogged();
       setMode(false);
       router.refresh();
     }).catch(fail);

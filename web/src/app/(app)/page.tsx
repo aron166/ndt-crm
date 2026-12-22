@@ -15,7 +15,7 @@ const TASKS_SHOWN = 10;
 export default async function TodayPage() {
   const now = new Date();
   const { userId } = await getActor(TENANT_ID);
-  const { leads, callbacks, tasks, taskTotal, everyone, undated, moreLeads, moreCalls } = await getToday(userId, now);
+  const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls } = await getToday(userId, now);
 
   const date = new Intl.DateTimeFormat("hu-HU", {
     timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long",
@@ -49,6 +49,8 @@ export default async function TodayPage() {
         )}
         {moreLeads > 0 && <Link href="/leads?view=queue" className={s.link}>További {moreLeads} lead a listában</Link>}
         {undated > 0 && <Link href="/leads?view=queue" className={s.link}>{undated} leadnél nincs határidő</Link>}
+        {/* PROPOSAL copy */}
+        {undatedParked > 0 && <Link href={`/leads?view=recall${everyone ? "&owner=all" : ""}`} className={s.link}>{undatedParked} félretett leadnél nincs dátum</Link>}
       </section>
 
       <section className={s.section} aria-labelledby="ma-callbacks">
