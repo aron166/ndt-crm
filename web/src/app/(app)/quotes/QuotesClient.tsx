@@ -10,8 +10,9 @@ import k from "@/components/astryx/page.module.css";
 import q from "./quotes.module.css";
 import { formatHUF, formatDate } from "@/lib/utils";
 
-function StatusBadge({ status }: { status: keyof typeof QUOTE_STATUS_META }) {
-  const m = QUOTE_STATUS_META[status];
+function StatusBadge({ status }: { status: string }) {
+  // The database also holds states without a label ("sending"): show those plainly, never crash the list.
+  const m = QUOTE_STATUS_META[status as keyof typeof QUOTE_STATUS_META] ?? { ...QUOTE_STATUS_META.draft, label: status === "sending" ? "Küldés alatt" : status }; // PROPOSAL copy
   return (
     <span className={q.badge} style={{ color: m.color, background: m.bg }}>
       {m.label}
@@ -67,7 +68,7 @@ export function QuotesClient({ quotes }: { quotes: QuoteListItem[] }) {
                   <span className={k.muted}>{qt.quoteNumber}</span>
                 </span>
                 <span className={q.side}>
-                  <strong className={q.amount}>{formatHUF(qt.grossAmount)}</strong>
+                  <strong className={q.amount}>{qt.grossAmount > 0 ? formatHUF(qt.grossAmount) : "Nincs ár"}</strong> {/* PROPOSAL copy */}
                   <StatusBadge status={qt.status} />
                   <span className={k.muted}>{formatDate(qt.lastAt)}</span>
                 </span>

@@ -96,8 +96,10 @@ export default async function PersonsPage({
         filters={
           <>
             <PersonsSearch search={search} />
-            <MoreFilters active={tagName ? 1 : 0}>
-              <TagFilter activeTagName={tagName || undefined} />
+            {/* An active tag stays in sight with its remove button: a short list must never look like the full one. */}
+            {tagName && <TagFilter activeTagName={tagName} />}
+            <MoreFilters active={0}>
+              {!tagName && <TagFilter />}
               <SavedViewsDropdown
                 entityType="person"
                 basePath="/persons"
