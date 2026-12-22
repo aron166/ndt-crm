@@ -6,6 +6,7 @@ import { TagFilter } from "@/components/tags/TagFilter";
 import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
 import { getSavedViews } from "@/app/actions/saved-views";
 import { employerState } from "@/lib/persons/employer";
+import { MoreFilters } from "@/components/MoreFilters";
 import { ClientTabs } from "@/components/ClientTabs";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
@@ -95,16 +96,20 @@ export default async function PersonsPage({
         filters={
           <>
             <PersonsSearch search={search} />
-            <TagFilter activeTagName={tagName || undefined} />
-            <SavedViewsDropdown
-              entityType="person"
-              basePath="/persons"
-              currentParams={{
-                ...(search   ? { search }        : {}),
-                ...(tagName  ? { tag: tagName }  : {}),
-              }}
-              views={savedViews}
-            />
+            {/* An active tag stays in sight with its remove button: a short list must never look like the full one. */}
+            {tagName && <TagFilter activeTagName={tagName} />}
+            <MoreFilters active={0}>
+              {!tagName && <TagFilter />}
+              <SavedViewsDropdown
+                entityType="person"
+                basePath="/persons"
+                currentParams={{
+                  ...(search   ? { search }        : {}),
+                  ...(tagName  ? { tag: tagName }  : {}),
+                }}
+                views={savedViews}
+              />
+            </MoreFilters>
           </>
         }
       />

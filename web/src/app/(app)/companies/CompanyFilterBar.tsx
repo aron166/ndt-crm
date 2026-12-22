@@ -245,7 +245,7 @@ function CompanyFilterBarInner({ facets }: { facets: CompanyFacets }) {
       <button
         type="button"
         onClick={() => (open ? setOpen(false) : openPanel())}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors"
+        className="flex min-h-11 items-center gap-1.5 px-3 rounded-lg text-sm transition-colors"
         style={{
           border: "1px solid var(--ui-border)",
           color: activeCount ? "var(--ui-accent)" : "var(--ui-text-muted)",
@@ -253,7 +253,7 @@ function CompanyFilterBarInner({ facets }: { facets: CompanyFacets }) {
         }}
       >
         <SlidersHorizontal className="size-3.5" />
-        Szűrők
+        Iparág, megye, állapot {/* PROPOSAL copy */}
         {activeCount > 0 && (
           <span style={{ fontSize: 12 }}>({activeCount})</span>
         )}
@@ -264,7 +264,7 @@ function CompanyFilterBarInner({ facets }: { facets: CompanyFacets }) {
           {/* click-away */}
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div
-            className="absolute left-0 sm:left-auto sm:right-0 z-50 mt-2 w-[min(360px,calc(100vw-32px))] max-h-[74vh] overflow-y-auto rounded-xl p-3"
+            className="absolute left-0 z-50 mt-2 w-[min(360px,calc(100vw-32px))] max-h-[74vh] overflow-y-auto rounded-xl p-3"
             style={{
               background: "var(--ui-surface)",
               border: "1px solid var(--ui-border)",

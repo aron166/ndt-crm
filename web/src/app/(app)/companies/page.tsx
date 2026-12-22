@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import Link from "next/link";
 import { PipelineStatusBadge } from "@/components/PipelineStatusBadge";
 import { formatRelativeTime, contactFreshness } from "@/lib/utils";
-import { CompaniesSearch } from "./CompaniesSearch";
+import { CompaniesSearch, IncludeFa } from "./CompaniesSearch";
 import { CompanyFilterBar, type CompanyFacets } from "./CompanyFilterBar";
 import { CompanyActiveFilters, type ActiveChip } from "./CompanyActiveFilters";
 import { CreateCompanyButton } from "@/components/CreateCompanyButton";
@@ -15,6 +15,7 @@ import {
   parseCompanyFilters, serializeCompanyFilters, type CompanyFilters,
 } from "@/lib/companies/filters";
 import { resolveCompanyWhere } from "@/lib/companies/resolve";
+import { MoreFilters } from "@/components/MoreFilters";
 import { ClientTabs } from "@/components/ClientTabs";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
@@ -169,23 +170,17 @@ export default async function CompaniesPage({
         eyebrow={
           `${total.toLocaleString("hu-HU")} cég` // PROPOSAL copy
         }
-        actions={
-          <>
-            <CreateCompanyButton />
-            <RunEnrichmentButton companyIds={companies.map((c) => c.id)} />
-            <SavedViewsDropdown
-              entityType="company"
-              basePath="/companies"
-              currentParams={serialized}
-              views={savedViews}
-            />
-          </>
-        }
+        actions={<CreateCompanyButton />}
         filters={
           <>
-            <CompaniesSearch search={filters.search ?? ""} includeFA={filters.includeFA ?? false} />
-            <CompanyFilterBar facets={facets} />
-            <TagFilter activeTagName={filters.tags?.[0]} />
+            <CompaniesSearch search={filters.search ?? ""} />
+            <MoreFilters active={activeChips.filter((c) => c.param !== "search").length + (filters.includeFA ? 1 : 0)}>
+              <CompanyFilterBar facets={facets} />
+              <TagFilter activeTagName={filters.tags?.[0]} />
+              <SavedViewsDropdown entityType="company" basePath="/companies" currentParams={serialized} views={savedViews} />
+              <RunEnrichmentButton companyIds={companies.map((c) => c.id)} />
+              <IncludeFa includeFA={filters.includeFA ?? false} />
+            </MoreFilters>
           </>
         }
       />
