@@ -1,10 +1,12 @@
-/* Same width as the drawer breakpoint in AppShell (lg, 1024). Below dialogs and the drawer, above the page. */
+/* Same width as the drawer breakpoint in AppShell (lg, 1024). The shell ends above the bar, so nothing on a page is under it. */
+.shell { height: calc(100dvh - var(--bottom-nav-h)) !important; min-height: 0 !important; }
 .bar { display: none; }
 @media (max-width: 1023px) {
   .bar {
     position: fixed; inset: auto 0 0 0; z-index: 20; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
     padding-bottom: env(safe-area-inset-bottom); background: var(--ui-surface); border-top: 1px solid var(--ui-border);
   }
+  .bar { height: var(--bottom-nav-h); }
   .item {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px;
     font-size: 12px; font-weight: 500; color: var(--ui-text-muted); text-decoration: none;
