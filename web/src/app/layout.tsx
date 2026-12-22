@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Geist, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Insights } from "@/components/Insights";
 
-// Apple devices use their own San Francisco (globals.css puts -apple-system first); Inter is its nearest match elsewhere.
-const inter = Inter({
+// The brand's face, same as the landing page.
+const geist = Geist({
   variable: "--font-sans",
   subsets: ["latin", "latin-ext"], // ő and ű live in latin-ext
   display: "swap",
@@ -40,7 +40,7 @@ export default function RootLayout({
       // Light only for now (Kai, 2026-11-10, Astryx redesign). users.settings.theme
       // is kept but not read until the dark theme is designed again.
       data-theme="light"
-      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${geist.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="h-full">
         {children}

@@ -73,46 +73,66 @@
   --ui-chart-4: var(--ui-border-strong);
 }
 
-/* Palette: Apple's, as in Mail and Reminders (Áron's pick, 2026-12-22, after grey-green, green and four themes missed).
-   Light grey page, white groups, black text, grey fills instead of outlines. Blue only on what can be tapped, red only on
-   late or failed; stages, the menu and headings carry no colour. Set on the Astryx names so its own buttons, menus and
-   dialogs follow. Blue, red and greys are the darker accessible steps, so text keeps 4.5:1. */
+/* Palette: BetonRadar's own (docs/birdsview/brand/BRAND-KIT.md, landing tokens.css), 2026-12-22. Navy ink, paper white and
+   ONE orange. Orange means "act now": the main button and what is late, nothing else. Everything else is ink or slate.
+   Set on the Astryx names so its own buttons, menus and dialogs follow. */
 [data-astryx-theme] {
-  --color-background-body: #f2f2f7;
+  --color-background-body: #ffffff;
   --color-background-surface: #ffffff;
   --color-background-card: #ffffff;
   --color-background-popover: #ffffff;
-  --color-background-muted: #f2f2f7;
-  --color-text-primary: #1c1c1e;
-  --color-text-secondary: #636369;
-  --color-text-accent: #0066cc;
-  --color-text-disabled: #8e8e93;
-  --color-border: #e5e5ea;
-  --color-border-emphasized: #d1d1d6;
-  --color-accent: #0071e3;
+  --color-background-muted: #f1f4f7;
+  --color-text-primary: #0e1a2b;
+  --color-text-secondary: #556376;
+  --color-text-accent: #0e1a2b;
+  --color-text-disabled: #8593a5;
+  --color-border: #e2e6ea;
+  --color-border-emphasized: #c8d0d8;
+  --color-accent: #c2410c;
   --color-on-accent: #ffffff;
-  --color-accent-muted: #e8f2fd;
-  --color-text-success: #1f7a36;
+  --color-accent-muted: #eaeff4;
+  --color-text-success: #0f6b45;
   --color-text-warning: #8a4b00;
-  --color-text-info: #0066cc;
-  --color-error: #d70015;
-  --color-text-error: #d70015;
-  --color-error-muted: #ffeceb;
-  --color-warning-muted: #fff4e0;
-  --radius-element: 10px;
-  --radius-container: 14px;
+  --color-text-info: #0e1a2b;
+  --color-error: #c2410c;
+  --color-text-error: #b93c09;
+  --color-error-muted: #fff3ed;
+  --color-warning-muted: #fff3ed;
+  --radius-element: 6px;
+  --radius-container: 8px;
   --ui-font-display: var(--font-family-body);
-  --ui-fill: #e4e4ea; /* a field or a quiet button on the page or in a group */
-  --ui-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.04);
-  --ui-shadow-overlay: 0 1px 3px rgb(0 0 0 / 0.06), 0 12px 40px -12px rgb(0 0 0 / 0.18);
+  --ui-accent-hover: #9a3412;
+  --ui-focus: #ea580c;
+  --ui-control-border: #8593a5;
+  --ui-shadow-raised: 0 0 0 1px #e2e6ea;
+  --ui-shadow-overlay: 0 0 0 1px #c8d0d8, 0 16px 40px -16px rgb(14 26 43 / 0.35);
 }
 
-/* The menu (and on a phone the top bar and the drawer): one step darker than the page, the place you are in is a grey fill. */
-[data-astryx-theme] :is(.astryx-side-nav, .astryx-app-shell-header, .astryx-mobile-nav) {
-  --color-background-body: #e9e9ee;
-  --color-background-surface: #e9e9ee;
-  --color-background-muted: #d6d6dd;
-  --color-text-secondary: #5b5b61;
-  --color-border: #dcdce1;
-  background-color: var(--color-background-body);
+/* The navy frame: menu, phone top bar, room tabs, the stage line, the next call. Same names, turned to navy, so whatever
+   stands in it follows. */
+[data-astryx-theme] :is(.astryx-side-nav, .astryx-app-shell-header, .astryx-mobile-nav, [data-ink]) {
+  --color-background-body: #0e1a2b;
+  --color-background-surface: #0e1a2b;
+  --color-background-card: #1a2a40;
+  --color-background-muted: #23374f;
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #a9b8ca;
+  --color-text-accent: #ffffff;
+  --color-icon-primary: #ffffff;
+  --color-icon-secondary: #a9b8ca;
+  --color-border: #23374f;
+  --color-border-emphasized: #3a5270;
+  --color-overlay-hover: rgb(255 255 255 / 0.07);
+  --ui-page: #0e1a2b;
+  --ui-surface: #0e1a2b;
+  --ui-surface-muted: #23374f;
+  --ui-hover: rgb(255 255 255 / 0.07);
+  --ui-text: #ffffff;
+  --ui-text-muted: #a9b8ca;
+  --ui-text-link: #ffffff;
+  --ui-border: #23374f;
+  --ui-border-strong: #3a5270;
+  --ui-danger-text: #ff9f70;
+  background-color: #0e1a2b;
+  color: #ffffff;
 }

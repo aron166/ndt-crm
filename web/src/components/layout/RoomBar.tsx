@@ -20,7 +20,7 @@ export function RoomBar({ late }: { late: Record<string, number> }) {
   }, [pathname]);
   if (!place) return null;
   return (
-    <nav ref={bar} className={s.bar} data-quiet={pathname !== place.tab.href || undefined} aria-label={place.room.label}>
+    <nav ref={bar} data-ink className={`crm-band ${s.bar}`} data-quiet={pathname !== place.tab.href || undefined} aria-label={place.room.label}>
       {place.room.tabs.map((t) => (
         <Link key={t.href} href={t.href} className={s.tab} aria-current={t === place.tab ? "page" : undefined}>
           {t.label}

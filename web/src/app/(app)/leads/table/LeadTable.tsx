@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getSavedViews } from "@/app/actions/saved-views";
 import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
 import { PageHeader } from "@/components/astryx/PageHeader";
+import { StageMarks } from "@/components/sale-line/SaleLine";
 import { ALL_KINDS, KIND_LABEL } from "@/lib/leads/kinds";
 import { telHref } from "@/lib/phone";
 import { formatRelativeTime } from "@/lib/utils";
@@ -50,35 +51,34 @@ export async function LeadTable({ tenantId, query }: { tenantId: number; query: 
 
   return (
     <div className={`mount ${s.root}`} data-open={open != null || undefined}>
+      <nav data-ink className={`crm-band ${s.kinds}`} aria-label="Szakasz">
+        {ALL_KINDS.map((k) => (
+          <Link key={k} href={tableHref(query, { kind: k === query.kind ? null : k })} scroll={false} aria-current={k === query.kind ? "true" : undefined} data-k={k} data-empty={counts[k].count === 0 || undefined} className={s.kind}>
+            <span className={s.kindName}>{KIND_LABEL[k]}</span>
+            <span className={s.kindN}>{counts[k].count}</span>
+            <span className={s.kindSum}>{counts[k].value > 0 ? short(counts[k].value) : ""}</span>
+          </Link>
+        ))}
+      </nav>
       <PageHeader
         tab title="Leadek"
         actions={<CreateLeadButton />}
         filters={
+          <>
+          <nav className={s.shows} aria-label="Nézet">
+            {SHOWS.map((k) => (
+              <Link key={k} href={tableHref(query, { show: k, kind: null })} scroll={false} aria-current={k === query.show ? "page" : undefined} className={s.show}>
+                {SHOW_LABEL[k]}<span className={s.n}>{countOf(k)}</span>
+              </Link>
+            ))}
+            <Link href="/leads?view=board" className={s.show}>Tábla</Link>
+          </nav>
           <LeadFilters query={query} sources={[...new Set(all.map((r) => r.source))].sort((a, b) => a.localeCompare(b, "hu"))} users={users}>
             <SavedViewsDropdown entityType="lead" basePath="/leads" currentParams={current} views={views} />
           </LeadFilters>
+          </>
         }
       />
-
-      <div className={s.bars}>
-        <nav className={s.shows} aria-label="Nézet">
-          {SHOWS.map((k) => (
-            <Link key={k} href={tableHref(query, { show: k, kind: null })} scroll={false} aria-current={k === query.show ? "page" : undefined} className={s.show}>
-              {SHOW_LABEL[k]}<span className={s.n}>{countOf(k)}</span>
-            </Link>
-          ))}
-          <Link href="/leads?view=board" className={s.show}>Tábla</Link>
-        </nav>
-        <nav className={s.kinds} aria-label="Szakasz">
-          {ALL_KINDS.map((k) => (
-            <Link key={k} href={tableHref(query, { kind: k === query.kind ? null : k })} scroll={false} aria-current={k === query.kind ? "true" : undefined} data-k={k} data-empty={counts[k].count === 0 || undefined} className={s.kind}>
-              <span className={s.kindName}>{KIND_LABEL[k]}</span>
-              <span className={s.kindN}>{counts[k].count}</span>
-              <span className={s.kindSum}>{counts[k].value > 0 ? short(counts[k].value) : ""}</span>
-            </Link>
-          ))}
-        </nav>
-      </div>
 
       <div className={s.split} data-open={open != null || undefined}>
         <div className={s.wrap}>
@@ -124,7 +124,7 @@ function Row({ r, now, query, open }: { r: LeadRow; now: Date; query: TableQuery
         <Link href={tableHref(query, { lead: r.id })} scroll={false} className={s.name}>{r.name}</Link>
         <span className={s.sub}>{[r.person, r.town, r.wants].filter(Boolean).join(", ")}</span>
       </td>
-      <td className={s.cKind}><span className={s.stage} data-k={r.kind}>{KIND_LABEL[r.kind]}</span>{r.conflict && <span className={s.late}>Ellentmondás</span>}</td>
+      <td className={s.cKind}><span className={s.stage} data-k={r.kind}>{KIND_LABEL[r.kind]}</span>{r.conflict ? <span className={s.late}>Ellentmondás</span> : <StageMarks kind={r.kind} />}</td>
       <td className={s.cNext}>
         <span className={s.line}>{r.held ? "Válasz, ellenőrizni" : r.nextAction ?? (r.kind === "paid" || r.kind === "lost" ? "" : "Nincs következő lépés")}</span>
         {due && <span className={due.late ? s.late : s.sub}>{due.text}</span>}
@@ -135,7 +135,7 @@ function Row({ r, now, query, open }: { r: LeadRow; now: Date; query: TableQuery
       <td className={s.cCalls} data-num>{r.calls || <span className={s.none}>0</span>}</td>
       <td className={s.cLast}>{r.lastContact ? formatRelativeTime(r.lastContact) : <span className={s.none}>még nem volt</span>}</td>
       <td className={s.cCreated}>{formatRelativeTime(r.created)}</td>
-      <td className={s.cCall}>{tel && <CallCell tel={tel} name={r.name} href={tableHref(query, { lead: r.id })} />}</td>
+      <td className={s.cCall}>{tel && <CallCell tel={tel} name={r.name} href={tableHref(query, { lead: r.id })} late={due?.late ?? false} />}</td>
     </tr>
   );
 }

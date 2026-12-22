@@ -15,7 +15,7 @@ const who = (l: TodayLead) => [l.personName !== l.name ? l.personName : null, l.
 export function NextCall({ item }: { item: CallItem }) {
   const { lead, href, due, step, stage } = item;
   return (
-    <article key={item.key} className={s.next} aria-label="Következő hívás"> {/* PROPOSAL copy */}
+    <article key={item.key} data-ink className={s.next} aria-label="Következő hívás"> {/* PROPOSAL copy */}
       <p className={s.nextDue}>
         {due && <strong data-late={due.late || undefined}>{due.text}</strong>}
         {step && <span>{step}</span>}

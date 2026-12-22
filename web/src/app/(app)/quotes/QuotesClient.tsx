@@ -35,14 +35,13 @@ export function QuotesClient({ quotes, status }: { quotes: QuoteListItem[]; stat
 
   return (
     <div>
+      {quotes.length > 0 && <SaleLine label="Ajánlatok állapota" current={filter} stations={stations} />} {/* PROPOSAL copy */}
       <PageHeader
         tab
         title="Ajánlatok"
         help="Bruttó árak." // PROPOSAL copy
         actions={<NewQuoteDialog />}
       />
-
-      {quotes.length > 0 && <SaleLine label="Ajánlatok állapota" current={filter} stations={stations} />} {/* PROPOSAL copy */}
 
       {shown.length === 0 ? (
         <div className={k.empty}>

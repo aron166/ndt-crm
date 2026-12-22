@@ -7,10 +7,10 @@
 .trackLabel { font-size: 14px; font-weight: 600; }
 
 /* Large line: a white sheet with one station per stage. */
-.line { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-block-end: 28px; padding: 18px 8px 14px; background: var(--ui-surface); border-radius: var(--ui-radius-surface); }
+.line { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-inline: -12px; padding: 14px 0 16px; background: var(--ui-surface); }
 .station { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 6px 12px 8px; border-radius: var(--ui-radius-control); color: var(--ui-text); text-decoration: none; transition: background-color var(--ui-dur-fast) ease-out; }
 .station:hover { background: var(--ui-surface-muted); }
-.value { font-family: var(--ui-font-display); font-size: 34px; line-height: 1; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.value { font-family: var(--ui-font-display); font-size: 32px; line-height: 1; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dot { position: relative; display: block; height: 12px; }
 .dot::before { content: ""; position: absolute; top: 5px; left: -12px; right: -12px; height: 2px; background: var(--ui-text); }
 .station:first-child .dot::before { left: 0; }
@@ -19,15 +19,13 @@
 .label { font-size: 13px; line-height: 1.3; font-weight: 600; }
 .note { font-size: 13px; color: var(--ui-text-muted); }
 .station[data-empty] .value, .station[data-empty] .label { color: var(--ui-text-muted); font-weight: 500; }
-.station[aria-current] { background: var(--ui-text); color: var(--ui-surface); }
-.station[aria-current] .value, .station[aria-current] .label, .station[aria-current] .note { color: var(--ui-surface); opacity: 1; }
+.station[aria-current] { background: var(--ui-surface-muted); }
 .station[aria-current] .dot::before { left: 0; right: 0; }
-.station[aria-current] .dot::before, .station[aria-current] .dot::after { background: var(--ui-surface); }
 .station:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 
 /* Phone: the same line, wider than the screen, moved with a finger. */
 @media (max-width: 767px) {
-  .line { grid-template-columns: repeat(var(--n), minmax(min-content, 1fr)); margin-inline: -16px; margin-block-end: 20px; padding: 12px 8px 10px; border-radius: 0; overflow-x: auto; scrollbar-width: none; }
+  .line { grid-template-columns: repeat(var(--n), minmax(min-content, 1fr)); margin-inline: -16px; padding: 12px 8px 10px; overflow-x: auto; scrollbar-width: none; }
   .line::-webkit-scrollbar { display: none; }
   .station { min-width: 100px; padding: 6px 8px 8px; }
   .value { font-size: 26px; }
