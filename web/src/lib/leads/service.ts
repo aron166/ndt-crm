@@ -125,6 +125,20 @@ export async function visitBooked(leadId: number, tenantId: number, startsAt: Da
   if (ordered > 0) await completeOpenLeadCallTasks(db, leadId, tenantId, now);
 }
 
+/** "Demó megvolt" and the sign-off: the visit took place, so its task is done and no later booking can cancel it. */
+async function closeHeldVisit(tx: Tx, tenantId: number, leadId: number, event: string, enteredAt: Date | null, now: Date): Promise<void> {
+  if (event !== "demo_delivered" && event !== "work_completed") return;
+  const job = event === "work_completed";
+  const open = (await tx.task.findMany({
+    where: { tenantId, leadId, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { not: null } },
+    select: { id: true, startsAt: true, bookingKind: true }, orderBy: { startsAt: "asc" },
+  })).filter((t) => (t.bookingKind === "job") === job && (!job || !enteredAt || t.startsAt! > enteredAt)); // a job's visit is one from after its order
+  const past = open.filter((t) => t.startsAt! <= now);
+  // None is due yet: it was held earlier than planned.
+  const held = past.length > 0 ? past : open.slice(0, 1);
+  if (held.length > 0) await tx.task.updateMany({ where: { id: { in: held.map((t) => t.id) }, tenantId }, data: { status: "done", completedAt: now } });
+}
+
 /** Tag on every task the lifecycle creates, so a later stage move can retire them. */
 export const LIFECYCLE_TASK_TAG = "w2_lifecycle";
 const LEAD_CHANGED = "LEAD_CHANGED";
@@ -240,6 +254,8 @@ export interface ChangeLeadStatusOpts extends Omit<TransitionInput, "tasks" | "a
   event?: string;
   /** Entering "ordered" or "won": the offer the person accepted by name; without it the one that went out last, null = none was shown. */
   acceptQuoteId?: number | null;
+  /** Written in the same transaction, before the move: both happen or neither. What it throws comes back to the caller. */
+  first?: (tx: Tx) => Promise<void>;
   /** "Eredmény: Nyert" on a lead before "ordered": allowed, and logged as order_won. */
   wonByHand?: boolean;
 }
@@ -298,6 +314,8 @@ export async function changeLeadStatus(
 
   const escalationUserId = plan.tasks.some((t) => t.escalate) ? await resolveDemoHost(ctx.tenantId, "aron") : null;
   const move = async (tx: Tx) => {
+    await opts.first?.(tx);
+    await closeHeldVisit(tx, ctx.tenantId, leadId, transition.event, before.statusEnteredAt, now);
     // Moving the card is acting on the lead: its open callback task is done.
     // EXCEPT into `recall`, which IS "call this back later".
     if (newStatus !== RECALL_STATUS) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now, { keepLifecycle: true });
@@ -315,7 +333,7 @@ export async function changeLeadStatus(
       const conv = await convertLeadToDeal(leadId, ctx, move, wonOffer ? OFFER_TYPE_BY_TEMPLATE[wonOffer.template as OfferTemplate] : undefined);
       if ("error" in conv) return conv;
     } else {
-      await db.$transaction(move);
+      await db.$transaction(move, { timeout: 15_000 });
     }
   } catch (e) {
     if (isLeadChanged(e) && newStatus === "won") {

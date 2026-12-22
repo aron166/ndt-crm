@@ -94,6 +94,7 @@ export interface BookingBody extends SearchBody {
   siteAddress?: string;
   overrideReason?: string;
   replaceTaskId?: number;
+  event?: string;
 }
 
 async function call<T>(url: string, body?: unknown): Promise<ApiResult<T>> {

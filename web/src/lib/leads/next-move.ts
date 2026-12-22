@@ -25,6 +25,9 @@ export interface Move {
   bookingKind?: BookingKind;
 }
 
+/** An open visit: its task and its start, in ms. */
+export interface Visit { id: number; at: number }
+
 /** What the current job's papers and visits say (lib/leads/deal.ts reads them). */
 export interface DealFacts {
   /** Offers made for this job, in any state. */
@@ -35,11 +38,9 @@ export interface DealFacts {
   draft: OfferRef | null;
   /** The job has an open visit, ahead or already past. */
   visitBooked: boolean;
-  /** The open site visit and demo, as task ids: "Új időpont" replaces them. */
-  visitId: number | null;
-  demoId: number | null;
-  /** Open visits whose time has passed: done ones are closed by the next step, so a new time means it was missed. */
-  missed: number[];
+  /** The open site visit and demo: a new time replaces them. */
+  visit: Visit | null;
+  demo: Visit | null;
   signed: boolean;
   invoiced: boolean;
   /** A rental or a machine sale has no site visit and no completion sheet. */
@@ -151,11 +152,18 @@ export function wonConfirm(stage: string | null, out: OfferRef | null): string {
 export const endsJob = (from: string | null, to: string) => from === "ordered" && to !== "ordered" && to !== "won";
 export const END_JOB_CONFIRM = "Ezzel véget ér a megrendelt munka: az ajánlata, a megrendelője és a számlája lezárt munkaként marad meg, a következő ajánlat új munkát kezd. Folytatod?"; // PROPOSAL copy
 
-/** The open visit a new booking takes the place of: in these stages the lead waits for exactly one. */
-export function replacedVisit(stage: string, kind: BookingKind, f: Pick<DealFacts, "visitId" | "demoId">): number | null {
-  if (!["ordered", "demo_booked", "discovery_booked"].includes(stage)) return null;
-  return kind === "job" ? f.visitId : stage === "ordered" ? null : f.demoId;
+/**
+ * The open visit a new booking takes the place of. Where the stage waits for exactly one, whenever it was. Elsewhere only one
+ * still ahead: a second tap must not make a second visit, but one whose time passed may have taken place.
+ */
+export function replacedVisit(stage: string, kind: BookingKind, f: Pick<DealFacts, "visit" | "demo">, now: number): Visit | null {
+  const old = kind === "job" ? f.visit : stage === "ordered" ? null : f.demo;
+  return old && (["ordered", "demo_booked", "discovery_booked"].includes(stage) || old.at > now) ? old : null;
 }
+
+/** The stage step a booking carries. After a call every kind does; from a button a demo for a demo, a site visit for a site visit. */
+export const bookingEvent = (b: { kind: BookingKind; event?: string }, kind: BookingKind, calling: boolean) =>
+  calling || (kind === "job") === (b.kind === "job") ? b.event : undefined;
 
 /** What "Időpontot kér" on a call books in this stage: a demo once an offer is out, else the first visit. */
 export function bookingFor(stage: string): { kind: BookingKind; event?: string; to?: string } {

@@ -171,7 +171,7 @@ export const callOutcomeSchema = z
     /** The meeting task the lead page's booking drawer already created: log the call against it, create no second one. */
     existingBookingTaskId: z.number().int().positive().optional(),
     /** offer_accepted: the offer named on the button; without it the one that went out last. */
-    acceptQuoteId: z.number().int().positive().optional(),
+    acceptQuoteId: z.number().int().positive().nullable().optional(),
     /**
      * When the CALL happened, if that is not now. A parse of yesterday's queued
      * transcript belongs on the timeline at the time of the call, not of the

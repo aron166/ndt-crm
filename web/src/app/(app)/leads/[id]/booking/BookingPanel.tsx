@@ -6,6 +6,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import type { Visit } from "@/lib/leads/next-move";
 import { BOOKING_KINDS, BOOKING_KIND_LABEL, type BookingKind } from "@/lib/booking/priority";
 import {
   getLeadSite,
@@ -28,7 +29,13 @@ import css from "./booking.module.css";
 const keyOf = (s: { machineId: number; startsAt: string }) => `${s.machineId}@${s.startsAt}`;
 const MAX_PROBES = 7;
 
-export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, replaceFor, missed = [], embedded = false }: { missed?: number[]; embedded?: boolean; replaceFor?: (kind: BookingKind) => number | null; leadId: number; leadOpen: boolean; initialKind?: BookingKind; onBooked?: (kind: BookingKind, taskId: number) => void }) {
+export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, replaceFor, eventFor, embedded = false }: {
+  embedded?: boolean;
+  /** The open visit that a booking of this kind takes the place of, at this moment. */
+  replaceFor?: (kind: BookingKind, now: number) => Visit | null;
+  /** The stage step a booking of this kind is. */
+  eventFor?: (kind: BookingKind) => string | undefined;
+  leadId: number; leadOpen: boolean; initialKind?: BookingKind; onBooked?: (kind: BookingKind, taskId: number) => void }) {
   const router = useRouter();
   const [siteLoaded, setSiteLoaded] = useState(false);
   const [siteError, setSiteError] = useState<string | null>(null);
@@ -39,7 +46,12 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
   const [kind, setKind] = useState<BookingKind>(initialKind);
   const [days, setDays] = useState(21);
   // The visit being moved must not block its own new time.
-  const replaceTaskId = replaceFor?.(kind) ?? null;
+  // The clock of the panel, not of the page: the old visit's time can pass while this is open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const old = replaceFor?.(kind, now) ?? null;
+  const replaceTaskId = old?.id ?? null;
+  const event = eventFor?.(kind);
 
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -144,6 +156,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         ...(a.machineId ? { machineId: a.machineId } : {}),
         ...(a.overrideReason ? { overrideReason: a.overrideReason } : {}),
         ...(replaceTaskId != null ? { replaceTaskId } : {}),
+        ...(event ? { event } : {}),
       });
       setPending(false);
       if (r.ok) {
@@ -157,7 +170,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         setSelectedKey(r.check.alternatives[0] ? keyOf(r.check.alternatives[0]) : null);
       } else setBookError({ from, msg: r.error });
     },
-    [leadId, settlement, siteSource, address, kind, router, onBooked, replaceTaskId],
+    [leadId, settlement, siteSource, address, kind, router, onBooked, replaceTaskId, event],
   );
 
   async function pickBundle(b: BundleHintDto) {
@@ -217,7 +230,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       )}
 
       {/* PROPOSAL copy. One control: a segmented row on wide screens, a stack of large rows under 640px (CSS only). */}
-      {replaceTaskId != null && <span className={css.muted} role="status">{missed.includes(replaceTaskId) ? "A korábbi időpont elmaradtként lezárul. Ha megvolt, előbb jelöld késznek a feladatok között." : "Az új időpont a mostani helyére kerül."}</span>}
+      {old && <span className={css.muted} role="status">{old.at <= now ? "A korábbi időpont elmaradtként lezárul. Ha megvolt, előbb jelöld késznek a feladatok között." : "Az új időpont a mostani helyére kerül."}</span>}
       <div className={css.field}>
         <span id="booking-kind-label">Foglalás típusa</span>
         <div className={css.kinds} role="group" aria-labelledby="booking-kind-label">

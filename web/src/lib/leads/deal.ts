@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { offerTypeOf } from "./lifecycle";
-import { INVOICE_SENT_EVENT, INVOICE_TASK, type DealFacts, type OfferRef } from "./next-move";
+import { INVOICE_SENT_EVENT, INVOICE_TASK, type DealFacts, type OfferRef, type Visit } from "./next-move";
 
 // Which papers belong to the CURRENT job of a lead. A lead can be ordered more than once: when it leaves "ordered" for
 // another open stage, or is lost, its offers, signed sheet and invoice are the previous job's.
@@ -63,13 +63,12 @@ export async function loadDeal(tenantId: number, lead: {
   // An ordered job: a visit from before the order is not its visit, and a demo never is.
   const entered = lead.status === "ordered" ? lead.statusEnteredAt : null;
   const jobVisits = meetings.filter((t) => t.bookingKind === "job" && (!entered || t.startsAt! > entered));
-  const now = new Date();
+  const visit = (t: (typeof meetings)[number] | undefined): Visit | null => (t ? { id: t.id, at: t.startsAt!.getTime() } : null);
   return {
     offers: offers.count, out: offerRef(offers.out), draft: offerRef(offers.draft),
     visitBooked: jobVisits.length > 0,
-    visitId: jobVisits[0]?.id ?? null,
-    demoId: meetings.find((t) => t.bookingKind !== "job")?.id ?? null,
-    missed: meetings.filter((t) => t.startsAt! <= now).map((t) => t.id),
+    visit: visit(jobVisits[0]),
+    demo: visit(meetings.find((t) => t.bookingKind !== "job")),
     signed: sheet != null,
     invoiced: invoiceEvent != null || invoiceTask != null,
     onSite: type === "service",
