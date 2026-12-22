@@ -227,7 +227,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     const row = await db.lead.findUniqueOrThrow({ where: { id }, select: REPLY_LEAD });
     await db.lead.update({ where: { id }, data: { status: "lost", outcome: "lost", closedAt: new Date() } });
     await db.task.deleteMany({ where: { leadId: id } });
-    await callOnHotReply(1, [row], [], id, "explee", { hotAt: Date.now() - 60_000, noAt: 0, words: YES[2] });
+    await callOnHotReply(1, [row], [], id, "explee", { hotAt: Date.now() - 60_000, noAt: 0, words: YES[2], seenUntil: Infinity });
     expect(await db.task.count({ where: { leadId: id, type: "call", status: "created" } })).toBe(1);
   });
 

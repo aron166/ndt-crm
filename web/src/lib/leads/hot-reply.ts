@@ -14,7 +14,7 @@ import { LIFECYCLE_TASK_TAG, writeLeadTransition } from "./service";
 // exactly one of those leads gets a call, so nobody is called twice and nobody who asked for a call is forgotten.
 
 export const REPLY_LEAD = {
-  id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true, sourceApp: true, createdAt: true, closedAt: true, statusEnteredAt: true,
+  id: true, companyId: true, customFields: true, source: true, outcome: true, convertedDealId: true, sourceApp: true, createdAt: true, closedAt: true, statusEnteredAt: true,
   contact: { select: { personId: true, email: true, person: { select: { email: true } } } },
 } satisfies Prisma.LeadSelect;
 export type ReplyLead = Prisma.LeadGetPayload<{ select: typeof REPLY_LEAD }>;
@@ -50,7 +50,8 @@ export async function closedLeadsWithAddress(tenantId: number, email: string | n
 const OPEN_TASK = ["created", "not_started", "in_progress"];
 const REPLY_CALL = "Bejövő válasz: hívd vissza"; // the lifecycle's own words for this call
 
-export interface HotReply { hotAt: number; noAt: number; words: string | null }
+/** `seenUntil`: the last sync (ms), so a reply from after it was in front of nobody yet. */
+export interface HotReply { hotAt: number; noAt: number; words: string | null; seenUntil: number }
 
 /**
  * They want to be called. Of their open leads the one that is called: one that has such a call already, the thread's own, the
@@ -78,9 +79,10 @@ export async function callOnHotReply(
     const no = readExplee(l.customFields).noAt;
     if (await reopenOnHotReply(tenantId, l.id, agentId, { hotAt: reply.hotAt, noAt: no ? Math.max(no, reply.noAt) : 0 })) return l.id;
   }
-  // Whoever closed it after this reply had it in front of them. Not when it was closed while we were reading (`open`).
+  // Closed after this reply, with the reply already in the CRM: whoever closed it had it in front of them. Not when no sync had
+  // brought it yet, or when it was closed while we were reading (`open`).
   const closedAt = (l: ReplyLead) => Math.max(l.closedAt?.getTime() ?? 0, l.statusEnteredAt?.getTime() ?? 0);
-  const tell = open[0] ?? closed.find((l) => reply.hotAt > closedAt(l));
+  const tell = open[0] ?? closed.find((l) => reply.hotAt > Math.min(closedAt(l), reply.seenUntil));
   if (tell) await callNow(tenantId, tell.id, agentId, reply.words, now, false);
   return null;
 }

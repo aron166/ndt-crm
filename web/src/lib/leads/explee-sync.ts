@@ -9,6 +9,7 @@ import { type ReplyLead, REPLY_LEAD, addressesOf, callOnHotReply, closedLeadsWit
 import { startLeadLifecycle } from "./lifecycle-sweep";
 import { HOT_INTENT, NEGATIVE_INTENTS, findHeldReplies, isHot, ownText, readExplee } from "./reply-check";
 import { asActor } from "./actor-stamp";
+import { sourceLabel } from "./sources";
 import { mailCallId, proposeLost, withdrawAnswered } from "./proposals";
 import { ingestLead, appThreadKey, resolveParty } from "./ingest";
 import { leadIntakeSchema } from "./schema";
@@ -27,6 +28,8 @@ export const EXPLEE_APP = "explee";
 export const EXPLEE_FIRST_SINCE = "2026-11-30T00:00:00.000Z";
 const LAST_SYNC_KEY = "expleeLastSyncAt";
 const PETER_EMAILS = ["peterznagy@gmail.com", "peter.z.nagy@gmail.com"];
+/** Doors a person comes through by themselves: a form, a call to us, an ad. */
+const CAME_TO_US = new Set(["web_form", "telefon", "meta"].map((s) => sourceLabel(s, null)));
 /** Machine replies, not a person answering: no lead. */
 const NOT_A_REPLY = new Set(["out_of_office", "auto_reply", "bounce", "bounced"]);
 
@@ -263,10 +266,10 @@ export async function syncExplee(
       // Everything that acts comes before the mails are saved: a run that fails here sees the same news again.
       if (saidNo && words.noAt > 0) {
         // A no is asked about once. An old one, read again, must not undo what a person decided since; one Explee marked late is
-        // news to the lead that mail is on. And a lead that came in by another door after the no is their newer word.
+        // news to the lead that mail is on. And a lead they sent in themselves after the no is their newer word.
         const fresh = news(words.no, !before.saidNo);
         const late = !before.saidNo && words.no?.id != null && saved.get(mailCallId(words.no.id)) === leadId;
-        const cameLater = (l: ReplyLead | null | undefined) => l != null && l.sourceApp !== EXPLEE_APP && l.createdAt.getTime() > words.noAt;
+        const cameLater = (l: ReplyLead | null | undefined) => l != null && CAME_TO_US.has(sourceLabel(l.source, null)) && l.createdAt.getTime() > words.noAt;
         const asks = isNew ? [{ id: leadId, own: true }] : targets.map((l) => ({ id: l.id, own: l.id === leadId }));
         for (const l of asks) {
           const row = l.own ? lead : others.find((o) => o.id === l.id);
@@ -287,7 +290,7 @@ export async function syncExplee(
         }
         const wrote = words.hot?.body_text ?? meta.whyHot;
         called = (await callOnHotReply(tenantId, targets, lead && !isOpen(lead) ? [lead, ...closed.filter((c) => c.id !== lead.id)] : [], own?.id ?? null, EXPLEE_APP,
-          { hotAt: yesAt, noAt, words: wrote ? ownText(wrote).slice(0, 2000) || null : null })) ?? leadId;
+          { hotAt: yesAt, noAt, words: wrote ? ownText(wrote).slice(0, 2000) || null : null, seenUntil: stored ? Date.parse(stored) || Infinity : Infinity })) ?? leadId;
       }
       // The call went to another lead of theirs: this one, if nobody has looked at it yet, still waits for that.
       const stillWaits = called !== leadId && (await findHeldReplies(db, tenantId, leadId)).length > 0;
