@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const act = vi.hoisted(() => ({ moveLead: vi.fn(), logLeadCall: vi.fn(), createLeadOfferAction: vi.fn() }));
+const act = vi.hoisted(() => ({ moveLead: vi.fn(), logLeadCall: vi.fn(), createLeadOfferAction: vi.fn(), setLeadOutcomeAction: vi.fn(), getWinOffer: vi.fn() }));
 const query = vi.hoisted(() => ({ value: "" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }), usePathname: () => "/leads/1", useSearchParams: () => new URLSearchParams(query.value),
@@ -10,11 +10,13 @@ vi.mock("@/app/actions/leads", async (orig) => { const real = Object.keys(await 
 vi.mock("@/app/actions/offers", async (orig) => { const real = Object.keys(await orig<object>()); return Object.fromEntries(real.map((k) => [k, (act as Record<string, unknown>)[k] ?? vi.fn()])); });
 vi.mock("@/lib/db", () => ({ db: {} }));
 
+import { LeadMoveDialog } from "@/components/LeadMoveDialog";
+import { LeadsKanban } from "../LeadsKanban";
 import { LeadDetailClient } from "./LeadDetailClient";
 import { CallMode } from "./v2/CallMode";
 import { OfferForm } from "./OfferForm";
 
-const none = { offers: 0, out: null, draft: null, visitId: null, demoId: null, signed: false, invoiced: false, onSite: true };
+const none = { offers: 0, out: null, draft: null, visitBooked: false, visitId: null, demoId: null, signed: false, invoiced: false, onSite: true };
 const page = (status: string, deal: object) => {
   const props = {
     lead: {
@@ -30,6 +32,7 @@ const page = (status: string, deal: object) => {
   return render(<LeadDetailClient {...props} />);
 };
 
+afterEach(() => vi.useRealTimers());
 beforeEach(() => { vi.clearAllMocks(); query.value = ""; act.moveLead.mockResolvedValue({ success: true }); act.logLeadCall.mockResolvedValue({ success: true, bookingConflicts: [] }); });
 
 describe("the lead page", () => {
@@ -50,6 +53,55 @@ describe("the lead page", () => {
     page("ordered", { invoiced: true });
     fireEvent.click(screen.getByRole("button", { name: "Kifizette, lezárás" }));
     expect(await screen.findByText(/a megrendelő nem készült el/)).toBeTruthy();
+  });
+});
+
+describe("a call that could not be saved", () => {
+  it("does not stay on the page as logged", async () => {
+    query.value = "mode=call";
+    act.logLeadCall.mockResolvedValue({ error: "Nincs felelős" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    page("contacting", {});
+    fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
+    expect(screen.getByText("Rögzítve: Nem vette fel.")).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await waitFor(() => expect(screen.getByText("A hívás nem mentődött el: Nincs felelős")).toBeTruthy());
+    expect(screen.queryByText("Rögzítve: Nem vette fel.")).toBeNull();
+  });
+});
+
+describe("what ends or closes a lead asks first", () => {
+  const OUT = { id: 7, number: "AJ-7", net: 480_000 };
+  it("leaving an order says the job ends, from the dialog and after a call", () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<LeadMoveDialog leadId={1} from="ordered" target="contacting" targetLabel="Hívás alatt" onClose={() => {}} onMoved={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Áthelyezés" }));
+    expect(ask).toHaveBeenLastCalledWith(expect.stringContaining("véget ér a megrendelt munka"));
+    expect(act.moveLead).not.toHaveBeenCalled();
+    query.value = "mode=call";
+    ask.mockClear();
+    page("ordered", { out: OUT });
+    fireEvent.click(screen.getByRole("button", { name: "Rossz szám", hidden: true }));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("véget ér a megrendelt munka"));
+    expect(screen.queryByText("Rögzítve: Rossz szám.")).toBeNull();
+  });
+
+  it("'Nyert' on the board names the offer, and closes nothing on cancel", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    act.getWinOffer.mockResolvedValue({ stage: "offer_sent", out: OUT });
+    act.setLeadOutcomeAction.mockResolvedValue({ success: true });
+    const board = {
+      statuses: [{ key: "offer_sent", label: "Ajánlat kiküldve" }], columnTotals: {}, columnLimit: 50, scriptVariants: [],
+      leads: [{ id: 1, status: "offer_sent", outcome: "open", company: { id: 1, name: "Minta Kft." }, contact: null, createdAt: "2026-12-01T08:00:00Z", attempts: 0, tasks: [] }],
+    } as unknown as React.ComponentProps<typeof LeadsKanban>;
+    render(<LeadsKanban {...board} />);
+    const pick = () => fireEvent.change(screen.getByLabelText("Kimenetel"), { target: { value: "won" } });
+    pick();
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining("AJ-7")));
+    expect(act.setLeadOutcomeAction).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    pick();
+    await waitFor(() => expect(act.setLeadOutcomeAction).toHaveBeenCalledWith(1, "won", null, 7));
   });
 });
 
@@ -80,6 +132,15 @@ describe("the offer form", () => {
     fireEvent.change(price, { target: { value: "900000" } });
     expect(make.disabled).toBe(true);
     fireEvent.change(ui.getByLabelText(/hónap/i), { target: { value: "3" } });
+    expect(make.disabled).toBe(false);
+  });
+  it("asks for the company when the lead has none", () => {
+    const { container } = render(<OfferForm leadId={1} offerType="service" needsCompany onDone={() => {}} onCancel={() => {}} />);
+    const ui = within(container);
+    const make = ui.getByRole("button", { name: "Ajánlat elkészítése" }) as HTMLButtonElement;
+    fireEvent.change(ui.getByLabelText(/Nettó ár/), { target: { value: "480000" } });
+    expect(make.disabled).toBe(true);
+    fireEvent.change(ui.getByLabelText(/Cég neve/), { target: { value: "Minta Kft." } });
     expect(make.disabled).toBe(false);
   });
 });

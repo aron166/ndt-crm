@@ -32,8 +32,11 @@ function leadEmail(lead: { customFields: unknown; contact: { email: string | nul
   return lead.contact?.email || lead.contact?.person?.email || (typeof cf.contact_email === "string" ? cf.contact_email : null) || null;
 }
 
-/** Create the draft offer document for a lead. No stage move: that happens when the offer is sent. */
-export async function createLeadOffer(leadId: number, input: OfferInput, ctx: LeadCtx): Promise<Result<{ quoteId: number; hasPlaceholders: boolean }>> {
+/**
+ * Create the draft offer document for a lead. A lead without a company gets the one named here (an existing one by the same
+ * name, else a new one): an offer, and later the deal, needs it. No stage move: that happens when the offer is sent.
+ */
+export async function createLeadOffer(leadId: number, input: OfferInput & { companyName?: string }, ctx: LeadCtx): Promise<Result<{ quoteId: number; hasPlaceholders: boolean }>> {
   const { tenantId } = ctx;
   const lead = await db.lead.findFirst({
     where: { id: leadId, tenantId },
@@ -41,7 +44,8 @@ export async function createLeadOffer(leadId: number, input: OfferInput, ctx: Le
   });
   if (!lead) return { error: "Lead nem található" };
   if (lead.outcome !== "open") return { error: "Lezárt leadhez nem készül ajánlat" };
-  if (!lead.companyId) return { error: "A leadhez nincs cég társítva" };
+  const companyName = input.companyName?.trim().slice(0, 200) || null;
+  if (!lead.companyId && !companyName) return { error: "Add meg a cég nevét: anélkül nem készül ajánlat" }; // PROPOSAL copy
   const status = lead.status ?? "new";
   // A demo often ends in a new price, so the offer can be made before and after it too.
   if (!["qualified", "offer_sent", "demo_booked", "demo_done"].includes(status) && !QUALIFY_EVENT[status]) {
@@ -56,14 +60,23 @@ export async function createLeadOffer(leadId: number, input: OfferInput, ctx: Le
   const year = now.getFullYear();
 
   let quoteId = 0;
+  let newCompanyId: number | null = null;
   // Quote number = max + 1 under @@unique([tenantId, quoteNumber]): retry on a
   // collision (double click, two users), the same 5 attempts as actions/quotes.ts.
   for (let attempt = 0; ; attempt++) try {
     quoteId = await db.$transaction(async (tx) => {
+      let companyId = lead.companyId;
+      newCompanyId = null;
+      if (companyId == null) {
+        const known = await tx.company.findFirst({ where: { tenantId, deletedAt: null, name: { equals: companyName!, mode: "insensitive" } }, select: { id: true } });
+        companyId = known?.id ?? (newCompanyId = (await tx.company.create({ data: { tenantId, name: companyName!, accountType: "Lead" }, select: { id: true } })).id);
+        const { count } = await tx.lead.updateMany({ where: { id: leadId, tenantId, companyId: null }, data: { companyId } });
+        if (count === 0) throw new Error("LEAD_GOT_COMPANY"); // a second click named it first
+      }
       const existing = await tx.quote.findMany({ where: { tenantId, quoteNumber: { startsWith: `AJ-${year}-` } }, select: { quoteNumber: true } });
       const q = await tx.quote.create({
         data: {
-          tenantId, companyId: lead.companyId!, personId: lead.contact?.personId ?? null, leadId,
+          tenantId, companyId, personId: lead.contact?.personId ?? null, leadId,
           quoteNumber: nextQuoteNumber(existing.map((e) => e.quoteNumber), year),
           title: built.title, status: "draft", vatRate: built.vatRate,
           netAmount: totals.net, vatAmount: totals.vat, grossAmount: totals.gross,
@@ -83,12 +96,14 @@ export async function createLeadOffer(leadId: number, input: OfferInput, ctx: Le
     break;
   } catch (err) {
     if ((err as { code?: string })?.code === "P2002" && attempt < 4) continue;
+    if (err instanceof Error && err.message === "LEAD_GOT_COMPANY") return { error: "A lead időközben változott, frissítsd az oldalt" };
     reportError("offers.create", err, { leadId });
     return { error: "Az ajánlat létrehozása nem sikerült" };
   }
+  const by = { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId };
+  if (newCompanyId != null) audit("company", newCompanyId, "create", null, { name: companyName, leadId }, by);
   // Audit at creation, before the moves, so every path that keeps the quote is recorded.
-  audit("quote", quoteId, "create", null, { leadId, template: input.template, hasPlaceholders: built.hasPlaceholders },
-    { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
+  audit("quote", quoteId, "create", null, { leadId, template: input.template, hasPlaceholders: built.hasPlaceholders }, by);
 
   return { success: true, quoteId, hasPlaceholders: built.hasPlaceholders };
 }
@@ -285,7 +300,7 @@ export async function acceptLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Re
   let warning: string | null | undefined;
   if (q.lead.status === "ordered") {
     // Ordered before its offer was in the CRM: the offer catches up, unless this job already has an accepted one.
-    const { out } = await jobOffers(db, tenantId, q.leadId, await jobStart(db, tenantId, q.leadId));
+    const { out } = await jobOffers(db, tenantId, q.leadId, await jobStart(db, tenantId, q.leadId), true);
     if (out?.id !== quoteId) return { error: "Ehhez a munkához már másik ajánlat tartozik" }; // PROPOSAL copy
     await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: new Date() } });
     warning = await settleOrder(q.leadId, "ordered", ctx);

@@ -17,6 +17,8 @@ const createSchema = z.object({
   areaM2: z.coerce.number().positive().max(1_000_000).optional(),
   bigPackage: z.enum(["standard", "unlimited"]).optional(),
   months: z.coerce.number().int().positive().max(120).optional(),
+  /** Only for a lead that has no company yet. */
+  companyName: z.string().trim().min(2).max(200).optional(),
   netHuf: z.coerce.number().positive().max(1_000_000_000).optional(),
 }).strict();
 export type CreateOfferInput = z.input<typeof createSchema>;

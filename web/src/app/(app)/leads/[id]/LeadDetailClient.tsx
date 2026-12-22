@@ -24,7 +24,7 @@ import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/le
 import type { ScriptVariant } from "@/lib/leads/scripts";
 import { callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
 import type { BookingKind } from "@/lib/booking/priority";
-import { bookingFor, nextMoves, offerLabel, replacedVisit, type DealFacts, type Move } from "@/lib/leads/next-move";
+import { bookingFor, END_JOB_CONFIRM, endsJob, nextMoves, offerLabel, replacedVisit, winAccepts, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
 import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
 import { markLeadInvoicedAction } from "@/app/actions/documents";
 import { buildTimeline } from "@/lib/leads/timeline";
@@ -98,8 +98,6 @@ interface Lead {
 }
 
 type BookingCtx = { kind: BookingKind; event?: string; to?: string };
-
-const WON_CONFIRM = "Kifizette, és lezárod a leadet megnyertként? Ezt nem lehet visszavonni."; // PROPOSAL copy
 
 /** "Rögzítve: …" with an undo button. Returns the function that closes it. */
 function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () => void): () => void {
@@ -260,7 +258,7 @@ export function LeadDetailClient({
       case "signoff": return router.push(`/leads/${lead.id}/signoff`);
       case "invoiced": return run(() => markLeadInvoicedAction(lead.id));
       case "move":
-        if (m.to === "won" && !confirm(WON_CONFIRM)) return;
+        if (m.to === "won" && !confirm(wonConfirm(status, deal.out))) return;
         return runMove(m.to!, m.event);
     }
   }
@@ -275,8 +273,8 @@ export function LeadDetailClient({
       if (raw && (JSON.parse(raw) as { outcome: string }).outcome === outcome) sessionStorage.removeItem(pendingKey);
     } catch { /* storage blocked or unreadable */ }
   };
-  // Global toast: still shown if the page was left before the write finished.
-  const failed = (msg: string, outcome: string) => { clearPending(outcome); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
+  // Global toast: still shown if the page was left before the write finished. On the page the "Rögzítve" line must go too.
+  const failed = (msg: string, outcome: string) => { clearPending(outcome); setActionNote(null); setActionError(`A hívás nem mentődött el: ${msg}`); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
   const quickCall = useDeferredCall<{ outcome: CallOutcomeKey; note: string }>((item) => {
     logLeadCall(lead.id, item).then((res) => {
       if ("error" in res) { failed(res.error, item.outcome); return; }
@@ -330,6 +328,7 @@ export function LeadDetailClient({
   /** One tap on a call result. Whatever it was, the page is back on the next step afterwards. */
   function answer(a: CallAnswer) {
     const k = a.outcome;
+    if ((k === "wrong_number" || k === "not_interested") && endsJob(status, "lost") && !confirm(END_JOB_CONFIRM)) return;
     setActionError(null); setActionNote(null);
     if (k === "no_answer" || k === "wrong_number") { quickLog(k); return; }
     // Never booked by the tap itself: the drawer finds the time, then the call is logged against it.
@@ -395,10 +394,10 @@ export function LeadDetailClient({
   function handleOutcome(next: LeadOutcome) {
     // Lost opens the move dialog so the user picks a Hungarian reason; cancel leaves the select as is.
     if (next === "lost") { setMoveTarget("lost"); return; }
-    if (next === "won" && !confirm(WON_CONFIRM)) return;
+    if (next === "won" && !confirm(wonConfirm(status, deal.out))) return;
     setActionError(null); setActionNote(null);
     startOutcome(async () => {
-      const res = await setLeadOutcomeAction(lead.id, next);
+      const res = await setLeadOutcomeAction(lead.id, next, null, next === "won" && winAccepts(status) ? deal.out?.id : undefined);
       if ("error" in res) setActionError(res.error);
       else if (res.warning) setActionNote(res.warning);
       router.refresh();
@@ -454,7 +453,7 @@ export function LeadDetailClient({
         {calling && !closed ? (
           <CallMode stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
         ) : offering && !closed ? (
-          <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} onCancel={() => setOffering(false)} onDone={() => { setOffering(false); router.refresh(); }} />
+          <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} needsCompany={lead.companyId == null} onCancel={() => setOffering(false)} onDone={() => { setOffering(false); router.refresh(); }} />
         ) : (
           <>
             {!closed && status !== "lost" && <NextStepStrip status={status} nextAction={lead.nextAction} nextDue={lead.nextDue} attempts={lead.attempts} />}
@@ -523,6 +522,7 @@ export function LeadDetailClient({
       {moveTarget && (
         <LeadMoveDialog
           leadId={lead.id}
+          from={status}
           target={moveTarget}
           targetLabel={statuses.find((x) => x.key === moveTarget)?.label ?? moveTarget}
           onClose={() => setMoveTarget(null)}

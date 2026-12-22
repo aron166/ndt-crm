@@ -85,7 +85,7 @@ export async function createOrderDocument(quoteId: number, ctx: LeadCtx): Promis
  */
 export async function ensureOrderDocument(leadId: number, stage: "ordered" | "won", ctx: LeadCtx): Promise<string | null> {
   try {
-    const { out } = await jobOffers(db, ctx.tenantId, leadId, await jobStart(db, ctx.tenantId, leadId));
+    const { out } = await jobOffers(db, ctx.tenantId, leadId, await jobStart(db, ctx.tenantId, leadId), true);
     // Won by hand without an offer is a choice; an order without one is worth saying.
     if (out?.status !== "accepted") return stage === "ordered" ? "nincs elfogadott ajánlat a CRM-ben" : null; // PROPOSAL copy
     const doc = await createOrderDocument(out.id, ctx);

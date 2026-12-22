@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { callOutcomeSchema, planCallOutcome, callbackTone, daysSince, bookingIssue } from "./outcomes";
+import { callOutcomeSchema, callResultsFor, outcomesFor, planCallOutcome, callbackTone, daysSince, bookingIssue } from "./outcomes";
 import { DEFAULT_TRANSITIONS, type LifecycleLead } from "./lifecycle";
 
 const parse = (v: unknown) => callOutcomeSchema.safeParse(v);
@@ -77,6 +77,20 @@ describe("planCallOutcome", () => {
     expect(plan.input.tasks?.[1].dueDate.getTime()).toBe(now.getTime() + 3.5 * 3_600_000);
     expect(plan.input.nextDue).toEqual(plan.input.tasks?.[1].dueDate);
   });
+  it.each([6, 7, 8])("no_answer from new with %s attempts still starts the calls: nothing is exhausted yet", (attempts) => {
+    const plan = p("no_answer", lead("new", { attempts }));
+    expect(plan.transition).toMatchObject({ to: "contacting" });
+    expect(plan.input).toMatchObject({ attempts: 7, nextAction: expect.any(String), nextDue: expect.any(Date) });
+  });
+
+  it("a lost lead is offered only what can be logged on it", () => {
+    for (const list of [callResultsFor("lost"), outcomesFor("lost")]) {
+      const keys = list.map((o) => o.key);
+      for (const k of ["wants_offer", "callback_requested", "meeting_booked", "offer_accepted"]) expect(keys).not.toContain(k);
+      expect(keys).toContain("no_answer");
+    }
+  });
+
   it("no_answer from new counts on from the calls already logged on the company", () => {
     expect(p("no_answer", lead("new", { attempts: 2 })).input.attempts).toBe(3);
   });

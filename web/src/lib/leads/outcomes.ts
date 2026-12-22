@@ -35,8 +35,12 @@ export type CallOutcomeKey = (typeof CALL_OUTCOMES)[number]["key"];
 /** Stages where the customer has an offer in hand to say yes to. */
 export const offerIsOut = (stage: string | null) => stage === "offer_sent" || stage === "demo_done";
 
+/** A lost lead only logs the call: what needs a working lead waits until it is reopened. */
+const NEEDS_OPEN: readonly CallOutcomeKey[] = ["wants_offer", "callback_requested", "meeting_booked"];
+
 /** The full list for the board and the drive screen; "accepted" only where an offer is out (null = stage not known). */
-export const outcomesFor = (stage: string | null) => CALL_OUTCOMES.filter((o) => o.key !== "offer_accepted" || offerIsOut(stage));
+export const outcomesFor = (stage: string | null) =>
+  CALL_OUTCOMES.filter((o) => (o.key !== "offer_accepted" || offerIsOut(stage)) && !(stage === "lost" && NEEDS_OPEN.includes(o.key)));
 
 /**
  * The results the lead page offers after a call, by stage: only the ones that can be true there. `disqualified` is a
@@ -46,7 +50,7 @@ export interface CallResult { key: CallOutcomeKey; label: string }
 export function callResultsFor(stage: string): CallResult[] {
   const offerOut = offerIsOut(stage);
   const done = stage === "ordered";
-  return [
+  const all: CallResult[] = [
     { key: "no_answer", label: "Nem vette fel" },
     ...(offerOut ? [{ key: "offer_accepted", label: "Elfogadta" } as const] : []),
     ...(!done ? [{ key: "wants_offer", label: offerOut ? "Új ajánlatot kér" : "Ajánlatot kér" } as const] : []),
@@ -55,6 +59,7 @@ export function callResultsFor(stage: string): CallResult[] {
     { key: "not_interested", label: "Nem kéri" },
     { key: "wrong_number", label: "Rossz szám" },
   ];
+  return stage === "lost" ? all.filter((r) => !NEEDS_OPEN.includes(r.key)) : all;
 }
 
 /**
@@ -257,7 +262,8 @@ export function planCallOutcome(
 
   switch (input.outcome) {
     case "no_answer": {
-      const n = lead.attempts + 1; // calls logged on the company count too
+      // Calls logged on the company count too, but giving up is a step out of "contacting": the first call from here never is.
+      const n = from === "contacting" ? lead.attempts + 1 : Math.min(lead.attempts + 1, MAX_ATTEMPTS - 1);
       if (n >= MAX_ATTEMPTS) {
         event = "attempts_exhausted";
         ti.attempts = MAX_ATTEMPTS;

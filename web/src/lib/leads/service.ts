@@ -11,7 +11,7 @@ import {
 } from "./outcomes";
 import {
   addWorkdays, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
-  type LeadTransition, type TransitionInput, type TransitionPlan,
+  type LeadTransition, type OfferType, type TransitionInput, type TransitionPlan,
 } from "./lifecycle";
 import {
   parseAnswers, answersFrom, answerSourcesFrom, withAnswers, effectiveAnswers, legacyAnswers,
@@ -20,6 +20,7 @@ import { computeTier } from "./tier";
 import { isMachineSale, machinePipelineIdFrom } from "./machine-sales";
 import { reportError } from "@/lib/report-error";
 import { jobOffers, jobStart, sinceJob } from "./deal";
+import { offerLabel, winAccepts } from "./next-move";
 import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
@@ -168,7 +169,7 @@ export async function writeLeadTransition(
       actorUserId: args.actorUserId, actorAgentId: args.actorAgentId ?? null, at: now,
     },
   });
-  if (!plan.self) await acceptOfferWithLead(tx, tenantId, leadId, plan.data.status, now, args.acceptQuoteId);
+  if (!plan.self) await acceptOfferWithLead(tx, tenantId, leadId, args.fromStatus, plan.data.status, now, args.acceptQuoteId);
   const ids: number[] = [];
   for (const t of plan.tasks) {
     const task = await tx.task.create({
@@ -187,11 +188,12 @@ export async function writeLeadTransition(
 
 /**
  * The ONE place a lead's offer is accepted, in the transaction that orders or wins the lead: both happen or neither, so two
- * clicks at once cannot leave one without the other. A job is not ordered on an offer nobody was given.
+ * clicks at once cannot leave one without the other. A job is not ordered on an offer nobody was given, and "Nyert" by hand
+ * accepts one only from a stage that waits for their yes.
  */
-async function acceptOfferWithLead(tx: Tx, tenantId: number, leadId: number, stage: string, now: Date, quoteId?: number): Promise<void> {
-  if (stage !== "ordered" && stage !== "won") return;
-  const { count, out } = await jobOffers(tx, tenantId, leadId, await jobStart(tx, tenantId, leadId));
+async function acceptOfferWithLead(tx: Tx, tenantId: number, leadId: number, from: string | null, stage: string, now: Date, quoteId?: number): Promise<void> {
+  if ((stage !== "ordered" && stage !== "won") || !winAccepts(from)) return;
+  const { count, out } = await jobOffers(tx, tenantId, leadId, await jobStart(tx, tenantId, leadId), from === "ordered");
   // Another offer went out, or was accepted, since the button was drawn.
   if (quoteId != null && out && out.id !== quoteId) throw new Error(LEAD_CHANGED);
   if (!out) {
@@ -199,8 +201,9 @@ async function acceptOfferWithLead(tx: Tx, tenantId: number, leadId: number, sta
     if (stage === "ordered" && (count > 0 || quoteId != null)) throw new Refused(NO_OFFER_OUT);
     return;
   }
-  if (out.status === "sent") {
-    const { count: claimed } = await tx.quote.updateMany({ where: { id: out.id, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: now } });
+  // Already accepted on this order: nothing to do. Marked so by hand on the Ajánlatok page: this is when they really said yes.
+  if (out.status === "sent" || from !== "ordered") {
+    const { count: claimed } = await tx.quote.updateMany({ where: { id: out.id, tenantId, status: out.status }, data: { status: "accepted", acceptedAt: now } });
     if (claimed === 0) throw new Error(LEAD_CHANGED);
   }
   // What they said yes to is what they buy: it picks the visit or no visit, and the deal's pipeline.
@@ -270,6 +273,9 @@ export async function changeLeadStatus(
   if (!transition || transition.to !== newStatus) {
     return { error: `Nem engedélyezett lépés: ${leadStatusLabel(before.status, statuses)} → ${leadStatusLabel(newStatus, statuses)}` };
   }
+  // What is won decides the deal's pipeline, so the offer is read before the deal is made; accepting it re-checks that it is still this one.
+  const won = newStatus === "won" ? (await jobOffers(db, ctx.tenantId, leadId, await jobStart(db, ctx.tenantId, leadId), from === "ordered")).out : null;
+  const wonOffer = won && (winAccepts(from) || won.status === "accepted") ? won : null;
   // "Ajánlat kiküldve" means one really went out: only "Elküldtem" and "Küldés e-mailben" get here, and both mark the offer first.
   if (newStatus === "offer_sent" && from !== "offer_sent"
     && !(await db.quote.findFirst({
@@ -298,7 +304,7 @@ export async function changeLeadStatus(
     await writeLeadTransition(tx, {
       leadId, tenantId: ctx.tenantId, fromStatus: before.status, transition, plan,
       companyId: before.companyId, personId: before.contact?.personId ?? null, who: leadWho(before, leadId),
-      actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now, acceptQuoteId: opts.acceptQuoteId,
+      actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now, acceptQuoteId: opts.acceptQuoteId ?? wonOffer?.id,
     });
   };
   try {
@@ -306,7 +312,7 @@ export async function changeLeadStatus(
       // Won = the deal door (Áron, 2026-11-10): the Deal and the move commit in
       // ONE transaction, so a lead is never won without its deal or converted
       // but stuck in its old stage.
-      const conv = await convertLeadToDeal(leadId, ctx, move);
+      const conv = await convertLeadToDeal(leadId, ctx, move, wonOffer ? OFFER_TYPE_BY_TEMPLATE[wonOffer.template as OfferTemplate] : undefined);
       if ("error" in conv) return conv;
     } else {
       await db.$transaction(move);
@@ -326,7 +332,9 @@ export async function changeLeadStatus(
     { status: newStatus, statusLabel: leadStatusLabel(newStatus, statuses), event: transition.event, nextAction: plan.data.nextAction },
     auditOpts(ctx));
 
-  const warning = plan.self ? null : await settleOrder(leadId, newStatus, ctx);
+  const warning = plan.self ? null : won && !wonOffer
+    ? `Megnyerve, de a kiküldött ajánlat (${offerLabel(won)}) nincs elfogadva, így megrendelő sem készült.` // PROPOSAL copy
+    : await settleOrder(leadId, newStatus, ctx);
   if (opts.fireAutomations !== false && !plan.self) {
     await runAutomations({
       type: "lead_status_changed",
@@ -371,13 +379,16 @@ export async function convertLeadToDeal(
   ctx: LeadCtx,
   /** Runs inside the SAME transaction after the claim (the won stage move), so both commit or neither. */
   andThen?: (tx: Tx) => Promise<void>,
+  /** What the accepted offer sells; without it what the lead says. */
+  offerType?: OfferType,
 ): Promise<Result<{ dealId: number }>> {
   const { tenantId } = ctx;
-  const lead = await db.lead.findFirst({
+  const found = await db.lead.findFirst({
     where: { id: leadId, tenantId },
     include: { company: { select: { id: true, name: true } }, contact: { select: { personId: true } } },
   });
-  if (!lead) return { error: "Lead nem található" };
+  if (!found) return { error: "Lead nem található" };
+  const lead = offerType ? { ...found, offerType } : found;
   if (lead.convertedDealId) {
     if (andThen) await db.$transaction((tx) => andThen(tx));
     return { success: true, dealId: lead.convertedDealId };
@@ -456,6 +467,8 @@ export async function setLeadOutcome(
   outcome: LeadOutcome,
   ctx: LeadCtx,
   lostReason?: string | null,
+  /** won: the offer the confirm named; refused when another one is out by now. */
+  acceptQuoteId?: number,
 ): Promise<Result<{ dealId?: number; warning?: string }>> {
   if (!LEAD_OUTCOMES.includes(outcome)) return { error: "Ismeretlen kimenetel" };
   const before = await loadLead(leadId, ctx.tenantId);
@@ -499,7 +512,7 @@ export async function setLeadOutcome(
   }
 
   if (outcome === "won" && before.status !== "won") {
-    const r = await changeLeadStatus(leadId, "won", ctx, { wonByHand: true });
+    const r = await changeLeadStatus(leadId, "won", ctx, { wonByHand: true, acceptQuoteId });
     if ("error" in r) return r;
     const after = await db.lead.findFirst({ where: { id: leadId, tenantId: ctx.tenantId }, select: { convertedDealId: true } });
     return { success: true, dealId: after?.convertedDealId ?? undefined, ...(r.warning ? { warning: r.warning } : {}) };
@@ -742,6 +755,9 @@ export async function logLeadCallOutcome(
   } else if (input.outcome === "meeting_booked" && input.demoWith) {
     callPlan.input.ownerId = bookingHostId ?? await resolveDemoHost(ctx.tenantId, input.demoWith);
   }
+  // An open lead cannot move without an owner: one that has none gets the person who called.
+  const newOwner = !logOnly && lead.assignedToId == null ? callPlan.input.ownerId ?? ctx.userId : null;
+  if (newOwner != null) callPlan.input.ownerId = newOwner;
   let transitionPlan: TransitionPlan | null = null;
   if (callPlan.transition) {
     const planned = planTransition(lead, callPlan.transition, callPlan.input, now);
@@ -813,6 +829,7 @@ export async function logLeadCallOutcome(
         data: { nextAction: "Visszahívás", nextDue: plan.callbackAt },
       });
     }
+    if (newOwner != null && !transitionPlan) await tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId, assignedToId: null }, data: { assignedToId: newOwner } });
     if (lead.companyId) {
       await tx.company.updateMany({ where: { id: lead.companyId, tenantId: ctx.tenantId }, data: { lastInteractionDate: input.occurredAt ?? now } });
     }

@@ -45,3 +45,7 @@ describe("updated_since in list queries", () => {
     expect(leadListQuerySchema.safeParse({ updated_since: "nope" }).success).toBe(false);
   });
 });
+
+it("a logged call can name the offer that was accepted", () => {
+  expect(toCallOutcomeInput(leadInteractionWireSchema.parse({ outcome: "offer_accepted", note: "Mehet", accept_quote_id: 42 }))).toMatchObject({ acceptQuoteId: 42 });
+});

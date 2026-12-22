@@ -20,6 +20,7 @@ import type { ScriptVariant } from "@/lib/leads/scripts";
 // callback needs date+hour, meeting needs who) is enforced SERVER-side in
 // lib/leads/service.ts; the `required` attributes here are just UX.
 
+import { END_JOB_CONFIRM, endsJob } from "@/lib/leads/next-move";
 
 export function CallOutcomeModal({
   open, onClose, leadId, stage = null, title, stageDescription, onLogged, scriptVariants = [], correctsInteractionId = null, initialOutcome, initialNote, hideMeetingBooked = false, onBook,
@@ -79,6 +80,7 @@ export function CallOutcomeModal({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isLostCallOutcome(outcome) && endsJob(stage, "lost") && !confirm(END_JOB_CONFIRM)) return;
     setError(null);
     startTransition(async () => {
       const payload = {

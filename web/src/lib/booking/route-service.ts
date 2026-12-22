@@ -362,7 +362,7 @@ export const createBookingSchema = z.object({
   demoWith: z.enum(["aron", "peter"]).optional(),
   /** Required when the time fails the route check on the chosen machine (Áron 2026-11-10 decision 1). */
   overrideReason: z.string().trim().min(5).max(500).optional(),
-  /** "Új időpont": the open visit of this lead that the new one takes the place of. */
+  /** "Új időpont": the visit of this lead, still ahead, that the new one takes the place of. */
   replaceTaskId: z.number().int().positive().optional(),
 });
 
@@ -409,7 +409,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   const out = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('w8b_booking'), ${ctx.tenantId})`;
     const old = input.replaceTaskId == null ? null : await tx.task.findFirst({
-      where: { id: input.replaceTaskId, tenantId: ctx.tenantId, leadId: lead.id, type: "meeting", status: { in: ["created", "in_progress"] } }, select: { id: true },
+      where: { id: input.replaceTaskId, tenantId: ctx.tenantId, leadId: lead.id, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { gt: new Date() } }, select: { id: true },
     });
     if (input.replaceTaskId != null && !old) return { error: "Az időpont időközben változott, frissítsd az oldalt", status: 409 }; // PROPOSAL copy
     const check = await checkTimeFor(ctx.tenantId, {

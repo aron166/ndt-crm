@@ -10,13 +10,16 @@ import s from "./v2/lead2.module.css";
 const DEFAULT_TEMPLATE: Record<string, OfferTemplate> = { rental: "rental", purchase: "purchase" };
 
 /** What and how much. The rest of the offer (texts, issuer, dates) comes from the settings. PROPOSAL copy. */
-export function OfferForm({ leadId, offerType, onDone, onCancel }: {
+export function OfferForm({ leadId, offerType, needsCompany = false, onDone, onCancel }: {
+  /** The lead came without a company: the offer cannot be made without one, so it is asked here. */
+  needsCompany?: boolean;
   leadId: number; offerType: string | null; onDone: () => void; onCancel: () => void;
 }) {
   const [template, setTemplate] = useState<OfferTemplate>(DEFAULT_TEMPLATE[offerType ?? ""] ?? "big_service");
   const [price, setPrice] = useState("");
   const [areaM2, setAreaM2] = useState("");
   const [months, setMonths] = useState("");
+  const [company, setCompany] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const net = Number(price.replace(/\D/g, ""));
@@ -29,6 +32,7 @@ export function OfferForm({ leadId, offerType, onDone, onCancel }: {
     startTransition(async () => {
       const res = await createLeadOfferAction(leadId, {
         template,
+        companyName: needsCompany ? company.trim() : undefined,
         netHuf: net > 0 ? net : undefined,
         areaM2: template === "big_service" && areaM2 ? Number(areaM2) : undefined,
         months: template === "rental" && months ? Number(months) : undefined,
@@ -60,9 +64,12 @@ export function OfferForm({ leadId, offerType, onDone, onCancel }: {
       {template === "rental" && (
         <label className={s.field}>Hány hónapra?<Input type="number" inputMode="numeric" required min={1} max={120} step={1} value={months} onChange={(e) => setMonths(e.target.value)} /></label>
       )}
+      {needsCompany && (
+        <label className={s.field}>Cég neve (magánszemélynél a saját neve)<Input autoComplete="off" required minLength={2} maxLength={200} value={company} onChange={(e) => setCompany(e.target.value)} /></label>
+      )}
       {error && <p className={s.error} role="alert">{error}</p>}
       <div className={s.formEnd}>
-        <Button type="submit" size="lg" className={s.grow} disabled={pending || (!listPrice && net <= 0) || (template === "rental" && !(Number(months) >= 1))}>{pending ? "Készül…" : "Ajánlat elkészítése"}</Button>
+        <Button type="submit" size="lg" className={s.grow} disabled={pending || (!listPrice && net <= 0) || (needsCompany && company.trim().length < 2) || (template === "rental" && !(Number(months) >= 1))}>{pending ? "Készül…" : "Ajánlat elkészítése"}</Button>
         <Button type="button" size="lg" variant="outline" disabled={pending} onClick={onCancel}>Mégse</Button>
       </div>
     </form>

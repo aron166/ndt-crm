@@ -33,7 +33,9 @@ export interface DealFacts {
   out: OfferRef | null;
   /** Made after that one and not handed over yet. */
   draft: OfferRef | null;
-  /** The open site visit and the open demo, as task ids: "Új időpont" replaces them. */
+  /** The job has an open visit, ahead or already past. */
+  visitBooked: boolean;
+  /** The site visit and the demo still ahead, as task ids: "Új időpont" replaces them. */
   visitId: number | null;
   demoId: number | null;
   signed: boolean;
@@ -117,7 +119,7 @@ export function nextMoves(stage: string, f: MoveFacts): NextMoves {
       const paid = move("won", "Kifizette, lezárás", "order_won");
       if (f.invoiced) return pick(paid[0], reach);
       if (f.signed || !f.onSite) return pick({ key: "invoiced", label: "Számla kiküldve", kind: "invoiced" }, reach, ...paid);
-      return f.visitId != null
+      return f.visitBooked
         ? pick(SIGN, reach, book("Új időpont", "job"))
         : pick(book("Időpont foglalása", "job"), reach, SIGN);
     }
@@ -130,6 +132,19 @@ export function nextMoves(stage: string, f: MoveFacts): NextMoves {
       return pick(reach, SCHEDULE);
   }
 }
+
+/** Stages where "Nyert" means they said yes to the offer that is out. From any other it may be one they refused. */
+export const winAccepts = (stage: string | null) => stage === "offer_sent" || stage === "demo_done" || stage === "ordered";
+
+/** What closing a lead as won asks first, on the lead page and on the board. PROPOSAL copy. */
+export function wonConfirm(stage: string | null, out: OfferRef | null): string {
+  const offer = !out ? "" : winAccepts(stage) ? ` Az elfogadott ajánlat: ${offerLabel(out)}.` : ` A kiküldött ajánlat (${offerLabel(out)}) nem lesz elfogadva.`;
+  return `${stage === "ordered" ? "Kifizette, és megnyertként lezárod" : "Megnyertként lezárod"} a leadet?${offer} Ezt nem lehet visszavonni.`;
+}
+
+/** Leaving an order other than by payment ends the job: its papers stay with it, the next offer starts a new one. */
+export const endsJob = (from: string | null, to: string) => from === "ordered" && to !== "ordered" && to !== "won";
+export const END_JOB_CONFIRM = "Ezzel véget ér a megrendelt munka: az ajánlata, a megrendelője és a számlája lezárt munkaként marad meg, a következő ajánlat új munkát kezd. Folytatod?"; // PROPOSAL copy
 
 /** The open visit a new booking takes the place of: in these stages the lead waits for exactly one. */
 export function replacedVisit(stage: string, kind: BookingKind, f: Pick<DealFacts, "visitId" | "demoId">): number | null {

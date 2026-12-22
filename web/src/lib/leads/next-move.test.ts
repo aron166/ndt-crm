@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { bookingFor, callbackChoices, nextMoves, replacedVisit, type MoveFacts, type OfferRef } from "./next-move";
+import { bookingFor, callbackChoices, endsJob, nextMoves, replacedVisit, type MoveFacts, type OfferRef, wonConfirm } from "./next-move";
 import { DEFAULT_TRANSITIONS } from "./lifecycle";
 
-const facts: MoveFacts = { hasPhone: true, hasEmail: true, offers: 0, out: null, draft: null, visitId: null, demoId: null, signed: false, invoiced: false, onSite: true };
+const facts: MoveFacts = { hasPhone: true, hasEmail: true, offers: 0, out: null, draft: null, visitBooked: false, visitId: null, demoId: null, signed: false, invoiced: false, onSite: true };
 const labels = (stage: string, f: Partial<MoveFacts> = {}) => {
   const m = nextMoves(stage, { ...facts, ...f });
   return [m.main?.label ?? null, ...m.quiet.map((q) => q.label)];
@@ -31,8 +31,8 @@ describe("nextMoves", () => {
     ["demo_booked", {}, "Demó megvolt"],
     ["demo_done", {}, "Hívás"],
     ["ordered", {}, "Időpont foglalása"],
-    ["ordered", { visitId: 5 }, "Munka kész, aláíratás"],
-    ["ordered", { visitId: 5, signed: true }, "Számla kiküldve"],
+    ["ordered", { visitBooked: true }, "Munka kész, aláíratás"],
+    ["ordered", { visitBooked: true, signed: true }, "Számla kiküldve"],
     ["ordered", { signed: true, invoiced: true }, "Kifizette, lezárás"],
     ["ordered", { onSite: false }, "Számla kiküldve"],
     ["lost", {}, "Újranyitás"],
@@ -90,6 +90,20 @@ describe("replacedVisit", () => {
     expect(replacedVisit("ordered", "single_machine_demo", f)).toBeNull();
     expect(replacedVisit("demo_booked", "single_machine_demo", f)).toBe(6);
     expect(replacedVisit("offer_sent", "single_machine_demo", f)).toBeNull();
+  });
+});
+
+describe("what asks first", () => {
+  const offer = { id: 1, number: "AJ-1", net: 480_000 };
+  const text = (stage: string) => wonConfirm(stage, offer).replace(/\s/g, " ");
+  it("closing as won names the offer, and says when it will not be accepted", () => {
+    for (const stage of ["offer_sent", "demo_done", "ordered"]) expect(text(stage)).toContain("Az elfogadott ajánlat: AJ-1, nettó 480 000 Ft.");
+    expect(text("contacting")).toContain("A kiküldött ajánlat (AJ-1, nettó 480 000 Ft) nem lesz elfogadva.");
+    expect(wonConfirm("contacting", null)).toBe("Megnyertként lezárod a leadet? Ezt nem lehet visszavonni.");
+  });
+  it("leaving an order ends the job, being paid does not", () => {
+    expect(["contacting", "lost", "won", "ordered"].map((to) => endsJob("ordered", to))).toEqual([true, true, false, false]);
+    expect(endsJob("offer_sent", "lost")).toBe(false);
   });
 });
 

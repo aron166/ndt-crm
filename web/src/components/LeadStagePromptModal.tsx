@@ -51,6 +51,7 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
     return (
       <LeadMoveDialog
         leadId={prompt.leadId}
+        from={prompt.currentStatus}
         target={moveTo}
         targetLabel={prompt.statuses.find((s) => s.key === moveTo)?.label ?? moveTo}
         onClose={() => setMoveTo(null)}
