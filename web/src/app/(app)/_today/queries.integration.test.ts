@@ -142,6 +142,18 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     expect((await getToday(userId, now)).callbacks.map((c) => c.taskId)).toContain(task.id);
   });
 
+  it("counts a parked lead that has neither date, and not one that waits for its day", async () => {
+    await wipe();
+    await newLead(userId, "enyém", yesterday);
+    const before = (await getToday(userId, now)).undated;
+    const parked = (recallDate: Date | null) =>
+      db.lead.create({ data: { tenantId: 1, assignedToId: userId, subject: `${MARK} parkol`, status: "recall", nextDue: null, recallDate } });
+    await parked(new Date(now.getTime() + 60 * 86_400_000));
+    expect((await getToday(userId, now)).undated).toBe(before);
+    await parked(null);
+    expect((await getToday(userId, now)).undated).toBe(before + 1);
+  });
+
   it("a follow-up call with a person uses the number stored on that person's contact", async () => {
     await wipe();
     const company = await db.company.create({ data: { tenantId: 1, name: `${MARK} telefonos` } });
@@ -154,7 +166,16 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     const base = { tenantId: 1, assignedToId: userId, title: `${MARK} hívás`, type: "call", dueDate: yesterday, status: "created", personId: person.id };
     const [withCompany, personOnly] = [await db.task.create({ data: { ...base, companyId: company.id } }), await db.task.create({ data: base })];
     const calls = (await getToday(userId, now)).callbacks;
-    for (const task of [withCompany, personOnly]) expect(calls.find((c) => c.taskId === task.id)?.lead.phone).toBe("+36300000002");
+    const phoneOf = (list: typeof calls, id: number) => list.find((c) => c.taskId === id)?.lead.phone;
+    expect(phoneOf(calls, withCompany.id)).toBe("+36300000002");
+    expect(phoneOf(calls, personOnly.id)).toBe("+36300000009"); // no company on the task: their own number first
+    // No number at this company: their own, and only then the one another company has.
+    const other = await db.company.create({ data: { tenantId: 1, name: `${MARK} másik` } });
+    await db.contact.create({ data: { tenantId: 1, companyId: other.id, personId: person.id, phone: "+36300000003" } });
+    await db.contact.updateMany({ where: { companyId: company.id, personId: person.id }, data: { phone: null } });
+    expect(phoneOf((await getToday(userId, now)).callbacks, withCompany.id)).toBe("+36300000009");
+    await db.person.update({ where: { id: person.id }, data: { phone: null } });
+    expect(phoneOf((await getToday(userId, now)).callbacks, withCompany.id)).toBe("+36300000003");
   });
 
   it("yesterday's missed call is on the page, on top, however long the old backlog is", async () => {

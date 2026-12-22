@@ -4,7 +4,7 @@ import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { firstPhone } from "@/lib/phone";
 import { budapestMidnight } from "@/lib/reports/weekly";
 import { fullName } from "@/lib/utils";
-import { getQueueTotal, queueWhere, toQueueRow, QUEUE_SELECT } from "../leads/queue/queue-data";
+import { getQueueTotal, toQueueRow, QUEUE_SELECT } from "../leads/queue/queue-data";
 import { askedText, buildToday, type TodayLead } from "./today";
 
 const TENANT_ID = 1;
@@ -41,7 +41,6 @@ export async function getToday(userId: number | null, now: Date) {
   const dueWhere: Prisma.LeadWhereInput = {
     AND: [{ tenantId: TENANT_ID, outcome: "open", convertedDealId: null }, ...(everyone ? [] : [mine])],
   };
-  const leadWhere: Prisma.LeadWhereInput = { AND: [queueWhere(null, TENANT_ID), ...(everyone ? [] : [mine])] };
   const taskWhere: Prisma.TaskWhereInput = {
     tenantId: TENANT_ID, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null, ...mine,
   };
@@ -65,7 +64,8 @@ export async function getToday(userId: number | null, now: Date) {
   const [lateLeads, todayLeads, leadTotal, undated, lateCalls, todayCalls, callTotal, tasks, taskTotal] = await Promise.all([
     leadsDue(late, LATE_LIMIT), leadsDue(today, TODAY_LIMIT),
     db.lead.count({ where: { OR: [active({ lt: tomorrow }), parked({ lt: tomorrow })] } }),
-    db.lead.count({ where: { ...leadWhere, nextDue: null } }),
+    // No date at all, parked ones included: on no list, so at least counted.
+    db.lead.count({ where: { AND: [dueWhere, { OR: [{ status: null }, { status: { not: "recall" } }, { recallDate: null }] }], nextDue: null } }),
     callsDue(late, LATE_LIMIT), callsDue(today, TODAY_LIMIT),
     db.task.count({ where: { ...callWhere, dueDate: { lt: tomorrow } } }),
     // Today's first, then the most recently late.
@@ -96,12 +96,14 @@ function toCall(t: CallTask) {
   if (t.lead) return { ...base, lead: { ...toQueueRow(t.lead), asked: askedText(t.lead) }, href: `/leads/${t.lead.id}?from=ma` };
   // A call with no lead: the person on the task, else the company's first contact with a number.
   const contact = t.company?.contacts.find((c) => firstPhone(c.phone, c.person.phone));
-  const own = t.person?.contacts.find((c) => c.phone && c.companyId === t.companyId) ?? t.person?.contacts.find((c) => c.phone);
+  // Their number at this company, then their own, then the one another company has for them.
+  const here = t.person?.contacts.filter((c) => c.companyId === t.companyId) ?? [];
+  const elsewhere = t.person?.contacts.filter((c) => c.companyId !== t.companyId) ?? [];
   const p = t.person ?? contact?.person;
   const personName = p ? fullName(p.firstName, p.lastName) : null;
   const lead: TodayLead = {
     id: t.id, name: t.company?.name ?? personName ?? t.title, personName, role: null, town: t.company?.city ?? null,
-    phone: t.person ? firstPhone(own?.phone, t.person.phone) : firstPhone(contact?.phone, contact?.person.phone),
+    phone: t.person ? firstPhone(...here.map((c) => c.phone), t.person.phone, ...elsewhere.map((c) => c.phone)) : firstPhone(contact?.phone, contact?.person.phone),
     tier: null, attempts: 0, nextAction: null, nextDue: t.dueDate, status: null, asked: null,
   };
   return { ...base, lead, href: `/tasks/${t.id}` };
