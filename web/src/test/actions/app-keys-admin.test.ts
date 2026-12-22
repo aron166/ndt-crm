@@ -56,12 +56,14 @@ vi.mock("@/lib/db", () => ({
     },
   },
 }));
-vi.mock("@/lib/audit", () => ({ audit: h.audit }));
+vi.mock("@/lib/audit", () => ({ auditNow: h.audit }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
 vi.mock("@/lib/supabase/claims", () => ({ sessionClaims: async () => (h.session.email ? { sub: "s", email: h.session.email } : null) }));
 
 import { createAppApiKey, listAppApiKeys, listAppKeyAudit, revokeAppApiKey, updateAppApiKeyScopes } from "@/app/actions/app-keys";
+import { getEntityHistory } from "@/app/actions/audit";
+import { revalidatePath } from "next/cache";
 import { resolveAppKey } from "@/lib/app-key-auth";
 import { CORVID_PRESET } from "@/lib/app-key-scopes";
 
@@ -116,6 +118,40 @@ describe("only an admin of the tenant can use the key actions", () => {
     expect(await listAppApiKeys()).toHaveLength(1);
     expect(await updateAppApiKeyScopes(1, ["read"])).toEqual({ success: true });
     expect(await revokeAppApiKey(1)).toEqual({ success: true });
+  });
+});
+
+describe("review follow-ups", () => {
+  it("refuses a missing or non-integer id and touches no key", async () => {
+    signIn(1, "admin");
+    await createAppApiKey("corvid", "", ["read"]);
+    for (const id of [undefined, null, 0, -1, 1.5, "1", {}] as unknown as number[]) {
+      expect(await revokeAppApiKey(id)).toHaveProperty("error");
+      expect(await updateAppApiKeyScopes(id, ["leads:write"])).toHaveProperty("error");
+    }
+    expect(h.rows[0]).toMatchObject({ isActive: true, scopes: "read" });
+  });
+
+  it("refreshes the page only after the audit line is written", async () => {
+    signIn(1, "admin");
+    let written = false;
+    h.audit.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 5)); written = true; });
+    vi.mocked(revalidatePath).mockImplementation(() => { expect(written).toBe(true); written = false; });
+    await createAppApiKey("corvid", "", ["read"]);
+    await updateAppApiKeyScopes(1, ["leads:write"]);
+    await revokeAppApiKey(1);
+    expect(revalidatePath).toHaveBeenCalledTimes(3);
+    h.audit.mockReset();
+    vi.mocked(revalidatePath).mockReset();
+  });
+
+  it("shows the key history to admins only", async () => {
+    h.auditFind.mockResolvedValue([]);
+    signIn(1, "member");
+    await expect(getEntityHistory("app_api_key", 1)).rejects.toThrow();
+    await expect(getEntityHistory("company", 1)).resolves.toEqual([]);
+    signIn(1, "admin");
+    await expect(getEntityHistory("app_api_key", 1)).resolves.toEqual([]);
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { audit } from "@/lib/audit";
+import { auditNow } from "@/lib/audit";
 import { APP_KEY_SCOPES, generateAppKey, hashAppKey, parseScopes, type AppKeyScope } from "@/lib/app-key-auth";
 import { getActor, requireAdmin } from "@/lib/actor";
 
@@ -28,6 +28,9 @@ export interface AppKeyAuditLine {
   /** Human-readable what-changed, built from the audit payload (never contains a secret). */
   change: string;
 }
+
+/** Server actions take any JSON: without this an undefined id would drop the filter and hit every key. */
+const validId = (id: unknown): id is number => Number.isInteger(id) && (id as number) > 0;
 
 /** Known scopes only, deduped; null when the input is empty or has an unknown entry (fail closed, no silent drop). */
 function cleanScopes(input: unknown): AppKeyScope[] | null {
@@ -74,7 +77,7 @@ export async function createAppApiKey(appSlug: string, label: string | undefined
   });
 
   const { email } = await getActor(TENANT_ID);
-  audit("app_api_key", key.id, "create", null, { appSlug: key.appSlug, scopes: clean, by: email }); // secret NEVER logged
+  await auditNow("app_api_key", key.id, "create", null, { appSlug: key.appSlug, scopes: clean, by: email }); // secret NEVER logged
 
   revalidatePath("/settings");
   return { success: true as const, plaintext, id: key.id, appSlug: key.appSlug, scopes: clean };
@@ -85,6 +88,7 @@ export async function updateAppApiKeyScopes(id: number, scopes: string[]) {
   const denied = await requireAdmin(TENANT_ID);
   if (denied) return { error: denied };
 
+  if (!validId(id)) return { error: "Kulcs nem található" };
   const clean = cleanScopes(scopes);
   if (!clean) return { error: "Válassz legalább egy jogosultságot" };
 
@@ -101,7 +105,7 @@ export async function updateAppApiKeyScopes(id: number, scopes: string[]) {
   if (res.count === 0) return { error: "Kulcs nem található" };
 
   const { email } = await getActor(TENANT_ID);
-  audit("app_api_key", id, "update", { scopes: parseScopes(key.scopes) }, { scopes: clean, appSlug: key.appSlug, by: email });
+  await auditNow("app_api_key", id, "update", { scopes: parseScopes(key.scopes) }, { scopes: clean, appSlug: key.appSlug, by: email });
 
   revalidatePath("/settings");
   return { success: true as const };
@@ -110,6 +114,8 @@ export async function updateAppApiKeyScopes(id: number, scopes: string[]) {
 export async function revokeAppApiKey(id: number) {
   const denied = await requireAdmin(TENANT_ID);
   if (denied) return { error: denied };
+
+  if (!validId(id)) return { error: "Kulcs nem található" };
 
   const key = await db.appApiKey.findFirst({
     where: { id, tenantId: TENANT_ID },
@@ -124,7 +130,7 @@ export async function revokeAppApiKey(id: number) {
   if (res.count === 0) return { error: "A kulcs már vissza van vonva" };
 
   const { email } = await getActor(TENANT_ID);
-  audit("app_api_key", id, "update",
+  await auditNow("app_api_key", id, "update",
     { isActive: key.isActive },
     { isActive: false, revoked: true, appSlug: key.appSlug, by: email },
   );

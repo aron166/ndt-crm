@@ -81,6 +81,32 @@ export async function writeAuditLog(input: WriteAuditInput): Promise<void> {
   });
 }
 
+// Same as audit(), but done when it resolves: for screens that show the trail right after the action.
+// Never throws, for the same reason audit() does not.
+export async function auditNow(
+  entityType: AuditEntityType,
+  entityId: number,
+  action: AuditAction,
+  before: Record<string, unknown> | null,
+  after_data: Record<string, unknown> | null,
+  options: AuditOptions = {},
+): Promise<void> {
+  try {
+    await writeAuditLog({ entityType, entityId, action, before, after: after_data, options });
+  } catch (err) {
+    // Audit failures must never break the main operation, but they MUST be
+    // observable: a silently swallowed failure is an undetectable hole in the
+    // trail (a compliance problem for e.g. legally-binding quote approvals).
+    reportError("audit", err, {
+      entityType,
+      entityId,
+      action,
+      tenantId: options.tenantId ?? DEFAULT_TENANT_ID,
+      actorAgentId: options.actorAgentId ?? null,
+    });
+  }
+}
+
 // Records an audited mutation. Runs after the response is sent — never blocks the
 // main operation. Audit failures are logged with structured context (so holes in
 // the trail are observable) but are intentionally never re-thrown.
@@ -92,22 +118,7 @@ export function audit(
   after_data: Record<string, unknown> | null,
   options: AuditOptions = {},
 ) {
-  after(async () => {
-    try {
-      await writeAuditLog({ entityType, entityId, action, before, after: after_data, options });
-    } catch (err) {
-      // Audit failures must never break the main operation, but they MUST be
-      // observable — a silently swallowed failure is an undetectable hole in the
-      // trail (a compliance problem for e.g. legally-binding quote approvals).
-      reportError("audit", err, {
-        entityType,
-        entityId,
-        action,
-        tenantId: options.tenantId ?? DEFAULT_TENANT_ID,
-        actorAgentId: options.actorAgentId ?? null,
-      });
-    }
-  });
+  after(() => auditNow(entityType, entityId, action, before, after_data, options));
 }
 
 // Compute a flat diff between two objects — only changed keys
