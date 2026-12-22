@@ -87,6 +87,7 @@
 }
 
 
+.move .hint { color: inherit; }
 .hint { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; opacity: 0.85; }
 .ask { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 .offerForm { display: flex; flex-direction: column; gap: 14px; }

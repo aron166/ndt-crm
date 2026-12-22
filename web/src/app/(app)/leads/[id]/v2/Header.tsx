@@ -43,7 +43,7 @@ export function Header(p: {
             <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Lead műveletek" /* PROPOSAL copy: own name, the nav already has Továbbiak */>
               <MoreHorizontal size={18} />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
               {/* PROPOSAL copy: menu items */}
               {p.more.map((m) => <DropdownMenuItem key={m.key} onClick={() => p.onRun(m)}>{m.hint ? `${m.label}: ${m.hint}` : m.label}</DropdownMenuItem>)}
               {p.more.length > 0 && <DropdownMenuSeparator />}
