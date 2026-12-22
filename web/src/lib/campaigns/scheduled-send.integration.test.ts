@@ -169,6 +169,29 @@ describe.skipIf(!enabled)("scheduled sending (integration)", () => {
     expect((await go(c.slug))?.sentDraftId).toBe(c.draftIds[1]);
   });
 
+  it("a lead that said no is not called, mailed, exported, or sent a mail approved before", async () => {
+    const c = await mk({ n: 2 });
+    const call = await svc.createCampaign(aronCtx, { name: `${tag} hivas`, kind: "cold_call", daily_cap: 15, steps: [{ channel: "call" }] });
+    if ("error" in call) throw new Error(call.error);
+    await db.campaign.update({ where: { id: call.id }, data: { status: "running", audience: { source: "leads_by_stage", stages: ["new"] } } });
+    const ids: number[] = [];
+    for (const m of c.members) {
+      ids.push((await db.lead.create({ data: { tenantId, companyId: m.companyId, status: "contacting", source: "corvid", sourceApp: "corvid", channel: "cold_email", receivedDate: NOW } })).id);
+      await db.campaignMember.create({ data: { tenantId, campaignId: call.id, companyId: m.companyId, state: "queued", stepPosition: 1 } });
+    }
+    const reach = async () => {
+      const list = await svc.dailyList(tenantId, call.slug, NOW);
+      const out = await svc.exportQueued(aronCtx, c.slug);
+      if ("error" in list || "error" in out) throw new Error("list failed");
+      return [list.items.map((i) => i.company.id), out.memberIds];
+    };
+    expect(await reach()).toEqual([c.members.map((m) => m.companyId), c.members.map((m) => m.id)]);
+    await db.leadProposal.create({ data: { tenantId, leadId: ids[0], toStatus: "lost", reason: "no_need", proposedBy: "explee", externalId: "m1" } });
+    expect(await reach()).toEqual([[c.members[1].companyId], [c.members[1].id]]);
+    expect((await go(c.slug))?.sentDraftId).toBe(c.draftIds[1]);
+    expect(await status(c.draftIds[0])).toBe("approved");
+  });
+
   it("two concurrent calls send two different drafts, never the same one twice", async () => {
     const c = await mk();
     await Promise.all([run(NOW, { tenantId }), run(NOW, { tenantId })]);

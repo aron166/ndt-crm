@@ -47,7 +47,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
         latest_intent: latest, lead: profile,
         messages: [
           { id: `${person}-ki`, type: "sent", subject: "Ajánlat", body_text: "Kimenő", ts: "2026-12-10T08:00:00Z" },
-          ...replies.map(([id, intent, text], i) => ({ id: `${person}-${id}`, type: "reply", subject: "Re: Ajánlat", body_text: text, intent, ts: new Date(Date.now() + i * 60_000).toISOString() })),
+          ...replies.map(([id, intent, text], i) => ({ id: `${person}-${id}`, type: "reply", subject: "Re: Ajánlat", body_text: text, intent, ts: new Date(Date.now() - 3_600_000 + i * 60_000).toISOString() /* before any sync of this test */ })),
         ],
       };
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -130,6 +130,26 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     expect((await getToday(userId, new Date())).leads.map((l) => l.id)).toContain(id);
   });
 
+  it("a call nobody answered does not answer the question; a later agreed call does, also when an app logs it", async () => {
+    const { logLeadCallOutcome } = await import("@/lib/leads/service");
+    const id = await worked({ status: "new" });
+    await run([STOP]);
+    expect(await logLeadCallOutcome(id, { outcome: "no_answer", note: "Nem vette fel" }, { tenantId: 1, userId, actor: "user" })).toHaveProperty("success");
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+    const at = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    expect(await logLeadCallOutcome(id, { outcome: "callback_requested", note: "Hívjuk csütörtökön", callbackAt: at }, { tenantId: 1, userId: null, actor: "agent", actorAgentId: "cockpit" })).toHaveProperty("success");
+    expect(await prop.pendingProposal(1, id)).toBeNull();
+  });
+
+  it("a question after a cold no waits for a check: somebody sees it, nobody is told to call", async () => {
+    await run([NO]);
+    await run([NO, ["ar", "question", "És mennyibe kerül?"]]);
+    const [lead] = await leads();
+    const today = await getToday(userId, new Date());
+    expect(today.checks).toMatchObject([{ id: lead.id, text: "És mennyibe kerül?", proposalId: null }]);
+    expect(today.leads.map((l) => l.id)).not.toContain(lead.id);
+  });
+
   it("a lead closed another way and reopened does not ask the old question", async () => {
     const { setLeadOutcome } = await import("@/lib/leads/service");
     const id = await worked();
@@ -199,13 +219,13 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
 
   it("an app key cannot close a lead by editing it either", async () => {
     const { PATCH } = await import("@/app/api/leads/[id]/route");
-    for (const body of [{ outcome: "lost", lost_reason: "Nem kéri" }, { status: "lost", lost_code: "no_need" }]) {
+    for (const body of [{ outcome: "lost", lost_reason: "Túl messze vannak" }, { status: "lost", lost_code: "no_need" }]) {
       await wipe();
       const id = await worked();
       const res = await PATCH(new Request("http://x/", { method: "PATCH", body: JSON.stringify(body) }), { params: Promise.resolve({ id: String(id) }) });
       expect([res.status, (await res.json()).proposed]).toEqual([200, "lost"]);
       expect(await db.lead.findUnique({ where: { id } })).toMatchObject({ outcome: "open" });
-      expect(await prop.pendingProposal(1, id)).not.toBeNull();
+      expect(await prop.pendingProposal(1, id)).toMatchObject({ note: "lost_reason" in body ? "Túl messze vannak" : null });
     }
   });
 
