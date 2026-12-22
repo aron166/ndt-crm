@@ -142,6 +142,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
           <section className={today.checkNote} aria-label="Lezárási javaslat">
             {/* PROPOSAL copy */}
             <p>{proposal.proposedBy === "explee" ? "A levele" : sourceLabel(proposal.proposedBy, null)} szerint nem kéri. Lezárjuk?</p>
+            {proposal.note && <blockquote className={today.reply}>{proposal.note}</blockquote>}
             <ProposalAnswer id={proposal.id} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} />
           </section>
         ) : held && (

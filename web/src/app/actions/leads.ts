@@ -394,10 +394,10 @@ export async function deleteLeadStatus(id: number) {
   // Reassign any leads in this column to the initial status so none are orphaned.
   const initial = await db.leadStatus.findFirst({ where: { tenantId: TENANT_ID, isInitial: true } });
   const fallbackKey = initial?.key ?? "new";
-  await db.lead.updateMany({
+  await asActor(auth, (tx) => tx.lead.updateMany({
     where: { tenantId: TENANT_ID, status: status.key },
     data: { status: fallbackKey },
-  });
+  }));
   await db.leadStatus.delete({ where: { id } });
   revalidatePath("/leads/setup");
   revalidatePath("/leads");

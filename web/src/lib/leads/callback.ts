@@ -91,7 +91,7 @@ export async function scheduleCallback(
     data: { status: "cancelled" },
   });
   await asActor(scheduledById != null ? { userId: scheduledById } : SYSTEM, async (tx) => {
-    if (scheduledById != null) await withdrawProposals(tx, tenantId, leadId); // they agreed a call: an older "close it?" is over
+    await withdrawProposals(tx, tenantId, leadId); // they agreed a call: an older "close it?" is over
     await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: "Ütemezett hívás", nextDue: due } });
   });
 

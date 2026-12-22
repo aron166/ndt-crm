@@ -47,9 +47,10 @@ async function getReplyChecks(open: OpenCheck[]): Promise<ReplyCheck[]> {
   const last = new Map<number, (typeof replies)[number]>();
   for (const r of replies) if (r.leadId != null && !last.has(r.leadId)) last.set(r.leadId, r);
   const at = (id: number) => last.get(id)?.occurredAt.getTime() ?? 0;
+  const checkOf = new Map(open.map((c) => [c.id, c]));
   return leads.sort((a, b) => at(b.id) - at(a.id) || b.id - a.id).map((l) => {
     const { id, name, personName } = toQueueRow(l);
-    return { id, name, personName, text: replyText(last.get(id)?.notes) ?? replyText(l.message), proposalId: open.find((c) => c.id === id)?.proposalId ?? null };
+    return { id, name, personName, text: checkOf.get(id)?.note ?? replyText(last.get(id)?.notes) ?? replyText(l.message), proposalId: checkOf.get(id)?.proposalId ?? null };
   });
 }
 

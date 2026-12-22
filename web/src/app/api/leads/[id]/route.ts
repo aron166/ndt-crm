@@ -84,6 +84,7 @@ export async function PATCH(request: Request, { params }: Params) {
       await proposeLost({
         tenantId: ctx.tenantId, leadId: id, reason: body.lost_code ?? matchLostReason(body.lost_reason) ?? "other",
         by: ctx.actorAgentId ?? "app", signalId: `api~${new Date().toISOString().slice(0, 10)}`,
+        note: body.lost_note ?? (matchLostReason(body.lost_reason) ? null : body.lost_reason),
       });
     }
     if (body.status !== undefined && !(asks && body.status === "lost")) {

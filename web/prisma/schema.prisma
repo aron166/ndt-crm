@@ -1849,6 +1849,7 @@ model LeadProposal {
   reason      String // a lost-reason key
   proposedBy  String    @map("proposed_by")
   externalId  String    @map("external_id")
+  note        String? // why, in the caller's words
   status      String    @default("pending") // pending | accepted | rejected | superseded
   decidedById Int?      @map("decided_by_id")
   decidedAt   DateTime? @map("decided_at")

@@ -45,6 +45,7 @@ CREATE TABLE "lead_proposals" (
     "reason" TEXT NOT NULL,
     "proposed_by" TEXT NOT NULL,
     "external_id" TEXT NOT NULL,
+    "note" TEXT, -- why, in the caller's words; may be personal, goes with the lead when it is deleted
     "status" TEXT NOT NULL DEFAULT 'pending',
     "decided_by_id" INTEGER,
     "decided_at" TIMESTAMP(3),
@@ -95,7 +96,8 @@ BEGIN
   END IF;
   IF TG_OP = 'INSERT' THEN
     PERFORM "add_lead_event"(NEW."tenant_id", NEW."id", 'created', 'leads', NEW."id", jsonb_build_object('source', "lead_event_value"(NEW."tenant_id", 'source', NEW."source"), 'source_app', NEW."source_app",
-      'channel', NEW."channel", 'campaign', "lead_event_value"(NEW."tenant_id", 'campaign', NEW."campaign"), 'status', NEW."status", 'assigned_to_id', NEW."assigned_to_id"), NULL, NULL, NULL);
+      'channel', NEW."channel", -- Explee's campaigns are not ours by slug, but their name comes from its own list, not from a person or a URL.
+      'campaign', CASE WHEN NEW."source_app" = 'explee' THEN to_jsonb(NEW."campaign") ELSE "lead_event_value"(NEW."tenant_id", 'campaign', NEW."campaign") END, 'status', NEW."status", 'assigned_to_id', NEW."assigned_to_id"), NULL, NULL, NULL);
     RETURN NULL;
   END IF;
   SELECT jsonb_object_agg(n.key, CASE WHEN n.key = ANY (plain) AND NOT (n.key = ANY (typed)

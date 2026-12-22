@@ -187,7 +187,8 @@ export async function syncExplee(
           idempotency_key: key,
         });
         if (!intake.success) { res.skipped++; continue; }
-        if (saysNo && !item.hot) {
+        // Their last word is the no. A neutral mail after one ("and how much is it?") waits for a check instead: somebody has to see it.
+        if (negative && !item.hot) {
           res.messages += await saveColdNo(tenantId, intake.data, messageRows(t.messages, { tenantId, campaign: meta.campaignName }));
           res.skipped++;
           continue;
@@ -228,7 +229,11 @@ export async function syncExplee(
 
       if (latest === HOT_INTENT) {
         const yes = replies.findLast((m) => m.intent === HOT_INTENT)?.ts;
-        await withdrawProposals(db, tenantId, leadId, yes ? new Date(yes) : new Date());
+        // Every no of this same thread, whatever the clocks say; from anywhere else only an older one.
+        await withdrawProposals(db, tenantId, leadId, { OR: [
+          { proposedBy: EXPLEE_APP, externalId: { in: [...replies.flatMap((m) => (m.id ? [String(m.id)] : [])), ...[...NEGATIVE_INTENTS].map((i) => `${key}~${i}`)] } },
+          { createdAt: { lt: yes ? new Date(yes) : new Date() } },
+        ] });
       }
       if (saysNo) {
         // Only an open, unconverted lead: a won customer answering a cold mail stays won.

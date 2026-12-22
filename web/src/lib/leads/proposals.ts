@@ -9,19 +9,19 @@ type Client = Pick<Prisma.TransactionClient, "leadProposal">;
 
 /** Same signal again (next sync, or after a person said no to it): nothing new. */
 export async function proposeLost(
-  p: { tenantId: number; leadId: number; reason: LostReason; by: string; signalId: string }, client: Client = db,
+  p: { tenantId: number; leadId: number; reason: LostReason; by: string; signalId: string; note?: string | null }, client: Client = db,
 ): Promise<boolean> {
   const { count } = await client.leadProposal.createMany({
-    data: [{ tenantId: p.tenantId, leadId: p.leadId, toStatus: "lost", reason: p.reason, proposedBy: p.by, externalId: p.signalId }],
+    data: [{ tenantId: p.tenantId, leadId: p.leadId, toStatus: "lost", reason: p.reason, proposedBy: p.by, externalId: p.signalId, note: p.note?.trim().slice(0, 500) || null }],
     skipDuplicates: true,
   });
   return count > 0;
 }
 
-/** The question is out of date: they wrote that they do want it (`before` = that mail), or a person worked on the lead since. */
-export async function withdrawProposals(client: Client, tenantId: number, leadId: number, before?: Date): Promise<void> {
+/** The question is out of date: they wrote that they do want it (`which` = the questions that mail answers), or a person worked on the lead since. */
+export async function withdrawProposals(client: Client, tenantId: number, leadId: number, which: Prisma.LeadProposalWhereInput = {}): Promise<void> {
   await client.leadProposal.updateMany({
-    where: { tenantId, leadId, status: "pending", ...(before ? { createdAt: { lt: before } } : {}) }, data: { status: "superseded" },
+    where: { AND: [{ tenantId, leadId, status: "pending" }, which] }, data: { status: "superseded" },
   });
 }
 
@@ -31,6 +31,6 @@ export const openPending = (tenantId: number) =>
 export async function pendingProposal(tenantId: number, leadId: number) {
   return db.leadProposal.findFirst({
     where: { ...openPending(tenantId), leadId }, orderBy: { id: "desc" },
-    select: { id: true, reason: true, proposedBy: true, createdAt: true },
+    select: { id: true, reason: true, proposedBy: true, note: true, createdAt: true },
   });
 }

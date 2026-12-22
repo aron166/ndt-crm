@@ -155,6 +155,7 @@ class Refused extends Error {}
 const NO_OFFER_OUT = "Nincs kiküldött ajánlat, amit elfogadhatna. Előbb küldd el az ajánlatot."; // PROPOSAL copy
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+const UNREACHED_EVENTS = ["call_no_answer", "attempts_exhausted"];
 
 /**
  * Write ONE planned lifecycle move (W2): the lead columns, the append-only
@@ -185,7 +186,8 @@ export async function writeLeadTransition(
   const { count } = await tx.lead.updateMany({ where: { id: leadId, tenantId, status: args.fromStatus }, data: plan.data });
   if (count === 0) throw new Error(LEAD_CHANGED);
   // A person moved it, or it closed or reopened: an unanswered "close it?" is about an older state.
-  if (!plan.self && (args.actorUserId != null || args.fromStatus === "lost" || CLOSED_STAGES.includes(plan.data.status))) await withdrawProposals(tx, tenantId, leadId);
+  // Not a call nobody answered: that says nothing about the no.
+  if (!plan.self && !UNREACHED_EVENTS.includes(args.transition.event) && (args.actorUserId != null || args.fromStatus === "lost" || CLOSED_STAGES.includes(plan.data.status))) await withdrawProposals(tx, tenantId, leadId);
   await tx.leadStatusHistory.create({
     data: {
       tenantId, leadId, fromStatus: args.fromStatus, toStatus: plan.data.status, event: args.transition.event,
@@ -444,6 +446,7 @@ export async function convertLeadToDeal(
   let dealId: number;
   try {
     dealId = await db.$transaction(async (tx) => {
+      await stampActor(tx, whoIs(ctx));
       const maxPos = await tx.deal.aggregate({ where: { tenantId, stageId: firstStage.id }, _max: { position: true } });
       const deal = await tx.deal.create({
         data: {
@@ -797,8 +800,10 @@ export async function logLeadCallOutcome(
   }
   // An app may log the no, but only a person closes the lead: it asks instead (proposals.ts).
   let asks: LostReason | null = null;
+  let asksNote: string | null = null;
   if (ctx.actor === "agent" && transitionPlan?.data.outcome === "lost") {
     asks = matchLostReason(transitionPlan.data.lostReason) ?? "other";
+    asksNote = transitionPlan.data.lostNote ?? null;
     callPlan.transition = null;
     transitionPlan = null;
   }
@@ -811,6 +816,7 @@ export async function logLeadCallOutcome(
 
   let txResult;
   try { txResult = await db.$transaction(async (tx) => {
+    await stampActor(tx, whoIs(ctx));
     const interaction = await tx.interaction.create({
       data: {
         tenantId: ctx.tenantId, leadId, companyId: lead.companyId, personId, userId: ctx.userId,
@@ -831,9 +837,9 @@ export async function logLeadCallOutcome(
     // Runs BEFORE the create below, inside the same transaction, so a lead can
     // never end up with two open callback tasks.
     // Nobody was reached and nothing replaces the call: the booked one still stands.
-    if (asks) await proposeLost({ tenantId: ctx.tenantId, leadId, reason: asks, by: ctx.actorAgentId ?? "app", signalId: `call~${interaction.id}` }, tx);
-    // A person reached them: whatever an app asked before is answered by this call.
-    else if (ctx.actor === "user" && !leavesCallOpen(input.outcome)) await withdrawProposals(tx, ctx.tenantId, leadId);
+    if (asks) await proposeLost({ tenantId: ctx.tenantId, leadId, reason: asks, by: ctx.actorAgentId ?? "app", signalId: `call~${interaction.id}`, note: asksNote }, tx);
+    // They were reached and it was not a no, whoever logged it: an older question is answered by this call.
+    else if (input.outcome !== "no_answer" && input.outcome !== "wrong_number") await withdrawProposals(tx, ctx.tenantId, leadId);
     if (transitionPlan || !leavesCallOpen(input.outcome)) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now);
     const task = plan.callbackAt
       ? await tx.task.create({

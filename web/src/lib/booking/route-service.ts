@@ -13,6 +13,7 @@ import { straightLineSource, type DriveTimeSource, type Place } from "./travel";
 import { resolveDemoHost } from "./queries";
 import { sendBookingConfirmation } from "./confirmation";
 import { reportError } from "@/lib/report-error";
+import { stampActor } from "@/lib/leads/actor-stamp";
 import { findTransition } from "@/lib/leads/lifecycle";
 import { getLeadTransitions } from "@/lib/leads/queries";
 import { changeLeadStatus, visitBooked } from "@/lib/leads/service";
@@ -418,6 +419,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   // connection; a second booking waits on the lock until the first commits.
   const write = async (tx: Tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('w8b_booking'), ${ctx.tenantId})`;
+    await stampActor(tx, { userId: ctx.userId });
     const old = input.replaceTaskId == null ? null : await tx.task.findFirst({
       where: { id: input.replaceTaskId, tenantId: ctx.tenantId, leadId: lead.id, type: "meeting", status: { in: ["created", "in_progress"] } }, select: { id: true },
     });
