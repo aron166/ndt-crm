@@ -51,10 +51,19 @@
 .expand { display: flex; flex-direction: column; gap: 12px; margin-block-start: 4px; padding-block-start: 12px; border-top: 1px solid var(--ui-border); }
 
 /* API keys */
-.keyRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ui-border); }
-.keyMain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.keyRow { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ui-border); }
+.keyMain { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .keySlug { font-size: 14px; color: var(--ui-text); overflow-wrap: anywhere; }
 .revoked { color: var(--ui-text-muted); text-decoration: line-through; }
 .created { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--ui-radius-control); background: var(--ui-surface-muted); border: 1px solid var(--ui-border-strong); }
-.keyLine { display: flex; align-items: center; gap: 8px; }
+.keyLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .keyValue { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 14px; color: var(--ui-text); word-break: break-all; }
+
+.scopeList { display: flex; flex-direction: column; gap: 8px; }
+.scopeItem { display: flex; align-items: flex-start; gap: 10px; min-height: 40px; cursor: pointer; }
+.scopeItem input { margin-block-start: 4px; flex-shrink: 0; }
+.scopeText { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
+.scopeName { color: var(--ui-text); font-weight: 500; }
+.scopeHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.auditLine { padding: 6px 0; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }

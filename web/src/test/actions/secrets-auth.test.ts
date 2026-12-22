@@ -26,6 +26,7 @@ vi.mock("@/lib/actor", () => {
   getActor,
   userLeadCtx: vi.fn(),
   NOT_A_CRM_USER: "NOT_A_CRM_USER", requireCrmUser: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
+  requireAdmin: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
 };
 });
 
@@ -48,7 +49,7 @@ describe("secrets/email/rate-card actions auth gate", () => {
     expect(await saveIntegrationCredential("resend", { apiKey: "k" })).toEqual(denied);
     await expect(disconnectIntegration("resend")).rejects.toThrow("NOT_A_CRM_USER");
     await expect(listAppApiKeys()).rejects.toThrow("NOT_A_CRM_USER");
-    expect(await createAppApiKey("app", "l")).toEqual(denied);
+    expect(await createAppApiKey("app", "l", ["read"])).toEqual(denied);
     expect(await revokeAppApiKey(1)).toEqual(denied);
     expect(await sendResendTest()).toEqual(denied);
     expect(await sendCrmEmail({ to: "a@b.c", subject: "s", text: "t" })).toEqual(denied);
