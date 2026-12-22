@@ -59,7 +59,7 @@ describe("recordCall: one call-outcome writer", () => {
     const r = await recordCall({ companyId: 7, personId: 8, outcome: "interested", notes: "jó", durationSec: 65, followupDate: "2026-11-20" });
     expect(r).toMatchObject({ success: true, newStatus: "3", taskCreated: true });
     expect(recordOutcome).toHaveBeenCalledWith({ tenantId: 1, userId: 5 }, "bp",
-      { member_id: 44, outcome: "interested", notes: "jó", duration_sec: 65, followup_date: "2026-11-20" }, expect.any(Date));
+      { member_id: 44, outcome: "interested", notes: "jó", duration_sec: 65, followup_date: "2026-11-20" }, expect.any(Date), { keepStatus: false, logAs: undefined });
     expect(advanceMembersForCall).toHaveBeenCalledWith({ tenantId: 1, userId: 5 }, 7, "interested", expect.any(Date), 3);
     expect(d.interaction.create).not.toHaveBeenCalled();
     expect(d.task.create.mock.calls[0][0].data).toMatchObject({ leadId: 300, companyId: 7, assignedToId: 5 });
@@ -72,7 +72,7 @@ describe("recordCall: one call-outcome writer", () => {
     const r = await recordCall({ companyId: 7, personId: 8, outcome: "no_answer" });
     expect(r).toMatchObject({ success: true, newStatus: "2", memberError: "A tag időközben változott, frissíts" });
     expect(d.interaction.create.mock.calls[0][0].data).toMatchObject({ userId: 5, leadId: 250, personId: 8 });
-    expect(completeOpenLeadCallTasks).toHaveBeenCalled();
+    expect(completeOpenLeadCallTasks).not.toHaveBeenCalled(); // nobody was reached: the call still stands
     expect(advanceMembersForCall).toHaveBeenCalledWith({ tenantId: 1, userId: 5 }, 7, "no_answer", expect.any(Date), 3);
   });
 
