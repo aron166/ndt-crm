@@ -199,6 +199,52 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     expect(await prop.pendingProposal(1, id)).toMatchObject({ note: "Mondtam, hogy nem." });
   });
 
+  it("somebody who said no to a cold mail and later asks for a quote is called; a new no after that asks", async () => {
+    await run([NO], { minutesAgo: 3 * 1440 });
+    const id = await worked({ source: "web_form", sourceApp: "landing" }); // came in today
+    await run([NO], { minutesAgo: 3 * 1440 });
+    expect(await prop.pendingProposal(1, id)).toBeNull();
+    person += "b"; // the same old no in a campaign we never read
+    await run([NO], { minutesAgo: 2 * 1440 });
+    expect(await prop.pendingProposal(1, id)).toBeNull();
+    expect((await getToday(userId, new Date())).leads.map((l) => l.id)).toContain(id);
+    person += "c";
+    await run([NO], { minutesAgo: -1 });
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+  });
+
+  it("a colleague's good campaign reply does not answer another person's no", async () => {
+    const { startHeldReply } = await import("@/lib/leads/lifecycle-sweep");
+    const id = await worked({ status: "new", nextDue: null, sourceApp: "explee", customFields: { explee: { intent: "question" } } });
+    await prop.proposeLost({ tenantId: 1, leadId: id, reason: "no_need", by: "explee", signalId: "m1" });
+    expect(await startHeldReply(1, id, { userId, keepNo: true } as never)).toBeNull();
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+  });
+
+  it("a person closes the lead while the yes is being read: the owner still gets the call", async () => {
+    const { callOnHotReply, REPLY_LEAD } = await import("@/lib/leads/hot-reply");
+    const id = await worked();
+    const row = await db.lead.findUniqueOrThrow({ where: { id }, select: REPLY_LEAD });
+    await db.lead.update({ where: { id }, data: { status: "lost", outcome: "lost", closedAt: new Date() } });
+    await db.task.deleteMany({ where: { leadId: id } });
+    await callOnHotReply(1, [row], [], id, "explee", { hotAt: Date.now() - 60_000, noAt: 0, words: YES[2] });
+    expect(await db.task.count({ where: { leadId: id, type: "call", status: "created" } })).toBe(1);
+  });
+
+  it("a lead that said no: its e-mail to write is off Ma too, and every question can be reached there", async () => {
+    const ids: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const id = await worked(i === 0 ? { status: "recall", recallDate: new Date(Date.now() + 30 * 86_400_000) } : {});
+      await db.task.create({ data: { tenantId: 1, leadId: id, assignedToId: userId, title: `${MARK} levél`, type: "email", status: "created", dueDate: yesterday } });
+      await prop.proposeLost({ tenantId: 1, leadId: id, reason: "no_need", by: "explee", signalId: "m1" });
+      ids.push(id);
+    }
+    const all = await getToday(userId, new Date(), true);
+    expect(all.tasks.filter((t) => t.title === `${MARK} levél`)).toEqual([]);
+    expect(all.checks.map((c) => c.id)).toEqual(expect.arrayContaining(ids));
+    expect([all.moreChecks, (await getToday(userId, new Date())).checks.length]).toEqual([0, 5]);
+  });
+
   it("an opt-out in a thread without an address suppresses the one we have for them", async () => {
     await worked();
     await run([NO]);
@@ -267,7 +313,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
 
   it("a lead the old sync closed opens again when the person turns hot", async () => {
     const id = await worked({ status: "lost", outcome: "lost", lostReason: "no_need", customFields: { explee: { intent: "not_interested", saidNo: true } } });
-    await db.leadStatusHistory.create({ data: { tenantId: 1, leadId: id, fromStatus: "new", toStatus: "lost", event: "lead_lost", actorAgentId: "explee" } });
+    await db.leadStatusHistory.create({ data: { tenantId: 1, leadId: id, fromStatus: "new", toStatus: "lost", event: "lead_lost", actorAgentId: "explee", at: yesterday } });
     await run([NO, YES]);
     expect(await db.lead.findUnique({ where: { id } })).toMatchObject({ outcome: "open", status: "new" });
   });
