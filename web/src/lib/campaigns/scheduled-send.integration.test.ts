@@ -190,6 +190,18 @@ describe.skipIf(!enabled)("scheduled sending (integration)", () => {
     expect(await reach()).toEqual([[c.members[1].companyId], [c.members[1].id]]);
     expect((await go(c.slug))?.sentDraftId).toBe(c.draftIds[1]);
     expect(await status(c.draftIds[0])).toBe("approved");
+    // By hand neither.
+    const { prepareDraftSend } = await import("@/lib/outreach/send-draft");
+    expect(await prepareDraftSend(tenantId, await db.emailDraft.findUniqueOrThrow({ where: { id: c.draftIds[0] } }))).toMatchObject({ ok: false, error: expect.stringContaining("döntésre vár") });
+  });
+
+  it("many leads that said no at the front do not hold up the rest of the campaign", async () => {
+    const c = await mk({ n: 6 });
+    for (const m of c.members.slice(0, 5)) {
+      const l = await db.lead.create({ data: { tenantId, companyId: m.companyId, status: "contacting", source: "corvid", sourceApp: "corvid", channel: "cold_email", receivedDate: NOW } });
+      await db.leadProposal.create({ data: { tenantId, leadId: l.id, toStatus: "lost", reason: "no_need", proposedBy: "explee", externalId: "m1" } });
+    }
+    expect((await go(c.slug))?.sentDraftId).toBe(c.draftIds[5]);
   });
 
   it("two concurrent calls send two different drafts, never the same one twice", async () => {

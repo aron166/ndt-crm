@@ -141,6 +141,16 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     expect(await prop.pendingProposal(1, id)).toBeNull();
   });
 
+  it("a call from before the no, logged after it, does not answer the question", async () => {
+    const { logLeadCallOutcome } = await import("@/lib/leads/service");
+    const id = await worked();
+    await run([NO]);
+    const callbackAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    expect(await logLeadCallOutcome(id, { outcome: "callback_requested", note: "Tegnapi hívás", callbackAt, occurredAt: yesterday }, { tenantId: 1, userId: null, actor: "agent", actorAgentId: "calls" })).toHaveProperty("success");
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+    expect((await getToday(userId, new Date())).leads.map((l) => l.id)).not.toContain(id);
+  });
+
   it("a question after a cold no waits for a check: somebody sees it, nobody is told to call", async () => {
     await run([NO]);
     await run([NO, ["ar", "question", "És mennyibe kerül?"]]);

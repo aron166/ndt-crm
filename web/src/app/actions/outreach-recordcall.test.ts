@@ -65,6 +65,14 @@ describe("recordCall: one call-outcome writer", () => {
     expect(advanceMembersForCall).toHaveBeenCalledWith({ tenantId: 1, userId: 5 }, 7, "interested", expect.any(Date), 3);
     expect(d.interaction.create).not.toHaveBeenCalled();
     expect(d.task.create.mock.calls[0][0].data).toMatchObject({ leadId: 300, companyId: 7, assignedToId: 5 });
+    // They were reached and are interested: an older "close it?" on the lead is over, or the agreed call stays hidden.
+    expect(d.leadProposal.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "superseded" } }));
+  });
+
+  it("nobody answered: an older \"close it?\" stays", async () => {
+    d.lead.findFirst.mockResolvedValue({ id: 250 });
+    await recordCall({ companyId: 7, outcome: "no_answer", followupDate: "2026-11-20" });
+    expect(d.leadProposal.updateMany).not.toHaveBeenCalled();
   });
 
   it("a stale or raced member: the call is still logged (company branch), the member error is reported", async () => {
