@@ -838,8 +838,8 @@ export async function logLeadCallOutcome(
     // never end up with two open callback tasks.
     // Nobody was reached and nothing replaces the call: the booked one still stands.
     if (asks) await proposeLost({ tenantId: ctx.tenantId, leadId, reason: asks, by: ctx.actorAgentId ?? "app", signalId: `call~${interaction.id}`, note: asksNote }, tx);
-    // They were reached and it was not a no, whoever logged it: an older question is answered by this call.
-    else if (input.outcome !== "no_answer" && input.outcome !== "wrong_number") await withdrawProposals(tx, ctx.tenantId, leadId);
+    // They were reached and it was not a no, whoever logged it: a question from before the call is answered by it.
+    else if (input.outcome !== "no_answer" && input.outcome !== "wrong_number") await withdrawProposals(tx, ctx.tenantId, leadId, { createdAt: { lt: input.occurredAt ?? now } });
     if (transitionPlan || !leavesCallOpen(input.outcome)) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now);
     const task = plan.callbackAt
       ? await tx.task.create({

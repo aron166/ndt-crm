@@ -123,14 +123,14 @@ async function runOne(
     if (room <= 0) return "cap_reached" as const;
     }
 
-    const drafts = await tx.emailDraft.findMany({ where: { tenantId, campaign: c.slug, status: "approved" }, orderBy: { id: "asc" }, take: MAX_CANDIDATES });
+    // Approved before they said no, or before anybody checked their reply. Left out here, or five of them would hold up the rest.
+    const saidNo = await findDoNotCallCompanies(tenantId, tx);
+    const drafts = await tx.emailDraft.findMany({ where: { tenantId, campaign: c.slug, status: "approved", companyId: { notIn: [...saidNo] } }, orderBy: { id: "asc" }, take: MAX_CANDIDATES });
     const companyIds = [...new Set(drafts.map((d) => d.companyId))];
-    const [members, replied, saidNo] = await Promise.all([
+    const [members, replied] = await Promise.all([
       tx.campaignMember.findMany({ where: { tenantId, campaignId: c.id, companyId: { in: companyIds } }, select: { companyId: true, state: true, stepPosition: true } }),
       // A reply in ANY campaign ends cold e-mail to that company (Vanda #200-6).
       tx.emailDraft.findMany({ where: { tenantId, status: "replied", companyId: { in: companyIds } }, select: { companyId: true } }),
-      // Approved before they said no, or before anybody checked their reply.
-      findDoNotCallCompanies(tenantId, tx),
     ]);
     const repliedCo = new Set(replied.map((r) => r.companyId));
     const skip = (d: EmailDraft, why: string) => (d.lastError === why ? null : tx.emailDraft.update({ where: { id: d.id }, data: { lastError: why } }));
@@ -139,7 +139,6 @@ async function runOne(
       const why = !m ? "Nincs kampánytag ehhez a céghez"
         : m.state !== "queued" || m.stepPosition !== d.step ? "A kampánytag már nem ezen a lépésen vár"
         : repliedCo.has(d.companyId) ? "A cég már válaszolt"
-        : saidNo.has(d.companyId) ? "A leadjük döntésre vár: nem kéri, vagy a válasza ellenőrizetlen" // PROPOSAL copy
         : null;
       if (why) { await skip(d, why); continue; }
       const prep = await prepareDraftSend(tenantId, d, via);

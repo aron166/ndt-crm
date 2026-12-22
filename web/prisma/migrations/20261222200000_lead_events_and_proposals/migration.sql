@@ -157,7 +157,7 @@ CREATE TRIGGER "tasks_log" AFTER INSERT OR UPDATE ON "tasks" FOR EACH ROW EXECUT
 
 -- What we already know, so the list starts at the beginning. Field edits before today are only in audit_log.
 INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "at", "backfilled")
-  SELECT "tenant_id", "id", 'created', 'leads', "id", jsonb_build_object('source', "lead_event_value"("tenant_id", 'source', "source"), 'source_app', "source_app", 'channel', "channel", 'campaign', "lead_event_value"("tenant_id", 'campaign', "campaign")), "created_at", true FROM "leads";
+  SELECT "tenant_id", "id", 'created', 'leads', "id", jsonb_build_object('source', "lead_event_value"("tenant_id", 'source', "source"), 'source_app', "source_app", 'channel', "channel", 'campaign', CASE WHEN "source_app" = 'explee' THEN to_jsonb("campaign") ELSE "lead_event_value"("tenant_id", 'campaign', "campaign") END), "created_at", true FROM "leads";
 INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "actor_user_id", "actor_agent_id", "at", "backfilled")
   SELECT "tenant_id", "lead_id", 'stage', 'lead_status_history', "id", jsonb_build_object('event', "event", 'from', "from_status", 'to', "to_status"), "actor_user_id", "actor_agent_id", "at", true FROM "lead_status_history";
 INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "actor_user_id", "actor_agent_id", "at", "backfilled")

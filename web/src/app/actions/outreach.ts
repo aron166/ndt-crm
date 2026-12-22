@@ -366,13 +366,12 @@ export async function recordCall(
         },
       })
     : null;
+  // They were reached and did not say no: an older "close it?" on the lead is over, whichever way the call was logged.
+  if (leadId != null && (outcome === "interested" || outcome === "wants")) await withdrawProposals(db, TENANT_ID, leadId);
   if (task && leadId != null && !logged) {
     // Same as a plain callback on the lead page: the lead's next step is this call.
     const id = leadId;
-    await asActor({ userId: ctx.userId }, async (tx) => {
-      await withdrawProposals(tx, TENANT_ID, id); // they agreed a call: an older "close it?" is over
-      await tx.lead.updateMany({ where: { id, tenantId: TENANT_ID }, data: { nextAction: "Visszahívás", nextDue: followupDate } });
-    });
+    await asActor({ userId: ctx.userId }, (tx) => tx.lead.updateMany({ where: { id, tenantId: TENANT_ID }, data: { nextAction: "Visszahívás", nextDue: followupDate } }));
   }
   if (task) {
     await audit("task", task.id, "create", null, {
