@@ -432,6 +432,7 @@ export function LeadDetailClient({
           town={lead.company?.city ?? null}
           phone={phone}
           email={email}
+          stage={status}
           stageLabel={stageLabel}
           canMove={!closed && stageTargets.length > 0}
           onStage={() => setPicking(true)}

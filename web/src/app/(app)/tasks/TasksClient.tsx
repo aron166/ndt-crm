@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE_LABEL } from "./labels";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { TaskModal } from "./TaskModal";
@@ -172,7 +173,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
                   <div className={k.cell}>
                     <div className={k.nameLine}>
                       <Link href={`/tasks/${t.id}`} className={k.name}>{t.title}</Link>
-                      {t.type && <Badge variant="neutral" label={t.type.replace("_", " ")} />}
+                      {t.type && <Badge variant="neutral" label={TYPE_LABEL[t.type] ?? t.type} />}
                     </div>
                   </div>
                   <div className={k.cell}>

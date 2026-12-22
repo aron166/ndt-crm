@@ -16,7 +16,6 @@ import {
 } from "@/lib/companies/filters";
 import { resolveCompanyWhere } from "@/lib/companies/resolve";
 import { MoreFilters } from "@/components/MoreFilters";
-import { ClientTabs } from "@/components/ClientTabs";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./companies.module.css";
@@ -165,8 +164,7 @@ export default async function CompaniesPage({
       <CompanyActiveFilters chips={activeChips} />
 
       <PageHeader
-        title="Ügyfelek"
-        views={<ClientTabs current="companies" />}
+        title="Cégek"
         eyebrow={
           `${total.toLocaleString("hu-HU")} cég` // PROPOSAL copy
         }

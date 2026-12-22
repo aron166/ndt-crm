@@ -4,7 +4,7 @@
 .page { display: flex; flex-direction: column; gap: 20px; }
 
 .who { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.name { font-size: 40px; line-height: 1.1; font-weight: 600; margin: 0; color: var(--ui-text); overflow-wrap: anywhere; }
+.name { font-family: var(--ui-font-display); font-size: 44px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; margin: 0; color: var(--ui-text); overflow-wrap: anywhere; }
 .name a { color: inherit; }
 .sub { font-size: 17px; color: var(--ui-text-muted); margin: 0; }
 .sub a { color: inherit; text-decoration: underline; }
@@ -12,7 +12,6 @@
 .reach a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 15px; color: var(--ui-text-link); }
 .phone { font-weight: 600; font-size: 17px; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.chip { font-size: 12px; padding: 2px 10px; border-radius: var(--ui-radius-pill); background: var(--ui-surface-muted); color: var(--ui-text); }
 .menu { margin-left: auto; }
 
 .top { background: var(--ui-surface); border-radius: var(--ui-radius-surface); box-shadow: var(--ui-shadow-raised); padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 16px; }

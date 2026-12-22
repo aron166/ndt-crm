@@ -75,6 +75,22 @@ export function getQueueTotal(assignedToId: number | null) {
   return db.lead.count({ where: queueWhere(assignedToId, TENANT_ID) });
 }
 
+/** Where a stage of the sale line looks. A lead with no stage, or one that no longer exists, stands at the first. */
+export function stageWhere(key: string, first: string, known: string[]): Prisma.LeadWhereInput {
+  return key === first ? { OR: [{ status: key }, { status: null }, { status: { notIn: known } }] } : { status: key };
+}
+
+/** How many open leads stand at each stage of the sale line. */
+export async function getStageCounts(assignedToId: number | null, first: string, known: string[]): Promise<Record<string, number>> {
+  const rows = await db.lead.groupBy({ by: ["status"], where: queueWhere(assignedToId, TENANT_ID), _count: { _all: true } });
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    const k = r.status && known.includes(r.status) ? r.status : first;
+    out[k] = (out[k] ?? 0) + r._count._all;
+  }
+  return out;
+}
+
 /** What a queue row is built from. Shared by the queue and the Ma page. */
 export const QUEUE_SELECT = {
   id: true, tier: true, attempts: true, nextAction: true, nextDue: true, status: true,
@@ -101,10 +117,10 @@ export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELEC
 }
 
 /** Also served as GET /api/leads/queue (app key), which passes the key's tenant and wants only who to call (`callsOnly`). */
-export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT, callsOnly = false): Promise<QueueRow[]> {
+export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT, callsOnly = false, stage?: Prisma.LeadWhereInput): Promise<QueueRow[]> {
   const held = await heldLeadIds(tenantId);
   const leads = await db.lead.findMany({
-    where: { ...queueWhere(assignedToId, tenantId), ...(callsOnly ? { id: { notIn: held } } : {}) },
+    where: { ...queueWhere(assignedToId, tenantId), ...(callsOnly ? { id: { notIn: held } } : {}), ...(stage ? { AND: [stage] } : {}) },
     select: QUEUE_SELECT,
     orderBy: [{ nextDue: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     take: limit,

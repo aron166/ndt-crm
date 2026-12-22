@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
+import { MoreFilters } from "@/components/MoreFilters";
 import { TasksClient } from "./TasksClient";
 import { TasksKanban } from "./TasksKanban";
 import { NewTaskButton } from "./NewTaskButton";
@@ -101,15 +102,15 @@ export default async function TasksPage({
       <PageHeader
         title="Feladatok"
         eyebrow={<>{openCount} nyitott{overdueCount > 0 && <span style={{ color: "var(--ui-danger-text)" }}> · {overdueCount} lejárt</span>}</>}
-        views={<ViewToggle view={view} statusFilter={statusFilter} dueFilter={dueFilter} />}
         actions={<NewTaskButton />}
         filters={
-          view === "list" ? (
-            <>
-              <Seg label="Státusz" current={statusFilter} items={statusSeg} />
-              <Seg label="Határidő" current={dueFilter} items={dueSeg} />
-            </>
-          ) : undefined
+          <>
+            {view === "list" && <Seg label="Határidő" current={dueFilter} items={dueSeg} />}
+            <MoreFilters active={statusFilter === "open" ? 0 : 1}>
+              {view === "list" && <Seg label="Státusz" current={statusFilter} items={statusSeg} />}
+              <ViewToggle view={view} statusFilter={statusFilter} dueFilter={dueFilter} />
+            </MoreFilters>
+          </>
         }
       />
 

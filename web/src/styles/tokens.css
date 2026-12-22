@@ -72,3 +72,27 @@
   --ui-chart-3: color-mix(in oklch, var(--ui-accent) 40%, var(--ui-surface));
   --ui-chart-4: var(--ui-border-strong);
 }
+
+/* Palette (2026-12-22, "one line from first call to paid"): concrete ground, white sheets, near-black ink and ONE
+   colour, marking blue, that means "do this now". Red only for late or failed. Set on the Astryx names so its own
+   buttons, menus and dialogs follow. */
+[data-astryx-theme] {
+  --color-background-body: #ebedea;
+  --color-background-surface: #ffffff;
+  --color-background-card: #ffffff;
+  --color-background-popover: #ffffff;
+  --color-background-muted: #e0e3df;
+  --color-text-primary: #14181a;
+  --color-text-secondary: #505759;
+  --color-text-accent: #1a3bd6;
+  --color-border: #d2d6d1;
+  --color-border-emphasized: #aeb5ae;
+  --color-accent: #1a3bd6;
+  --color-on-accent: #ffffff;
+  --color-accent-muted: #dfe4fb;
+  --color-error: #c4301a;
+  --color-text-error: #b02a16;
+  --ui-font-display: var(--font-display), var(--font-family-body);
+  --ui-on-accent-muted: #d5dcfd;
+  --ui-late-on-accent: #ffd2c9;
+}

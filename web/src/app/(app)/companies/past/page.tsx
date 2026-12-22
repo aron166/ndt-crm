@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ClientTabs } from "@/components/ClientTabs";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../../_today/today.module.css";
@@ -26,8 +25,7 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
   return (
     <div className={`mount ${s.page}`}>
       <PageHeader
-        title="Ügyfelek"
-        views={<ClientTabs current="past" />}
+        title="Régi ügyfelek"
         help={inGroup.length > 0 ? `${inGroup.length} cég, amelynek már számláztunk. Ebből ${withPhone} cégnél van telefonszám.` : undefined}
         filters={
           <Seg

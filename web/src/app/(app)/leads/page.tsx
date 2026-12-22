@@ -1,6 +1,5 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { opensAsList } from "./view";
 import { serializeDates } from "@/lib/serialize";
 import { getLeadStatuses, getScriptVariants } from "@/lib/leads/queries";
@@ -19,8 +18,9 @@ import { getActor } from "@/lib/actor";
 import { LeadsHeader } from "./queue/LeadsHeader";
 import { CallQueue } from "./queue/CallQueue";
 import { TripsAside } from "./queue/TripsAside";
-import { groupQueue, getQueueRows, getQueueTotal, getFooterCounts } from "./queue/queue-data";
+import { groupQueue, getQueueRows, getQueueTotal, getFooterCounts, getStageCounts, stageWhere } from "./queue/queue-data";
 import { ClosedList, CLOSED_WHERE } from "./closed/ClosedList";
+import { SaleLine } from "@/components/sale-line/SaleLine";
 import qcss from "./queue/queue.module.css";
 
 const TENANT_ID = 1;
@@ -34,11 +34,11 @@ const wonSince = () => new Date(Date.now() - 30 * 86_400_000);
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; page?: string; tier?: string; owner?: string }>;
+  searchParams: Promise<{ view?: string; page?: string; tier?: string; owner?: string; stage?: string }>;
 }) {
-  const { view, page: rawPage, tier: rawTier, owner: rawOwner } = await searchParams;
+  const { view, page: rawPage, tier: rawTier, owner: rawOwner, stage: rawStage } = await searchParams;
   const showConverted = view === "closed" || view === "converted";
-  const isQueue = opensAsList(view, (await headers()).get("user-agent"));
+  const isQueue = opensAsList(view);
   const sideView = view === "recall" || view === "lost" ? view : null;
   const parsedPage = Number.parseInt(rawPage ?? "1", 10);
   const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
@@ -64,11 +64,11 @@ export default async function LeadsPage({
   // Board main columns and the queue are the same set (open, recall and lost off), so one count serves both tabs
   // and follows the owner filter. Recall leads sit off the main columns and stay out of it.
   const openTotal = ownerParam === "me" && myTotal != null ? myTotal : await getQueueTotal(assignedToId);
-  const queueTotalOther = openTotal;
 
+  const viewHref = (v: string) => `/leads?view=${v}${explicitOwner || rawOwner === "me" ? `&owner=${ownerParam}` : ""}`;
   const header = (
-    props: Pick<React.ComponentProps<typeof LeadsHeader>, "view" | "title" | "help" | "owner" | "actions"> & { queueCount?: number },
-  ) => <LeadsHeader {...props} queueCount={props.queueCount ?? queueTotalOther} openCount={openTotal} ownerHref={ownerHref} closedCount={convertedCount} />;
+    props: Pick<React.ComponentProps<typeof LeadsHeader>, "view" | "title" | "help" | "owner" | "actions" | "filters" | "activeFilters">,
+  ) => <LeadsHeader {...props} openCount={openTotal} ownerHref={ownerHref} viewHref={viewHref} closedCount={convertedCount} />;
   // Owner links keep the view and, on the board, the tier and side filters.
   const ownerHref = (key: string) => {
     const q = new URLSearchParams();
@@ -91,9 +91,21 @@ export default async function LeadsPage({
 
   if (isQueue) {
     const now = new Date();
-    const [statuses, rows, counts, queueTotal] = await Promise.all([
-      getLeadStatuses(TENANT_ID), getQueueRows(assignedToId, TENANT_ID), getFooterCounts(), openTotal,
+    const [statuses, counts] = await Promise.all([getLeadStatuses(TENANT_ID), getFooterCounts()]);
+    const line = statuses.filter((x) => x.key !== "won" && (MAIN_STAGES as readonly string[]).includes(x.key));
+    const known = statuses.map((x) => x.key);
+    const first = line.find((x) => x.isInitial)?.key ?? line[0]?.key ?? "new";
+    const stage = line.some((x) => x.key === rawStage) ? rawStage! : null;
+    const [rows, perStage] = await Promise.all([
+      getQueueRows(assignedToId, TENANT_ID, undefined, false, stage ? stageWhere(stage, first, known) : undefined),
+      getStageCounts(assignedToId, first, known),
     ]);
+    const listHref = (key: string | null) => {
+      const q = new URLSearchParams({ view: "queue" });
+      if (explicitOwner || rawOwner === "me") q.set("owner", ownerParam);
+      if (key) q.set("stage", key);
+      return `/leads?${q.toString()}`;
+    };
     // Heading counts come from the loaded rows (at most 200, most urgent first), so
     // past the cap they undercount; the list footer says so.
     const groups = groupQueue(rows, now);
@@ -105,17 +117,27 @@ export default async function LeadsPage({
     return (
       <div className="mount">
         {header({
-          view: "queue", title: "Leadek", queueCount: queueTotal,
+          view: "queue", title: "Leadek", activeFilters: explicitOwner ? 1 : 0,
           help: ownerHelp ?? due,
           owner: { current: ownerParam, users },
           actions: <CreateLeadButton />,
         })}
+        {openTotal > 0 && (
+          <SaleLine
+            label="Hol tart az eladás" /* PROPOSAL copy */
+            current={stage}
+            stations={line.map((x) => {
+              const count = perStage[x.key] ?? 0;
+              return { key: x.key, label: x.label, value: String(count), empty: count === 0, href: listHref(x.key === stage ? null : x.key) };
+            })}
+          />
+        )}
         <CallbackStrip userId={actor.userId} />
         <div className={qcss.split}>
           <CallQueue
             groups={groups} statuses={statuses} now={now} recall={counts.recall} lost={counts.lost}
             owner={ownerParam} ownerName={users.find((u) => String(u.id) === ownerParam)?.name ?? null}
-            total={queueTotal} loaded={rows.length}
+            total={stage ? perStage[stage] ?? 0 : openTotal} loaded={rows.length}
           />
           <TripsAside now={now} />
         </div>
@@ -261,16 +283,17 @@ export default async function LeadsPage({
         title: "Leadek", // PROPOSAL copy
         help: ownerHelp,
         owner: { current: ownerParam, users },
-        actions: (
-          <div className="flex flex-wrap items-center gap-2">
-            <CreateLeadButton />
+        actions: <CreateLeadButton />,
+        activeFilters: (explicitOwner ? 1 : 0) + (tier ? 1 : 0) + (sideView ? 1 : 0),
+        filters: (
+          <>
             {TierFilter}
             {SideFilter}
             <Link href="/leads/setup" className="btn sm" style={{ gap: 6 }}>
               <Settings2 style={{ width: 13, height: 13 }} />
               Státuszok
             </Link>
-          </div>
+          </>
         ),
       })}
       <CallbackStrip userId={actor.userId} />

@@ -22,4 +22,12 @@ describe("Ajánlatok list", () => {
     expect(renderToStaticMarkup(<QuotesClient quotes={[quote({ status: "sending" })]} />)).toContain("Küldés alatt");
     expect(renderToStaticMarkup(<QuotesClient quotes={[quote({ status: "odd" })]} />)).toContain("odd");
   });
+
+  it("a station of the line filters the list; an unknown status shows everything", () => {
+    const quotes = [quote({}), quote({ id: 2, status: "accepted", companyName: "Próba Zrt." })];
+    const sent = renderToStaticMarkup(<QuotesClient quotes={quotes} status="sent" />);
+    expect(sent).toContain("Minta Kft.");
+    expect(sent).not.toContain("Próba Zrt.");
+    expect(renderToStaticMarkup(<QuotesClient quotes={quotes} status="odd" />)).toContain("Próba Zrt.");
+  });
 });

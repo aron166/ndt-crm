@@ -4,23 +4,22 @@
 import { usePathname, useRouter } from "next/navigation";
 import { SideNav, SideNavHeading, SideNavItem } from "@astryxdesign/core/SideNav";
 import { Badge } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { MoreHorizontal, Search, Plus, LogOut } from "lucide-react";
-import { DAILY, MORE, isOn } from "./nav-items";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { MORE, ROOMS, isOn, placeOf } from "./nav-items";
 import { createClient } from "@/lib/supabase/client";
 
-type Counts = { overdueTasks: number; overdueLeads: number; marketingReview: number };
-
 export function CrmSideNav({
-  email, counts, onSearch, onNewTask, onNewDeal,
+  email, late, marketingReview, onSearch, onNewTask, onNewDeal,
 }: {
   email: string;
-  counts: Counts;
+  late: Record<string, number>;
+  marketingReview: number;
   onSearch: () => void;
   onNewTask: () => void;
   onNewDeal: () => void;
@@ -35,10 +34,10 @@ export function CrmSideNav({
     router.refresh();
   }
 
-  const late = (href: string) => {
-    if (href === "/leads" && counts.overdueLeads > 0) return <Badge variant="error" label={`${counts.overdueLeads} késik`} />;
-    if (href === "/tasks" && counts.overdueTasks > 0) return <Badge variant="warning" label={`${counts.overdueTasks} lejárt`} />;
-    return undefined;
+  const here = placeOf(pathname)?.room.key;
+  const lateIn = (tabs: { href: string }[]) => {
+    const n = tabs.reduce((sum, t) => sum + (late[t.href] ?? 0), 0);
+    return n > 0 ? <Badge variant="error" label={`${n} késik`} /> : undefined; // PROPOSAL copy
   };
 
   return (
@@ -51,10 +50,14 @@ export function CrmSideNav({
             <span>Keresés</span>
             <Kbd keys="mod+k" />
           </button>
-          <HStack gap={2}>
-            <Button label="Feladat" aria-label="Új feladat" size="sm" variant="primary" icon={<Plus size={14} />} onClick={onNewTask} />
-            <Button label="Munka" aria-label="Új munka" size="sm" icon={<Plus size={14} />} onClick={onNewDeal} />
-          </HStack>
+          <DropdownMenu>
+            <DropdownMenuTrigger className="crm-new"><Plus size={16} aria-hidden /> Új</DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-auto min-w-44">
+              {/* PROPOSAL copy */}
+              <DropdownMenuItem onClick={onNewTask}>Új feladat</DropdownMenuItem>
+              <DropdownMenuItem onClick={onNewDeal}>Új munka</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       }
       footer={
@@ -65,17 +68,17 @@ export function CrmSideNav({
         </HStack>
       }
     >
-      {DAILY.map((d) => (
-        <SideNavItem key={d.href} label={d.label} href={d.href} icon={d.icon} isSelected={isOn(pathname, d)} endContent={late(d.href)} />
+      {ROOMS.map((r) => (
+        <SideNavItem key={r.key} label={r.label} href={r.tabs[0].href} icon={r.icon} isSelected={here === r.key} endContent={lateIn(r.tabs)} />
       ))}
       <SideNavItem
         label="Továbbiak" icon={MoreHorizontal} collapsible={{ defaultIsCollapsed: !moreOpen }}
-        endContent={counts.marketingReview > 0 ? <Badge variant="info" label={String(counts.marketingReview)} /> : undefined}
+        endContent={marketingReview > 0 ? <Badge variant="info" label={String(marketingReview)} /> : undefined}
       >
         {MORE.map((m) => (
           <SideNavItem
             key={m.href} label={m.label} href={m.href} icon={m.icon} isSelected={isOn(pathname, m)}
-            endContent={m.href === "/marketing" && counts.marketingReview > 0 ? <Badge variant="info" label={String(counts.marketingReview)} /> : undefined}
+            endContent={m.href === "/marketing" && marketingReview > 0 ? <Badge variant="info" label={String(marketingReview)} /> : undefined}
           />
         ))}
       </SideNavItem>

@@ -1,5 +1,6 @@
 "use client";
 
+import { TYPE_LABEL } from "./labels";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -27,11 +28,6 @@ const TYPE_COLOR: Record<string, { bg: string; color: string }> = {
   document:    { bg: "var(--ui-surface-muted)", color: "var(--ui-text-muted)" },
   field_visit: { bg: "var(--ui-surface-muted)", color: "var(--ui-text-muted)" },
   internal:    { bg: "var(--ui-surface-muted)", color: "var(--ui-text-muted)" },
-};
-
-const TYPE_LABEL: Record<string, string> = {
-  call: "Hívás", email: "Email", meeting: "Találkozó",
-  document: "Dok.", field_visit: "Helyszín", internal: "Belső",
 };
 
 interface Task {

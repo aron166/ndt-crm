@@ -8,6 +8,7 @@ import { AstryxProviders } from "./AstryxProviders";
 import { CrmSideNav } from "./CrmSideNav";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { BottomNav } from "./BottomNav";
+import { RoomBar } from "./RoomBar";
 import nav from "./bottom-nav.module.css";
 import { CommandPalette } from "@/components/CommandPalette";
 
@@ -63,6 +64,8 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const late = { "/leads": overdueLeadCount, "/tasks": overdueCount };
+
   return (
     <AstryxProviders>
       {/* Toasts and menus stay clear of the phone bar; Astryx adds the notch space itself. */}
@@ -76,16 +79,20 @@ export function AppShell({
         sideNav={
           <CrmSideNav
             email={email}
-            counts={{ overdueTasks: overdueCount, overdueLeads: overdueLeadCount, marketingReview: marketingReviewCount }}
+            late={late}
+            marketingReview={marketingReviewCount}
             onSearch={() => setSearchOpen(true)}
             onNewTask={() => setTaskOpen(true)}
             onNewDeal={() => (defaultPipeline ? setDealOpen(true) : router.push("/deals/setup"))}
           />
         }
       >
-        <div className="crm-page max-w-[1400px] mx-auto px-4 py-4 md:px-8 md:py-6">{children}</div>
+        <div className="crm-page max-w-[1400px] mx-auto px-4 py-4 md:px-8 md:py-6">
+          <RoomBar late={late} />
+          {children}
+        </div>
       </AxAppShell>
-      <BottomNav overdueLeads={overdueLeadCount} overdueTasks={overdueCount} />
+      <BottomNav late={late} onSearch={() => setSearchOpen(true)} />
 
       {modalsMounted && (
         <TaskModal open={taskOpen} onClose={() => { setTaskOpen(false); router.refresh(); }} />
