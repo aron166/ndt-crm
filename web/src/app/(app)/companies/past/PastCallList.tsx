@@ -25,7 +25,7 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
   const [done, setDone] = useState<Record<number, PastOutcome>>({});
   const [opening, startOpening] = useTransition();
 
-  const undo = (id: number) => setDone(({ [id]: _gone, ...rest }) => rest);
+  const undo = (id: number) => setDone((d) => Object.fromEntries(Object.entries(d).filter(([k]) => Number(k) !== id)));
   const fail = (id: number, error: string) => { undo(id); setOpen(id); toast({ body: error, type: "error", autoHideDuration: 10000 }); };
   const save = ({ row, outcome }: Item) => logPastCall({ companyId: row.id, contactId: row.contactId, outcome })
     .catch(() => ({ error: `Nem sikerült menteni: ${row.name}. Próbáld újra.` }));
@@ -54,12 +54,8 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
     if (!later.schedule(key, { row, outcome })) return;
     setDone((d) => ({ ...d, [row.id]: outcome }));
     setOpen(null);
-    const dismiss = toast({
-      body: `${row.name}: ${label(outcome)}`, autoHideDuration: DEFER_MS,
-      endContent: <Button variant="ghost" size="sm" label="Visszavonás" onClick={() => {
-        if (later.cancel(key)) { undo(row.id); setOpen(row.id); } else toast({ body: "Már elmentve", autoHideDuration: 3000 });
-        dismiss();
-      }} />,
+    const dismiss = undoToast(toast, `${row.name}: ${label(outcome)}`, () => {
+      if (later.cancel(key)) { undo(row.id); setOpen(row.id); } else toast({ body: "Már elmentve", autoHideDuration: 3000 });
     });
     later.bindDismiss(key, dismiss);
   }
@@ -98,6 +94,15 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
       ))}
     </ul>
   );
+}
+
+/** Closes itself on undo; returns the same close for the commit. */
+function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () => void): () => void {
+  const dismiss = toast({
+    body, autoHideDuration: DEFER_MS,
+    endContent: <Button variant="ghost" size="sm" label="Visszavonás" onClick={() => { onUndo(); dismiss(); }} />,
+  });
+  return dismiss;
 }
 
 const label = (k: PastOutcome) => PAST_OUTCOMES.find((o) => o.key === k)!.label.toLowerCase();
