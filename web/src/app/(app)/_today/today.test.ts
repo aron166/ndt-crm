@@ -11,12 +11,12 @@ const callback = (taskId: number, leadId: number, due: string, booked = true) =>
   ({ taskId, due: new Date(due), lead: lead(leadId, due), leadId, booked, title: `Hívás ${taskId}`, href: `/leads/${leadId}` });
 
 describe("buildToday", () => {
-  it("puts the longest overdue lead first, then what is due today", () => {
+  it("puts the most recently late lead first, then what is still ahead today", () => {
     const r = buildToday({
       leads: [lead(1, "2026-11-10T14:00:00Z"), lead(2, "2026-11-09T09:00:00Z"), lead(3, "2026-11-02T09:00:00Z"), lead(4, "2026-11-10T08:00:00Z")],
       callbacks: [],
     }, now);
-    expect(r.leads.map((l) => l.id)).toEqual([3, 2, 4, 1]);
+    expect(r.leads.map((l) => l.id)).toEqual([4, 2, 3, 1]);
   });
 
   it("shows a lead once: booked for later today under the calls, a missed booking among the due leads", () => {
@@ -28,12 +28,12 @@ describe("buildToday", () => {
     expect(r.callbacks.map((c) => c.lead.id)).toEqual([1]);
   });
 
-  it("keeps a missed booking whose lead is not in the list (parked in recall), earliest first", () => {
+  it("keeps a missed booking whose lead is not in the list (parked in recall), before what is still ahead", () => {
     const r = buildToday({ leads: [], callbacks: [callback(11, 7, "2026-11-10T14:00:00Z"), callback(12, 8, "2026-11-09T08:00:00Z")] }, now);
     expect(r.callbacks.map((c) => c.lead.id)).toEqual([8, 7]);
   });
 
-  it("hides the call task of a due lead, keeps every other call, one row per lead", () => {
+  it("hides the call task of a due lead, keeps every other call, one row per lead (the most recent)", () => {
     const r = buildToday({
       leads: [lead(1, "2026-11-09T09:00:00Z")],
       callbacks: [
@@ -42,7 +42,7 @@ describe("buildToday", () => {
       ],
     }, now);
     expect(r.leads.map((l) => l.id)).toEqual([1]);
-    expect(r.callbacks.map((c) => c.taskId)).toEqual([26, 25]);
+    expect(r.callbacks.map((c) => c.taskId)).toEqual([24, 26]);
   });
 
   it("a lifecycle call due later today does not move the lead out of the due leads", () => {

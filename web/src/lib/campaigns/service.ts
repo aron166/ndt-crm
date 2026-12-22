@@ -792,7 +792,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
       });
       interactionId = it.id;
       // The call happened: the linked lead's open callback tasks are done (same as the lead path).
-      if (lockedLead && (!leavesCallOpen(input.outcome) || followup)) await completeOpenLeadCallTasks(tx, lockedLead.id, tenantId, now);
+      if (lockedLead && (!leavesCallOpen(input.outcome, lockedLead.status) || followup)) await completeOpenLeadCallTasks(tx, lockedLead.id, tenantId, now);
       const newStatus = opts.keepStatus ? null : nextStatusFor(input.outcome, m.company.pipelineStatus);
       await tx.company.updateMany({ where: { id: m.companyId, tenantId }, data: { lastInteractionDate: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) } });
     }

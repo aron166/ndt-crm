@@ -337,7 +337,8 @@ export async function recordCall(
     const base = input.notes?.trim() || meta.label;
     const dur = input.durationSec && input.durationSec > 0 ? Math.round(input.durationSec) : null;
     const notes = dur ? `${base} · ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, "0")}` : base;
-    leadId = (await findOpenLead(db, TENANT_ID, company.id))?.id ?? null;
+    const lead = await findOpenLead(db, TENANT_ID, company.id);
+    leadId = lead?.id ?? null;
 
     // Core write is atomic: the call log, the lead's call tasks and the status/freshness move land together.
     const interaction = await db.$transaction(async (tx) => {
@@ -347,7 +348,7 @@ export async function recordCall(
           type: "call", direction: "outbound", notes, outcome: interactionOutcome, occurredAt: now,
         },
       });
-      if (leadId != null && (!leavesCallOpen(outcome) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, TENANT_ID, now);
+      if (leadId != null && (!leavesCallOpen(outcome, lead?.status) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, TENANT_ID, now);
       await tx.company.update({
         where: { id: company.id },
         data: { lastInteractionDate: now, updatedAt: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) },

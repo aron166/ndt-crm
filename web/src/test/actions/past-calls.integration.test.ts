@@ -8,9 +8,9 @@ const MARK = "IT Hívás";
 const SLUG = "it-hivas";
 const DAY = 86_400_000;
 
-const { getActor, reportError } = vi.hoisted(() => ({ getActor: vi.fn(), reportError: vi.fn() }));
+const { getActor, reportError, audit } = vi.hoisted(() => ({ getActor: vi.fn(), reportError: vi.fn(), audit: vi.fn() }));
 vi.mock("@/lib/report-error", async (orig) => ({ ...(await orig<object>()), reportError }));
-vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+vi.mock("@/lib/audit", () => ({ audit }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/actor", async (orig) => ({
   ...(await orig<typeof import("@/lib/actor")>()),
@@ -187,6 +187,24 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
     expect(await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).toMatchObject({ status: "ordered", outcome: "open" });
   });
 
+  it.each([false, true])("'ne keressük' cancels every open call of the company, also on closed leads, but not the kept order's (campaign %s)", async (campaign) => {
+    const order = await openLead({ status: "ordered", nextDue: new Date() });
+    const won = await db.lead.create({ data: { tenantId: 1, companyId, assignedToId: userId, subject: MARK, status: "won", outcome: "won" } });
+    const lost = await db.lead.create({ data: { tenantId: 1, companyId, assignedToId: userId, subject: MARK, status: "lost", outcome: "lost" } });
+    const kept = await callTask(order.id, new Date());
+    const gone = [await callTask(won.id, new Date()), await callTask(lost.id, new Date()), await callTask(null, new Date())];
+    if (campaign) await inCampaign();
+    audit.mockClear();
+    expect(await logPastCall({ companyId, contactId, outcome: "do_not_call" })).toMatchObject({ success: true, keptLeadId: order.id });
+    // Nobody made the appointment call, so it is neither done nor cancelled.
+    expect(await db.task.findUniqueOrThrow({ where: { id: kept.id } })).toMatchObject({ status: "created", completedAt: null });
+    for (const t of gone) {
+      expect((await db.task.findUniqueOrThrow({ where: { id: t.id } })).status).toBe("cancelled");
+      expect(audit).toHaveBeenCalledWith("task", t.id, "update", { status: "created" }, expect.objectContaining({ status: "cancelled" }), expect.anything());
+    }
+    expect((await getToday(userId, new Date())).callbacks.map((c) => c.taskId).filter((id) => gone.some((t) => t.id === id))).toEqual([]);
+  });
+
   it.each(["0", "4"])("company status %s keeps it off the list", async (pipelineStatus) => {
     await invoiced();
     await db.company.update({ where: { id: companyId }, data: { pipelineStatus } });
@@ -270,8 +288,9 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
       if (lead.outcome !== "open") { expect(outcome).toBe("do_not_call"); return; }
       const now = new Date();
       const today = await getToday(userId, now);
+      const due = lead.status === "recall" ? lead.recallDate ?? lead.nextDue : lead.nextDue;
       const shown = today.leads.some((l) => l.id === id) || today.callbacks.some((c) => c.leadId === id);
-      expect(shown || (lead.nextDue != null && lead.nextDue > now)).toBe(true);
+      expect(shown || (due != null && due > now)).toBe(true);
     });
   });
 });

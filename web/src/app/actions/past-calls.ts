@@ -1,8 +1,10 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { NOT_A_CRM_USER, userLeadCtx } from "@/lib/actor";
+import { audit } from "@/lib/audit";
 import { openLeadForKnownCompany } from "@/lib/leads/from-call";
 import { reportError } from "@/lib/report-error";
 import { recordCall } from "./outreach";
@@ -100,17 +102,28 @@ export async function logPastCall(input: { companyId: number; contactId: number 
     const open = await db.lead.findMany({
       where: { tenantId: TENANT_ID, companyId: company.id, outcome: "open", convertedDealId: null }, select: { id: true, status: true },
     });
+    const kept = open.filter((l) => l.status === "ordered").map((l) => l.id);
+    keptLeadId = kept[0] ?? null;
     for (const lead of open) {
-      if (lead.status === "ordered") { keptLeadId = lead.id; continue; }
+      if (kept.includes(lead.id)) continue;
       const closed = await changeLeadStatus(lead.id, "lost", { ...ctx, userId }, {
         event: "lead_lost", lostReason: "other", lostNote: `${button.label} (Régi ügyfelek)`, skipAutomationActions: OUTBOUND_ACTION_TYPES,
       });
       if ("error" in closed) return { error: `A hívás mentve, de a lead nyitva maradt: ${closed.error}` };
     }
-    await db.task.updateMany({
-      where: { tenantId: TENANT_ID, companyId: company.id, leadId: null, type: "call", status: { in: ["created", "not_started", "in_progress"] } },
-      data: { status: "cancelled" },
-    });
+    // Won and lost leads can hold open calls too. Only the running order keeps its own.
+    const openCalls: Prisma.TaskWhereInput = {
+      tenantId: TENANT_ID, type: "call", status: { in: ["created", "not_started", "in_progress"] },
+      AND: [
+        { OR: [{ companyId: company.id }, { lead: { companyId: company.id } }] },
+        // NOT IN alone drops the calls that have no lead.
+        { OR: [{ leadId: null }, { leadId: { notIn: kept } }] },
+      ],
+    };
+    for (const task of await db.task.findMany({ where: openCalls, select: { id: true, status: true } })) {
+      const { count } = await db.task.updateMany({ where: { ...openCalls, id: task.id }, data: { status: "cancelled" } });
+      if (count) await audit("task", task.id, "update", { status: task.status }, { status: "cancelled", reason: `${button.label} (Régi ügyfelek)` }, { tenantId: TENANT_ID });
+    }
   }
 
   revalidatePath("/");
