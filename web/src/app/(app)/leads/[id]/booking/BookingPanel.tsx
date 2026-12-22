@@ -250,7 +250,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       {asks && (
         <div className={css.field} role="group" aria-label="A mostani időpont">
           {/* PROPOSAL copy */}
-          <span>Már van időpont: <strong>{fmtDate(new Date(old.at).toISOString())}</strong></span>
+          <p className={css.booked}>Már van időpont: <strong>{fmtDate(new Date(old.at).toISOString())}</strong></p>
           <div className={css.kinds}>
             <button type="button" aria-pressed={plan === "move"} className={css.kind} onClick={() => setPlan("move")}>Áthelyezem</button>
             <button type="button" aria-pressed={plan === "add"} className={css.kind} onClick={() => setPlan("add")}>További alkalom</button>
