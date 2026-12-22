@@ -47,6 +47,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     await db.interaction.deleteMany({ where: own });
     await db.leadStatusHistory.deleteMany({ where: lead });
     await db.lead.deleteMany({ where: own });
+    await db.lead.deleteMany({ where: { subject: MARK } }); // one test leaves its lead without a company
     await db.equipment.deleteMany({ where: { name: MARK } });
     await db.deal.deleteMany({ where: own });
     await db.contact.deleteMany({ where: own });
