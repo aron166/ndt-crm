@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn().mockResolvedValue(null), reopenDismissedReply: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn().mockResolvedValue({ success: true, changed: true }) }));
 vi.mock("@/lib/leads/intake-notify", () => ({ sendAutoReply: vi.fn(), sendLeadPing: vi.fn() }));
 vi.mock("@/lib/leads/ingest", async (orig) => ({ ...(await orig<object>()), ingestLead: vi.fn() }));
@@ -61,7 +61,7 @@ function thread(intent: string) {
 }
 
 /** A fake Explee API: one project, one campaign, one replied contact. Records every request. */
-function fakeExplee(intent = "hot_lead") {
+function fakeExplee(intent = "hot_lead", onHotList = intent === "hot_lead") {
   const calls: { url: string; method: string; key: string | null }[] = [];
   const fetchImpl = vi.fn(async (input: URL | string, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -69,7 +69,7 @@ function fakeExplee(intent = "hot_lead") {
     const p = url.pathname.replace("/public/api/v1", "");
     let body: unknown = {};
     if (p === "/autogtm/campaigns") body = { campaigns: [{ id: 5, project_id: 71, name: "Kivitelezők december" }], total: 1 };
-    else if (p === "/autogtm/hot-leads") body = intent === "hot_lead"
+    else if (p === "/autogtm/hot-leads") body = onHotList
       ? { leads: [{ ...PROFILE, person_id: "p1", campaign_id: 5, why_hot: "Érdekel, hívjanak", became_hot_at: "2026-12-02T09:31:00Z" }], has_more: false }
       : { leads: [], has_more: false };
     else if (p === "/autogtm/projects/71/inbox") body = url.searchParams.get("tab") === "need_reply"
@@ -247,6 +247,25 @@ describe("syncExplee: only a hot reply starts the call flow", () => {
     expect(ingest).not.toHaveBeenCalled();
   });
 
+  it.each(["email_changed", "question", "out_of_office", "auto_reply"])("on the hot list, and %s was only their last mail: still a hot lead", async (intent) => {
+    expect(await syncExplee(1, fakeExplee(intent, true).fetchImpl)).toMatchObject({ created: 1, skipped: 0, errors: 0 });
+    expect(startLeadLifecycle).toHaveBeenCalledWith(1, 501);
+    expect(runAutomations).toHaveBeenCalledTimes(1);
+    expect(savedMeta()).toMatchObject({ intent, hot: true, whyHot: "Érdekel, hívjanak" });
+  });
+
+  it("on the hot list but their last word is no: closed, not called", async () => {
+    await syncExplee(1, fakeExplee("not_interested", true).fetchImpl);
+    expect(startLeadLifecycle).not.toHaveBeenCalled();
+    expect(changeLeadStatus).toHaveBeenCalledWith(501, "lost", expect.anything(), expect.anything());
+  });
+
+  it("why they were hot is not wiped by a later run that no longer lists them", async () => {
+    existing({ personId: "p1", intent: "email_changed", whyHot: "Érdekel" });
+    await syncExplee(1, fakeExplee("email_changed").fetchImpl);
+    expect(savedMeta()).toMatchObject({ hot: true, whyHot: "Érdekel" });
+  });
+
   it("a waiting lead that turns hot: its call starts, before the stored intent changes", async () => {
     existing({ personId: "p1", intent: "email_changed" });
     await syncExplee(1, fakeExplee("hot_lead").fetchImpl);
@@ -297,5 +316,9 @@ describe("phoneFromReplies", () => {
     expect(phoneFromReplies([msg("sent", "Hívjon: +36 30 111 1111"), msg("reply", "Januárban hívjon.\nÜdv, Teszt Elek\n06 20/222-2222")])).toBe("06 20/222-2222");
     expect(phoneFromReplies([msg("reply", "Rendben.\n\n2026. dec. 15. írta:\n> Hívjon: +36 30 111 1111")])).toBeNull();
     expect(phoneFromReplies([msg("sent", "+36 30 111 1111")])).toBeNull();
+  });
+  it("'ezt írta' in a sentence is not the head of a quoted mail", () => {
+    expect(phoneFromReplies([msg("reply", "A kollégám ezt írta nekem tegnap, hívja őt.\n06 20/222-2222")])).toBe("06 20/222-2222");
+    expect(phoneFromReplies([msg("reply", "Rendben.\nPéter <a@example.test> ezt írta (időpont: 2026. dec. 1., K,\n9:00):\nHívjon: +36 30 111 1111")])).toBeNull();
   });
 });

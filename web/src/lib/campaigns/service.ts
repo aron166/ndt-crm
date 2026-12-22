@@ -22,7 +22,7 @@ import { normalizeEmail } from "@/lib/email";
 import { loadSuppressionSet } from "@/lib/suppression";
 import { isSuppressed } from "@/lib/suppression/match";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
-import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
+import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { heldLeadIds } from "@/lib/leads/reply-check";
 import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service";
 import { runAutomations } from "@/lib/automations/engine";
@@ -899,6 +899,10 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
       tenantId, userId: ctx.userId, actor: ctx.userId != null ? "user" : "agent", actorAgentId: ctx.appSlug,
     }, { nextAction: plan.promote.nextAction, skipAutomationActions: outboundSkip, ...(followup ? { nextDue: followup } : {}) });
     moved = "error" in r ? { ok: false, error: r.error } : { ok: true };
+  } else if (plan.promote?.sla && res.linked) {
+    // The company's open lead may be a reply that waits for a check: now they answered well, so its first call starts.
+    await startHeldReply(tenantId, res.linked.id, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? undefined : undefined }, now)
+      .catch((err) => reportError("campaigns.recordOutcome.startHeldReply", err, { leadId: res.leadId }));
   }
   // Per-campaign automations (item 5): rules scoped to THIS campaign; outbound actions stay skipped unless Áron's switch is on.
   for (const type of campaignAutomationEvents(input.outcome, {

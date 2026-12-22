@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { userLeadCtx } from "@/lib/actor";
 import { lockHeldReply, startHeldReply } from "@/lib/leads/lifecycle-sweep";
+import { REPLY_DISMISSED_EVENT } from "@/lib/leads/lifecycle";
 import { dismissReason, findHeldReplies } from "@/lib/leads/reply-check";
 import { changeLeadStatus } from "@/lib/leads/service";
 import { db } from "@/lib/db";
@@ -32,12 +33,19 @@ export async function dismissReply(leadId: number): Promise<{ success: true } | 
   const held = (await findHeldReplies(db, ctx.tenantId, leadId))[0];
   if (!held) { refresh(); return { error: DECIDED }; }
   let decided = false;
+  const at = new Date();
   try {
     const res = await changeLeadStatus(leadId, "lost", ctx, {
       event: "lead_lost", lostReason: dismissReason(held.intent), fireAutomations: false,
       // Checked again under a lock: somebody may have said "lead" since.
       first: async (tx) => {
-        if (await lockHeldReply(tx, ctx.tenantId, leadId)) return;
+        if (await lockHeldReply(tx, ctx.tenantId, leadId)) {
+          // Tells this close from every other one: only this one is reopened when they turn hot later (reopenDismissedReply).
+          await tx.leadStatusHistory.create({
+            data: { tenantId: ctx.tenantId, leadId, fromStatus: "new", toStatus: "new", event: REPLY_DISMISSED_EVENT, actorUserId: ctx.userId, at },
+          });
+          return;
+        }
         decided = true;
         throw new Error(DECIDED);
       },

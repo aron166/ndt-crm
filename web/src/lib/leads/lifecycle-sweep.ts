@@ -7,9 +7,9 @@ import { reportError } from "@/lib/report-error";
 import { resolveDemoHost } from "@/lib/booking/queries";
 import { getLeadTransitions } from "./queries";
 import { findHeldReplies } from "./reply-check";
-import { LIFECYCLE_TASK_TAG, writeLeadTransition } from "./service";
+import { LIFECYCLE_TASK_TAG, changeLeadStatus, writeLeadTransition } from "./service";
 import {
-  CLOSED_STAGES, REPLY_CONFIRMED_EVENT, buildDigest, findTransition, planTransition, slaDeadline,
+  CLOSED_STAGES, REPLY_CONFIRMED_EVENT, REPLY_DISMISSED_EVENT, buildDigest, findTransition, planTransition, slaDeadline,
   type Digest, type DigestLead,
 } from "./lifecycle";
 
@@ -43,7 +43,7 @@ const FIRST_CALL = "Első hívás (SLA)";
 async function openFirstCall(
   tx: Prisma.TransactionClient, tenantId: number,
   lead: Prisma.LeadGetPayload<{ select: typeof SWEEP_SELECT }>,
-  o: { ownerId: number | null; due: Date; enteredAt: Date; now: Date; event: string; fromStatus: string | null; userId?: number | null; agentId?: string },
+  o: { ownerId: number | null; due: Date; enteredAt: Date; now: Date; event: string; fromStatus: string | null; userId?: number | null; agentId?: string; hasCall?: boolean },
 ): Promise<void> {
   await tx.lead.updateMany({
     where: { id: lead.id, tenantId },
@@ -52,6 +52,7 @@ async function openFirstCall(
   await tx.leadStatusHistory.create({
     data: { tenantId, leadId: lead.id, fromStatus: o.fromStatus, toStatus: "new", event: o.event, actorUserId: o.userId ?? null, actorAgentId: o.agentId ?? null, at: o.now },
   });
+  if (o.hasCall) return;
   await tx.task.create({
     data: {
       tenantId, leadId: lead.id, companyId: lead.companyId, personId: lead.contact?.personId ?? null,
@@ -90,7 +91,8 @@ export async function lockHeldReply(tx: Prisma.TransactionClient, tenantId: numb
 /**
  * A reply that waited for a check is a lead: the normal new-lead flow starts now, with the deadline counted from now.
  * Returns null when it does not wait (any more). Leads from before the check already ran the lead_created rules and may
- * hold late call tasks: those are replaced by one and the rules do not run twice.
+ * hold late call tasks: those are replaced by one and the rules do not run twice. A call still ahead is kept with its date:
+ * somebody may have agreed it a moment ago (the audit row that ends the waiting is written after the save).
  */
 export async function startHeldReply(
   tenantId: number, leadId: number, by: { userId: number | null; agentId?: string }, now: Date = new Date(),
@@ -105,15 +107,14 @@ export async function startHeldReply(
     });
     if (!lead) return null;
     const started = await tx.leadStatusHistory.count({ where: { tenantId, leadId, event: "lead_created" } });
-    await tx.task.updateMany({
-      // Every open call, the one a lead_created rule made too: a call a person agreed would have ended the waiting.
-      where: { tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] } },
-      data: { status: "cancelled" },
-    });
+    const open = { tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] } };
+    const ahead = await tx.task.findFirst({ where: { ...open, dueDate: { gt: now } }, orderBy: { updatedAt: "desc" }, select: { id: true, dueDate: true } });
+    await tx.task.updateMany({ where: { ...open, ...(ahead ? { id: { not: ahead.id } } : {}) }, data: { status: "cancelled" } });
+    const callAt = ahead?.dueDate ?? due;
     await openFirstCall(tx, tenantId, lead, {
-      ownerId: lead.assignedToId ?? defaultOwner, due, enteredAt: now, now, event: REPLY_CONFIRMED_EVENT, fromStatus: "new", ...by,
+      ownerId: lead.assignedToId ?? defaultOwner, due: callAt, enteredAt: now, now, event: REPLY_CONFIRMED_EVENT, fromStatus: "new", hasCall: ahead != null, ...by,
     });
-    return { lead, first: started === 0 };
+    return { lead, first: started === 0, due: callAt };
   });
   if (!done) return null;
   const { lead } = done;
@@ -130,7 +131,44 @@ export async function startHeldReply(
       },
     });
   }
-  return { due };
+  return { due: done.due };
+}
+
+/** Closed by "Nem lead", and nothing happened to it since: the only kind of close a hot reply may undo. */
+async function closedAsNoLead(client: Pick<Prisma.TransactionClient, "lead" | "leadStatusHistory">, tenantId: number, leadId: number) {
+  const lead = await client.lead.findFirst({ where: { id: leadId, tenantId, status: "lost", outcome: "lost", convertedDealId: null }, select: { assignedToId: true } });
+  if (!lead) return null;
+  const last = await client.leadStatusHistory.findMany({ where: { tenantId, leadId }, orderBy: { id: "desc" }, take: 2, select: { event: true, actorUserId: true } });
+  return last[0]?.event === "lead_lost" && last[1]?.event === REPLY_DISMISSED_EVENT ? { ...lead, closedBy: last[1].actorUserId } : null;
+}
+
+/**
+ * Somebody said "Nem lead", and later the same person turned hot: open again, with the one call task the reopen makes.
+ * The caller must know the hot signal is new (the sync: it was not hot at the last run). False when it is not such a lead.
+ */
+export async function reopenDismissedReply(tenantId: number, leadId: number, agentId: string): Promise<boolean> {
+  const lead = await closedAsNoLead(db, tenantId, leadId);
+  if (!lead) return false;
+  let gone = false;
+  try {
+    const r = await changeLeadStatus(leadId, "new", { tenantId, userId: null, actor: "agent", actorAgentId: agentId }, {
+      event: "inbound_received", fireAutomations: false,
+      ...(lead.assignedToId == null ? { ownerId: (await resolveDemoHost(tenantId, "peter")) ?? lead.closedBy ?? undefined } : {}),
+      first: async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
+        if (await closedAsNoLead(tx, tenantId, leadId)) return;
+        gone = true;
+        throw new Error("no longer closed as no lead");
+      },
+    });
+    if (!("error" in r)) return true;
+    // Another run may have reopened it between the two reads; anything else must not pass silently.
+    if (!(await closedAsNoLead(db, tenantId, leadId))) return false;
+    throw new Error(`reopen refused: ${r.error}`);
+  } catch (err) {
+    if (gone) return false;
+    throw err;
+  }
 }
 
 export interface SweepResult {

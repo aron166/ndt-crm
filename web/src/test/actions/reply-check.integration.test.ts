@@ -13,7 +13,9 @@ const EMAIL = "it-reply-check@example.test";
 const actor = vi.hoisted(() => ({ userId: null as number | null }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-vi.mock("@/lib/automations/engine", async (orig) => ({ ...(await orig<object>()), runAutomations: vi.fn() }));
+vi.mock("@/lib/automations/engine", async (orig) => ({ ...(await orig<object>()), runAutomations: vi.fn(async () => undefined) }));
+vi.mock("@/lib/tenant-settings", async (orig) => ({ ...(await orig<object>()), setTenantSettings: vi.fn() }));
+vi.mock("@/lib/integrations/explee", async (orig) => ({ ...(await orig<object>()), getExpleeCreds: async () => ({ apiKey: "test", projectId: 71 }) }));
 vi.mock("@/lib/actor", () => ({
   userLeadCtx: async (tenantId: number) => (actor.userId == null ? { error: "nincs jogosultság" } : { tenantId, userId: actor.userId, actor: "user" }),
 }));
@@ -33,10 +35,17 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
   const yesterday = new Date(Date.now() - DAY);
 
   const wipe = async () => {
+    await db.campaign.deleteMany({ where: { name: { startsWith: MARK } } });
     const leads = { lead: { subject: { startsWith: MARK } } };
     await db.task.deleteMany({ where: leads });
     await db.interaction.deleteMany({ where: leads });
     await db.lead.deleteMany({ where: { subject: { startsWith: MARK } } });
+    const own = { company: { name: { startsWith: MARK } } };
+    await db.interaction.deleteMany({ where: { OR: [own, { person: { lastName: MARK } }] } });
+    await db.contact.deleteMany({ where: own });
+    await db.deal.deleteMany({ where: own });
+    await db.person.deleteMany({ where: { lastName: MARK } });
+    await db.company.deleteMany({ where: { name: { startsWith: MARK } } });
   };
   const clean = async () => {
     await wipe();
@@ -53,8 +62,8 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
   /** With a far date: another suite counts the unassigned leads that have none. */
   const unassigned = { assignedToId: null, nextDue: new Date(Date.now() + 30 * DAY) };
   /** As the sync saved it before this check existed: call task, due date, and the morning sweep already ran on it. */
-  const oldReply = async (intent: string) => {
-    const l = await reply(intent, { nextAction: "Első hívás (SLA)", nextDue: yesterday });
+  const oldReply = async (intent: string, over: object = {}) => {
+    const l = await reply(intent, { ...over, nextAction: "Első hívás (SLA)", nextDue: yesterday });
     await db.leadStatusHistory.createMany({ data: ["lead_created", "sla_missed"].map((event) => ({ tenantId: 1, leadId: l.id, toStatus: "new", event, at: yesterday })) });
     const task = (title: string, setMembership: string[]) =>
       db.task.create({ data: { tenantId: 1, leadId: l.id, assignedToId: userId, title: `${MARK} ${title}`, type: "call", status: "created", dueDate: yesterday, setMembership } });
@@ -217,6 +226,137 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     }
     for (const l of [mine, alien, hot]) {
       expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "open", nextDue: null });
+      expect(await openTasks(l.id)).toEqual([]);
+    }
+  });
+
+  /** Company, person and a waiting reply of theirs. */
+  const withPerson = async (over: object = {}) => {
+    const company = await db.company.create({ data: { tenantId: 1, name: `${MARK} Kft.` } });
+    const person = await db.person.create({ data: { tenantId: 1, firstName: "Elek", lastName: MARK } });
+    const contact = await db.contact.create({ data: { tenantId: 1, companyId: company.id, personId: person.id } });
+    const lead = await reply("email_changed", { companyId: company.id, contactId: contact.id, ...over });
+    return { company, person, lead };
+  };
+
+  it.each(["company", "person"] as const)("a call logged on the %s page after the reply ends the waiting, an older one or an agent's does not", async (where) => {
+    const { company, person, lead } = await withPerson();
+    const on = where === "company" ? { companyId: company.id } : { personId: person.id };
+    const call = (over: object) => db.interaction.create({ data: { tenantId: 1, type: "call", userId, occurredAt: new Date(), ...on, ...over } });
+    await call({ occurredAt: new Date(Date.now() - 40 * DAY) }); // logged now, happened long before
+    await call({ userId: null });
+    await call({ type: "note" });
+    await call({ tenantId: tenant2 });
+    expect(await waits(lead.id)).toBe(true);
+    await call({});
+    expect(await waits(lead.id)).toBe(false);
+  });
+
+  /** What saving the task form leaves behind (actions/tasks.ts updateTask). */
+  const editCall = async (leadId: number, dueDate: Date, audited = true) => {
+    const t = await db.task.findFirstOrThrow({ where: { leadId, type: "call" }, orderBy: { id: "asc" } });
+    await db.task.update({ where: { id: t.id }, data: { dueDate } });
+    if (audited) await db.auditLog.create({ data: { tenantId: 1, actorUserId: "00000000-0000-4000-8000-000000000001", action: "update", entityType: "task", entityId: t.id, changes: { before: { dueDate: yesterday }, after: { dueDate } } } });
+    return t.id;
+  };
+
+  it("a call whose date a person edited ends the waiting; the system's own task writes do not", async () => {
+    const l = await oldReply("email_changed");
+    const t = await db.task.findFirstOrThrow({ where: { leadId: l.id } });
+    await db.auditLog.create({ data: { tenantId: 1, actorAgentId: "rule", action: "update", entityType: "task", entityId: t.id, changes: {} } });
+    await db.auditLog.create({ data: { tenantId: 1, actorUserId: "u", action: "update", entityType: "lead", entityId: t.id, changes: {} } });
+    expect(await waits(l.id)).toBe(true);
+    const agreed = new Date(Date.now() + 9 * DAY);
+    const id = await editCall(l.id, agreed);
+    expect(await waits(l.id)).toBe(false);
+    expect(await act.confirmReply(l.id)).toHaveProperty("error");
+    expect(await act.dismissReply(l.id)).toHaveProperty("error");
+    expect(await db.task.findUnique({ where: { id } })).toMatchObject({ status: "created", dueDate: agreed });
+    await db.auditLog.deleteMany({ where: { entityType: { in: ["task", "lead"] }, entityId: t.id } });
+  });
+
+  it("an agreed date survives a yes that comes before its audit row is written", async () => {
+    const l = await oldReply("email_changed");
+    const agreed = new Date(Date.now() + 9 * DAY);
+    const id = await editCall(l.id, agreed, false);
+    expect(await act.confirmReply(l.id)).toEqual({ success: true });
+    expect((await openTasks(l.id)).map((t) => [t.id, t.dueDate])).toEqual([[id, agreed]]);
+    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ nextDue: agreed });
+  });
+
+  it("a good campaign reply from the same company starts the waiting lead", async () => {
+    const { recordOutcome } = await import("@/lib/campaigns/service");
+    const { company, lead } = await withPerson();
+    const c = await db.campaign.create({
+      data: { tenantId: 1, name: `${MARK} kampány`, slug: `it-reply-check-${Date.now()}`, status: "running", kind: "cold_email", steps: { create: [{ tenantId: 1, position: 1, channel: "email" }] } },
+    });
+    const m = await db.campaignMember.create({ data: { tenantId: 1, campaignId: c.id, companyId: company.id, state: "queued" } });
+    expect(await recordOutcome({ tenantId: 1, userId }, c.slug, { member_id: m.id, outcome: "reply_positive" } as never)).not.toHaveProperty("error");
+    expect(await waits(lead.id)).toBe(false);
+    expect(await openTasks(lead.id)).toHaveLength(1);
+    expect(await db.lead.count({ where: { companyId: company.id } })).toBe(1);
+  });
+
+  /** One run of the real sync over one replied contact. */
+  const sync = async (key: string, intent: string, onHotList = intent === "hot_lead") => {
+    const { syncExplee } = await import("@/lib/leads/explee-sync");
+    const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
+    const at = new Date().toISOString();
+    const f = async (input: URL | string) => {
+      const u = new URL(String(input));
+      if (u.pathname.endsWith("/autogtm/campaigns")) return json({ campaigns: [{ id: 5, name: MARK }] });
+      if (u.pathname.endsWith("/hot-leads")) return json({ leads: onHotList ? [{ person_id: key, campaign_id: 5, why_hot: "Érdekel" }] : [], has_more: false });
+      if (u.pathname.endsWith("/71/inbox")) return json({ contacts: u.searchParams.get("tab") === "need_reply" ? [{ person_id: key, campaign_id: 5, latest_intent: intent, reply_count: 1, latest_reply_at: at }] : [], has_more: false });
+      return json({ latest_intent: intent, can_reply: true, lead: { name: "Teszt Elek" }, messages: [] });
+    };
+    return syncExplee(1, f as typeof fetch, true);
+  };
+  const tracked = (key: string, over: object = {}) => reply("email_changed", { threadKey: `app~explee~idem~explee~5~${key}`, ...over });
+
+  it("a dismissed reply that turns hot is reopened with exactly one call, however often the sync runs", async () => {
+    const l = await tracked("rc1");
+    expect(await act.dismissReply(l.id)).toEqual({ success: true });
+    expect(await sync("rc1", "email_changed")).toMatchObject({ errors: 0 });
+    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost" });
+
+    expect((await Promise.all([sync("rc1", "hot_lead"), sync("rc1", "hot_lead")])).map((r) => "errors" in r && r.errors)).toEqual([0, 0]);
+    expect(await sync("rc1", "email_changed", true)).toMatchObject({ errors: 0 });
+    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ status: "new", outcome: "open", lostReason: null, closedAt: null });
+    expect(await openTasks(l.id)).toHaveLength(1);
+    expect(await waits(l.id)).toBe(false);
+    expect(await db.leadStatusHistory.count({ where: { leadId: l.id, event: "inbound_received" } })).toBe(1);
+    expect(runAutomations).not.toHaveBeenCalled();
+
+    // From before the check, with its old call tasks: one call as well.
+    const old = await oldReply("email_changed", { threadKey: "app~explee~idem~explee~5~rc5", assignedToId: null });
+    await act.dismissReply(old.id);
+    await sync("rc5", "hot_lead");
+    expect(await db.lead.findUnique({ where: { id: old.id } })).toMatchObject({ outcome: "open", status: "new" });
+    expect(await openTasks(old.id)).toHaveLength(1);
+
+    // Closed again, now by hand: that decision stands.
+    const { changeLeadStatus } = await import("@/lib/leads/service");
+    await changeLeadStatus(l.id, "lost", { tenantId: 1, userId, actor: "user" }, { event: "lead_lost", lostReason: "price", fireAutomations: false });
+    await sync("rc1", "hot_lead");
+    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", lostReason: "price" });
+  });
+
+  it("a hot reply leaves alone a lead closed for another reason, a no, and a converted lead", async () => {
+    const { changeLeadStatus } = await import("@/lib/leads/service");
+    const other = await tracked("rc2");
+    await changeLeadStatus(other.id, "lost", { tenantId: 1, userId, actor: "user" }, { event: "lead_lost", lostReason: "unqualified", fireAutomations: false });
+    await sync("rc2", "hot_lead");
+    const no = await tracked("rc3");
+    await act.dismissReply(no.id);
+    await sync("rc3", "not_interested", true);
+    const converted = await tracked("rc4");
+    await act.dismissReply(converted.id);
+    const company = await db.company.create({ data: { tenantId: 1, name: `${MARK} Kft.` } });
+    const deal = await db.deal.create({ data: { tenantId: 1, companyId: company.id, title: MARK } });
+    await db.lead.update({ where: { id: converted.id }, data: { convertedDealId: deal.id } });
+    await sync("rc4", "hot_lead");
+    for (const l of [other, no, converted]) {
+      expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", status: "lost" });
       expect(await openTasks(l.id)).toEqual([]);
     }
   });
