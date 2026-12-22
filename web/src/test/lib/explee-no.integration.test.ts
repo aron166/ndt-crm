@@ -1,0 +1,225 @@
+// @vitest-environment node
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Somebody says no, on a real database with a fake Explee: nobody calls them while the question waits, a later yes takes the
+ * question back, an opt-out is suppressed at once, and an app key can only ask. Skipped unless CONTENT_IT_DATABASE_URL is
+ * local. All data invented.
+ */
+const CONNECTION = process.env.CONTENT_IT_DATABASE_URL;
+const enabled = Boolean(CONNECTION && (CONNECTION.includes("127.0.0.1") || CONNECTION.includes("localhost")));
+const MARK = "IT Nemleges";
+const MAIL = "it-nemleges@pelda.example.test";
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn(), auditNow: vi.fn() }));
+vi.mock("@/lib/automations/engine", async (orig) => ({ ...(await orig<object>()), runAutomations: vi.fn(async () => undefined) }));
+vi.mock("@/lib/tenant-settings", async (orig) => ({ ...(await orig<object>()), setTenantSettings: vi.fn() }));
+vi.mock("@/lib/integrations/explee", async (orig) => ({ ...(await orig<object>()), getExpleeCreds: async () => ({ apiKey: "test", projectId: 71 }) }));
+vi.mock("@/lib/app-key-auth", async (orig) => ({ ...(await orig<object>()), validateAppKey: async () => ({ keyId: 1, tenantId: 1, appSlug: "corvid" }) }));
+
+type Msg = [id: string, intent: string | null, text: string, email?: string];
+
+describe.skipIf(!enabled)("somebody says no (integration)", () => {
+  let db: (typeof import("@/lib/db"))["db"];
+  let sync: typeof import("@/lib/leads/explee-sync");
+  let prop: typeof import("@/lib/leads/proposals");
+  let ingest: typeof import("@/lib/leads/ingest");
+  let schema: typeof import("@/lib/leads/schema");
+  let queue: typeof import("@/app/(app)/leads/queue/queue-data");
+  let getToday: (typeof import("@/app/(app)/_today/queries"))["getToday"];
+  let getDriveQueue: (typeof import("@/lib/leads/drive"))["getDriveQueue"];
+  let userId: number;
+  const yesterday = new Date(Date.now() - 86_400_000);
+  let person = "";
+
+  /** Explee as it answers when these replies are in the thread; the last one is the latest. */
+  const explee = (replies: Msg[], o: { hot?: boolean; email?: string } = {}) => (async (input: URL | string) => {
+    const p = new URL(String(input)).pathname.replace("/public/api/v1", "");
+    const profile = { name: "Teszt Elek", email: o.email ?? MAIL, company_name: `${MARK} Kft.` };
+    const latest = replies.at(-1)![1];
+    const body = p === "/autogtm/campaigns" ? { campaigns: [{ id: 5, name: "Kivitelezők december" }] }
+      : p === "/autogtm/hot-leads" ? { leads: o.hot ? [{ ...profile, person_id: person, campaign_id: 5, why_hot: "Érdekli" }] : [] }
+      : p.endsWith("/inbox") ? { contacts: String(input).includes("need_reply") ? [{ person_id: person, campaign_id: 5, latest_intent: latest, reply_count: 1, latest_reply_at: "2026-12-20T09:00:00Z" }] : [] }
+      : {
+        latest_intent: latest, lead: profile,
+        messages: [
+          { id: `${person}-ki`, type: "sent", subject: "Ajánlat", body_text: "Kimenő", ts: "2026-12-10T08:00:00Z" },
+          ...replies.map(([id, intent, text], i) => ({ id: `${person}-${id}`, type: "reply", subject: "Re: Ajánlat", body_text: text, intent, ts: new Date(Date.now() + i * 60_000).toISOString() })),
+        ],
+      };
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+  const run = async (...a: Parameters<typeof explee>) => {
+    const r = await sync.syncExplee(1, explee(...a), true);
+    expect(r).toMatchObject({ errors: 0 });
+    return r;
+  };
+  const NO: Msg = ["nem", "not_interested", "Köszönjük, nem kérjük."];
+  const STOP: Msg = ["stop", "unsubscribe", "Töröljenek a listáról."];
+  const YES: Msg = ["igen", "hot_lead", "Mégis érdekel, hívjon."];
+
+  const leads = () => db.lead.findMany({ where: { company: { name: { startsWith: MARK } } }, orderBy: { id: "asc" } });
+  const companies = () => db.company.count({ where: { name: { startsWith: MARK } } });
+  const suppressed = (email = MAIL) => db.suppression.count({ where: { tenantId: 1, email } });
+  /** A lead somebody already works on, with a call that is late. */
+  const worked = async (over: object = {}) => {
+    const c = await db.company.create({ data: { tenantId: 1, name: `${MARK} Kft.` } });
+    const p = await db.person.create({ data: { tenantId: 1, firstName: "Elek", lastName: MARK, email: MAIL } });
+    const contact = await db.contact.create({ data: { tenantId: 1, companyId: c.id, personId: p.id, email: MAIL, phone: "+36 1 000 0000" } });
+    const l = await db.lead.create({
+      data: {
+        tenantId: 1, companyId: c.id, contactId: contact.id, assignedToId: userId, subject: MARK, status: "contacting", source: "corvid", sourceApp: "corvid", channel: "cold_email",
+        nextAction: "Hívás", nextDue: yesterday, receivedDate: yesterday, ...over,
+      },
+    });
+    await db.task.create({ data: { tenantId: 1, leadId: l.id, companyId: c.id, assignedToId: userId, title: `${MARK} hívás`, type: "call", status: "created", dueDate: yesterday } });
+    return l.id;
+  };
+  const wipe = async () => {
+    const own = { company: { name: { startsWith: MARK } } };
+    await db.task.deleteMany({ where: { OR: [own, { lead: own }] } });
+    await db.interaction.deleteMany({ where: { OR: [own, { lead: own }, { person: { email: MAIL } }] } });
+    await db.lead.deleteMany({ where: own });
+    await db.contact.deleteMany({ where: own });
+    await db.appEvent.deleteMany({ where: own });
+    await db.person.deleteMany({ where: { email: MAIL } });
+    await db.company.deleteMany({ where: { name: { startsWith: MARK } } });
+    await db.suppression.deleteMany({ where: { email: { contains: "nemleges" } } });
+    await db.campaign.deleteMany({ where: { slug: "it-nemleges" } });
+  };
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = CONNECTION;
+    ({ db } = await import("@/lib/db"));
+    sync = await import("@/lib/leads/explee-sync");
+    prop = await import("@/lib/leads/proposals");
+    ingest = await import("@/lib/leads/ingest");
+    schema = await import("@/lib/leads/schema");
+    queue = await import("@/app/(app)/leads/queue/queue-data");
+    ({ getToday } = await import("@/app/(app)/_today/queries"));
+    ({ getDriveQueue } = await import("@/lib/leads/drive"));
+    await db.tenant.upsert({ where: { id: 1 }, update: {}, create: { id: 1, name: "Test", slug: "it-no" } });
+    userId = (await db.user.upsert({ where: { email: "it-no@example.test" }, update: {}, create: { tenantId: 1, name: "Teszt", email: "it-no@example.test", passwordHash: "x" } })).id;
+  });
+  beforeEach(async () => { await wipe(); person = `p${Math.random().toString(36).slice(2)}`; });
+  afterAll(async () => { await wipe(); await db.user.deleteMany({ where: { id: userId } }); await db.$disconnect(); });
+
+  it("a no on a lead being worked: it stays open, but is on no call list, and the question stands on Ma", async () => {
+    const id = await worked();
+    await run([STOP]);
+    expect(await db.lead.findUnique({ where: { id } })).toMatchObject({ status: "contacting", outcome: "open" });
+    const today = await getToday(userId, new Date());
+    expect(today.leads.map((l) => l.id)).not.toContain(id);
+    expect(today.callbacks.map((c) => c.leadId)).not.toContain(id);
+    expect((await queue.getQueueRows(userId, 1, 100, true)).map((r) => r.id)).not.toContain(id);
+    expect((await getDriveQueue(1)).map((l) => l.id)).not.toContain(id);
+    expect(today.checks).toMatchObject([{ id, text: "Töröljenek a listáról.", proposalId: expect.any(Number) }]);
+    expect(await suppressed()).toBe(1);
+  });
+
+  it("a no, then a yes: the question is taken back and they are to be called again", async () => {
+    const id = await worked();
+    await run([NO]);
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+    await run([NO, YES]);
+    expect(await prop.pendingProposal(1, id)).toBeNull();
+    expect((await getToday(userId, new Date())).leads.map((l) => l.id)).toContain(id);
+  });
+
+  it("a lead closed another way and reopened does not ask the old question", async () => {
+    const { setLeadOutcome } = await import("@/lib/leads/service");
+    const id = await worked();
+    await run([NO]);
+    const ctx = { tenantId: 1, userId, actor: "user" as const };
+    expect(await setLeadOutcome(id, "lost", ctx, "price")).toHaveProperty("success");
+    expect(await setLeadOutcome(id, "open", ctx)).toHaveProperty("success");
+    expect(await prop.pendingProposal(1, id)).toBeNull();
+  });
+
+  it("answering one question does not answer a newer one the person never saw", async () => {
+    const id = await worked();
+    const ask = (signalId: string) => prop.proposeLost({ tenantId: 1, leadId: id, reason: "no_need", by: "explee", signalId });
+    await ask("m1");
+    const seen = (await prop.pendingProposal(1, id))!;
+    await ask("m2");
+    expect(await prop.decideProposal(seen.id, false, { tenantId: 1, userId, actor: "user" })).toEqual({ success: true });
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+  });
+
+  it("a cold no is kept without a lead, once, also when two syncs run together; a later yes makes the lead with the old mails", async () => {
+    await Promise.all([run([NO]), run([NO])]);
+    expect([(await leads()).length, await companies()]).toEqual([0, 1]);
+    await run([NO]);
+    expect(await companies()).toBe(1);
+    await run([NO, YES]);
+    const [lead, ...more] = await leads();
+    expect([more.length, await companies()]).toEqual([0, 1]);
+    expect(await db.interaction.count({ where: { leadId: lead.id, type: "email" } })).toBe(3);
+  });
+
+  it("mails kept from a cold no move to a lead that came through another door", async () => {
+    await run([NO]);
+    const c = await db.company.findFirstOrThrow({ where: { name: { startsWith: MARK } }, include: { contacts: true } });
+    const lead = await db.lead.create({ data: { tenantId: 1, companyId: c.id, contactId: c.contacts[0].id, subject: MARK, status: "new", source: "web_form", sourceApp: "landing", channel: "landing", receivedDate: new Date() } });
+    await run([NO, YES]);
+    expect(await db.interaction.count({ where: { leadId: lead.id, type: "email" } })).toBe(3);
+  });
+
+  it("an opt-out is suppressed also when a polite mail follows it, or when the address is one we would refuse", async () => {
+    await run([STOP, ["koszi", "other", "Köszönöm."]]);
+    expect(await suppressed()).toBe(1);
+    person += "b";
+    await run([STOP], { email: "info@építő-nemleges" });
+    expect(await suppressed("info@építő-nemleges")).toBe(1);
+  });
+
+  it("a lead the old sync closed opens again when the person turns hot", async () => {
+    const id = await worked({ status: "lost", outcome: "lost", lostReason: "no_need", customFields: { explee: { intent: "not_interested", saidNo: true } } });
+    await db.leadStatusHistory.create({ data: { tenantId: 1, leadId: id, fromStatus: "new", toStatus: "lost", event: "lead_lost", actorAgentId: "explee" } });
+    await run([NO, YES]);
+    expect(await db.lead.findUnique({ where: { id } })).toMatchObject({ outcome: "open", status: "new" });
+  });
+
+  it("an app key logs a no: the call is saved, the lead stays open and a person is asked", async () => {
+    const id = await worked();
+    const { POST } = await import("@/app/api/leads/[id]/interactions/route");
+    const res = await POST(new Request("http://x/", { method: "POST", body: JSON.stringify({ outcome: "not_interested", note: "Nem kéri", lost_reason: "no_need" }) }), { params: Promise.resolve({ id: String(id) }) });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ interactionId: expect.any(Number), outcome: "open", proposed: "lost" });
+    expect(await db.lead.findUnique({ where: { id } })).toMatchObject({ status: "contacting", outcome: "open" });
+    expect(await prop.pendingProposal(1, id)).toMatchObject({ proposedBy: "corvid" });
+  });
+
+  it("an app key cannot close a lead by editing it either", async () => {
+    const { PATCH } = await import("@/app/api/leads/[id]/route");
+    for (const body of [{ outcome: "lost", lost_reason: "Nem kéri" }, { status: "lost", lost_code: "no_need" }]) {
+      await wipe();
+      const id = await worked();
+      const res = await PATCH(new Request("http://x/", { method: "PATCH", body: JSON.stringify(body) }), { params: Promise.resolve({ id: String(id) }) });
+      expect([res.status, (await res.json()).proposed]).toEqual([200, "lost"]);
+      expect(await db.lead.findUnique({ where: { id } })).toMatchObject({ outcome: "open" });
+      expect(await prop.pendingProposal(1, id)).not.toBeNull();
+    }
+  });
+
+  it("an ad tag is a campaign only when it is one of ours, and nobody's text reaches the log that cannot be erased", async () => {
+    await db.campaign.create({ data: { tenantId: 1, name: MARK, slug: "it-nemleges" } });
+    const take = async (utm: string) => {
+      const intake = schema.leadIntakeSchema.parse({ company_name: `${MARK} ${utm}`, contact_email: MAIL, source: "web_form", utm_campaign: utm });
+      const r = await db.$transaction((tx) => ingest.ingestLead(intake, { tenantId: 1, appSlug: "landing" }, tx));
+      return db.lead.findUniqueOrThrow({ where: { id: r.leadId } });
+    };
+    expect((await take("it-nemleges")).campaign).toBe("it-nemleges");
+    const odd = await take("titkos.tamas@pelda.hu");
+    expect(odd.campaign).toBeNull();
+    await db.lead.update({ where: { id: odd.id }, data: { campaign: "Titkos Tamás", source: "Titkos Tamás szólt", lostReason: "Titkos Tamás miatt" } });
+    await db.lead.update({ where: { id: odd.id }, data: { campaign: "it-nemleges", source: "corvid", lostReason: "price" } });
+    const log = await db.leadEvent.findMany({ where: { leadId: odd.id }, orderBy: { id: "asc" } });
+    expect(JSON.stringify(log).toLowerCase()).not.toContain("titkos");
+    expect(log.at(-1)!.changes).toEqual({ campaign: {}, source: {}, lost_reason: {} });
+    await db.lead.update({ where: { id: odd.id }, data: { source: "telefon", campaign: null, lostReason: "no_need" } });
+    expect((await db.leadEvent.findFirst({ where: { leadId: odd.id }, orderBy: { id: "desc" } }))!.changes).toEqual({
+      campaign: { from: "it-nemleges", to: null }, source: { from: "corvid", to: "telefon" }, lost_reason: { from: "price", to: "no_need" },
+    });
+  });
+});
