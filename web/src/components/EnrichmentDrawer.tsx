@@ -196,7 +196,7 @@ export function EnrichmentDrawer({ proposals, onClose }: Props) {
         <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--ui-border)", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
           <div>
             <div style={{ fontSize: 16, fontWeight: 600, color: "var(--ui-text)", display: "flex", alignItems: "center", gap: 8 }}>
-              <Sparkles size={16} aria-hidden="true" style={{ color: "var(--ui-text-link)" }} /> Enrichment eredmények
+              <Sparkles size={16} aria-hidden="true" style={{ color: "var(--ui-text-link)" }} /> Talált adatok
             </div>
             <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginTop: 2 }}>
               {totalWithChanges} javasolt változtatás · {appliedCount} alkalmazva

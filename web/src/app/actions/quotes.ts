@@ -64,7 +64,8 @@ export interface QuoteListItem {
   grossAmount: number;
   currency: string;
   validUntil: Date | null;
-  createdAt: Date;
+  /** When it last changed state: accepted, sent, or made. */
+  lastAt: Date;
 }
 
 export interface QuoteInput {
@@ -208,7 +209,7 @@ export async function getQuotes(): Promise<QuoteListItem[]> {
     grossAmount: num(q.grossAmount),
     currency: q.currency,
     validUntil: q.validUntil,
-    createdAt: q.createdAt,
+    lastAt: q.acceptedAt ?? q.sentAt ?? q.createdAt,
   }));
 }
 

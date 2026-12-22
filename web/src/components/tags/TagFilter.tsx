@@ -56,7 +56,7 @@ function TagFilterInner({ activeTagName }: TagFilterProps) {
     <div className="relative">
       <Button type="button" variant="outline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Tag className="size-3.5" />
-        Tag szűrő
+        Címke {/* PROPOSAL copy */}
       </Button>
 
       {open && (

@@ -306,7 +306,7 @@ export function EnrichmentClient({ runs, proposals }: Props) {
   return (
     <div>
       <PageHeader
-        title="Enrichment Engine"
+        title="Hiányzó cégadatok"
         help="AI-alapú cég és személy adatfeltöltés: emberi jóváhagyással"
         filters={
           <div className={k.seg}>
@@ -345,7 +345,7 @@ export function EnrichmentClient({ runs, proposals }: Props) {
               </div>
               <p>Nincs várakozó javaslat.</p>
               <p className={`${k.muted} ${s.emptyNote}`}>
-                Indíts enrichmentet a cégek listájából a "Enrichment futtatása" gombbal.
+                Indíts keresést a cégek listájából a „Hiányzó cégadatok keresése” gombbal.
               </p>
             </div>
           ) : (
