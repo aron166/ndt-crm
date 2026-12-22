@@ -134,22 +134,26 @@ export async function startHeldReply(
   return { due: done.due };
 }
 
-/** `hotAt`, `noAt`: when they wrote it (ms, 0 = not known). `news`: the hot sign was not there at the last sync. */
+/** `hotAt`, `noAt`: when they wrote it (ms, 0 = not known). `news`: no earlier sync saw this hot reply. */
 export interface HotReply { hotAt: number; noAt: number; news: boolean }
 
 /**
- * The only two closes a hot reply may undo, when nothing happened to the lead since:
- * "Nem lead", if the hot sign came after what the person could see; and the sync's own close on a no, if the hot reply is
- * newer than that no and no person changed the lead since.
+ * The only two closes a new hot reply may undo, when nothing happened to the lead since: "Nem lead", and the sync's own
+ * close on a no, if the hot reply is newer than that no and no person changed the lead since. A logged call is a change.
  */
-async function reopenable(client: Pick<Prisma.TransactionClient, "lead" | "leadStatusHistory" | "auditLog">, tenantId: number, leadId: number, agentId: string, h: HotReply) {
+async function reopenable(client: Pick<Prisma.TransactionClient, "lead" | "leadStatusHistory" | "auditLog" | "interaction">, tenantId: number, leadId: number, agentId: string, h: HotReply) {
+  if (!h.news) return null;
   const lead = await client.lead.findFirst({ where: { id: leadId, tenantId, status: "lost", outcome: "lost", convertedDealId: null }, select: { assignedToId: true } });
   if (!lead) return null;
   const [close, before] = await client.leadStatusHistory.findMany({
     where: { tenantId, leadId }, orderBy: { id: "desc" }, take: 2, select: { event: true, actorUserId: true, actorAgentId: true, at: true },
   });
   if (close?.event !== "lead_lost") return null;
-  if (before?.event === REPLY_DISMISSED_EVENT) return h.news ? { ...lead, closedBy: before.actorUserId } : null;
+  const called = await client.interaction.findFirst({
+    where: { tenantId, leadId, type: "call", userId: { not: null }, createdAt: { gte: close.at } }, select: { id: true },
+  });
+  if (called) return null;
+  if (before?.event === REPLY_DISMISSED_EVENT) return { ...lead, closedBy: before.actorUserId };
   if (close.actorUserId != null || close.actorAgentId !== agentId || h.hotAt <= (h.noAt || close.at.getTime())) return null;
   const changed = await client.auditLog.findFirst({
     where: { tenantId, entityType: "lead", entityId: leadId, actorUserId: { not: null }, occurredAt: { gte: close.at } }, select: { id: true },

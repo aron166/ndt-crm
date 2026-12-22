@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({
     tenant: { findUnique: vi.fn() },
     user: { findFirst: vi.fn() },
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
-    interaction: { createMany: vi.fn() },
+    interaction: { createMany: vi.fn(), findMany: vi.fn(async () => []) },
     suppression: { upsert: vi.fn() },
     person: { updateMany: vi.fn() },
     contact: { updateMany: vi.fn() },

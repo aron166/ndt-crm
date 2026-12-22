@@ -23,11 +23,11 @@ export interface HeldReply { id: number; assignedToId: number | null; intent: st
  * them hot: once hot, always a lead, so a later "new address" mail does not take them off the call list. Only a no does,
  * and after a no (`saidNo`, kept through every later neutral mail) only a new hot reply counts, not the old signs.
  */
-export const isHot = (e: ExpleeState): boolean => e.intent === HOT_INTENT || (!e.saidNo && (e.hot || Boolean(e.whyHot?.trim())));
+export const isHot = (e: ExpleeState): boolean => !e.saidNo && (e.intent === HOT_INTENT || e.hot || Boolean(e.whyHot?.trim()));
 
-export interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean }
+export interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean; hotAt?: number; noAt?: number }
 
-/** What the last sync saved on the lead. */
+/** What the last sync saved on the lead. `hotAt`, `noAt`: when they last wrote it in any campaign (ms, 0 = not known). */
 export function readExplee(customFields: unknown): ExpleeState {
   const e = (customFields as { explee?: { [k in keyof ExpleeState]?: unknown } } | null)?.explee;
   const intent = typeof e?.intent === "string" ? e.intent : null;
@@ -35,7 +35,9 @@ export function readExplee(customFields: unknown): ExpleeState {
     intent,
     hot: e?.hot === true,
     whyHot: typeof e?.whyHot === "string" ? e.whyHot : null,
-    saidNo: e?.saidNo === true || NEGATIVE_INTENTS.has(intent ?? ""),
+    saidNo: typeof e?.saidNo === "boolean" ? e.saidNo : NEGATIVE_INTENTS.has(intent ?? ""),
+    hotAt: Number(e?.hotAt) || 0,
+    noAt: Number(e?.noAt) || 0,
   };
 }
 

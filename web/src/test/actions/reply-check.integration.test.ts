@@ -352,20 +352,30 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     expect(await waits(lead.id)).toBe(false);
   });
 
-  /** One run of the real sync over one replied contact. */
-  const sync = async (key: string, intent: string | null, onHotList = intent === "hot_lead", messages: { intent: string | null; ts: string | null }[] = []) => {
+  type Msg = { intent: string | null; ts: string | null };
+  interface Thread { key: string; campaign?: number; intent: string | null; onHotList?: boolean; messages?: Msg[]; email?: string }
+  /** One run of the real sync, full, over these threads in this order. */
+  const syncAll = async (...threads: Thread[]) => {
     const { syncExplee } = await import("@/lib/leads/explee-sync");
     const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
     const at = new Date().toISOString();
+    const id = (t: Thread) => ({ person_id: t.key, campaign_id: t.campaign ?? 5 });
     const f = async (input: URL | string) => {
       const u = new URL(String(input));
-      if (u.pathname.endsWith("/autogtm/campaigns")) return json({ campaigns: [{ id: 5, name: MARK }] });
-      if (u.pathname.endsWith("/hot-leads")) return json({ leads: onHotList ? [{ person_id: key, campaign_id: 5, why_hot: "Érdekel" }] : [], has_more: false });
-      if (u.pathname.endsWith("/71/inbox")) return json({ contacts: u.searchParams.get("tab") === "need_reply" ? [{ person_id: key, campaign_id: 5, latest_intent: intent, reply_count: 1, latest_reply_at: at }] : [], has_more: false });
-      return json({ latest_intent: intent, can_reply: true, lead: { name: "Teszt Elek" }, messages: messages.map((m, i) => ({ id: `${key}-${i}`, type: "reply", body_text: "Válasz", ...m })) });
+      if (u.pathname.endsWith("/autogtm/campaigns")) return json({ campaigns: [{ id: 5, name: MARK }, { id: 6, name: `${MARK} 2` }] });
+      if (u.pathname.endsWith("/hot-leads")) return json({ leads: threads.filter((t) => t.onHotList).map((t) => ({ ...id(t), why_hot: "Érdekel" })), has_more: false });
+      if (u.pathname.endsWith("/71/inbox")) {
+        return json({ contacts: u.searchParams.get("tab") === "need_reply" ? threads.map((t) => ({ ...id(t), latest_intent: t.intent, reply_count: 1, latest_reply_at: at })) : [], has_more: false });
+      }
+      const t = threads.find((x) => u.pathname.endsWith(`/campaigns/${x.campaign ?? 5}/inbox/${x.key}`))!;
+      return json({
+        latest_intent: t.intent, can_reply: true, lead: { name: "Teszt Elek", email: t.email },
+        messages: (t.messages ?? []).map((m, i) => ({ id: `${t.key}-${t.campaign ?? 5}-${i}`, type: "reply", body_text: "Válasz", ...m })),
+      });
     };
     return syncExplee(1, f as typeof fetch, true);
   };
+  const sync = (key: string, intent: string | null, onHotList = intent === "hot_lead", messages: Msg[] = []) => syncAll({ key, intent, onHotList, messages });
   const tracked = (key: string, over: object = {}) => reply("email_changed", { threadKey: `app~explee~idem~explee~5~${key}`, ...over });
 
   it("a dismissed reply that turns hot is reopened with exactly one call, however often the sync runs", async () => {
@@ -411,6 +421,100 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
 
   /** Replies in a thread, oldest first, all written before anything the test does now. */
   const wrote = (...intents: (string | null)[]) => intents.map((intent, i) => ({ intent, ts: new Date(Date.now() - (30 - i) * DAY).toISOString() }));
+
+  /** What an earlier sync saved of these mails. */
+  const seen = (leadId: number, key: string, messages: Msg[]) => db.interaction.createMany({
+    data: messages.map((m, i) => ({ tenantId: 1, leadId, type: "email", direction: "inbound", notes: "Válasz", callId: `explee:${key}-5-${i}`, actorAgentId: "explee", occurredAt: m.ts ? new Date(m.ts) : yesterday })),
+  });
+  const now = (intent: string, plus = 0) => ({ intent, ts: new Date(Date.now() + plus).toISOString() });
+  const state = async (id: number) => [(await db.lead.findUnique({ where: { id } }))!.outcome, (await openTasks(id)).length];
+  const byHand = async (id: number, to: "new" | "lost") => {
+    const { changeLeadStatus } = await import("@/lib/leads/service");
+    expect(await changeLeadStatus(id, to, { tenantId: 1, userId, actor: "user" }, { event: to === "new" ? "lead_reopened" : "lead_lost", ...(to === "lost" ? { lostReason: "price" as const } : {}), fireAutomations: false })).not.toHaveProperty("error");
+  };
+
+  it("a hot reply the last sync had already saved opens nothing, even when it is newer than the no", async () => {
+    const { changeLeadStatus } = await import("@/lib/leads/service");
+    const l = await tracked("rc13", { customFields: { explee: { intent: "hot_lead", hot: true, syncedAt: yesterday.toISOString() } } });
+    await changeLeadStatus(l.id, "lost", { tenantId: 1, userId: null, actor: "agent", actorAgentId: "explee" }, { event: "lead_lost", lostReason: "no_need", fireAutomations: false });
+    const thread = [...wrote("not_interested"), now("hot_lead")];
+    await seen(l.id, "rc13", thread);
+    for (const latest of ["hot_lead", "question"]) await sync("rc13", latest, true, thread);
+    expect(await state(l.id)).toEqual(["lost", 0]);
+  });
+
+  describe("one person in two campaigns", () => {
+    const email = "ketto@pelda.example.test";
+    /** Lead of campaign 5; the thread in campaign 6 finds it by e-mail. */
+    const both = async (n: string) => {
+      const { contact, lead } = await withPerson({ threadKey: `app~explee~idem~explee~5~${n}` });
+      await db.contact.update({ where: { id: contact.id }, data: { email } });
+      return lead;
+    };
+    const t = (key: string, campaign: number, messages: Msg[]): Thread => ({ key, campaign, email, messages, intent: messages.at(-1)!.intent });
+    /** In this order. The hot list is always read first, so the hot thread is on it only when it goes first. */
+    const inOrder = (flip: boolean, a: Thread, b: Thread) => (flip ? [b, a] : [{ ...a, onHotList: true }, b]);
+
+    it.each([[[]], [["question"]], [["auto_reply"]]])("no then hot in one, a newer no in the other (then %o): the no wins, in both read orders", async (onTop) => {
+      for (const flip of [false, true]) {
+        for (const start of ["waiting", "closed by the sync", "the newer no first"]) {
+          const key = `two${flip ? 1 : 0}${onTop.join("")}${start.replaceAll(" ", "")}`;
+          const l = await both(key);
+          const [no1, hot2, no3, ...top] = [now("not_interested"), now("hot_lead", 1000), now("not_interested", 2000), ...onTop.map((x) => now(x, 3000))];
+          const a = t(key, 5, [no1, hot2]);
+          const b = t(key, 6, [no3, ...top]);
+          if (start === "closed by the sync") await syncAll(t(key, 5, [no1]));
+          if (start === "the newer no first") await syncAll(b);
+          for (let run = 0; run < 3; run++) {
+            expect(await syncAll(...inOrder(flip, a, b))).toMatchObject({ errors: 0 });
+            expect([start, flip, run, ...(await state(l.id))]).toEqual([start, flip, run, "lost", 0]);
+          }
+          await db.lead.update({ where: { id: l.id }, data: { contactId: null } }); // the next round's e-mail must not find it
+        }
+      }
+    });
+
+    it("a hot reply newer than the other campaign's no wins, in both read orders", async () => {
+      for (const flip of [false, true]) {
+        const key = `hot${flip ? 1 : 0}`;
+        const l = await both(key);
+        const a = t(key, 5, [now("hot_lead", 2000)]);
+        const b = t(key, 6, [now("not_interested")]);
+        for (let run = 0; run < 2; run++) await syncAll(...inOrder(flip, a, b));
+        expect([flip, ...(await state(l.id))]).toEqual([flip, "open", 1]);
+        await db.lead.update({ where: { id: l.id }, data: { contactId: null } });
+      }
+    });
+  });
+
+  it("a call a person logged on the closed lead counts as a change: no hot reply opens it", async () => {
+    const { logLeadCallOutcome } = await import("@/lib/leads/service");
+    const l = await tracked("rc14");
+    await sync("rc14", "not_interested", false, wrote("not_interested"));
+    expect(await logLeadCallOutcome(l.id, { outcome: "no_answer", note: "Nem vette fel" }, { tenantId: 1, userId, actor: "user" })).not.toHaveProperty("error");
+    await sync("rc14", "hot_lead", true, [...wrote("not_interested"), now("hot_lead")]);
+    expect(await state(l.id)).toEqual(["lost", 0]);
+  });
+
+  it.each([[[]], [["question"]], [["auto_reply"]]])("a new no (then %o) closes a lead that is on the call list, and one a person confirmed; reopened by hand it stays open", async (onTop) => {
+    for (const start of ["hot", "confirmed"]) {
+      const key = `no${start}${onTop.join("")}`;
+      const l = await tracked(key);
+      const first = [now(start === "hot" ? "hot_lead" : "question")];
+      await sync(key, first[0].intent, false, first);
+      if (start === "confirmed") expect(await act.confirmReply(l.id)).toEqual({ success: true });
+      expect(await state(l.id)).toEqual(["open", 1]);
+
+      const thread = [...first, now("not_interested", 1000), ...onTop.map((x) => now(x, 2000))];
+      const latest = thread.at(-1)!.intent;
+      expect(await sync(key, latest, false, thread)).toMatchObject({ errors: 0 });
+      expect([start, ...(await state(l.id))]).toEqual([start, "lost", 0]);
+
+      await byHand(l.id, "new");
+      for (let run = 0; run < 2; run++) await sync(key, latest, start === "hot", thread);
+      expect([start, ...(await state(l.id))]).toEqual([start, "open", 1]);
+    }
+  });
 
   it("a lead the sync closed on a no opens again on a newer hot reply, with exactly one call, however often it runs", async () => {
     for (const [key, no] of [["rc7", "not_interested"], ["rc8", "unsubscribe"]]) {
@@ -465,10 +569,12 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
 
   it("a full sync opens no 'Nem lead' on a hot reply that was already there at the last sync", async () => {
     const l = await tracked("rc12", { customFields: { explee: { intent: "question", syncedAt: yesterday.toISOString() } } });
+    const old = wrote("hot_lead", "question");
+    await seen(l.id, "rc12", old);
     await act.dismissReply(l.id);
-    await sync("rc12", "question", true, wrote("hot_lead", "question"));
+    await sync("rc12", "question", true, old);
     expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost" });
-    await sync("rc12", "question", true, [...wrote("hot_lead", "question"), { intent: "hot_lead", ts: new Date().toISOString() }]);
+    await sync("rc12", "question", true, [...old, { intent: "hot_lead", ts: new Date().toISOString() }]);
     expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "open" });
   });
 

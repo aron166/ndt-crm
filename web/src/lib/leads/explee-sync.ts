@@ -31,6 +31,25 @@ export interface ExpleeSyncResult { created: number; updated: number; skipped: n
 
 const idemKey = (campaignId: number, personId: string) => `explee~${campaignId}~${personId}`.toLowerCase();
 
+const callIdOf = (messageId: string) => `explee:${messageId}`;
+
+/**
+ * Their newest hot reply and newest no in one thread, with when they wrote it (ms, 0 = none or not known). Explee's latest
+ * intent speaks for the newest reply. A no without a date counts as the newest word: better one call too few.
+ */
+function clearWords(messages: ExpleeMessage[], latest: string | null) {
+  const replies = messages.filter((m) => m.type === "reply" && !m.erased);
+  const newest = (match: (intent: string) => boolean, undated: number) => {
+    const all = match(latest ?? "") ? replies : replies.filter((m) => match(m.intent ?? ""));
+    const at = (m: ExpleeMessage) => Date.parse(m.ts ?? "") || undated;
+    const m = all.reduce<ExpleeMessage | null>((a, b) => (a && at(a) > at(b) ? a : b), null);
+    return { m, at: m ? at(m) : 0 };
+  };
+  const hot = newest((i) => i === HOT_INTENT, 0);
+  const no = newest((i) => NEGATIVE_INTENTS.has(i), Infinity);
+  return { hot: hot.m, hotAt: hot.at, no: no.m, noAt: no.at };
+}
+
 async function findPeter(tenantId: number): Promise<number | null> {
   const u = await db.user.findFirst({
     where: { tenantId, OR: PETER_EMAILS.map((e) => ({ email: { equals: e, mode: "insensitive" as const } })) },
@@ -116,8 +135,7 @@ export async function syncExplee(
           },
         });
       }
-      // On the hot list an auto-reply is only their last mail: they did answer before it.
-      if (t.erased || (intent && NOT_A_REPLY.has(intent) && !item.hot)) { res.skipped++; continue; }
+      if (t.erased) { res.skipped++; continue; }
       const negative = intent != null && NEGATIVE_INTENTS.has(intent);
       const lastInbound = [...t.messages].reverse().find((m) => m.type === "reply" && !m.erased)?.body_text ?? null;
       // Explee profiles rarely carry a phone; people write it in their reply (signature).
@@ -139,6 +157,17 @@ export async function syncExplee(
           orderBy: { createdAt: "desc" }, select,
         });
       }
+
+      const words = clearWords(t.messages, latest);
+      const saved = new Set((await db.interaction.findMany({
+        where: { tenantId, callId: { in: [words.hot, words.no].flatMap((m) => (m?.id ? [callIdOf(m.id)] : [])) } }, select: { callId: true },
+      })).map((i) => i.callId));
+      // News = no earlier sync saved this very mail. A mail without an id cannot be looked up: `other` answers for it.
+      const isNews = (m: ExpleeMessage | null, other: boolean) => (m?.id ? !saved.has(callIdOf(m.id)) : other);
+
+      // On the hot list an auto-reply is only their last mail: they did answer before it. And a new no under it still closes the lead we have.
+      const newNoUnder = lead != null && words.no != null && words.noAt >= words.hotAt && isNews(words.no, false);
+      if (intent && NOT_A_REPLY.has(intent) && !item.hot && !newNoUnder) { res.skipped++; continue; }
 
       let leadId: number;
       let companyId: number | null;
@@ -172,43 +201,46 @@ export async function syncExplee(
       const cf = ((current?.customFields as Record<string, unknown> | null) ?? {});
       const before = readExplee(cf);
       const whyHot = meta.whyHot ?? before.whyHot;
-      // Their newest clear word decides, by the time it was written; neutral mails do not. The hot list keeps its old entries,
-      // so being on it is no news after a no. After an unsubscribe a hot reply counts too: they asked for the call themselves,
-      // and the address stays suppressed. A stored no also outlives a hot reply the last sync had already seen.
-      const replies = t.messages.filter((m) => m.type === "reply");
-      const newest = (match: (m: ExpleeMessage) => boolean, undated: number) =>
-        Math.max(0, ...replies.filter(match).map((m) => Date.parse(m.ts ?? "") || undated));
-      const hotAt = newest((m) => m.intent === HOT_INTENT || latest === HOT_INTENT, 0);
-      const noAt = newest((m) => NEGATIVE_INTENTS.has(m.intent ?? ""), Infinity);
-      const lastSync = Date.parse(String((cf.explee as { syncedAt?: unknown } | undefined)?.syncedAt)) || 0;
-      const saidNo = latest !== HOT_INTENT && (negative || (noAt > 0 && hotAt <= noAt) || (before.saidNo && hotAt <= lastSync));
-      const hot = isHot({ intent: latest, hot: item.hot || replies.some((m) => m.intent === HOT_INTENT) || isHot(before), whyHot, saidNo });
-      // Before the write below, which ends the waiting.
+      // Their newest clear word decides, by the time it was written and in whichever campaign; neutral mails do not. The hot
+      // list keeps its old entries, so being on it is no news after a no, and neither is a hot reply an earlier sync saved.
+      // After an unsubscribe a hot reply counts too: they asked for the call themselves, and the address stays suppressed.
+      const hotAt = Math.max(words.hotAt, before.hotAt ?? 0);
+      const noAt = Math.max(words.noAt, before.noAt ?? 0);
+      const hotNews = isNews(words.hot, !isHot(before));
+      const newHotWord = hotNews && (latest === HOT_INTENT || words.hot != null);
+      const saidNo = (noAt > 0 ? hotAt <= noAt : negative) || (before.saidNo && !newHotWord);
+      const hot = isHot({ intent: latest, hot: item.hot || words.hot != null || isHot(before), whyHot, saidNo });
+      // Everything below comes before the two writes that remember this run: a run that fails here sees the same news again.
       if (!isNew && hot && !isHot(before)) await startHeldReply(tenantId, leadId, { userId: null, agentId: EXPLEE_APP });
-      if (hot && lead?.outcome === "lost") {
-        await reopenOnHotReply(tenantId, leadId, EXPLEE_APP, { hotAt, noAt, news: hotAt && lastSync ? hotAt > lastSync : !isHot(before) });
+      if (hot && lead?.outcome === "lost") await reopenOnHotReply(tenantId, leadId, EXPLEE_APP, { hotAt, noAt: before.noAt ? noAt : 0, news: hotNews });
+      // Only an open, unconverted lead is closed: a won customer answering a cold mail stays won. And only on a no that is
+      // news: an old one, read again by a full sync, must not close what a person opened or confirmed since.
+      const newNo = saidNo && (negative || words.no != null) && isNews(words.no, !before.saidNo);
+      const closes = isNew ? negative : newNo && lead?.outcome === "open" && !lead.convertedDealId;
+      if (closes) {
+        const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
+        if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);
       }
       await db.lead.updateMany({
         where: { id: leadId, tenantId },
-        data: { customFields: { ...cf, explee: { ...meta, intent: saidNo ? latest : intent, whyHot, hot, saidNo } } as Prisma.InputJsonValue },
+        data: {
+          customFields: {
+            ...cf,
+            explee: { ...meta, intent: saidNo ? latest : intent, whyHot, hot, saidNo, hotAt, noAt: Number.isFinite(noAt) ? noAt : (before.noAt ?? 0) },
+          } as Prisma.InputJsonValue,
+        },
       });
 
       const rows = t.messages.filter((m) => m.id && !m.erased).map((m) => ({
         tenantId, leadId, companyId, personId, userId: null,
         type: "email", direction: m.type === "reply" ? "inbound" : "outbound",
         notes: [m.subject, m.body_text].filter(Boolean).join("\n\n").slice(0, 20000) || null,
-        campaign: meta.campaignName, callId: `explee:${m.id}`, actorAgentId: EXPLEE_APP,
+        campaign: meta.campaignName, callId: callIdOf(m.id!), actorAgentId: EXPLEE_APP,
         occurredAt: m.ts ? new Date(m.ts) : new Date(),
       }));
       if (rows.length) res.messages += (await db.interaction.createMany({ data: rows, skipDuplicates: true })).count;
 
-      if (negative) {
-        // Only an open, unconverted lead is closed: a won customer answering a cold mail stays won.
-        if (isNew || (lead?.outcome === "open" && !lead.convertedDealId)) {
-          const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
-          if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);
-        }
-      } else if (isNew && hot) {
+      if (isNew && hot) {
         // Same internal effects as a manual lead: SLA call task, lead_created rules minus anything outbound.
         await startLeadLifecycle(tenantId, leadId);
         await runAutomations({
