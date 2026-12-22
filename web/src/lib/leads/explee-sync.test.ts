@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn().mockResolvedValue({ success: true, changed: true }) }));
 vi.mock("@/lib/leads/intake-notify", () => ({ sendAutoReply: vi.fn(), sendLeadPing: vi.fn() }));
 vi.mock("@/lib/leads/ingest", async (orig) => ({ ...(await orig<object>()), ingestLead: vi.fn() }));
@@ -27,7 +27,7 @@ vi.mock("@/lib/db", () => ({
 
 import { db } from "@/lib/db";
 import { runAutomations } from "@/lib/automations/engine";
-import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
+import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { changeLeadStatus } from "@/lib/leads/service";
 import { sendAutoReply, sendLeadPing } from "@/lib/leads/intake-notify";
 import { ingestLead } from "@/lib/leads/ingest";
@@ -224,6 +224,42 @@ describe("syncExplee", () => {
     const res = await syncExplee(1, fakeExplee().fetchImpl);
     expect(res).toMatchObject({ errors: 1 });
     expect(setTenantSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe("syncExplee: only a hot reply starts the call flow", () => {
+  const savedMeta = () => d.lead.updateMany.mock.calls.map((c) => c[0].data.customFields).find(Boolean).explee;
+  const existing = (explee: object) =>
+    d.lead.findFirst.mockResolvedValueOnce({ id: 501, companyId: 11, contact: { personId: 12 }, customFields: { explee }, outcome: "open", convertedDealId: null });
+
+  it.each(["email_changed", "recipient_gone", "question", "something_explee_adds_later"])("new reply with intent %s: saved with its thread, no call task, no automations, not closed", async (intent) => {
+    const res = await syncExplee(1, fakeExplee(intent).fetchImpl);
+    expect(res).toMatchObject({ created: 1, errors: 0 });
+    expect(d.interaction.createMany).toHaveBeenCalled();
+    expect(savedMeta()).toMatchObject({ intent, hot: false });
+    expect(startLeadLifecycle).not.toHaveBeenCalled();
+    expect(runAutomations).not.toHaveBeenCalled();
+    expect(changeLeadStatus).not.toHaveBeenCalled();
+  });
+
+  it.each(["out_of_office", "auto_reply", "bounce", "bounced"])("%s is still no lead at all", async (intent) => {
+    expect(await syncExplee(1, fakeExplee(intent).fetchImpl)).toMatchObject({ created: 0, skipped: 1 });
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it("a waiting lead that turns hot: its call starts, before the stored intent changes", async () => {
+    existing({ personId: "p1", intent: "email_changed" });
+    await syncExplee(1, fakeExplee("hot_lead").fetchImpl);
+    expect(startHeldReply).toHaveBeenCalledWith(1, 501, { userId: null, agentId: "explee" });
+    expect(vi.mocked(startHeldReply).mock.invocationCallOrder[0]).toBeLessThan(d.lead.updateMany.mock.invocationCallOrder[0]);
+    expect(savedMeta()).toMatchObject({ intent: "hot_lead", hot: true });
+  });
+
+  it.each([{ intent: "hot_lead" }, { intent: "question", hot: true }])("a lead that was hot once stays hot when the next reply is something else (%o)", async (before) => {
+    existing(before);
+    await syncExplee(1, fakeExplee("email_changed").fetchImpl);
+    expect(savedMeta()).toMatchObject({ intent: "email_changed", hot: true });
+    expect(startHeldReply).not.toHaveBeenCalled();
   });
 });
 

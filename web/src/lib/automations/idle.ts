@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { conditionsPass, buildCreateTaskData, auditRuleTask, runAutomationAction } from "./engine";
 import { getLeadExtras } from "@/lib/leads/board";
+import { findHeldReplies } from "@/lib/leads/reply-check";
 import type { AutomationEvent, CreateTaskActionConfig, TriggerConfig } from "./types";
 
 export interface IdleRunResult {
@@ -139,9 +140,11 @@ async function runLeadIdleRule(rule: Rule, now: Date): Promise<number> {
   if (!Number.isFinite(idleDays) || idleDays <= 0) return 0;
   const cutoff = new Date(now.getTime() - idleDays * 86_400_000);
 
+  // A reply nobody has checked yet is not a lead that went quiet.
+  const held = (await findHeldReplies(db, rule.tenantId)).map((h) => h.id);
   const leads = await db.lead.findMany({
     where: {
-      tenantId: rule.tenantId, outcome: "open", convertedDealId: null,
+      tenantId: rule.tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null,
       createdAt: { lte: cutoff },
       ...(tc.status ? { status: tc.status } : {}),
       firings: { none: { ruleId: rule.id } },

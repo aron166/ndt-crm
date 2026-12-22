@@ -2,6 +2,7 @@ import { budapestDay, isDayOnly } from "@/lib/day";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
+import { heldLeadIds } from "@/lib/leads/reply-check";
 import { answersFrom } from "@/lib/leads/qualification";
 import { firstPhone } from "@/lib/phone";
 import { fullName } from "@/lib/utils";
@@ -9,7 +10,7 @@ import { fullName } from "@/lib/utils";
 const TENANT_ID = 1;
 const QUEUE_LIMIT = 200;
 
-export type GroupKey = "overdue" | "today" | "tomorrow" | "later" | "none";
+export type GroupKey = "overdue" | "today" | "tomorrow" | "later" | "none" | "check";
 
 export interface QueueRow {
   id: number;
@@ -23,13 +24,16 @@ export interface QueueRow {
   nextAction: string | null;
   nextDue: Date | null;
   status: string | null;
+  /** The reply waits for a check: listed, but nobody is to call yet. */
+  held?: true;
 }
 
 // PROPOSAL copy
 export const GROUP_LABEL: Record<GroupKey, string> = {
   overdue: "Késésben", today: "Ma", tomorrow: "Holnap", later: "Később", none: "Nincs határidő",
+  check: "Ellenőrzésre vár",
 };
-const ORDER: GroupKey[] = ["overdue", "today", "tomorrow", "later", "none"];
+const ORDER: GroupKey[] = ["overdue", "today", "tomorrow", "later", "none", "check"];
 
 export { budapestDay, isDayOnly };
 
@@ -46,12 +50,12 @@ export function groupKey(nextDue: Date | null, now: Date): GroupKey {
 }
 
 /** Pure: rows (already sorted) -> non-empty groups in urgency order. */
-export function groupQueue<T extends { nextDue: Date | null }>(
+export function groupQueue<T extends { nextDue: Date | null; held?: true }>(
   rows: T[], now: Date,
 ): { key: GroupKey; label: string; rows: T[] }[] {
   const by = new Map<GroupKey, T[]>();
   for (const r of rows) {
-    const k = groupKey(r.nextDue, now);
+    const k = r.held ? "check" : groupKey(r.nextDue, now);
     const arr = by.get(k);
     if (arr) arr.push(r); else by.set(k, [r]);
   }
@@ -96,15 +100,16 @@ export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELEC
   };
 }
 
-/** Also served as GET /api/leads/queue (app key), which passes the key's tenant. */
-export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT): Promise<QueueRow[]> {
+/** Also served as GET /api/leads/queue (app key), which passes the key's tenant and wants only who to call (`callsOnly`). */
+export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT, callsOnly = false): Promise<QueueRow[]> {
+  const held = await heldLeadIds(tenantId);
   const leads = await db.lead.findMany({
-    where: queueWhere(assignedToId, tenantId),
+    where: { ...queueWhere(assignedToId, tenantId), ...(callsOnly ? { id: { notIn: held } } : {}) },
     select: QUEUE_SELECT,
     orderBy: [{ nextDue: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     take: limit,
   });
-  return leads.map(toQueueRow);
+  return leads.map((l) => (held.includes(l.id) ? { ...toQueueRow(l), held: true } : toQueueRow(l)));
 }
 
 export async function getFooterCounts() {

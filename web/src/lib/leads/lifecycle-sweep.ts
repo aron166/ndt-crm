@@ -1,10 +1,15 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { runAutomations } from "@/lib/automations/engine";
+import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { reportError } from "@/lib/report-error";
 import { resolveDemoHost } from "@/lib/booking/queries";
 import { getLeadTransitions } from "./queries";
+import { findHeldReplies } from "./reply-check";
 import { LIFECYCLE_TASK_TAG, writeLeadTransition } from "./service";
 import {
-  CLOSED_STAGES, buildDigest, findTransition, planTransition, slaDeadline,
+  CLOSED_STAGES, REPLY_CONFIRMED_EVENT, buildDigest, findTransition, planTransition, slaDeadline,
   type Digest, type DigestLead,
 } from "./lifecycle";
 
@@ -32,6 +37,30 @@ function who(l: SweepLead): string {
   return p ? `${p.lastName} ${p.firstName}`.trim() : l.company?.name ?? `Lead #${l.id}`;
 }
 
+const FIRST_CALL = "Első hívás (SLA)";
+
+/** The first call of a new lead: owner, next step, deadline, history row, call task. */
+async function openFirstCall(
+  tx: Prisma.TransactionClient, tenantId: number,
+  lead: Prisma.LeadGetPayload<{ select: typeof SWEEP_SELECT }>,
+  o: { ownerId: number | null; due: Date; enteredAt: Date; now: Date; event: string; fromStatus: string | null; userId?: number | null; agentId?: string },
+): Promise<void> {
+  await tx.lead.updateMany({
+    where: { id: lead.id, tenantId },
+    data: { assignedToId: o.ownerId, nextAction: FIRST_CALL, nextDue: o.due, statusEnteredAt: o.enteredAt },
+  });
+  await tx.leadStatusHistory.create({
+    data: { tenantId, leadId: lead.id, fromStatus: o.fromStatus, toStatus: "new", event: o.event, actorUserId: o.userId ?? null, actorAgentId: o.agentId ?? null, at: o.now },
+  });
+  await tx.task.create({
+    data: {
+      tenantId, leadId: lead.id, companyId: lead.companyId, personId: lead.contact?.personId ?? null,
+      assignedToId: o.ownerId, title: `${FIRST_CALL}: ${who(lead)}`, type: "call", category: "revenue_generating",
+      status: "created", dueDate: o.due, setMembership: [LIFECYCLE_TASK_TAG],
+    },
+  });
+}
+
 /**
  * The SLA timer (spec 4, row 1), run right after a lead is created (post-commit,
  * like the lead_created automations). Owner defaults to Péter (demoHosts.peter),
@@ -44,26 +73,64 @@ export async function startLeadLifecycle(tenantId: number, leadId: number, now: 
     if (!lead || lead.status !== "new" || lead.nextDue) return;
     const ownerId = lead.assignedToId ?? (await resolveDemoHost(tenantId, "peter"));
     const due = slaDeadline(lead.createdAt);
-    const title = "Első hívás (SLA)";
-    await db.$transaction(async (tx) => {
-      await tx.lead.updateMany({
-        where: { id: leadId, tenantId },
-        data: { assignedToId: ownerId, nextAction: title, nextDue: due, statusEnteredAt: lead.statusEnteredAt ?? lead.createdAt },
-      });
-      await tx.leadStatusHistory.create({
-        data: { tenantId, leadId, fromStatus: null, toStatus: "new", event: "lead_created", at: now },
-      });
-      await tx.task.create({
-        data: {
-          tenantId, leadId, companyId: lead.companyId, personId: lead.contact?.personId ?? null,
-          assignedToId: ownerId, title: `${title}: ${who(lead)}`, type: "call", category: "revenue_generating",
-          status: "created", dueDate: due, setMembership: [LIFECYCLE_TASK_TAG],
-        },
-      });
-    });
+    await db.$transaction((tx) => openFirstCall(tx, tenantId, lead, {
+      ownerId, due, enteredAt: lead.statusEnteredAt ?? lead.createdAt, now, event: "lead_created", fromStatus: null,
+    }));
   } catch (err) {
     reportError("leads.startLeadLifecycle", err, { leadId });
   }
+}
+
+/** Row lock, then "does it still wait?": two clicks, or a click and the sync, cannot both decide. */
+export async function lockHeldReply(tx: Prisma.TransactionClient, tenantId: number, leadId: number) {
+  await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
+  return (await findHeldReplies(tx, tenantId, leadId))[0] ?? null;
+}
+
+/**
+ * A reply that waited for a check is a lead: the normal new-lead flow starts now, with the deadline counted from now.
+ * Returns null when it does not wait (any more). Leads from before the check already ran the lead_created rules and may
+ * hold late call tasks: those are replaced by one and the rules do not run twice.
+ */
+export async function startHeldReply(
+  tenantId: number, leadId: number, by: { userId: number | null; agentId?: string }, now: Date = new Date(),
+): Promise<{ due: Date } | null> {
+  const defaultOwner = await resolveDemoHost(tenantId, "peter");
+  const due = slaDeadline(now);
+  const done = await db.$transaction(async (tx) => {
+    if (!(await lockHeldReply(tx, tenantId, leadId))) return null;
+    const lead = await tx.lead.findFirst({
+      where: { id: leadId, tenantId },
+      select: { ...SWEEP_SELECT, source: true, sourceApp: true, channel: true, campaign: true, serviceInterest: true, message: true, tier: true },
+    });
+    if (!lead) return null;
+    const started = await tx.leadStatusHistory.count({ where: { tenantId, leadId, event: "lead_created" } });
+    await tx.task.updateMany({
+      // Every open call, the one a lead_created rule made too: a call a person agreed would have ended the waiting.
+      where: { tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] } },
+      data: { status: "cancelled" },
+    });
+    await openFirstCall(tx, tenantId, lead, {
+      ownerId: lead.assignedToId ?? defaultOwner, due, enteredAt: now, now, event: REPLY_CONFIRMED_EVENT, fromStatus: "new", ...by,
+    });
+    return { lead, first: started === 0 };
+  });
+  if (!done) return null;
+  const { lead } = done;
+  audit("lead", leadId, "update", { nextAction: lead.nextAction }, { nextAction: FIRST_CALL, event: REPLY_CONFIRMED_EVENT },
+    { tenantId, actor: by.userId != null ? "user" : "agent", actorAgentId: by.agentId });
+  if (done.first) {
+    const company = lead.company?.name ?? null;
+    await runAutomations({
+      type: "lead_created", tenantId, leadId, companyId: lead.companyId, personId: lead.contact?.personId ?? null, companyName: company,
+      skipActionTypes: OUTBOUND_ACTION_TYPES,
+      fields: {
+        company, source: lead.source, channel: lead.channel, campaign: lead.campaign,
+        serviceInterest: lead.serviceInterest, message: lead.message, sourceApp: lead.sourceApp, tier: lead.tier,
+      },
+    });
+  }
+  return { due };
 }
 
 export interface SweepResult {
@@ -87,8 +154,10 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
 
   // 1. SLA missed on new leads.
   // A new lead with no timer (intake hook failed, or pre-W2) counts from its SLA deadline.
+  // A reply that waits for a check has no call to be late with.
+  const held = (await findHeldReplies(db, tenantId)).map((h) => h.id);
   const late = (await db.lead.findMany({
-    where: { tenantId, status: "new", outcome: "open", convertedDealId: null, OR: [{ nextDue: { lt: now } }, { nextDue: null }] },
+    where: { tenantId, id: { notIn: held }, status: "new", outcome: "open", convertedDealId: null, OR: [{ nextDue: { lt: now } }, { nextDue: null }] },
     select: SWEEP_SELECT,
   })).filter((l) => l.nextDue != null || slaDeadline(l.createdAt).getTime() < now.getTime());
   for (const lead of late) {
@@ -152,8 +221,9 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
  * next action. Returned as data + text; the Telegram send is a separate lane.
  */
 export async function getDailyDigest(tenantId: number, now: Date = new Date()): Promise<Digest> {
+  const held = (await findHeldReplies(db, tenantId)).map((h) => h.id);
   const rows = await db.lead.findMany({
-    where: { tenantId, outcome: "open", convertedDealId: null, status: { notIn: [...CLOSED_STAGES] } },
+    where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, status: { notIn: [...CLOSED_STAGES] } },
     select: { ...SWEEP_SELECT, assignedTo: { select: { name: true } } },
     orderBy: { nextDue: { sort: "asc", nulls: "first" } },
     take: 500,

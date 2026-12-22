@@ -1,0 +1,76 @@
+import { cache } from "react";
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
+import type { LostReason } from "./lifecycle";
+
+// Replies that wait for a check (Áron 2026-12-22): Explee also reports "he no longer works here" as a reply.
+// Only "hot_lead" goes straight to the call list; any other reply is a lead a person has to look at first.
+// Waiting is DERIVED, not stored: an untouched Explee lead whose reply was never hot. The decision is a
+// lead_status_history row (or the lost close), which the sync never writes over, so it cannot be undone by a sync.
+
+export const HOT_INTENT = "hot_lead";
+/** History the system writes by itself. Any other event means somebody already worked on the lead. */
+const SYSTEM_EVENTS = ["lead_created", "sla_missed"];
+
+type Client = Pick<Prisma.TransactionClient, "lead">;
+export interface HeldReply { id: number; assignedToId: number | null; intent: string | null }
+
+function readExplee(customFields: unknown): { intent: string | null; hot: boolean } {
+  const e = (customFields as { explee?: { intent?: unknown; hot?: unknown } } | null)?.explee;
+  const intent = typeof e?.intent === "string" ? e.intent : null;
+  return { intent, hot: intent === HOT_INTENT || e?.hot === true };
+}
+
+/** Once hot, always a lead: a later "new address" reply must not take it off the call list. */
+export const wasHot = (customFields: unknown): boolean => readExplee(customFields).hot;
+
+/** Uncached, for a check inside a transaction (`leadId`) or a job. */
+export async function findHeldReplies(client: Client, tenantId: number, leadId?: number): Promise<HeldReply[]> {
+  const rows = await client.lead.findMany({
+    where: {
+      tenantId, ...(leadId != null ? { id: leadId } : {}),
+      sourceApp: "explee", status: "new", outcome: "open", convertedDealId: null, attempts: 0,
+      statusHistory: { none: { event: { notIn: SYSTEM_EVENTS } } },
+      interactions: { none: { type: "call" } },
+      tasks: { none: { OR: [{ type: "meeting" }, { type: "call", status: "done" }, { setMembership: { has: CALLBACK_TAG } }] } },
+    },
+    select: { id: true, assignedToId: true, customFields: true },
+    orderBy: { id: "desc" },
+  });
+  // The intent is read here, not in SQL: a missing JSON key is NULL there, and NOT (NULL) would lose the lead from both lists.
+  return rows.flatMap((r) => {
+    const { intent, hot } = readExplee(r.customFields);
+    return hot ? [] : [{ id: r.id, assignedToId: r.assignedToId, intent }];
+  });
+}
+
+/** One read per page render, however many lists on it ask. */
+export const heldReplies = cache((tenantId: number) => findHeldReplies(db, tenantId));
+export const heldLeadIds = async (tenantId: number): Promise<number[]> => (await heldReplies(tenantId)).map((h) => h.id);
+
+/** Every task except the calls of leads that wait for a check. Use inside AND: it is an OR. */
+export function notHeldCall(held: number[]): Prisma.TaskWhereInput {
+  // Spelled out for NULLs: NOT IN alone drops tasks with no lead or no type.
+  return held.length === 0 ? {} : { OR: [{ leadId: null }, { leadId: { notIn: held } }, { type: null }, { type: { not: "call" } }] };
+}
+
+/** "It is not a lead": the closing reason that fits what they wrote. */
+export const dismissReason = (intent: string | null): LostReason =>
+  intent === "recipient_gone" || intent === "email_changed" ? "invalid_contact" : "unqualified";
+
+const QUOTE_START =
+  /^(?:>|-{3,}|_{3,}|On .{5,200}(?:\n.{0,100})?wrote:|.*(?:írta:|ezt írta|wrote:|Eredeti üzenet|Original Message)|(?:From|Feladó): ).*$/m;
+
+/** What the person wrote, without the quoted mail under it (which is ours, with our own phone number). */
+export const ownText = (body: string): string => body.replace(/\r\n/g, "\n").split(QUOTE_START)[0].trim();
+
+const REPLY_MAX = 600;
+/** For the screen. Notes are "subject, blank line, body": a "Re:" subject says nothing, so it goes. */
+export function replyText(notes: string | null | undefined): string | null {
+  const body = (notes ?? "").replace(/\r\n/g, "\n").replace(/^(?:re|aw|vá|válasz|fwd?)\s*:.*(?:\n+|$)/i, "").trim();
+  // Written under the quote instead of above it: better the whole mail than nothing.
+  const text = (ownText(body) || body).replace(/\n{3,}/g, "\n\n");
+  if (!text) return null;
+  return text.length <= REPLY_MAX ? text : `${text.slice(0, REPLY_MAX).trimEnd()}…`;
+}

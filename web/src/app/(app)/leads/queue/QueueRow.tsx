@@ -34,7 +34,7 @@ export function QueueRow({ row, group, now, stageLabel }: { row: Row; group: Gro
       </div>
       <div className={s.cell}>
         {/* PROPOSAL copy */}
-        <span className={s.strong}>{row.nextAction || "Nincs megadott következő lépés"}</span>
+        <span className={s.strong}>{row.held ? "Ellenőrzésre vár" : row.nextAction || "Nincs megadott következő lépés"}</span>
         <div className={s.meta}>
           {stageLabel && <span className={s.muted}>{stageLabel}</span>}
           {row.attempts > 0 && (
@@ -46,14 +46,14 @@ export function QueueRow({ row, group, now, stageLabel }: { row: Row; group: Gro
         </div>
       </div>
       <div className={s.cell}>
-        {row.nextDue && time ? (
+        {row.nextDue && time && !row.held ? (
           <>
             <span className={s.time}>{time}</span>
             <span className={s.muted}>{relDay(row.nextDue, now)}</span>
           </>
         ) : <span className={s.muted}>-</span>}
       </div>
-      <CallButton id={row.id} name={row.name} phone={row.phone} primary={group === "overdue"} />
+      <CallButton id={row.id} name={row.name} phone={row.held ? null : row.phone} primary={group === "overdue"} />
     </div>
   );
 }

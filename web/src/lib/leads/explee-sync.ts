@@ -4,7 +4,8 @@ import { reportError } from "@/lib/report-error";
 import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { setTenantSettings } from "@/lib/tenant-settings";
-import { startLeadLifecycle } from "./lifecycle-sweep";
+import { startHeldReply, startLeadLifecycle } from "./lifecycle-sweep";
+import { HOT_INTENT, ownText, wasHot } from "./reply-check";
 import { changeLeadStatus, type LeadCtx } from "./service";
 import { ingestLead, appThreadKey } from "./ingest";
 import { leadIntakeSchema } from "./schema";
@@ -16,7 +17,8 @@ import {
 // Explee replies into the CRM (Áron 2026-12-15: everyone who replied, owner Péter).
 // Reads Explee only; writes leads, interactions and suppressions here. Nothing is sent
 // to anyone: outbound automations are skipped as in createLead, negative replies are
-// closed as lost so nobody calls them by mistake.
+// closed as lost so nobody calls them by mistake, and only a hot reply gets a call task:
+// any other one waits for a person to check it (reply-check.ts).
 
 export const EXPLEE_APP = "explee";
 export const EXPLEE_FIRST_SINCE = "2026-11-30T00:00:00.000Z";
@@ -47,8 +49,7 @@ async function findPeter(tenantId: number): Promise<number | null> {
 export function phoneFromReplies(messages: ExpleeMessage[]): string | null {
   for (const m of [...messages].reverse()) {
     if (m.type !== "reply" || m.erased || !m.body_text) continue;
-    const own = m.body_text.split(/^(?:>|-{3,}|_{3,}|.*(?:írta:|wrote:|Eredeti üzenet|Original Message)).*$/m)[0];
-    const hit = /(?:\+36|\b06)[\s\-/().]*\d{1,2}[\s\-/().]*\d{3}[\s\-/().]*\d{3,4}\b/.exec(own);
+    const hit = /(?:\+36|\b06)[\s\-/().]*\d{1,2}[\s\-/().]*\d{3}[\s\-/().]*\d{3,4}\b/.exec(ownText(m.body_text));
     if (hit) return hit[0].replace(/\s+/g, " ").trim();
   }
   return null;
@@ -81,7 +82,7 @@ export async function syncExplee(
   const todo = new Map<string, { campaignId: number; personId: string; whyHot: string | null; intent: string | null }>();
   for (const h of hot) {
     if (h.erased || !h.person_id) continue;
-    todo.set(idemKey(h.campaign_id, h.person_id), { campaignId: h.campaign_id, personId: h.person_id, whyHot: h.why_hot ?? null, intent: "hot_lead" });
+    todo.set(idemKey(h.campaign_id, h.person_id), { campaignId: h.campaign_id, personId: h.person_id, whyHot: h.why_hot ?? null, intent: HOT_INTENT });
   }
   for (const c of inbox) {
     if (c.erased || !c.person_id || c.campaign_id == null || !(c.reply_count ?? 0)) continue;
@@ -111,7 +112,7 @@ export async function syncExplee(
       const phone = p.phone?.trim() || phoneFromReplies(t.messages);
       const meta = {
         personId: item.personId, campaignId: item.campaignId, campaignName: campaignName.get(item.campaignId) ?? null,
-        intent, whyHot: item.whyHot ?? (intent === "hot_lead" ? lastInbound : null),
+        intent, whyHot: item.whyHot ?? (intent === HOT_INTENT ? lastInbound : null),
         jobTitle: p.job_title ?? null, domain: p.company_domain ?? null, linkedin: p.linkedin_url ?? null,
         country: p.country ?? null, syncedAt: startedAt,
       };
@@ -157,9 +158,12 @@ export async function syncExplee(
       // A new lead already carries ingest's contact snapshot in customFields: merge onto it.
       const current = lead ?? (await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { customFields: true } }));
       const cf = ((current?.customFields as Record<string, unknown> | null) ?? {});
+      // It waited for a check and now they are interested: the call starts. Before the write below, which ends the waiting.
+      if (!isNew && intent === HOT_INTENT) await startHeldReply(tenantId, leadId, { userId: null, agentId: EXPLEE_APP });
+      const hot = intent === HOT_INTENT || wasHot(cf);
       await db.lead.updateMany({
         where: { id: leadId, tenantId },
-        data: { customFields: { ...cf, explee: meta } as Prisma.InputJsonValue },
+        data: { customFields: { ...cf, explee: { ...meta, hot } } as Prisma.InputJsonValue },
       });
 
       const rows = t.messages.filter((m) => m.id && !m.erased).map((m) => ({
@@ -185,7 +189,7 @@ export async function syncExplee(
           const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
           if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);
         }
-      } else if (isNew) {
+      } else if (isNew && intent === HOT_INTENT) {
         // Same internal effects as a manual lead: SLA call task, lead_created rules minus anything outbound.
         await startLeadLifecycle(tenantId, leadId);
         await runAutomations({

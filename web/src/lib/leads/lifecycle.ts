@@ -61,6 +61,9 @@ export function matchLostReason(text: string | null | undefined): LostReason | n
 /** Only "Egyéb" needs a note (Péter's list). */
 export const LOST_REASONS_NEEDING_NOTE: readonly LostReason[] = ["other"];
 
+/** lead_status_history event: a reply that waited for a check is a lead (a person said so, or a later hot reply did). */
+export const REPLY_CONFIRMED_EVENT = "reply_confirmed";
+
 export const RECALL_REASONS = ["timing", "budget_cycle", "no_decision", "unreachable", "no_show"] as const;
 export type RecallReason = (typeof RECALL_REASONS)[number];
 /** PROPOSAL labels. */

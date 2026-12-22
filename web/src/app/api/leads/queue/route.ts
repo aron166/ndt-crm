@@ -10,7 +10,7 @@ const querySchema = z.object({
 
 /**
  * GET /api/leads/queue?limit=&assigned_to= (app key): the hívólista, in the CRM's own
- * order (next_due ascending, no due date last, then oldest), each row with its group.
+ * order, without replies that still wait for a check (next_due ascending, no due date last, then oldest), each row with its group.
  */
 export async function GET(request: Request) {
   const auth = await leadApiCtx(request);
@@ -19,6 +19,6 @@ export async function GET(request: Request) {
   const q = querySchema.safeParse(raw);
   if (!q.success) return json({ error: "Validation failed", details: q.error.flatten() }, 400);
   const now = new Date();
-  const rows = await getQueueRows(q.data.assigned_to ?? null, auth.ctx.tenantId, q.data.limit);
+  const rows = await getQueueRows(q.data.assigned_to ?? null, auth.ctx.tenantId, q.data.limit, true);
   return json({ ok: true, items: serializeDates(rows.map((r) => ({ ...r, group: groupKey(r.nextDue, now) }))) });
 }

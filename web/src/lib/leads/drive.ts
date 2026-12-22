@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { TIERS } from "./tier";
 import { openCallTaskWhere } from "./board";
+import { heldLeadIds } from "./reply-check";
 import { readDossier } from "@/lib/enrichment/dossier";
 
 // The /drive queue: which lead to call next, in the car, one screen.
@@ -50,6 +51,7 @@ export async function getDriveQueue(tenantId: number, limit = 25): Promise<Drive
 
   const leadWhere = {
     tenantId,
+    id: { notIn: await heldLeadIds(tenantId) },
     outcome: "open",
     convertedDealId: null,
     // company is a nullable relation — an inner-join-shaped filter here would
