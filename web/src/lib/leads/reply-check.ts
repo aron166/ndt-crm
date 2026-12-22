@@ -20,18 +20,22 @@ export interface HeldReply { id: number; assignedToId: number | null; intent: st
 
 /**
  * The one rule for "hot", for the sync and for every list. `hot` = Explee's hot list has them, or an earlier sync found
- * them hot: once hot, always a lead, so a later "new address" mail does not take them off the call list. Only a no does.
+ * them hot: once hot, always a lead, so a later "new address" mail does not take them off the call list. Only a no does,
+ * and after a no (`saidNo`, kept through every later neutral mail) only a new hot reply counts, not the old signs.
  */
-export const isHot = (e: { intent: string | null; hot: boolean; whyHot: string | null }): boolean =>
-  !NEGATIVE_INTENTS.has(e.intent ?? "") && (e.intent === HOT_INTENT || e.hot || Boolean(e.whyHot?.trim()));
+export const isHot = (e: ExpleeState): boolean => e.intent === HOT_INTENT || (!e.saidNo && (e.hot || Boolean(e.whyHot?.trim())));
+
+export interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean }
 
 /** What the last sync saved on the lead. */
-export function readExplee(customFields: unknown): { intent: string | null; hot: boolean; whyHot: string | null } {
-  const e = (customFields as { explee?: { intent?: unknown; hot?: unknown; whyHot?: unknown } } | null)?.explee;
+export function readExplee(customFields: unknown): ExpleeState {
+  const e = (customFields as { explee?: { [k in keyof ExpleeState]?: unknown } } | null)?.explee;
+  const intent = typeof e?.intent === "string" ? e.intent : null;
   return {
-    intent: typeof e?.intent === "string" ? e.intent : null,
+    intent,
     hot: e?.hot === true,
     whyHot: typeof e?.whyHot === "string" ? e.whyHot : null,
+    saidNo: e?.saidNo === true || NEGATIVE_INTENTS.has(intent ?? ""),
   };
 }
 
@@ -45,7 +49,9 @@ export async function findHeldReplies(client: Client, tenantId: number, leadId?:
       interactions: { none: { type: "call" } },
       tasks: { none: { OR: [{ type: "meeting" }, { type: "call", status: "done" }, { setMembership: { has: CALLBACK_TAG } }] } },
     },
-    select: { id: true, assignedToId: true, customFields: true, companyId: true, createdAt: true, contact: { select: { personId: true } } },
+    select: { id: true, assignedToId: true, customFields: true, companyId: true, createdAt: true, contact: { select: { personId: true } },
+      statusHistory: { where: { event: "lead_created" }, select: { id: true }, take: 1 },
+    },
     orderBy: { id: "desc" },
   });
   // The intent is read here, not in SQL: a missing JSON key is NULL there, and NOT (NULL) would lose the lead from both lists.
@@ -55,25 +61,28 @@ export async function findHeldReplies(client: Client, tenantId: number, leadId?:
   return waiting.filter((r) => !touched.has(r.id)).map((r) => ({ id: r.id, assignedToId: r.assignedToId, intent: readExplee(r.customFields).intent }));
 }
 
-type Waiting = { id: number; companyId: number | null; createdAt: Date; contact: { personId: number | null } | null };
+type Waiting = { id: number; companyId: number | null; createdAt: Date; contact: { personId: number | null } | null; statusHistory: { id: number }[] };
 
 /** Work by a person that leaves no mark on the lead itself: a call logged on their company or person page, or an edited call task. */
 async function workedOn(client: Client, tenantId: number, leads: Waiting[]): Promise<Set<number>> {
   const ids = (xs: (number | null | undefined)[]) => [...new Set(xs.filter((x): x is number => x != null))];
   // The form saves whole minutes: a call logged in the minute the lead came in still counts.
   const since = (l: Waiting) => Math.floor(l.createdAt.getTime() / 60_000) * 60_000;
+  // A company call may be about anybody there. It counts only for a lead whose first call was already set up: a new reply
+  // has none, so ending its waiting would leave nothing but a late alarm.
+  const companyOf = (l: Waiting) => (l.statusHistory.length > 0 ? l.companyId : null);
   const calls = await client.interaction.findMany({
     where: {
       // A call logged on another lead of the same company is about that one.
       tenantId, type: "call", userId: { not: null }, leadId: null,
       occurredAt: { gte: new Date(Math.min(...leads.map(since))) },
-      OR: [{ companyId: { in: ids(leads.map((l) => l.companyId)) } }, { personId: { in: ids(leads.map((l) => l.contact?.personId)) } }],
+      OR: [{ companyId: { in: ids(leads.map(companyOf)) } }, { personId: { in: ids(leads.map((l) => l.contact?.personId)) } }],
     },
     select: { companyId: true, personId: true, occurredAt: true },
   });
   const touched = new Set(leads.filter((l) => calls.some((c) =>
     c.occurredAt.getTime() >= since(l)
-    && ((c.companyId != null && c.companyId === l.companyId) || (c.personId != null && c.personId === l.contact?.personId)),
+    && ((c.companyId != null && c.companyId === companyOf(l)) || (c.personId != null && c.personId === l.contact?.personId)),
   )).map((l) => l.id));
 
   const tasks = await client.task.findMany({

@@ -184,7 +184,7 @@ describe("lead_idle", () => {
   };
   const now = new Date("2026-09-10T07:00:00.000Z");
   const rule = { id: 3, tenantId: 1, triggerType: "lead_idle", isActive: true, triggerConfig: { idleDays: 3 }, conditions: null, actionType: "create_task", actionConfig: { titleTemplate: "Kövesd: {company}" } };
-  const lead = { id: 42, status: "call_1", outcome: "open", channel: null, source: null, serviceInterest: null, companyId: 10, createdAt: new Date("2026-09-01T00:00:00Z"), estimatedValue: null, company: { name: "Acme" }, contact: { personId: 20 } };
+  const lead = { id: 42, status: "call_1", outcome: "open", channel: null, source: null, serviceInterest: null, companyId: 10, createdAt: new Date("2026-09-01T00:00:00Z"), estimatedValue: null, company: { name: "Acme" }, contact: { personId: 20 }, statusHistory: [] };
 
   beforeEach(() => {
     vi.clearAllMocks();

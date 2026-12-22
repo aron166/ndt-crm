@@ -105,8 +105,8 @@ describe("leads by stage (retargeting, nurture)", () => {
     d.interaction.findMany.mockResolvedValue([]);
     d.task.findMany.mockResolvedValue([]);
     d.lead.findMany.mockResolvedValue([
-      { id: 30, createdAt: new Date(), companyId: 7, contact: { personId: 8, phone: "+361", email: null, person: { phone: null, email: null } }, company: { city: "Budapest" } },
-      { id: 31, createdAt: new Date(), companyId: 9, contact: null, company: { city: null } },
+      { id: 30, createdAt: new Date(), statusHistory: [], companyId: 7, contact: { personId: 8, phone: "+361", email: null, person: { phone: null, email: null } }, company: { city: "Budapest" } },
+      { id: 31, createdAt: new Date(), statusHistory: [], companyId: 9, contact: null, company: { city: null } },
     ]);
     d.campaignMember.findMany.mockResolvedValue([{ companyId: 9 }]);
     const dry = await loadLeadAudience(SESSION, "bp", { dry_run: true, batch: "lb1" });

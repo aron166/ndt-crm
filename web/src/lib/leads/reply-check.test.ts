@@ -7,14 +7,14 @@ import { dismissReason, findHeldReplies, notHeldCall, replyText } from "./reply-
 
 describe("findHeldReplies", () => {
   it("keeps every reply that was never hot, also one with an unknown or missing intent", async () => {
-    const row = (id: number, customFields: unknown) => ({ id, assignedToId: 7, customFields, companyId: null, contact: null, createdAt: new Date() });
+    const row = (id: number, customFields: unknown) => ({ id, assignedToId: 7, customFields, companyId: null, contact: null, createdAt: new Date(), statusHistory: [] });
     const findMany = vi.fn().mockResolvedValue([
       row(1, { explee: { intent: "email_changed" } }), row(2, { explee: { intent: "hot_lead" } }), row(3, { explee: { intent: null } }),
       row(4, null), row(5, { explee: { intent: "recipient_gone", hot: true } }), row(6, { explee: { intent: "new_word" } }),
-      row(7, { explee: { intent: "email_changed", whyHot: "Érdekel" } }), row(8, { explee: { intent: "email_changed", whyHot: " " } }),
+      row(7, { explee: { intent: "email_changed", whyHot: "Érdekel" } }), row(8, { explee: { intent: "email_changed", whyHot: " " } }), row(9, { explee: { intent: "question", whyHot: "Érdekel", saidNo: true } }),
     ]);
     const held = await findHeldReplies({ lead: { findMany }, interaction: { findMany: async () => [] }, task: { findMany: async () => [] }, auditLog: { findMany: async () => [] } } as never, 3, 9);
-    expect(held.map((h) => [h.id, h.intent])).toEqual([[1, "email_changed"], [3, null], [4, null], [6, "new_word"], [8, "email_changed"]]);
+    expect(held.map((h) => [h.id, h.intent])).toEqual([[1, "email_changed"], [3, null], [4, null], [6, "new_word"], [8, "email_changed"], [9, "question"]]);
     expect(findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 3, id: 9, sourceApp: "explee" });
   });
 });

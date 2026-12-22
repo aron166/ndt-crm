@@ -80,7 +80,7 @@ export async function syncExplee(
   const todo = new Map<string, { campaignId: number; personId: string; whyHot: string | null; intent: string | null; hot: boolean }>();
   for (const h of hot) {
     if (h.erased || !h.person_id) continue;
-    todo.set(idemKey(h.campaign_id, h.person_id), { campaignId: h.campaign_id, personId: h.person_id, whyHot: h.why_hot ?? null, intent: HOT_INTENT, hot: true });
+    todo.set(idemKey(h.campaign_id, h.person_id), { campaignId: h.campaign_id, personId: h.person_id, whyHot: h.why_hot ?? null, intent: null, hot: true });
   }
   for (const c of inbox) {
     if (c.erased || !c.person_id || c.campaign_id == null || !(c.reply_count ?? 0)) continue;
@@ -100,7 +100,8 @@ export async function syncExplee(
       const t = await client.get<ExpleeThread>(`/autogtm/campaigns/${item.campaignId}/inbox/${encodeURIComponent(item.personId)}`)
         .catch((e) => { if (e instanceof ExpleeError && (e.status === 404 || e.status === 410)) return null; throw e; });
       if (!t) { res.skipped++; continue; }
-      const intent = t.latest_intent ?? item.intent;
+      const latest = t.latest_intent ?? item.intent;
+      const intent = latest ?? (item.hot ? HOT_INTENT : null);
       // On the hot list an auto-reply is only their last mail: they did answer before it.
       if (t.erased || (intent && NOT_A_REPLY.has(intent) && !item.hot)) { res.skipped++; continue; }
       const p = t.lead ?? {};
@@ -159,7 +160,10 @@ export async function syncExplee(
       const cf = ((current?.customFields as Record<string, unknown> | null) ?? {});
       const before = readExplee(cf);
       const whyHot = meta.whyHot ?? before.whyHot;
-      const hot = isHot({ intent, hot: item.hot || isHot(before), whyHot });
+      // A no counts until they really write a hot mail: the hot list keeps its old entries, so being on it is no news.
+      const lastClear = [...t.messages].reverse().find((m) => m.type === "reply" && (m.intent === HOT_INTENT || NEGATIVE_INTENTS.has(m.intent ?? "")))?.intent;
+      const saidNo = latest !== HOT_INTENT && (negative || before.saidNo || NEGATIVE_INTENTS.has(lastClear ?? ""));
+      const hot = isHot({ intent: latest, hot: item.hot || isHot(before), whyHot, saidNo });
       // Not hot at the last run, so this is news, also to a "Nem lead" said since: the hot list keeps its old entries for good.
       if (!isNew && hot && !isHot(before)) {
         // Before the write below, which ends the waiting.
@@ -168,7 +172,7 @@ export async function syncExplee(
       }
       await db.lead.updateMany({
         where: { id: leadId, tenantId },
-        data: { customFields: { ...cf, explee: { ...meta, whyHot, hot } } as Prisma.InputJsonValue },
+        data: { customFields: { ...cf, explee: { ...meta, intent: saidNo ? latest : intent, whyHot, hot, saidNo } } as Prisma.InputJsonValue },
       });
 
       const rows = t.messages.filter((m) => m.id && !m.erased).map((m) => ({

@@ -34,6 +34,7 @@ import { ingestLead } from "@/lib/leads/ingest";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { expleeClient, getExpleeCreds } from "@/lib/integrations/explee";
+import { isHot, readExplee } from "./reply-check";
 import { syncExplee, EXPLEE_FIRST_SINCE, phoneFromReplies } from "./explee-sync";
 
 type M = ReturnType<typeof vi.fn>;
@@ -48,7 +49,7 @@ const PROFILE = {
   company_domain: "pelda.example.test", linkedin_url: "https://linkedin.example.test/in/teszt", country: "HU", phone: "+36 1 000 0000",
 };
 
-function thread(intent: string) {
+function thread(intent: string | null) {
   return {
     latest_intent: intent,
     can_reply: true,
@@ -61,7 +62,7 @@ function thread(intent: string) {
 }
 
 /** A fake Explee API: one project, one campaign, one replied contact. Records every request. */
-function fakeExplee(intent = "hot_lead", onHotList = intent === "hot_lead") {
+function fakeExplee(intent: string | null = "hot_lead", onHotList = intent === "hot_lead", edit = (t: ReturnType<typeof thread>): object => t) {
   const calls: { url: string; method: string; key: string | null }[] = [];
   const fetchImpl = vi.fn(async (input: URL | string, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -75,7 +76,7 @@ function fakeExplee(intent = "hot_lead", onHotList = intent === "hot_lead") {
     else if (p === "/autogtm/projects/71/inbox") body = url.searchParams.get("tab") === "need_reply"
       ? { contacts: [{ person_id: "p1", campaign_id: 5, email: PROFILE.email, latest_intent: intent, reply_count: 1, latest_reply_at: "2026-12-02T09:30:00Z" }], has_more: false }
       : { contacts: [], has_more: false };
-    else if (p === "/autogtm/campaigns/5/inbox/p1") body = thread(intent);
+    else if (p === "/autogtm/campaigns/5/inbox/p1") body = edit(thread(intent));
     else return new Response("not found", { status: 404 });
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   });
@@ -264,6 +265,31 @@ describe("syncExplee: only a hot reply starts the call flow", () => {
     existing({ personId: "p1", intent: "email_changed", whyHot: "Érdekel" });
     await syncExplee(1, fakeExplee("email_changed").fetchImpl);
     expect(savedMeta()).toMatchObject({ hot: true, whyHot: "Érdekel" });
+  });
+
+  it.each([
+    { intent: "not_interested", whyHot: "Érdekel" }, { intent: "unsubscribe", hot: true }, { intent: "question", saidNo: true, whyHot: "Érdekel" },
+  ])("after a no (%o) a neutral mail does not make them hot, on the hot list or not", async (before) => {
+    for (const onHotList of [true, false]) {
+      existing(before);
+      await syncExplee(1, fakeExplee("question", onHotList).fetchImpl);
+      expect(d.lead.updateMany.mock.calls.at(-1)![0].data.customFields.explee).toMatchObject({ hot: false, saidNo: true });
+    }
+    // No intent at all from the thread: the old hot-list entry alone is no news.
+    existing(before);
+    await syncExplee(1, fakeExplee(null, true).fetchImpl);
+    expect(startHeldReply).not.toHaveBeenCalled();
+    expect(isHot(readExplee(d.lead.updateMany.mock.calls.at(-1)![0].data.customFields))).toBe(false); // nor at the next run
+    existing(before);
+    await syncExplee(1, fakeExplee("hot_lead").fetchImpl);
+    expect(d.lead.updateMany.mock.calls.at(-1)![0].data.customFields.explee).toMatchObject({ hot: true, saidNo: false });
+  });
+
+  it("a no we only see in the thread, under a later auto-reply, starts no call either", async () => {
+    const noFirst = (t: ReturnType<typeof thread>) => ({ ...t, messages: [{ id: "m0", type: "reply", subject: "Re", body_text: "Nem kérjük.", intent: "unsubscribe", ts: "2026-12-02T08:00:00Z" }, ...t.messages.slice(1)] });
+    await syncExplee(1, fakeExplee("auto_reply", true, noFirst).fetchImpl);
+    expect(startLeadLifecycle).not.toHaveBeenCalled();
+    expect(savedMeta()).toMatchObject({ hot: false, saidNo: true });
   });
 
   it("a waiting lead that turns hot: its call starts, before the stored intent changes", async () => {

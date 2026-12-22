@@ -231,16 +231,17 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
   });
 
   /** Company, person and a waiting reply of theirs. */
-  const withPerson = async (over: object = {}) => {
+  const withPerson = async (over: object = {}, make: (intent: string, over?: object) => PromiseLike<{ id: number }> = reply) => {
     const company = await db.company.create({ data: { tenantId: 1, name: `${MARK} Kft.` } });
     const person = await db.person.create({ data: { tenantId: 1, firstName: "Elek", lastName: MARK } });
     const contact = await db.contact.create({ data: { tenantId: 1, companyId: company.id, personId: person.id } });
-    const lead = await reply("email_changed", { companyId: company.id, contactId: contact.id, ...over });
-    return { company, person, lead };
+    const lead = await make("email_changed", { companyId: company.id, contactId: contact.id, ...over });
+    return { company, person, contact, lead };
   };
 
   it.each(["company", "person"] as const)("a call logged on the %s page after the reply ends the waiting, an older one or an agent's does not", async (where) => {
-    const { company, person, lead } = await withPerson();
+    // A call on the company page counts for a lead that already had its first call set up.
+    const { company, person, lead } = await withPerson({}, where === "company" ? oldReply : reply);
     const on = where === "company" ? { companyId: company.id } : { personId: person.id };
     const call = (over: object) => db.interaction.create({ data: { tenantId: 1, type: "call", userId, occurredAt: new Date(), ...on, ...over } });
     await call({ occurredAt: new Date(Date.now() - 40 * DAY) }); // logged now, happened long before
@@ -250,6 +251,12 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     expect(await waits(lead.id)).toBe(true);
     await call({});
     expect(await waits(lead.id)).toBe(false);
+  });
+
+  it("a call on the company page leaves a new reply waiting: it has no call task to fall back on", async () => {
+    const { company, lead } = await withPerson();
+    await db.interaction.create({ data: { tenantId: 1, type: "call", userId, companyId: company.id, occurredAt: new Date() } });
+    expect(await waits(lead.id)).toBe(true);
   });
 
   /** What saving the task form leaves behind (actions/tasks.ts updateTask). */
@@ -297,6 +304,26 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     expect(await db.lead.count({ where: { companyId: company.id } })).toBe(1);
   });
 
+  it("a good campaign reply that only moves the member to its call step: the lead is the one place that says call", async () => {
+    const { recordOutcome, dailyList } = await import("@/lib/campaigns/service");
+    const { company, person, contact, lead } = await withPerson();
+    await db.contact.update({ where: { id: contact.id }, data: { phone: "+36 1 000 0000" } });
+    const c = await db.campaign.create({
+      data: {
+        tenantId: 1, name: `${MARK} kampány`, slug: `it-reply-check-call-${Date.now()}`, status: "running", kind: "sequence",
+        steps: { create: [{ tenantId: 1, position: 1, channel: "email" }, { tenantId: 1, position: 2, channel: "call", audienceRule: "replied" }] },
+      },
+    });
+    const m = await db.campaignMember.create({ data: { tenantId: 1, campaignId: c.id, companyId: company.id, personId: person.id, state: "queued" } });
+    expect(await recordOutcome({ tenantId: 1, userId }, c.slug, { member_id: m.id, outcome: "reply_positive" } as never)).not.toHaveProperty("error");
+    expect(await db.campaignMember.findUnique({ where: { id: m.id } })).toMatchObject({ state: "queued", stepPosition: 2 });
+    const list = await dailyList(1, c.slug);
+    const calls = { campaign: "items" in list ? list.items.length : -1, lead: (await openTasks(lead.id)).length };
+    expect(calls).toEqual({ campaign: 0, lead: 1 });
+    expect((await getDriveQueue(1, 1000)).filter((l) => l.id === lead.id)).toHaveLength(1);
+    expect(await waits(lead.id)).toBe(false);
+  });
+
   /** One run of the real sync over one replied contact. */
   const sync = async (key: string, intent: string, onHotList = intent === "hot_lead") => {
     const { syncExplee } = await import("@/lib/leads/explee-sync");
@@ -339,6 +366,19 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     await changeLeadStatus(l.id, "lost", { tenantId: 1, userId, actor: "user" }, { event: "lead_lost", lostReason: "price", fireAutomations: false });
     await sync("rc1", "hot_lead");
     expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", lostReason: "price" });
+  });
+
+  it("a no outlives every neutral mail after it; only a new hot reply opens the lead again", async () => {
+    const l = await tracked("rc6");
+    await act.dismissReply(l.id);
+    await sync("rc6", "not_interested", true); // hot and then no, between two runs
+    for (const later of ["auto_reply", "question", "email_changed", "auto_reply"]) {
+      expect(await sync("rc6", later, true)).toMatchObject({ errors: 0 });
+      expect([later, (await db.lead.findUnique({ where: { id: l.id } }))!.outcome]).toEqual([later, "lost"]);
+    }
+    await sync("rc6", "hot_lead");
+    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "open", status: "new" });
+    expect(await openTasks(l.id)).toHaveLength(1);
   });
 
   it("a hot reply leaves alone a lead closed for another reason, a no, and a converted lead", async () => {
