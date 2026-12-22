@@ -425,7 +425,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     for (const known of [false, true]) {
       const { id } = await make({ status: "contacting" });
       const name = `${MARK} Új ${known ? "Ismert" : "Cég"}`;
-      if (known) await db.company.create({ data: { tenantId: 1, name: name.toUpperCase() } });
+      if (known) await db.company.create({ data: { tenantId: 1, name: `${MARK} ÚJ ISMERT` } });
       await db.lead.update({ where: { id }, data: { companyId: null, contactId: null } });
       expect(await offers.createLeadOfferAction(id, { template: "demo" })).toHaveProperty("error");
       const both = await Promise.all([1, 2].map(() => offers.createLeadOfferAction(id, { template: "demo", companyName: name })));
