@@ -72,16 +72,16 @@ export const leadIntakeSchema = z
     // Attribution from the landing: click ids, where the visit started and where it was
     // submitted, the route, and the LAST touch (utm_* above stay the first touch). All land in
     // customFields. Bounded: a public endpoint must not store 2 kB per field of anything.
-    gclid: bounded(200),
-    fbclid: bounded(200),
+    gclid: bounded(500),
+    fbclid: bounded(500),
     entry_path: bounded(500),
     submit_path: bounded(500),
     landing_route: bounded(100),
-    last_touch_utm_source: bounded(200),
-    last_touch_utm_medium: bounded(200),
-    last_touch_utm_campaign: bounded(200),
-    last_touch_utm_content: bounded(200),
-    last_touch_utm_term: bounded(200),
+    last_touch_utm_source: bounded(500),
+    last_touch_utm_medium: bounded(500),
+    last_touch_utm_campaign: bounded(500),
+    last_touch_utm_content: bounded(500),
+    last_touch_utm_term: bounded(500),
     last_touch_referrer: bounded(500),
     // A client-generated key for one submission (header Idempotency-Key or this field; the route
     // merges them). A repeat returns the first result: see ingest.ts. Lowercased like thread_key.
