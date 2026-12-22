@@ -6,7 +6,9 @@ import { askedText, buildToday } from "./today";
 
 const TENANT_ID = 1;
 const LEAD_LIMIT = 50;
-const TASK_LIMIT = 100;
+// ponytail: oldest first, so past this many open due tasks a call booked for today would be cut off;
+// give callbacks their own query then.
+const TASK_LIMIT = 300;
 const LEAD_SELECT = { ...QUEUE_SELECT, message: true } as const;
 
 /** Everything the Ma page shows for one user. Read only. */
