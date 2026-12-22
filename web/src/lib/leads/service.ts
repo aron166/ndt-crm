@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { audit, type AuditOptions } from "@/lib/audit";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
+import { asActor, stampActor } from "./actor-stamp";
 import { getLeadStatuses, getLeadTransitions, getQualificationQuestions, getScriptVariants } from "./queries";
 import { leadStatusLabel } from "./statuses";
 import {
@@ -169,6 +170,7 @@ export async function writeLeadTransition(
   },
 ): Promise<number[]> {
   const { leadId, tenantId, plan, now } = args;
+  await stampActor(tx, { userId: args.actorUserId, agentId: args.actorAgentId });
   if (!plan.self) {
     await tx.task.updateMany({
       where: { tenantId, leadId, status: { in: ["created", "in_progress"] }, setMembership: { has: LIFECYCLE_TASK_TAG } },
@@ -386,7 +388,7 @@ export async function assignLead(
     if (!user) return { error: "Felhasználó nem található" };
   }
   if (before.assignedToId === assignedToId) return { success: true };
-  await db.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data: { assignedToId } });
+  await asActor({ userId: ctx.userId, agentId: ctx.actorAgentId }, (tx) => tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data: { assignedToId } }));
   audit("lead", leadId, "update", { assignedToId: before.assignedToId }, { assignedToId }, auditOpts(ctx));
   return { success: true };
 }

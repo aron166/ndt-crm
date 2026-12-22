@@ -6,19 +6,20 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn().mockResolvedValue(null), reopenDismissedReply: vi.fn().mockResolvedValue(false) }));
-vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn().mockResolvedValue({ success: true, changed: true }) }));
+vi.mock("@/lib/leads/proposals", () => ({ proposeLost: vi.fn().mockResolvedValue(true) }));
+vi.mock("@/lib/leads/actor-stamp", async () => ({ asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
 vi.mock("@/lib/leads/intake-notify", () => ({ sendAutoReply: vi.fn(), sendLeadPing: vi.fn() }));
-vi.mock("@/lib/leads/ingest", async (orig) => ({ ...(await orig<object>()), ingestLead: vi.fn() }));
+vi.mock("@/lib/leads/ingest", async (orig) => ({ ...(await orig<object>()), ingestLead: vi.fn(), resolveParty: vi.fn().mockResolvedValue({ companyId: 11, personId: 12, contactId: 13, companyReused: false, personReused: false }) }));
 vi.mock("@/lib/tenant-settings", () => ({ setTenantSettings: vi.fn().mockResolvedValue({}) }));
 vi.mock("@/lib/crypto", () => ({ decrypt: (v: string) => v.replace(/^enc:/, ""), isEncrypted: (v: string) => v.startsWith("enc:") }));
 vi.mock("@/lib/db", () => ({
   db: {
-    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn({ tx: true })),
+    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db)),
     integrationCredential: { findUnique: vi.fn() },
     tenant: { findUnique: vi.fn() },
     user: { findFirst: vi.fn() },
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
-    interaction: { createMany: vi.fn() },
+    interaction: { createMany: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn() },
     suppression: { upsert: vi.fn() },
     person: { updateMany: vi.fn() },
     contact: { updateMany: vi.fn() },
@@ -28,7 +29,7 @@ vi.mock("@/lib/db", () => ({
 import { db } from "@/lib/db";
 import { runAutomations } from "@/lib/automations/engine";
 import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
-import { changeLeadStatus } from "@/lib/leads/service";
+import { proposeLost } from "@/lib/leads/proposals";
 import { sendAutoReply, sendLeadPing } from "@/lib/leads/intake-notify";
 import { ingestLead } from "@/lib/leads/ingest";
 import { setTenantSettings } from "@/lib/tenant-settings";
@@ -40,7 +41,7 @@ import { syncExplee, EXPLEE_FIRST_SINCE, phoneFromReplies } from "./explee-sync"
 type M = ReturnType<typeof vi.fn>;
 const d = db as unknown as {
   integrationCredential: { findUnique: M }; tenant: { findUnique: M }; user: { findFirst: M };
-  lead: { findFirst: M; updateMany: M }; interaction: { createMany: M }; suppression: { upsert: M };
+  lead: { findFirst: M; updateMany: M }; interaction: { createMany: M; findFirst: M }; suppression: { upsert: M };
 };
 const ingest = ingestLead as unknown as M;
 
@@ -157,23 +158,31 @@ describe("syncExplee", () => {
     expect(meta).toMatchObject({ utm_source: "x", explee: { personId: "p1", campaignId: 5 } });
   });
 
-  it("negative reply: lead comes in, closed as lost, no call task, unsubscribe goes to suppression", async () => {
-    await syncExplee(1, fakeExplee("unsubscribe").fetchImpl);
-    expect(ingest).toHaveBeenCalledTimes(1);
-    expect(changeLeadStatus).toHaveBeenCalledWith(501, "lost", expect.objectContaining({ tenantId: 1, actor: "agent" }),
-      expect.objectContaining({ event: "lead_lost", lostReason: "no_need", fireAutomations: false }));
-    expect(startLeadLifecycle).not.toHaveBeenCalled();
-    expect(runAutomations).not.toHaveBeenCalled();
+  it("a cold no is saved on the company and person, but is no lead; unsubscribe goes to suppression", async () => {
+    const res = await syncExplee(1, fakeExplee("unsubscribe").fetchImpl);
+    expect(res).toMatchObject({ created: 0, skipped: 1, errors: 0 });
+    expect(ingest).not.toHaveBeenCalled();
+    expect(proposeLost).not.toHaveBeenCalled();
+    const saved = d.interaction.createMany.mock.calls[0][0].data as { companyId: number; personId: number; leadId?: number }[];
+    expect(saved).toHaveLength(2);
+    expect(saved.every((r) => r.companyId === 11 && r.personId === 12 && r.leadId === undefined)).toBe(true);
     expect(d.suppression.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { tenantId_email: { tenantId: 1, email: PROFILE.email } },
     }));
   });
 
-  it("not_interested: lost, but not suppressed", async () => {
+  it("not_interested: saved, not suppressed, no lead", async () => {
     await syncExplee(1, fakeExplee("not_interested").fetchImpl);
-    expect(changeLeadStatus).toHaveBeenCalledWith(501, "lost", expect.anything(), expect.objectContaining({ lostReason: "no_need" }));
+    expect(ingest).not.toHaveBeenCalled();
     expect(d.suppression.upsert).not.toHaveBeenCalled();
     expect(startLeadLifecycle).not.toHaveBeenCalled();
+  });
+
+  it("a no on an open lead only proposes closing it, tied to the mail that said it", async () => {
+    d.lead.findFirst.mockResolvedValueOnce({ id: 9, companyId: 3, contact: { personId: 4 }, customFields: {}, outcome: "open", convertedDealId: null });
+    await syncExplee(1, fakeExplee("not_interested").fetchImpl);
+    expect(proposeLost).toHaveBeenCalledWith({ tenantId: 1, leadId: 9, reason: "no_need", by: "explee", signalId: "m2" });
+    expect(d.lead.updateMany.mock.calls.every((c) => !("status" in c[0].data) && !("outcome" in c[0].data))).toBe(true);
   });
 
   it("no outbound action fires: automations skip outbound types, no auto reply or ping, only GET to Explee", async () => {
@@ -192,14 +201,14 @@ describe("syncExplee", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: 9, companyId: 3, contact: { personId: 4 }, customFields: {}, outcome: "won", convertedDealId: 77 });
     await syncExplee(1, fakeExplee("not_interested").fetchImpl);
-    expect(changeLeadStatus).not.toHaveBeenCalled();
+    expect(proposeLost).not.toHaveBeenCalled();
     expect(d.interaction.createMany).toHaveBeenCalled();
   });
 
-  it("a lost move the transition table refuses counts as an error, so the mark does not advance", async () => {
-    vi.mocked(changeLeadStatus).mockResolvedValueOnce({ error: "Nem engedélyezett lépés" });
-    const res = await syncExplee(1, fakeExplee("unsubscribe").fetchImpl);
-    expect(res).toMatchObject({ errors: 1 });
+  it("a proposal that cannot be saved counts as an error, so the mark does not advance", async () => {
+    d.lead.findFirst.mockResolvedValueOnce({ id: 9, companyId: 3, contact: { personId: 4 }, customFields: {}, outcome: "open", convertedDealId: null });
+    vi.mocked(proposeLost).mockRejectedValueOnce(new Error("db"));
+    expect(await syncExplee(1, fakeExplee("unsubscribe").fetchImpl)).toMatchObject({ errors: 1 });
     expect(d.suppression.upsert).toHaveBeenCalled(); // the unsubscribe is recorded first
     expect(setTenantSettings).not.toHaveBeenCalled();
   });
@@ -240,7 +249,7 @@ describe("syncExplee: only a hot reply starts the call flow", () => {
     expect(savedMeta()).toMatchObject({ intent, hot: false });
     expect(startLeadLifecycle).not.toHaveBeenCalled();
     expect(runAutomations).not.toHaveBeenCalled();
-    expect(changeLeadStatus).not.toHaveBeenCalled();
+    expect(proposeLost).not.toHaveBeenCalled();
   });
 
   it.each(["out_of_office", "auto_reply", "bounce", "bounced"])("%s is still no lead at all", async (intent) => {
@@ -255,10 +264,10 @@ describe("syncExplee: only a hot reply starts the call flow", () => {
     expect(savedMeta()).toMatchObject({ intent, hot: true, whyHot: "Érdekel, hívjanak" });
   });
 
-  it("on the hot list but their last word is no: closed, not called", async () => {
+  it("on the hot list but their last word is no: a lead, not called, closing proposed", async () => {
     await syncExplee(1, fakeExplee("not_interested", true).fetchImpl);
     expect(startLeadLifecycle).not.toHaveBeenCalled();
-    expect(changeLeadStatus).toHaveBeenCalledWith(501, "lost", expect.anything(), expect.anything());
+    expect(proposeLost).toHaveBeenCalledWith(expect.objectContaining({ leadId: 501 }));
   });
 
   it("why they were hot is not wiped by a later run that no longer lists them", async () => {

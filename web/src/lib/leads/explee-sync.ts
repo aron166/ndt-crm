@@ -6,8 +6,9 @@ import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { reopenDismissedReply, startHeldReply, startLeadLifecycle } from "./lifecycle-sweep";
 import { HOT_INTENT, NEGATIVE_INTENTS, isHot, ownText, readExplee } from "./reply-check";
-import { changeLeadStatus, type LeadCtx } from "./service";
-import { ingestLead, appThreadKey } from "./ingest";
+import { asActor } from "./actor-stamp";
+import { proposeLost } from "./proposals";
+import { ingestLead, appThreadKey, resolveParty } from "./ingest";
 import { leadIntakeSchema } from "./schema";
 import {
   expleeClient, getExpleeCreds, getAllPages, ExpleeError,
@@ -16,9 +17,9 @@ import {
 
 // Explee replies into the CRM (Áron 2026-12-15: everyone who replied, owner Péter).
 // Reads Explee only; writes leads, interactions and suppressions here. Nothing is sent
-// to anyone: outbound automations are skipped as in createLead, negative replies are
-// closed as lost so nobody calls them by mistake, and only a hot reply gets a call task:
-// any other one waits for a person to check it (reply-check.ts).
+// to anyone: outbound automations are skipped as in createLead. A cold "no" is saved with its
+// thread but is no lead; on an open lead it only PROPOSES closing (proposals.ts), a person decides
+// (Áron 2026-12-22). Only a hot reply gets a call task: any other one waits for a check (reply-check.ts).
 
 export const EXPLEE_APP = "explee";
 export const EXPLEE_FIRST_SINCE = "2026-11-30T00:00:00.000Z";
@@ -51,6 +52,41 @@ export function phoneFromReplies(messages: ExpleeMessage[]): string | null {
     if (hit) return hit[0].replace(/\s+/g, " ").trim();
   }
   return null;
+}
+
+const SYNC = { userId: null, agentId: EXPLEE_APP };
+
+function messageRows(messages: ExpleeMessage[], o: { tenantId: number; campaign: string | null }) {
+  return messages.filter((m) => m.id && !m.erased).map((m) => ({
+    tenantId: o.tenantId, userId: null,
+    type: "email", direction: m.type === "reply" ? "inbound" : "outbound",
+    notes: [m.subject, m.body_text].filter(Boolean).join("\n\n").slice(0, 20000) || null,
+    campaign: o.campaign, callId: `explee:${m.id}`, actorAgentId: EXPLEE_APP,
+    occurredAt: m.ts ? new Date(m.ts) : new Date(),
+  }));
+}
+
+/** Somebody who asked to be left alone, lead or not. */
+async function suppressIfAsked(tenantId: number, intent: string | null, email: string | null): Promise<void> {
+  if (intent !== "unsubscribe" || !email) return;
+  await db.suppression.upsert({
+    where: { tenantId_email: { tenantId, email: email.toLowerCase() } },
+    update: {},
+    create: { tenantId, email: email.toLowerCase(), requestedAt: new Date(), channel: "email", source: EXPLEE_APP, note: "Explee: leiratkozás" },
+  });
+}
+
+/** A "no" from somebody who was never a lead: their mails go on the company and the person, no lead is made. Returns the new mails. */
+async function saveColdNo(tenantId: number, who: Parameters<typeof resolveParty>[0], rows: ReturnType<typeof messageRows>): Promise<number> {
+  if (rows.length === 0) return 0;
+  return db.$transaction(async (tx) => {
+    // Seen by an earlier run: the same people, also when they left no e-mail address to find them by.
+    const seen = await tx.interaction.findFirst({
+      where: { tenantId, callId: { in: rows.map((r) => r.callId) }, companyId: { not: null } }, select: { companyId: true, personId: true },
+    });
+    const { companyId, personId } = seen ?? (await resolveParty(who, tenantId, tx));
+    return (await tx.interaction.createMany({ data: rows.map((r) => ({ ...r, companyId, personId })), skipDuplicates: true })).count;
+  });
 }
 
 export async function syncExplee(
@@ -91,7 +127,6 @@ export async function syncExplee(
   }
 
   const ownerId = await findPeter(tenantId);
-  const ctx: LeadCtx = { tenantId, userId: null, actor: "agent", actorAgentId: EXPLEE_APP };
   const res: ExpleeSyncResult = { created: 0, updated: 0, skipped: 0, messages: 0, errors: 0 };
 
   for (const [key, item] of todo) {
@@ -144,9 +179,15 @@ export async function syncExplee(
           idempotency_key: key,
         });
         if (!intake.success) { res.skipped++; continue; }
+        if (negative && !item.hot) {
+          await suppressIfAsked(tenantId, intent, email);
+          res.messages += await saveColdNo(tenantId, intake.data, messageRows(t.messages, { tenantId, campaign: meta.campaignName }));
+          res.skipped++;
+          continue;
+        }
         const r = await db.$transaction((tx) => ingestLead(intake.data, { tenantId, appSlug: EXPLEE_APP }, tx));
         leadId = r.leadId; companyId = r.companyId; personId = r.personId; isNew = !r.deduped;
-        if (isNew) await db.lead.updateMany({ where: { id: leadId, tenantId }, data: { assignedToId: ownerId } });
+        if (isNew) await asActor(SYNC, (tx) => tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { assignedToId: ownerId } }));
       }
 
       // A lead synced before the number was known gets it now; a number someone typed is never overwritten.
@@ -170,33 +211,23 @@ export async function syncExplee(
         await startHeldReply(tenantId, leadId, { userId: null, agentId: EXPLEE_APP });
         await reopenDismissedReply(tenantId, leadId, EXPLEE_APP);
       }
-      await db.lead.updateMany({
+      await asActor(SYNC, (tx) => tx.lead.updateMany({
         where: { id: leadId, tenantId },
         data: { customFields: { ...cf, explee: { ...meta, intent: saidNo ? latest : intent, whyHot, hot, saidNo } } as Prisma.InputJsonValue },
-      });
-
-      const rows = t.messages.filter((m) => m.id && !m.erased).map((m) => ({
-        tenantId, leadId, companyId, personId, userId: null,
-        type: "email", direction: m.type === "reply" ? "inbound" : "outbound",
-        notes: [m.subject, m.body_text].filter(Boolean).join("\n\n").slice(0, 20000) || null,
-        campaign: meta.campaignName, callId: `explee:${m.id}`, actorAgentId: EXPLEE_APP,
-        occurredAt: m.ts ? new Date(m.ts) : new Date(),
       }));
+
+      const rows = messageRows(t.messages, { tenantId, campaign: meta.campaignName }).map((r) => ({ ...r, leadId, companyId, personId }));
       if (rows.length) res.messages += (await db.interaction.createMany({ data: rows, skipDuplicates: true })).count;
+      // Mails saved while this person was only a "no" belong to the lead they became.
+      if (isNew && rows.length) await db.interaction.updateMany({ where: { tenantId, leadId: null, callId: { in: rows.map((r) => r.callId) } }, data: { leadId } });
 
       if (negative) {
-        // Suppression first: it is the compliance write, the lost close is the convenience.
-        if (intent === "unsubscribe" && email) {
-          await db.suppression.upsert({
-            where: { tenantId_email: { tenantId, email: email.toLowerCase() } },
-            update: {},
-            create: { tenantId, email: email.toLowerCase(), requestedAt: new Date(), channel: "email", source: EXPLEE_APP, note: "Explee: leiratkozás" },
-          });
-        }
-        // Only an open, unconverted lead is closed: a won customer answering a cold mail stays won.
+        // Suppression first: it is the compliance write, the proposal is the convenience.
+        await suppressIfAsked(tenantId, intent, email);
+        // Only an open, unconverted lead: a won customer answering a cold mail stays won.
         if (isNew || (lead?.outcome === "open" && !lead.convertedDealId)) {
-          const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
-          if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);
+          const no = [...t.messages].reverse().find((m) => m.type === "reply" && !m.erased && m.id);
+          await proposeLost({ tenantId, leadId, reason: "no_need", by: EXPLEE_APP, signalId: no ? String(no.id) : `${key}~${intent}` });
         }
       } else if (isNew && hot) {
         // Same internal effects as a manual lead: SLA call task, lead_created rules minus anything outbound.

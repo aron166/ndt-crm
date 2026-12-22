@@ -124,7 +124,7 @@ function Row({ r, now, query, open }: { r: LeadRow; now: Date; query: TableQuery
         <Link href={tableHref(query, { lead: r.id })} scroll={false} className={s.name}>{r.name}</Link>
         <span className={s.sub}>{[r.person, r.town, r.wants].filter(Boolean).join(", ")}</span>
       </td>
-      <td className={s.cKind}><span className={s.stage} data-k={r.kind}>{KIND_LABEL[r.kind]}</span>{r.conflict ? <span className={s.late}>Ellentmondás</span> : <StageMarks kind={r.kind} />}</td>
+      <td className={s.cKind}><span className={s.stage} data-k={r.kind}>{KIND_LABEL[r.kind]}</span>{r.conflict ? <span className={s.late}>Ellentmondás</span> : r.saidNo ? <span className={s.late}>Nem kéri?</span> : <StageMarks kind={r.kind} />}</td>
       <td className={s.cNext}>
         <span className={s.line}>{r.held ? "Válasz, ellenőrizni" : r.nextAction ?? (r.kind === "paid" || r.kind === "lost" ? "" : "Nincs következő lépés")}</span>
         {due && <span className={due.late ? s.late : s.sub}>{due.text}</span>}

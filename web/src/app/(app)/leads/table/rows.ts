@@ -14,6 +14,8 @@ export interface LeadRow {
   conflict: boolean;
   /** The reply waits for a check: not a lead yet, nobody calls. */
   held: boolean;
+  /** Their last mail reads as a no: a person decides whether the lead closes. */
+  saidNo: boolean;
   wants: string | null;
   nextAction: string | null;
   nextDue: Date | null;
@@ -68,7 +70,7 @@ const digits = (s: string) => s.replace(/\D/g, "");
 
 function shows(r: LeadRow, show: Show, now: Date): boolean {
   if (show === "all") return true;
-  if (show === "check") return r.held || r.conflict;
+  if (show === "check") return r.held || r.conflict || r.saidNo;
   if (show === "closed") return isClosedKind(r.kind);
   if (r.held || isClosedKind(r.kind)) return false;
   return show === "open" || (r.nextDue != null && budapestDay(r.nextDue) <= budapestDay(now));
@@ -110,13 +112,4 @@ export function perKind(rows: LeadRow[]): Record<Kind, { count: number; value: n
   return out;
 }
 
-// PROPOSAL copy
-const SOURCE_LABEL: Record<string, string> = {
-  explee: "E-mail kampány", cold_email: "E-mail kampány", corvid: "Corvid", web: "Weboldal", web_form: "Weboldal", landing: "Weboldal",
-  telefon: "Telefon", phone: "Telefon", meta: "Hirdetés", facebook: "Hirdetés", google: "Hirdetés", referral: "Ajánlás", manual: "Kézzel felvéve",
-};
-/** One name per door, whatever the sender called it. An unknown one keeps its own name, so it is noticed. */
-export function sourceLabel(source: string | null, channel: string | null): string {
-  for (const s of [source, channel]) { const l = SOURCE_LABEL[(s ?? "").trim().toLowerCase()]; if (l) return l; }
-  return source?.trim() || channel?.trim() || "Ismeretlen";
-}
+export { sourceLabel } from "@/lib/leads/sources";

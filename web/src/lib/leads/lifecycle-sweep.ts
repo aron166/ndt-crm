@@ -5,6 +5,7 @@ import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { reportError } from "@/lib/report-error";
 import { resolveDemoHost } from "@/lib/booking/queries";
+import { stampActor } from "./actor-stamp";
 import { getLeadTransitions } from "./queries";
 import { findHeldReplies } from "./reply-check";
 import { LIFECYCLE_TASK_TAG, changeLeadStatus, writeLeadTransition } from "./service";
@@ -45,6 +46,7 @@ async function openFirstCall(
   lead: Prisma.LeadGetPayload<{ select: typeof SWEEP_SELECT }>,
   o: { ownerId: number | null; due: Date; enteredAt: Date; now: Date; event: string; fromStatus: string | null; userId?: number | null; agentId?: string; hasCall?: boolean },
 ): Promise<void> {
+  await stampActor(tx, { userId: o.userId ?? null, agentId: o.agentId ?? (o.userId == null ? "system" : null) });
   await tx.lead.updateMany({
     where: { id: lead.id, tenantId },
     data: { assignedToId: o.ownerId, nextAction: FIRST_CALL, nextDue: o.due, statusEnteredAt: o.enteredAt },

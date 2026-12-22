@@ -84,6 +84,7 @@ beforeEach(() => {
   mockDb.pipeline.findFirst.mockResolvedValue({ id: 3, stages: [{ id: 4 }] });
   mockDb.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
+      $executeRaw: vi.fn(async () => 1),
       interaction: { create: vi.fn().mockResolvedValue({ id: 55 }) },
       task: { updateMany: txTaskUpdateMany, create: txTaskCreate },
       lead: { updateMany: txLeadUpdateMany },

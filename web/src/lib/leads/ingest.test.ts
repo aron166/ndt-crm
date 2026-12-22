@@ -42,6 +42,7 @@ function makeTx(seed: {
   const lastLeadData: { value?: unknown } = {};
 
   const tx: LeadTx = {
+    $executeRaw: vi.fn(async () => 1) as unknown as LeadTx["$executeRaw"],
     company: {
       findFirst: vi.fn(async (args) => (matches(seed.company, args.where) ? seed.company! : null)),
       create: vi.fn(async () => { created.company++; return { id: ++nextId }; }),

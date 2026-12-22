@@ -14,6 +14,8 @@ import { LeadDetailClient } from "./LeadDetailClient";
 import { loadDeal } from "@/lib/leads/deal";
 import { offerTypeOf } from "@/lib/leads/lifecycle";
 import { getActor } from "@/lib/actor";
+import { pendingProposal } from "@/lib/leads/proposals";
+import { ProposalAnswer } from "./v2/ProposalAnswer";
 
 const TENANT_ID = 1;
 
@@ -35,7 +37,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, heldIds, actor] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, heldIds, actor, proposal, edits] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -99,6 +101,11 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     loadDeal(TENANT_ID, lead),
     heldLeadIds(TENANT_ID),
     getActor(TENANT_ID),
+    pendingProposal(TENANT_ID, leadId),
+    db.leadEvent.findMany({
+      where: { tenantId: TENANT_ID, leadId, kind: "changed" },
+      select: { id: true, at: true, changes: true, actorUserId: true, actorAgentId: true }, orderBy: { at: "desc" }, take: 100,
+    }),
   ]);
   const held = heldIds.includes(leadId);
 
@@ -128,7 +135,14 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         key={leadId}
         closeHref={closeHref}
         caller={users.find((u) => u.id === actor.userId)?.name ?? null}
-        check={held && (
+        edits={serializeDates(edits)}
+        check={!held && proposal ? (
+          <section className={today.checkNote} aria-label="Lezárási javaslat">
+            {/* PROPOSAL copy */}
+            <p>Az utolsó levele szerint nem kéri. Lezárjuk?</p>
+            <ProposalAnswer id={proposal.id} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} />
+          </section>
+        ) : held && (
           <section className={today.checkNote} aria-label="Ellenőrzésre vár">
             {/* PROPOSAL copy */}
             <p>Ez a válasz még ellenőrzésre vár. Lead lesz belőle?</p>

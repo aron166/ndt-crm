@@ -1,5 +1,6 @@
 import { interactionTypeLabel, interactionDirectionLabel } from "@/lib/interactions";
 import { callOutcomeLabel } from "./outcomes";
+import { sourceLabel } from "./sources";
 import { INVOICE_SENT_EVENT } from "./next-move";
 import { REPLY_CONFIRMED_EVENT, REPLY_DISMISSED_EVENT } from "./lifecycle";
 import { DOCUMENT_TITLE, type DocumentKind } from "@/lib/documents/document";
@@ -26,6 +27,9 @@ export interface TimelineInput {
   offers: { id: number; quoteNumber: string; status: string; createdAt: D; sentAt: D | null; acceptedAt: D | null }[];
   documents: { id: number; kind: string; number: string; createdAt: D }[];
   lead: { message: string | null; receivedDate: D | null; createdAt: D };
+  /** lead_events of kind "changed": who changed which field. */
+  edits?: { id: number; at: D; changes: unknown; actorUserId: number | null; actorAgentId: string | null }[];
+  users?: { id: number; name: string }[];
   /** Live stage labels (key -> label); a missing key shows the raw key. */
   stageLabels?: Record<string, string>;
 }
@@ -38,6 +42,26 @@ const SAME_MOVE_MS = 60_000;
 function stageTitle(from: string | null, to: string, labels: Record<string, string>): string {
   const l = (k: string) => labels[k] ?? k;
   return from && from !== to ? `Szakasz: ${l(from)} → ${l(to)}` : `Szakasz: ${l(to)}`; // PROPOSAL copy
+}
+
+// PROPOSAL copy. Fields a person cares about; the rest (stage, dates that move with it) has its own row or is upkeep.
+const FIELD: Record<string, string> = {
+  assigned_to_id: "Felelős", estimated_value: "Érték", source: "Forrás", campaign: "Kampány", company_id: "Cég", contact_id: "Kapcsolattartó",
+  subject: "Tárgy", message: "Üzenet", service_interest: "Mit kér", offer_type: "Ajánlat fajtája", lost_reason: "Elvesztés oka", recall_date: "Visszahívás napja",
+};
+const APP_NAME: Record<string, string> = { explee: "Explee", corvid: "Corvid", system: "Rendszer" };
+
+/** "Felelős: Péter → Áron", or just the field's name where the value is not kept in the log. */
+export function editTitle(changes: unknown, users: { id: number; name: string }[]): string | null {
+  const parts = Object.entries((changes ?? {}) as Record<string, { from?: unknown; to?: unknown }>).filter(([k]) => FIELD[k]).map(([k, c]) => {
+    const show = (v: unknown) => v == null ? "nincs"
+      : k === "assigned_to_id" ? users.find((u) => u.id === v)?.name ?? "ismeretlen"
+      : k === "source" ? sourceLabel(String(v), null)
+      : k === "estimated_value" ? `${Number(v).toLocaleString("hu-HU")} Ft` : String(v);
+    const readable = ["assigned_to_id", "estimated_value", "source", "campaign"].includes(k) && "to" in c;
+    return readable ? `${FIELD[k]}: ${show(c.from)} → ${show(c.to)}` : FIELD[k];
+  });
+  return parts.length ? parts.join(", ") : null;
 }
 
 function auditStage(changes: unknown): { from: string | null; to: string } | null {
@@ -67,11 +91,19 @@ export function buildTimeline(input: TimelineInput): TimelineItem[] {
     if (!st) {
       // Non-stage change (owner, fields): one compact row, unless a status-history row already covers that moment.
       const covered = input.statusHistory.some((h) => Math.abs(ms(h.at) - ms(a.occurredAt)) <= SAME_MOVE_MS);
-      if (!covered) items.push({ id: `a-${a.id}`, at: iso(a.occurredAt), kind: "note", title: "Módosítás" }); // PROPOSAL copy
+      const known = input.edits?.some((e) => Math.abs(ms(e.at) - ms(a.occurredAt)) <= SAME_MOVE_MS);
+      if (!covered && !known) items.push({ id: `a-${a.id}`, at: iso(a.occurredAt), kind: "note", title: "Módosítás" }); // PROPOSAL copy
       continue;
     }
     const dup = input.statusHistory.some((h) => h.toStatus === st.to && Math.abs(ms(h.at) - ms(a.occurredAt)) <= SAME_MOVE_MS);
     if (!dup) items.push({ id: `a-${a.id}`, at: iso(a.occurredAt), kind: "stage", title: stageTitle(st.from, st.to, labels) });
+  }
+
+  for (const e of input.edits ?? []) {
+    const title = editTitle(e.changes, input.users ?? []);
+    if (!title) continue;
+    const by = e.actorUserId != null ? input.users?.find((u) => u.id === e.actorUserId)?.name : e.actorAgentId ? APP_NAME[e.actorAgentId] ?? e.actorAgentId : undefined;
+    items.push({ id: `e-${e.id}`, at: iso(e.at), kind: "note", title, meta: by });
   }
 
   for (const t of input.tasks) {

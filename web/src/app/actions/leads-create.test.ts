@@ -60,7 +60,7 @@ describe("createLead (manual entry)", () => {
     expect(res).toMatchObject({ success: true, leadId: 501, duplicateOf: null });
     expect(ingest).toHaveBeenCalledTimes(1);
     const [input, ctx] = ingest.mock.calls[0];
-    expect(ctx).toEqual({ tenantId: 1, appSlug: "ndt-crm" });
+    expect(ctx).toEqual({ tenantId: 1, appSlug: "ndt-crm", userId: 7 });
     expect(input).toMatchObject({
       contact_name: "Teszt Elek", contact_phone: "+36 1 000 0000", channel: "manual", source: "telefon",
     });

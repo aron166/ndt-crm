@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 // Nothing here sends a message, and nothing here creates an SLA task except the one the
 // existing reply intake creates for a positive e-mail reply.
 
+import { openLead } from "@/lib/leads/open-lead";
 import { getLeadStatuses } from "@/lib/leads/queries";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import type { Prisma } from "@prisma/client";
@@ -804,17 +805,14 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
         ? await tx.contact.findFirst({ where: { tenantId, personId: m.personId, companyId: m.companyId, endedAt: null }, select: { id: true } })
         : null;
       const due = plan.promote.sla ? null : followup ?? atLocal(addWorkingDays(today, plan.promote.dueInWorkingDays), 9 * 60);
-      const lead = await tx.lead.create({
-        data: {
-          tenantId, companyId: m.companyId, contactId: contact?.id ?? null, assignedToId: ownerId,
-          source: "campaign", sourceApp: ctx.appSlug ?? "crm-ui", channel: input.outcome.startsWith("reply") ? "cold_email" : "cold_call",
-          campaign: c.slug, status: plan.promote.stage, receivedDate: now, statusEnteredAt: now,
-          // The SLA timer (startLeadLifecycle, after commit) sets owner, next action and due for an e-mail reply.
-          ...(plan.promote.sla ? {} : { nextAction: plan.promote.nextAction, nextDue: due }),
-          subject: `Kampány: ${c.slug}`,
-        },
-        select: { id: true },
-      });
+      const lead = await openLead(tx, {
+        tenantId, companyId: m.companyId, contactId: contact?.id ?? null, assignedToId: ownerId,
+        source: "campaign", sourceApp: ctx.appSlug ?? "crm-ui", channel: input.outcome.startsWith("reply") ? "cold_email" : "cold_call",
+        campaign: c.slug, status: plan.promote.stage, receivedDate: now, statusEnteredAt: now,
+        // The SLA timer (startLeadLifecycle, after commit) sets owner, next action and due for an e-mail reply.
+        ...(plan.promote.sla ? {} : { nextAction: plan.promote.nextAction, nextDue: due }),
+        subject: `Kampány: ${c.slug}`,
+      }, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? null : null });
       if (!plan.promote.sla) {
         await tx.leadStatusHistory.create({ data: { tenantId, leadId: lead.id, fromStatus: null, toStatus: plan.promote.stage, event: "campaign_promoted", actorUserId: ctx.userId, actorAgentId: ctx.userId == null ? ctx.appSlug ?? null : null, at: now } });
       }

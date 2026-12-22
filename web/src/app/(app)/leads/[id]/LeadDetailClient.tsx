@@ -114,8 +114,9 @@ function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () 
 
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller,
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller, edits,
 }: {
+  edits?: { id: number; at: string | Date; changes: unknown; actorUserId: number | null; actorAgentId: string | null }[];
   /** Who is signed in: the script introduces them. */
   caller?: string | null;
   /** Set when the lead is open beside the table: where the table is without it. */
@@ -192,7 +193,7 @@ export function LeadDetailClient({
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
 
   const stageLabels = Object.fromEntries(statuses.map((x) => [x.key, x.label]));
-  const timeline = buildTimeline({ interactions, auditEntries, statusHistory, tasks: datedTasks, offers, documents, lead, stageLabels });
+  const timeline = buildTimeline({ edits, users, interactions, auditEntries, statusHistory, tasks: datedTasks, offers, documents, lead, stageLabels });
   const autoPct: Record<string, number> = {};
   for (const r of interactions) if (r.leadId === lead.id && isAutoOutcome(r)) autoPct[`i-${r.id}`] = Math.round((r.autoConfidence ?? 0) * 100);
 

@@ -22,6 +22,7 @@ import { deleteCompany } from "@/app/actions/companies";
 import { deletePerson } from "@/app/actions/persons";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { leadIntakeSchema, MANUAL_LEAD_SOURCES } from "@/lib/leads/schema";
+import { asActor } from "@/lib/leads/actor-stamp";
 import { ingestLead } from "@/lib/leads/ingest";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { runAutomations } from "@/lib/automations/engine";
@@ -50,7 +51,7 @@ export async function deleteLead(
   // Leads are thin process trackers — deleting one removes the tracker only;
   // the company, person/contact, interactions and any converted deal persist
   // unless the caller opts into the cascade below.
-  await db.lead.deleteMany({ where: { id, tenantId: TENANT_ID } });
+  await asActor(auth, (tx) => tx.lead.deleteMany({ where: { id, tenantId: TENANT_ID } }));
   await audit("lead", id, "delete",
     { subject: lead.subject, serviceInterest: lead.serviceInterest, status: lead.status }, null);
 
@@ -243,7 +244,7 @@ export async function updateLead(id: number, formData: FormData) {
     companyId = parsed;
   }
 
-  await db.lead.updateMany({
+  await asActor(auth, (tx) => tx.lead.updateMany({
     where: { id, tenantId: TENANT_ID },
     data: {
       ...(subject !== undefined ? { subject } : {}),
@@ -255,7 +256,7 @@ export async function updateLead(id: number, formData: FormData) {
       ...(companyId !== undefined ? { companyId } : {}),
       ...(campaign !== undefined ? { campaign } : {}),
     },
-  });
+  }));
 
   const beforeValue = before.estimatedValue != null ? Number(before.estimatedValue) : null;
   audit("lead", id, "update",
@@ -623,7 +624,7 @@ export async function createLead(input: ManualLeadInput) {
     : null;
   const existing = byEmail ?? byPhone;
 
-  const result = await db.$transaction((tx) => ingestLead(intake.data, { tenantId: TENANT_ID, appSlug: "ndt-crm" }, tx));
+  const result = await db.$transaction((tx) => ingestLead(intake.data, { tenantId: TENANT_ID, appSlug: "ndt-crm", userId: ctx.userId }, tx));
   // The user who took the call owns the lead, so the first-call task is theirs, not the default host's.
   await db.lead.updateMany({ where: { id: result.leadId, tenantId: TENANT_ID }, data: { assignedToId: ctx.userId } });
   await audit("lead", result.leadId, "update", { assignedToId: null },
