@@ -14,22 +14,35 @@ export async function getPastCustomers(now: Date) {
     select: { companyId: true, netAmount: true, year: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
   });
   const byId = invoiceStats(invoices.map((i) => ({ companyId: i.companyId!, net: i.netAmount == null ? null : Number(i.netAmount), year: i.year })));
-  const [companies, suppressed] = await Promise.all([
+  // The latest word counts: no transcript waiting to be read, no row a later one corrected.
+  const spoken = { tenantId: TENANT_ID, type: "call", companyId: { in: [...byId.keys()] }, supersededBy: { none: {} } };
+  const latest = { distinct: ["companyId" as const], orderBy: [{ companyId: "asc" as const }, { occurredAt: "desc" as const }, { id: "desc" as const }] };
+  const [companies, suppressed, calls, answers] = await Promise.all([
     db.company.findMany({
       // Same default as the company list: no deleted rows, nobody under liquidation.
       where: { tenantId: TENANT_ID, id: { in: [...byId.keys()] }, deletedAt: null, AND: [NOT_FA] },
       select: {
-        id: true, name: true, city: true, website: true, industryCode: true, teaorCode: true,
+        id: true, name: true, city: true, website: true, pipelineStatus: true, industryCode: true, teaorCode: true,
         contacts: {
           where: { tenantId: TENANT_ID },
           select: {
             id: true, phone: true, email: true, isPrimary: true, endedAt: true,
-            person: { select: { firstName: true, lastName: true, phone: true, email: true, deletedAt: true } },
+            person: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, deletedAt: true } },
           },
         },
       },
     }),
     loadSuppressionSet(TENANT_ID),
+    db.interaction.findMany({
+      where: { ...spoken, OR: [{ outcome: null }, { outcome: { not: "transcribed" } }] }, ...latest,
+      select: { companyId: true, outcome: true, occurredAt: true },
+    }),
+    // "Do not call" stands until the customer wants something again, whatever was logged in between.
+    db.interaction.findMany({
+      where: { ...spoken, outcome: { in: ["not_interested", "interested", "wants", "callback_requested", "meeting_booked"] } }, ...latest,
+      select: { companyId: true, outcome: true },
+    }),
   ]);
-  return pastCustomers(companies, byId, suppressed, now);
+  const lastCalls = new Map(calls.map((i) => [i.companyId!, { outcome: i.outcome, at: i.occurredAt }]));
+  return pastCustomers(companies, byId, suppressed, now, lastCalls, new Set(answers.filter((i) => i.outcome === "not_interested").map((i) => i.companyId!)));
 }

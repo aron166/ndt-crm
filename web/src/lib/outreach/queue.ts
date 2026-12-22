@@ -38,6 +38,13 @@ export const CALL_OUTCOMES: CallOutcome[] = [
   { key: "note_only",      label: "Csak jegyzet",   interactionOutcome: "note",           tone: "var(--ui-text-muted)",  followupDays: 0 },
 ];
 
+/**
+ * The calls still to be made on the company's lead stay open: nobody was reached, or they want no more calls while
+ * their order is running (its appointment call was not this call).
+ */
+export const leavesCallOpen = (key: string, leadStatus?: string | null): boolean =>
+  key === "no_answer" || key === "bad_number" || (key === "not_interested" && leadStatus === "ordered");
+
 const OUTCOME_BY_KEY = new Map(CALL_OUTCOMES.map((o) => [o.key, o]));
 
 export function outcomeMeta(key: string): CallOutcome | undefined {

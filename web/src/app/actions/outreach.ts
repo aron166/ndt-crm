@@ -1,5 +1,6 @@
 "use server";
 
+import { addWorkdays } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
@@ -15,6 +16,7 @@ import {
   nextStatusFor,
   outcomeMeta,
   isCallOutcome,
+  leavesCallOpen,
 } from "@/lib/outreach/queue";
 import { audienceWhere } from "@/lib/marketing/audience-query";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
@@ -233,6 +235,10 @@ export interface RecordCallInput {
   notes?: string;
   followupDate?: string | null; // yyyy-mm-dd → schedules a follow-up call task
   durationSec?: number | null; // call length, appended to the interaction note
+  /** Log the call but leave the company's status alone (a wrong number does not junk a paying customer). */
+  keepStatus?: boolean;
+  /** With "note_only": we did talk, so the log says "reached" instead of a plain note. */
+  logAs?: "reached";
 }
 
 export interface RecordCallResult {
@@ -241,6 +247,19 @@ export interface RecordCallResult {
   taskCreated: boolean;
   /** The campaign refused the touch (stale or raced member); the call was logged anyway. */
   memberError?: string;
+}
+
+/** An open lead must never leave a call without a date: undated, it is on nobody's list for today or later. */
+async function keepLeadDated(leadId: number, now: Date): Promise<void> {
+  const lead = await db.lead.findFirst({
+    where: { id: leadId, tenantId: TENANT_ID, outcome: "open", convertedDealId: null, nextDue: null }, select: { nextAction: true, recallDate: true },
+  });
+  if (!lead) return;
+  const nextDue = lead.recallDate && lead.recallDate > now ? lead.recallDate : addWorkdays(now, 1);
+  await db.lead.updateMany({
+    where: { id: leadId, tenantId: TENANT_ID, nextDue: null },
+    data: { nextDue, nextAction: lead.nextAction ?? "Következő lépés megadása" }, // PROPOSAL copy
+  });
 }
 
 /**
@@ -281,7 +300,9 @@ export async function recordCall(
   }
 
   const meta = outcomeMeta(input.outcome)!;
-  const newStatus = nextStatusFor(input.outcome, company.pipelineStatus);
+  const logAs = input.logAs === "reached" && outcome === "note_only" ? "reached" as const : undefined;
+  const interactionOutcome = logAs ?? meta.interactionOutcome;
+  const newStatus = input.keepStatus ? null : nextStatusFor(input.outcome, company.pipelineStatus);
   const personId = input.personId ?? null;
   const now = new Date();
   const campaignCtx = { tenantId: TENANT_ID, userId: ctx.userId };
@@ -301,7 +322,7 @@ export async function recordCall(
       ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
       ...(input.durationSec ? { duration_sec: input.durationSec } : {}),
       ...(followupRaw ? { followup_date: followupRaw } : {}),
-    }, now);
+    }, now, { keepStatus: input.keepStatus === true, logAs });
     if ("error" in r) {
       memberError = r.error;
       reportError("outreach.recordCall.member", new Error(r.error), { companyId: company.id, memberId: first.memberId });
@@ -316,17 +337,18 @@ export async function recordCall(
     const base = input.notes?.trim() || meta.label;
     const dur = input.durationSec && input.durationSec > 0 ? Math.round(input.durationSec) : null;
     const notes = dur ? `${base} · ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, "0")}` : base;
-    leadId = (await findOpenLead(db, TENANT_ID, company.id))?.id ?? null;
+    const lead = await findOpenLead(db, TENANT_ID, company.id);
+    leadId = lead?.id ?? null;
 
     // Core write is atomic: the call log, the lead's call tasks and the status/freshness move land together.
     const interaction = await db.$transaction(async (tx) => {
       const it = await tx.interaction.create({
         data: {
           tenantId: TENANT_ID, companyId: company.id, personId, leadId, userId: ctx.userId,
-          type: "call", direction: "outbound", notes, outcome: meta.interactionOutcome, occurredAt: now,
+          type: "call", direction: "outbound", notes, outcome: interactionOutcome, occurredAt: now,
         },
       });
-      if (leadId != null) await completeOpenLeadCallTasks(tx, leadId, TENANT_ID, now);
+      if (leadId != null && (!leavesCallOpen(outcome, lead?.status) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, TENANT_ID, now);
       await tx.company.update({
         where: { id: company.id },
         data: { lastInteractionDate: now, updatedAt: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) },
@@ -335,7 +357,7 @@ export async function recordCall(
     });
     await recomputeCloseness({ tenantId: TENANT_ID, companyId: company.id, personId });
     await audit("interaction", interaction.id, "create", null, {
-      type: "call", outcome: meta.interactionOutcome, companyId: company.id, personId, leadId,
+      type: "call", outcome: interactionOutcome, companyId: company.id, personId, leadId,
     });
     if (newStatus !== null) {
       await audit("company", company.id, "update", { pipelineStatus: company.pipelineStatus }, { pipelineStatus: newStatus });
@@ -366,6 +388,8 @@ export async function recordCall(
       leadId,
     });
   }
+
+  if (leadId != null) await keepLeadDated(leadId, now);
 
   revalidatePath("/calls");
   revalidatePath(`/companies/${company.id}`);

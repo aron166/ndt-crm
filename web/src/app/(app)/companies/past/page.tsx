@@ -2,9 +2,9 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
-import { CallButton } from "../../leads/queue/CallButton";
 import s from "../../_today/today.module.css";
-import { PAST_GROUPS, type PastRow } from "./past";
+import { PastCallList } from "./PastCallList";
+import { PAST_GROUPS } from "./past";
 import { getPastCustomers } from "./queries";
 
 const PAGE_SIZE = 30;
@@ -47,7 +47,7 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
           <Link href="/companies" className={s.link}>Összes cég</Link>
         </div>
       ) : (
-        <ul className={s.list}>{rows.map((r) => <Row key={r.id} row={r} />)}</ul>
+        <PastCallList rows={rows} />
       )}
       {pages > 1 && (
         <nav className={k.pager} aria-label="Lapozás">
@@ -57,25 +57,5 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
         </nav>
       )}
     </div>
-  );
-}
-
-function Row({ row }: { row: PastRow }) {
-  const href = `/companies/${row.id}`;
-  return (
-    <li className={`${s.row} ${s.compact}`}>
-      <Link href={href} className={s.body}>
-        <span className={s.name}>{row.name}</span>
-        <span className={s.muted}>{[row.city, row.contact ?? "nincs kapcsolattartó"].filter(Boolean).join(" · ")}</span>
-        <span className={s.due}>
-          <strong>{row.invoices} számla</strong>
-          {row.lastYear && <span>utolsó számla: {row.lastYear}</span>}
-        </span>
-      </Link>
-      <div className={s.call}>
-        <CallButton id={row.id} name={row.name} phone={row.phone} primary={false} href={href} />
-        <span className={s.number}>{row.phone ?? "Nincs telefonszám"}</span>
-      </div>
-    </li>
   );
 }

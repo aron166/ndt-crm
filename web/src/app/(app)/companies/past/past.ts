@@ -1,6 +1,6 @@
 // Pure rules of the Régi ügyfelek list. No DB import.
 import { firstPhone } from "@/lib/phone";
-import { isSuppressed, type SuppressionSet } from "@/lib/suppression/match";
+import { isSuppressed, splitAddresses, type SuppressionSet } from "@/lib/suppression/match";
 import { fullName } from "@/lib/utils";
 
 /** They bought different things, so they are called with a different offer. PROPOSAL copy. */
@@ -20,16 +20,43 @@ export function pastGroup(industryCode: string | null, teaorCode: string | null)
 
 export interface PastContact {
   id: number; phone: string | null; email: string | null; isPrimary: boolean; endedAt: Date | null;
-  person: { firstName: string; lastName: string; phone: string | null; email: string | null; deletedAt: Date | null };
+  person: { id: number; firstName: string; lastName: string; phone: string | null; email: string | null; deletedAt: Date | null };
 }
 export interface PastCompany {
-  id: number; name: string; city: string | null; website: string | null;
+  id: number; name: string; city: string | null; website: string | null; pipelineStatus: string | null;
   industryCode: string | null; teaorCode: string | null; contacts: PastContact[];
 }
 export interface InvoiceStat { count: number; lastYear: number | null }
 export interface PastRow {
   id: number; name: string; city: string | null; contact: string | null; phone: string | null;
   invoices: number; lastYear: number | null; group: PastGroup;
+  personId: number | null; contactId: number | null; lastCall: LastCall | null; resting: boolean;
+}
+export interface LastCall { outcome: string | null; at: Date }
+
+/** The buttons after a call from this list, in the order they happen most. PROPOSAL copy. */
+export const PAST_OUTCOMES = [
+  { key: "no_answer", label: "Nem vette fel" },
+  { key: "reached", label: "Elértem" },
+  { key: "work", label: "Van munka" },
+  { key: "bad_number", label: "Rossz szám" },
+  { key: "do_not_call", label: "Ne keressük" },
+] as const;
+export type PastOutcome = (typeof PAST_OUTCOMES)[number]["key"];
+
+const DAY = 86_400_000;
+/** Unanswered comes back after 3 days (same as /calls), anyone we talked to or could not dial after 90. */
+export function isResting(call: LastCall | null, now: Date): boolean {
+  if (!call) return false;
+  return now.getTime() - call.at.getTime() < (call.outcome === "no_answer" ? 3 : 90) * DAY;
+}
+
+/** "nem vette fel" for the row, from the stored interaction outcome. PROPOSAL copy. */
+export function lastCallLabel(outcome: string | null): string {
+  if (outcome === "no_answer") return "nem vette fel";
+  if (outcome === "bad_number" || outcome === "wrong_number") return "rossz szám";
+  if (outcome === "wants") return "van munka";
+  return "elértük";
 }
 
 /**
@@ -60,19 +87,23 @@ function siteAddress(website: string | null): string | null {
 /**
  * Companies we have invoiced, the most recent year first, then the most invoices. Left out: a company whose
  * domain asked not to be contacted, and one where every reachable contact asked the same. A suppressed
- * contact is never the one shown.
+ * contact is never the one shown. A company in status 0 or 4 stays off, as on /calls, and so does one in `refused`:
+ * it asked us not to call and has not asked for anything since. One called lately goes to the end, so the top of
+ * the list is always who to call next.
  */
-export function pastCustomers(companies: PastCompany[], stats: Map<number, InvoiceStat>, suppressed: SuppressionSet, now: Date): PastRow[] {
+export function pastCustomers(companies: PastCompany[], stats: Map<number, InvoiceStat>, suppressed: SuppressionSet, now: Date, lastCalls: Map<number, LastCall> = new Map(), refused: Set<number> = new Set()): PastRow[] {
   const domains: SuppressionSet = { emails: new Set(), domains: suppressed.domains };
   const rows: PastRow[] = [];
   for (const c of companies) {
     const stat = stats.get(c.id);
     if (!stat || stat.count === 0) continue;
-    const addresses = [siteAddress(c.website), ...c.contacts.flatMap((x) => [x.email, x.person.email])];
+    if (c.pipelineStatus === "0" || c.pipelineStatus === "4" || refused.has(c.id)) continue;
+    const lastCall = lastCalls.get(c.id) ?? null;
+    const addresses = [siteAddress(c.website), ...c.contacts.flatMap((x) => splitAddresses(x.email, x.person.email))];
     if (addresses.some((a) => isSuppressed(a, domains))) continue;
 
     const current = c.contacts.filter((x) => (!x.endedAt || x.endedAt > now) && !x.person.deletedAt);
-    const allowed = current.filter((x) => !isSuppressed(x.email, suppressed) && !isSuppressed(x.person.email, suppressed));
+    const allowed = current.filter((x) => !splitAddresses(x.email, x.person.email).some((e) => isSuppressed(e, suppressed)));
     if (current.length > 0 && allowed.length === 0) continue;
 
     const best = allowed
@@ -82,10 +113,12 @@ export function pastCustomers(companies: PastCompany[], stats: Map<number, Invoi
     rows.push({
       id: c.id, name: c.name, city: c.city, contact: name === "-" ? null : name, phone: best?.phone ?? null,
       invoices: stat.count, lastYear: stat.lastYear, group: pastGroup(c.industryCode, c.teaorCode),
+      personId: best?.x.person.id ?? null, contactId: best?.x.id ?? null, lastCall, resting: isResting(lastCall, now),
     });
   }
   return rows.sort((a, b) =>
-    (b.lastYear ?? 0) - (a.lastYear ?? 0)
+    Number(a.resting) - Number(b.resting)
+    || (b.lastYear ?? 0) - (a.lastYear ?? 0)
     || b.invoices - a.invoices
     || Number(!!b.phone) - Number(!!a.phone)
     || a.name.localeCompare(b.name, "hu"));

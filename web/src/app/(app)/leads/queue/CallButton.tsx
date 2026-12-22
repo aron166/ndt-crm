@@ -6,9 +6,9 @@ import { Phone } from "lucide-react";
 import { telHref } from "@/lib/phone";
 import s from "./queue.module.css";
 
-/** `href`: the page that opens behind the dialler. Default: the lead page. */
-export function CallButton({ id, name, phone, primary, href = `/leads/${id}` }: {
-  id: number; name: string; phone: string | null; primary: boolean; href?: string;
+/** `href`: the page that opens behind the dialler. Default: the lead page. `onDial`: stay on this page instead. */
+export function CallButton({ id, name, phone, primary, href = `/leads/${id}`, onDial }: {
+  id: number; name: string; phone: string | null; primary: boolean; href?: string; onDial?: () => void;
 }) {
   const router = useRouter();
   const tel = telHref(phone);
@@ -24,7 +24,7 @@ export function CallButton({ id, name, phone, primary, href = `/leads/${id}` }: 
       className={`${s.btn} ${primary ? s.btnPrimary : ""}`}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-        router.push(href);
+        if (onDial) onDial(); else router.push(href);
       }}
     >
       <Phone size={16} aria-hidden /> Hívás {/* PROPOSAL copy */}

@@ -11,15 +11,17 @@ const TENANT_ID = 1;
 /** Per list, for what is already late. What is due today is never cut for a late one. */
 const LATE_LIMIT = 50;
 const TODAY_LIMIT = 200;
-const LEAD_SELECT = { ...QUEUE_SELECT, message: true } as const;
+const LEAD_SELECT = { ...QUEUE_SELECT, message: true, recallDate: true } as const;
 const PERSON = { select: { firstName: true, lastName: true, phone: true } } as const;
+const CONTACTS = { where: { tenantId: TENANT_ID, endedAt: null }, orderBy: [{ isPrimary: "desc" }, { id: "asc" }] } satisfies Prisma.ContactFindManyArgs;
 const CALL_SELECT = {
   id: true, title: true, dueDate: true, leadId: true, setMembership: true,
-  lead: { select: LEAD_SELECT }, person: PERSON,
+  companyId: true, lead: { select: LEAD_SELECT },
+  person: { select: { ...PERSON.select, contacts: { ...CONTACTS, select: { phone: true, companyId: true } } } },
   company: {
     select: {
       name: true, city: true,
-      contacts: { where: { tenantId: TENANT_ID, endedAt: null, person: { deletedAt: null } }, orderBy: [{ isPrimary: "desc" }, { id: "asc" }], select: { phone: true, person: PERSON } },
+      contacts: { ...CONTACTS, where: { ...CONTACTS.where, person: { deletedAt: null } }, select: { phone: true, person: PERSON } },
     },
   },
 } satisfies Prisma.TaskSelect;
@@ -36,6 +38,9 @@ export async function getToday(userId: number | null, now: Date) {
   const mine = { OR: [...(userId != null ? [{ assignedToId: userId }] : []), { assignedToId: null }] };
   // Someone who owns no open lead sees everyone's leads (same rule as the lead list). Tasks stay their own.
   const everyone = userId == null || (await getQueueTotal(userId)) === 0;
+  const dueWhere: Prisma.LeadWhereInput = {
+    AND: [{ tenantId: TENANT_ID, outcome: "open", convertedDealId: null }, ...(everyone ? [] : [mine])],
+  };
   const leadWhere: Prisma.LeadWhereInput = { AND: [queueWhere(null, TENANT_ID), ...(everyone ? [] : [mine])] };
   const taskWhere: Prisma.TaskWhereInput = {
     tenantId: TENANT_ID, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null, ...mine,
@@ -44,14 +49,22 @@ export async function getToday(userId: number | null, now: Date) {
   // NOT (type = 'call') would drop rows with no type at all.
   const otherWhere: Prisma.TaskWhereInput = { AND: [taskWhere, { OR: [{ type: null }, { type: { not: "call" } }] }] };
 
-  const leadsDue = (nextDue: { lt: Date }, take: number) =>
-    db.lead.findMany({ where: { ...leadWhere, nextDue }, select: LEAD_SELECT, orderBy: [{ nextDue: "asc" }, { createdAt: "asc" }], take });
-  const callsDue = (dueDate: { lt: Date }, take: number) =>
-    db.task.findMany({ where: { ...callWhere, dueDate }, select: CALL_SELECT, orderBy: [{ dueDate: "asc" }, { id: "asc" }], take });
+  // A parked (recall) lead is due on its recall date: its nextDue is only the day it was parked.
+  type Range = { lt: Date; gte?: Date };
+  const active = (nextDue: Range): Prisma.LeadWhereInput =>
+    ({ AND: [dueWhere, { OR: [{ status: null }, { status: { not: "recall" } }, { recallDate: null }] }], nextDue });
+  const parked = (recallDate: Range): Prisma.LeadWhereInput => ({ AND: [dueWhere], status: "recall", recallDate });
+  // Newest first, so what the limit cuts is the oldest backlog and never yesterday's call.
+  const leadsDue = async (range: Range, take: number) => (await Promise.all([
+    db.lead.findMany({ where: active(range), select: LEAD_SELECT, orderBy: [{ nextDue: "desc" }, { id: "desc" }], take }),
+    db.lead.findMany({ where: parked(range), select: LEAD_SELECT, orderBy: [{ recallDate: "desc" }, { id: "desc" }], take }),
+  ])).flat();
+  const callsDue = (dueDate: Range, take: number) =>
+    db.task.findMany({ where: { ...callWhere, dueDate }, select: CALL_SELECT, orderBy: [{ dueDate: "desc" }, { id: "desc" }], take });
 
   const [lateLeads, todayLeads, leadTotal, undated, lateCalls, todayCalls, callTotal, tasks, taskTotal] = await Promise.all([
     leadsDue(late, LATE_LIMIT), leadsDue(today, TODAY_LIMIT),
-    db.lead.count({ where: { ...leadWhere, nextDue: { lt: tomorrow } } }),
+    db.lead.count({ where: { OR: [active({ lt: tomorrow }), parked({ lt: tomorrow })] } }),
     db.lead.count({ where: { ...leadWhere, nextDue: null } }),
     callsDue(late, LATE_LIMIT), callsDue(today, TODAY_LIMIT),
     db.task.count({ where: { ...callWhere, dueDate: { lt: tomorrow } } }),
@@ -64,7 +77,7 @@ export async function getToday(userId: number | null, now: Date) {
     db.task.count({ where: { ...otherWhere, dueDate: { lt: tomorrow } } }),
   ]);
 
-  const leads = [...lateLeads, ...todayLeads].map((l): TodayLead => ({ ...toQueueRow(l), asked: askedText(l) }));
+  const leads = [...lateLeads, ...todayLeads].map((l): TodayLead => ({ ...toQueueRow(l), nextDue: l.status === "recall" ? l.recallDate ?? l.nextDue : l.nextDue, asked: askedText(l) }));
   const calls = [...lateCalls, ...todayCalls];
   const built = buildToday({ leads, callbacks: calls.map(toCall) }, now);
   return {
@@ -83,11 +96,12 @@ function toCall(t: CallTask) {
   if (t.lead) return { ...base, lead: { ...toQueueRow(t.lead), asked: askedText(t.lead) }, href: `/leads/${t.lead.id}` };
   // A call with no lead: the person on the task, else the company's first contact with a number.
   const contact = t.company?.contacts.find((c) => firstPhone(c.phone, c.person.phone));
+  const own = t.person?.contacts.find((c) => c.phone && c.companyId === t.companyId) ?? t.person?.contacts.find((c) => c.phone);
   const p = t.person ?? contact?.person;
   const personName = p ? fullName(p.firstName, p.lastName) : null;
   const lead: TodayLead = {
     id: t.id, name: t.company?.name ?? personName ?? t.title, personName, role: null, town: t.company?.city ?? null,
-    phone: t.person ? firstPhone(t.person.phone) : firstPhone(contact?.phone, contact?.person.phone),
+    phone: t.person ? firstPhone(own?.phone, t.person.phone) : firstPhone(contact?.phone, contact?.person.phone),
     tier: null, attempts: 0, nextAction: null, nextDue: t.dueDate, status: null, asked: null,
   };
   return { ...base, lead, href: `/tasks/${t.id}` };

@@ -39,3 +39,11 @@ describe("outcome taxonomy", () => {
     expect(outcomeMeta("nope")).toBeUndefined();
   });
 });
+
+describe("a company call on the lead page", () => {
+  it("is shown with its label, not its key", async () => {
+    const { callOutcomeLabel } = await import("@/lib/leads/outcomes");
+    expect(callOutcomeLabel("wants")).toBe("Kéri / akarja");
+    expect(callOutcomeLabel("note")).toBe("Csak jegyzet");
+  });
+});

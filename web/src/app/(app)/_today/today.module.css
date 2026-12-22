@@ -39,3 +39,11 @@
 @media (min-width: 640px) {
   .row { grid-template-columns: minmax(0, 1fr) 168px; gap: 24px; align-items: center; }
 }
+
+/* The five results of a call, full width under the row they belong to. */
+.resultToggle { min-height: 44px; font-size: 14px; font-weight: 500; color: var(--ui-text-link); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; cursor: pointer; }
+.results { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.result { min-height: 48px; padding: 0 12px; font-size: 15px; font-weight: 500; color: var(--ui-text); background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-control); cursor: pointer; }
+.resultMain { color: var(--ui-on-accent); background: var(--ui-accent); border-color: var(--ui-accent); }
+.result:disabled { opacity: 0.6; cursor: default; }
+.result:focus-visible, .resultToggle:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }

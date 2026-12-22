@@ -487,10 +487,18 @@ describe("one reply path (C2): a reply logged in the hub stops the outreach like
 describe("one call-outcome writer (C1): the campaign path", () => {
   it("a logged call carries the user and completes the linked lead's open call tasks, and is audited", async () => {
     d.lead.findFirst.mockResolvedValue({ id: 250, status: "contacting" });
-    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "no_answer" }, NOW);
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "note_only" }, NOW);
     expect(d.interaction.create.mock.calls[0][0].data).toMatchObject({ userId: 5, leadId: 250, type: "call" });
     expect(completeOpenLeadCallTasks).toHaveBeenCalledWith(expect.anything(), 250, 1, NOW);
-    expect(audit).toHaveBeenCalledWith("interaction", 600, "create", null, expect.objectContaining({ type: "call", outcome: "no_answer", leadId: 250 }), expect.anything());
+    expect(audit).toHaveBeenCalledWith("interaction", 600, "create", null, expect.objectContaining({ type: "call", outcome: "note", leadId: 250 }), expect.anything());
+  });
+
+  it.each(["no_answer", "bad_number"] as const)("%s reached nobody: the lead's call tasks stay open, unless a new date replaces them", async (outcome) => {
+    d.lead.findFirst.mockResolvedValue({ id: 250, status: "contacting" });
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome }, NOW);
+    expect(completeOpenLeadCallTasks).not.toHaveBeenCalled();
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome, followup_date: "2027-01-04" }, NOW);
+    expect(completeOpenLeadCallTasks).toHaveBeenCalledTimes(1);
   });
 
   it("no open lead: no task completion is attempted", async () => {
