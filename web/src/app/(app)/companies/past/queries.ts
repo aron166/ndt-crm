@@ -22,7 +22,7 @@ export async function getPastCustomers(now: Date) {
       // Same default as the company list: no deleted rows, nobody under liquidation.
       where: { tenantId: TENANT_ID, id: { in: [...byId.keys()] }, deletedAt: null, AND: [NOT_FA] },
       select: {
-        id: true, name: true, city: true, website: true,
+        id: true, name: true, city: true, website: true, industryCode: true, teaorCode: true,
         contacts: {
           where: { tenantId: TENANT_ID },
           select: {

@@ -68,7 +68,7 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
       data: [inv(ok, 100, 2021), inv(ok, 100, 2022), inv(ok, -100, 2023), inv(gone, 100, 2023), inv(alien, 100, 2023)],
     });
     const rows = await getPastCustomers(now);
-    expect(rows.find((r) => r.id === ok.id)).toMatchObject({ invoices: 2, lastYear: 2022, repeat: false });
+    expect(rows.find((r) => r.id === ok.id)).toMatchObject({ invoices: 2, lastYear: 2022, group: "other" });
     expect(rows.some((r) => r.id === gone.id || r.id === alien.id)).toBe(false);
   });
 });

@@ -3,20 +3,33 @@ import { firstPhone } from "@/lib/phone";
 import { isSuppressed, type SuppressionSet } from "@/lib/suppression/match";
 import { fullName } from "@/lib/utils";
 
-/** From this many invoices a company counts as a returning customer. */
-export const REPEAT_MIN = 5;
+/** They bought different things, so they are called with a different offer. PROPOSAL copy. */
+export const PAST_GROUPS = [
+  { key: "builders", label: "Építőipar és tervezés" },
+  { key: "industry", label: "Ipar" },
+  { key: "other", label: "Egyéb" },
+] as const;
+export type PastGroup = (typeof PAST_GROUPS)[number]["key"];
+
+/** Construction (F, one import wrote the word out) or engineering design (TEÁOR 71), then manufacturing (C). */
+export function pastGroup(industryCode: string | null, teaorCode: string | null): PastGroup {
+  const code = industryCode?.trim() ?? "";
+  if (code === "F" || /^építő/i.test(code) || teaorCode?.trim().startsWith("71")) return "builders";
+  return code === "C" ? "industry" : "other";
+}
 
 export interface PastContact {
   id: number; phone: string | null; email: string | null; isPrimary: boolean; endedAt: Date | null;
   person: { firstName: string; lastName: string; phone: string | null; email: string | null; deletedAt: Date | null };
 }
 export interface PastCompany {
-  id: number; name: string; city: string | null; website: string | null; contacts: PastContact[];
+  id: number; name: string; city: string | null; website: string | null;
+  industryCode: string | null; teaorCode: string | null; contacts: PastContact[];
 }
 export interface InvoiceStat { count: number; lastYear: number | null }
 export interface PastRow {
   id: number; name: string; city: string | null; contact: string | null; phone: string | null;
-  invoices: number; lastYear: number | null; repeat: boolean;
+  invoices: number; lastYear: number | null; group: PastGroup;
 }
 
 /** "https://www.ceg.hu/x" as an address on that domain, so the one suppression rule judges it. */
@@ -26,7 +39,7 @@ function siteAddress(website: string | null): string | null {
 }
 
 /**
- * Companies we have invoiced, returning ones first, then the most recent year. Left out: a company whose
+ * Companies we have invoiced, the most recent year first, then the most invoices. Left out: a company whose
  * domain asked not to be contacted, and one where every reachable contact asked the same. A suppressed
  * contact is never the one shown.
  */
@@ -49,13 +62,12 @@ export function pastCustomers(companies: PastCompany[], stats: Map<number, Invoi
     const name = best ? fullName(best.x.person.firstName, best.x.person.lastName) : "-";
     rows.push({
       id: c.id, name: c.name, city: c.city, contact: name === "-" ? null : name, phone: best?.phone ?? null,
-      invoices: stat.count, lastYear: stat.lastYear, repeat: stat.count >= REPEAT_MIN,
+      invoices: stat.count, lastYear: stat.lastYear, group: pastGroup(c.industryCode, c.teaorCode),
     });
   }
   return rows.sort((a, b) =>
-    Number(b.repeat) - Number(a.repeat)
-    || (b.lastYear ?? 0) - (a.lastYear ?? 0)
-    || Number(!!b.phone) - Number(!!a.phone) // same year: someone you can ring comes first
+    (b.lastYear ?? 0) - (a.lastYear ?? 0)
     || b.invoices - a.invoices
+    || Number(!!b.phone) - Number(!!a.phone)
     || a.name.localeCompare(b.name, "hu"));
 }

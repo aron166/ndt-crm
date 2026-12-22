@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pastCustomers, type PastCompany, type PastContact } from "./past";
+import { pastCustomers, pastGroup, type PastCompany, type PastContact } from "./past";
 
 const now = new Date("2026-11-10T11:00:00Z");
 const none = { emails: new Set<string>(), domains: new Set<string>() };
@@ -9,21 +9,19 @@ const contact = (o: Partial<Omit<PastContact, "person">> = {}, person: Partial<P
   person: { firstName: "Anna", lastName: "Minta", phone: null, email: null, deletedAt: null, ...person },
 });
 const company = (id: number, contacts: PastContact[] = [], website: string | null = null): PastCompany =>
-  ({ id, name: `Minta ${id} Kft.`, city: "Győr", website, contacts });
+  ({ id, name: `Minta ${id} Kft.`, city: "Győr", website, industryCode: null, teaorCode: null, contacts });
 const stats = (...rows: [id: number, count: number, lastYear: number][]) =>
   new Map(rows.map(([id, count, lastYear]) => [id, { count, lastYear }]));
 const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
 
 describe("pastCustomers order", () => {
-  it("returning customers (5 or more) first, then the latest invoice year", () => {
+  it("latest invoice year first, then the most invoices: 2022 beats a repeat buyer from 2012", () => {
     const cs = [1, 2, 3, 4].map((id) => company(id));
-    const rows = pastCustomers(cs, stats([1, 4, 2023], [2, 5, 2019], [3, 12, 2022], [4, 1, 2021]), none, now);
-    expect(ids(rows)).toEqual([3, 2, 1, 4]);
-    expect(rows.map((r) => r.repeat)).toEqual([true, true, false, false]);
+    expect(ids(pastCustomers(cs, stats([1, 40, 2012], [2, 1, 2022], [3, 2, 2023], [4, 9, 2023]), none, now))).toEqual([4, 3, 2, 1]);
   });
-  it("within a year, someone with a phone comes first", () => {
+  it("on a tie, someone with a phone comes first", () => {
     const cs = [company(1), company(2, [contact({ phone: "+36300000001" })])];
-    expect(ids(pastCustomers(cs, stats([1, 9, 2023], [2, 6, 2023]), none, now))).toEqual([2, 1]);
+    expect(ids(pastCustomers(cs, stats([1, 6, 2023], [2, 6, 2023]), none, now))).toEqual([2, 1]);
   });
   it("skips a company without an invoice", () => {
     expect(pastCustomers([company(1)], stats(), none, now)).toEqual([]);
@@ -68,4 +66,11 @@ describe("pastCustomers suppression", () => {
     ]);
     expect(run(c, { emails: new Set(["a@minta.example"]) })[0]).toMatchObject({ contact: "Béla Minta", phone: "+36300000002" });
   });
+});
+
+describe("pastGroup", () => {
+  it.each([
+    ["F", "4120", "builders"], ["M", "7112", "builders"], ["C", "7120", "builders"], ["Építőipar", "2511", "builders"],
+    ["C", "2511", "industry"], ["M", "7219", "other"], ["G", null, "other"], [null, null, "other"],
+  ])("%s / %s -> %s", (industry, teaor, group) => expect(pastGroup(industry, teaor)).toBe(group));
 });
