@@ -368,7 +368,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
               className={`${k.btn} ${k.btnPrimary}`}
               style={{ width: "100%", textDecoration: "none", justifyContent: "center" }}
               onClick={() => { try { if (note.trim()) sessionStorage.setItem(`callNote:${lead.id}`, JSON.stringify({ note: note.trim(), at: Date.now() })); } catch { /* storage blocked */ } }}
-            >Book the time on the lead page</Link>
+            >Időpont foglalása a lead lapján</Link>
           )}
           {(selectedOutcome === "not_interested" || selectedOutcome === "disqualified") && (
             <input

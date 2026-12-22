@@ -6,6 +6,8 @@ import dynamic from "next/dynamic";
 import { AppShell as AxAppShell } from "@astryxdesign/core/AppShell";
 import { AstryxProviders } from "./AstryxProviders";
 import { CrmSideNav } from "./CrmSideNav";
+import { BottomNav } from "./BottomNav";
+import nav from "./bottom-nav.module.css";
 import { CommandPalette } from "@/components/CommandPalette";
 
 // The modals pull in EntitySearch, Select, the costing lib and two server
@@ -64,6 +66,7 @@ export function AppShell({
     <AstryxProviders>
       <AxAppShell
         height="fill"
+        className={nav.shell}
         variant="section"
         // Drawer below lg (1024): the 260px nav beside old full-width screens cut them off on laptops with zoom.
         mobileNav={{ breakpoint: "lg" }}
@@ -79,6 +82,7 @@ export function AppShell({
       >
         <div className="crm-page max-w-[1400px] mx-auto px-4 py-4 md:px-8 md:py-6">{children}</div>
       </AxAppShell>
+      <BottomNav overdueLeads={overdueLeadCount} overdueTasks={overdueCount} />
 
       {modalsMounted && (
         <TaskModal open={taskOpen} onClose={() => { setTaskOpen(false); router.refresh(); }} />

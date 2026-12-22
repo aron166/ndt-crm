@@ -27,7 +27,7 @@ export default async function ProposalsPage() {
   const when = (d: Date) => d.toLocaleString("hu-HU");
   const line = (p: (typeof all)[number]) => (
     <>
-      <span className={k.strong}>{dealById.get(p.dealId)?.title ?? `Deal #${p.dealId}`}</span>
+      <span className={k.strong}>{dealById.get(p.dealId)?.title ?? `Munka #${p.dealId}`}</span>
       {companyName(p.dealId) && <span className={k.muted}> · {companyName(p.dealId)}</span>}
       <div>{stageName(p.fromStageId)} → {stageName(p.toStageId)}</div>
       <div className={k.muted}>{p.proposedBy} · {when(p.createdAt)}{p.reason ? ` · ${p.reason}` : ""}</div>

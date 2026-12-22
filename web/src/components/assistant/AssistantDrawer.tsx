@@ -479,7 +479,7 @@ export function AssistantDrawer({ open, pathname, itemId, onClose }: { open: boo
   return (
     <>
       <style>{`
-        .assistant-drawer { position: fixed; top: var(--topbar-h, 60px); right: 0; bottom: calc(var(--statusbar-h, 26px) + env(safe-area-inset-bottom)); width: 420px; z-index: 40; display: flex; flex-direction: column;
+        .assistant-drawer { position: fixed; top: var(--topbar-h, 60px); right: 0; bottom: calc(var(--statusbar-h, 26px) + var(--bottom-nav-h, 0px) + env(safe-area-inset-bottom)); width: 420px; z-index: 40; display: flex; flex-direction: column;
           transform: translateX(100%); opacity: 0; visibility: hidden; pointer-events: none;
           transition: transform 200ms ease, opacity 200ms ease, visibility 0s linear 200ms;
           background: var(--ui-surface-overlay); color: var(--ui-text); box-shadow: var(--ui-shadow-overlay); }

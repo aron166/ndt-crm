@@ -112,8 +112,8 @@ function DealCard({
     >
       <button
         type="button"
-        title="Deal törlése a pipeline-ból"
-        aria-label="Deal törlése"
+        title="Munka törlése"
+        aria-label="Munka törlése"
         draggable={false}
         onClick={(e) => { e.stopPropagation(); onDelete(deal.id); }}
         className={`absolute ${k.btn} ${k.btnIcon}`}
@@ -314,7 +314,7 @@ export function DealsKanban({ pipeline, deals: initialDeals }: DealsKanbanProps)
                     style={{ background: "transparent", borderColor: "transparent", justifyContent: "flex-start", width: "100%", minHeight: 40, fontSize: 14, color: "var(--ui-text-muted)" }}
                   >
                     <Plus style={{ width: 11, height: 11 }} />
-                    Deal hozzáadása
+                    Munka hozzáadása
                   </button>
                 )}
               </div>

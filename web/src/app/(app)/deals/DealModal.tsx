@@ -89,12 +89,12 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Deal szerkesztése" : "Új deal"}</DialogTitle>
+          <DialogTitle>{isEdit ? "Munka szerkesztése" : "Új munka"}</DialogTitle>
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
           <FormField label="Cím" required>
-            <Input name="title" defaultValue={initial?.title} placeholder="Deal megnevezése" required autoFocus />
+            <Input name="title" defaultValue={initial?.title} placeholder="Munka megnevezése" required autoFocus />
           </FormField>
 
           <div className="grid grid-cols-2 gap-3">

@@ -73,7 +73,7 @@ export default async function InvoicesDrillPage({
   return (
     <div className="mount space-y-6">
       <Link href="/analytics" className={k.back}>
-        ← Analytics
+        ← Kimutatások
       </Link>
 
       <PageHeader

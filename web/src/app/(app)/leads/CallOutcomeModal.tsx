@@ -173,7 +173,7 @@ export function CallOutcomeModal({
             // PROPOSAL copy
             onBook
               ? <Button type="button" variant="outline" onClick={() => onBook(note)}>Időpont foglalása</Button>
-              : <p className="text-sm"><Link href={`/leads/${leadId}?mode=call&book=1`} onClick={() => { try { if (note.trim()) sessionStorage.setItem(`callNote:${leadId}`, JSON.stringify({ note: note.trim(), at: Date.now() })); } catch { /* storage blocked */ } }}>Book the time on the lead page</Link></p>
+              : <p className="text-sm"><Link href={`/leads/${leadId}?mode=call&book=1`} onClick={() => { try { if (note.trim()) sessionStorage.setItem(`callNote:${leadId}`, JSON.stringify({ note: note.trim(), at: Date.now() })); } catch { /* storage blocked */ } }}>Időpont foglalása a lead lapján</Link></p>
           )}
 
           {isLostCallOutcome(outcome) && (

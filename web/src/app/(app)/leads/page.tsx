@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { serializeDates } from "@/lib/serialize";
 import { getLeadStatuses, getScriptVariants } from "@/lib/leads/queries";
 import { LeadsKanban } from "./LeadsKanban";
@@ -9,7 +10,7 @@ import { Settings2 } from "lucide-react";
 import { getLeadExtras } from "@/lib/leads/board";
 import { firstContactByLead } from "@/lib/leads/first-contact-query";
 import { minutesToFirstContact, tierAFlag } from "@/lib/leads/first-contact";
-import { MAIN_STAGES, SIDE_STAGES } from "@/lib/leads/lifecycle";
+import { MAIN_STAGES } from "@/lib/leads/lifecycle";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import { TIERS, TIER_LABEL, isTier } from "@/lib/leads/tier";
 import { getActor } from "@/lib/actor";
@@ -35,8 +36,10 @@ export default async function LeadsPage({
 }) {
   const { view, page: rawPage, tier: rawTier, owner: rawOwner } = await searchParams;
   const showConverted = view === "closed" || view === "converted";
-  // No view = the leads board (Aron 2026-11-10: a lead is not a call); the call queue is one view, ?view=queue.
-  const isQueue = !showConverted && view === "queue";
+  // No view = the leads board (Aron 2026-11-10: a lead is not a call), except on a phone: a finger cannot drag its
+  // cards, so there the same leads come as a list. ?view=board and ?view=queue open either one anywhere.
+  const phone = view == null && /Mobi/i.test((await headers()).get("user-agent") ?? "");
+  const isQueue = view === "queue" || phone;
   const sideView = view === "recall" || view === "lost" ? view : null;
   const parsedPage = Number.parseInt(rawPage ?? "1", 10);
   const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
@@ -70,8 +73,7 @@ export default async function LeadsPage({
   // Owner links keep the view and, on the board, the tier and side filters.
   const ownerHref = (key: string) => {
     const q = new URLSearchParams();
-    if (isQueue) q.set("view", "queue");
-    else if (sideView) q.set("view", sideView);
+    q.set("view", isQueue ? "queue" : sideView ?? "board");
     if (!isQueue && tier) q.set("tier", tier);
     q.set("owner", key);
     return `/leads?${q.toString()}`;
@@ -100,13 +102,14 @@ export default async function LeadsPage({
     const late = n("overdue");
     const today = n("today");
     // PROPOSAL copy
-    const title = late + today === 0 ? "Ma nincs esedékes hívás" : `${late} késésben, ${today} ma esedékes`;
+    const due = late + today === 0 ? "Ma nincs esedékes lead." : `${late} késésben, ${today} ma esedékes.`;
     return (
       <div className="mount">
         {header({
-          view: "queue", title, queueCount: queueTotal,
-          help: ownerHelp ?? "Felülről lefelé haladj. A Hívás gomb tárcsáz és megnyitja a lead lapját.",
+          view: "queue", title: "Leadek", queueCount: queueTotal,
+          help: ownerHelp ?? due,
           owner: { current: ownerParam, users },
+          actions: <CreateLeadButton />,
         })}
         <CallbackStrip userId={actor.userId} />
         <div className={qcss.split}>

@@ -25,7 +25,7 @@ export default async function PipelineSetupPage() {
         Vissza a pipeline-hoz
       </Link>
 
-      <PageHeader title="Pipeline beállítás" help="Pipelines, fázisok, valószínűség konfigurálása." />
+      <PageHeader title="Munkafolyamat beállítása" help="Folyamatok, fázisok és valószínűségek." />
 
       <PipelineSetupClient pipelines={serializeDates(pipelines)} />
     </div>

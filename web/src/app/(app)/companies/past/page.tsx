@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ClientTabs } from "@/components/ClientTabs";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../../_today/today.module.css";
@@ -25,9 +25,9 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
 
   return (
     <div className={`mount ${s.page}`}>
-      <Link href="/" className={s.link}><ArrowLeft size={16} aria-hidden style={{ marginInlineEnd: 6 }} />Vissza a mai listához</Link>
       <PageHeader
-        title="Régi ügyfelek"
+        title="Ügyfelek"
+        views={<ClientTabs current="past" />}
         help={inGroup.length > 0 ? `${inGroup.length} cég, amelynek már számláztunk. Ebből ${withPhone} cégnél van telefonszám.` : undefined}
         filters={
           <Seg

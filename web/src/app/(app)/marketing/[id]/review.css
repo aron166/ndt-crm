@@ -430,7 +430,7 @@
     position: fixed;
     left: 0; /* phones: no rail and no status bar (AppShell) */
     right: 0;
-    bottom: 0;
+    bottom: var(--bottom-nav-h);
     top: auto;
     z-index: 40;
     background: var(--ui-surface-muted);
