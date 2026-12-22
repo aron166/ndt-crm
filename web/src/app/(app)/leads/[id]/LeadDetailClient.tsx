@@ -142,9 +142,7 @@ export function LeadDetailClient({
   const tab = params.get("tab");
   const status = lead.status ?? "new";
   const [moveTarget, setMoveTarget] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<string>(lead.outcome);
   const [assignedTo, setAssignedTo] = useState(String(lead.assignedToId ?? ""));
-  const [converted, setConverted] = useState<number | null>(lead.convertedDealId ?? null);
   const [editing, setEditing] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [callNote, setCallNote] = useState("");
@@ -172,6 +170,7 @@ export function LeadDetailClient({
   const [callPending, startCall] = useTransition();
   const [deleting, startDelete] = useTransition();
   // A lost lead stays workable: call log allowed, it can be reopened.
+  const { outcome, convertedDealId: converted } = lead;
   const closed = outcome === "won" || converted !== null;
 
   const person = lead.contact?.person;
@@ -363,7 +362,6 @@ export function LeadDetailClient({
         setCallNote("");
         setMode(false);
         if (k === "wants_offer") setOffering(true); else setActionNote(`Rögzítve: ${answerLabel(k)}.`); // PROPOSAL copy
-        if (k === "not_interested" || k === "disqualified") setOutcome("lost");
         router.refresh();
       } catch {
         setActionError("Nem sikerült menteni a hívást. A jegyzet megmaradt, próbáld újra."); // PROPOSAL copy
@@ -418,13 +416,10 @@ export function LeadDetailClient({
   function handleOutcome(next: LeadOutcome) {
     // Lost opens the move dialog so the user picks a Hungarian reason; cancel leaves the select as is.
     if (next === "lost") { setMoveTarget("lost"); return; }
-    const prev = outcome;
-    setOutcome(next);
     setActionError(null);
     startOutcome(async () => {
       const res = await setLeadOutcomeAction(lead.id, next);
-      if ("error" in res) { setOutcome(prev); setActionError(res.error); router.refresh(); return; }
-      if (res.dealId) setConverted(res.dealId);
+      if ("error" in res) setActionError(res.error);
       router.refresh();
     });
   }
@@ -548,7 +543,7 @@ export function LeadDetailClient({
           target={moveTarget}
           targetLabel={statuses.find((x) => x.key === moveTarget)?.label ?? moveTarget}
           onClose={() => setMoveTarget(null)}
-          onMoved={() => { if (moveTarget === "lost") setOutcome("lost"); setMoveTarget(null); router.refresh(); }}
+          onMoved={() => { setMoveTarget(null); router.refresh(); }}
         />
       )}
 

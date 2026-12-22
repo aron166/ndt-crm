@@ -96,10 +96,15 @@ describe("planTransition", () => {
     expect(r.data.demoDoneAt).toEqual(now);
     expect(r.tasks).toHaveLength(5);
   });
-  it("entering qualified without offerType errors; with the lead's own offerType passes", () => {
+  it("entering qualified without an offer type makes it a service job; the lead's own type stays", () => {
     const t = row("contacting", "call_qualified");
-    expect(err(planTransition(lead("contacting"), t, {}, now))).toContain("ajánlat típusát");
-    expect(err(planTransition(lead("contacting", { offerType: "rental" }), t, {}, now))).toBeNull();
+    const type = (l: ReturnType<typeof lead>) => {
+      const r = planTransition(l, t, {}, now);
+      if ("error" in r) throw new Error(r.error);
+      return r.data.offerType;
+    };
+    expect(type(lead("contacting"))).toBe("service");
+    expect(type(lead("contacting", { offerType: "rental" }))).toBe("rental");
   });
   it("leaving lost sets outcome open", () => {
     const r = planTransition(lead("lost"), row("lost", "inbound_received"), {}, now);

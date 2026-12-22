@@ -399,7 +399,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
 
   const cfg = await loadBookingConfig(ctx.tenantId);
   const who = lead.company?.name ?? `Lead #${lead.id}`;
-  const title = `Demó: ${who}`;
+  const title = `${input.kind === "job" ? "Munka" : "Demó"}: ${who}`; // PROPOSAL copy
   // Check and write under one per-tenant lock: two clicks (or Áron and Péter at
   // once) must not both see a free machine. The check reads on the transaction's
   // connection; a second booking waits on the lock until the first commits.

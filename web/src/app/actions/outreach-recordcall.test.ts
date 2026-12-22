@@ -5,7 +5,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/enrichment/recompute", () => ({ recomputeCloseness: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/actor", () => ({ userLeadCtx: vi.fn(), requireCrmUser: vi.fn().mockResolvedValue(null) }));
-vi.mock("@/lib/leads/service", () => ({ completeOpenLeadCallTasks: vi.fn().mockResolvedValue(1) }));
+vi.mock("@/lib/leads/service", () => ({ completeOpenLeadCallTasks: vi.fn().mockResolvedValue(1), keepLeadDated: vi.fn() }));
 vi.mock("@/lib/campaigns/service", () => ({
   findOpenLead: vi.fn(async (_t: unknown, tenantId: number, companyId: number) => (await import("@/lib/db")).db.lead.findFirst({ where: { tenantId, companyId } })),
   findCallableMembers: vi.fn(), recordOutcome: vi.fn(), advanceMembersForCall: vi.fn().mockResolvedValue(0),

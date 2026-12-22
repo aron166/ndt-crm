@@ -9,6 +9,7 @@ const DAY = 86_400_000;
 
 const { getActor } = vi.hoisted(() => ({ getActor: vi.fn() }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: vi.fn() })); // the audit rows are written after the answer
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/actor", async (orig) => ({
   ...(await orig<typeof import("@/lib/actor")>()),

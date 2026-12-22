@@ -138,6 +138,13 @@ describe("bookings", () => {
     expect(db.task.create.mock.calls[0][0].data.overrideReason).toBeNull();
   });
 
+  it.each([["job", "Munka: "], ["single_machine_demo", "Demó: "]])("a %s visit is named %s", async (kind, name) => {
+    db.task.findMany.mockResolvedValue([]);
+    const res = await bookingsPOST(req("bookings", { ...impossible, settlementId: 1184, startsAt: "2026-11-26T10:00:00+01:00", kind, overrideReason: "x" }));
+    expect(res.status).toBe(201);
+    expect(db.task.create.mock.calls[0][0].data.title).toMatch(new RegExp(`^${name}`));
+  });
+
   it("confirmation: asked for after the write; a failing confirmation never fails the booking", async () => {
     db.task.findMany.mockResolvedValue([]);
     sendConfirmation.mockReset().mockRejectedValue(new Error("resend down"));
