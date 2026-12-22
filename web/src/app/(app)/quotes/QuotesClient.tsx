@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { QuoteListItem } from "@/app/actions/quotes";
 import { QUOTE_STATUS_META } from "@/lib/quotes/status";
@@ -9,10 +8,11 @@ import { NewQuoteDialog } from "./NewQuoteDialog";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import q from "./quotes.module.css";
-import { formatHUF, formatDate, formatRelativeTime } from "@/lib/utils";
+import { formatHUF, formatDate } from "@/lib/utils";
 
-function StatusBadge({ status }: { status: keyof typeof QUOTE_STATUS_META }) {
-  const m = QUOTE_STATUS_META[status];
+function StatusBadge({ status }: { status: string }) {
+  // The database also holds states without a label ("sending"): show those plainly, never crash the list.
+  const m = QUOTE_STATUS_META[status as keyof typeof QUOTE_STATUS_META] ?? { ...QUOTE_STATUS_META.draft, label: status === "sending" ? "Küldés alatt" : status }; // PROPOSAL copy
   return (
     <span className={q.badge} style={{ color: m.color, background: m.bg }}>
       {m.label}
@@ -28,7 +28,6 @@ const FILTERS = [
 ] as const;
 
 export function QuotesClient({ quotes }: { quotes: QuoteListItem[] }) {
-  const router = useRouter();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
 
   const shown = filter === "all" ? quotes : quotes.filter((q) => q.status === filter);
@@ -48,40 +47,35 @@ export function QuotesClient({ quotes }: { quotes: QuoteListItem[] }) {
     <div>
       <PageHeader
         title="Ajánlatok"
-        help="NDT árajánlatok a költségkódok és a díjszabás alapján: küldhető PDF-ként."
+        eyebrow={`${quotes.length} ajánlat, bruttó árakkal`} // PROPOSAL copy
         actions={<NewQuoteDialog />}
         filters={filters}
       />
 
       {shown.length === 0 ? (
         <div className={k.empty}>
-          Még nincs árajánlat. Hozz létre egyet a „+ Új árajánlat" gombbal.
+          {/* PROPOSAL copy */}
+          {quotes.length === 0 ? "Még nincs ajánlat. A leggyorsabb a lead lapjáról: „Ajánlat készítése”." : "Nincs ilyen állapotú ajánlat."}
         </div>
       ) : (
-        <div className={k.tableWrap}>
-          <table className={k.table}>
-            <thead>
-              <tr>
-                {["Sorszám", "Cég", "Tárgy", "Állapot", "Bruttó", "Érvényes", "Létrehozva"].map((h, i) => (
-                  <th key={h} style={i === 4 ? { textAlign: "right" } : undefined}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((qt) => (
-                <tr key={qt.id} onClick={() => router.push(`/quotes/${qt.id}`)} className={q.clickRow}>
-                  <td className={q.mono}><Link href={`/quotes/${qt.id}`}>{qt.quoteNumber}</Link></td>
-                  <td>{qt.companyName}</td>
-                  <td>{qt.title}</td>
-                  <td><StatusBadge status={qt.status} /></td>
-                  <td className={q.numCell}>{formatHUF(qt.grossAmount)}</td>
-                  <td className={k.num}>{qt.validUntil ? formatDate(qt.validUntil) : "-"}</td>
-                  <td style={{ color: "var(--ui-text-muted)" }}>{formatRelativeTime(qt.createdAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className={q.list}>
+          {shown.map((qt) => (
+            <li key={qt.id}>
+              <Link href={`/quotes/${qt.id}`} className={q.row}>
+                <span className={q.main}>
+                  <span className={q.company}>{qt.companyName}</span>
+                  <span className={q.what}>{qt.title}</span>
+                  <span className={k.muted}>{qt.quoteNumber}</span>
+                </span>
+                <span className={q.side}>
+                  <strong className={q.amount}>{qt.grossAmount > 0 ? formatHUF(qt.grossAmount) : "Nincs ár"}</strong> {/* PROPOSAL copy */}
+                  <StatusBadge status={qt.status} />
+                  <span className={k.muted}>{formatDate(qt.lastAt)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

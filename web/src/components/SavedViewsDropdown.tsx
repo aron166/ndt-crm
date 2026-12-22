@@ -100,8 +100,8 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
           {/* Dropdown */}
           <div
             style={{
-              position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 50,
-              minWidth: 220,
+              position: "absolute", left: 0, top: "calc(100% + 6px)", zIndex: 50,
+              minWidth: 220, maxWidth: "calc(100vw - 32px)",
               background: "var(--ui-surface-overlay)",
               borderRadius: "var(--ui-radius-surface)", boxShadow: "var(--ui-shadow-overlay)",
               overflow: "hidden",
