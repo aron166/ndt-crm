@@ -10,7 +10,7 @@ import { deleteLead, getWinOffer, setLeadOutcomeAction } from "@/app/actions/lea
 import { DeleteCardDialog, type DeleteCascade } from "@/components/DeleteCardDialog";
 import { CallOutcomeModal } from "./CallOutcomeModal";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
-import { winAccepts, wonConfirm } from "@/lib/leads/next-move";
+import { acceptOnWin, wonConfirm } from "@/lib/leads/next-move";
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
@@ -340,7 +340,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
       if (!confirm(wonConfirm(win.stage, win.out))) return;
       // Won leaves the active board: optimistic remove, a failure puts it back.
       setLeads((prev) => prev.filter((l) => l.id !== id));
-      const res = await setLeadOutcomeAction(id, outcome, null, winAccepts(win.stage) ? win.out?.id : undefined);
+      const res = await setLeadOutcomeAction(id, outcome, null, acceptOnWin(win.stage, win.out));
       if (res && "error" in res) { setLeads(snapshot); setError(res.error); return; }
       if (res.warning) setError(res.warning);
       router.refresh();

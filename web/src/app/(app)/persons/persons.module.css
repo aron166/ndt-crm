@@ -8,3 +8,16 @@
 .secLink { font-size: 14px; color: var(--ui-text-muted); text-decoration: none; overflow-wrap: anywhere; }
 .secLink:hover { color: var(--ui-text); text-decoration: underline; }
 .name:focus-visible, .secLink:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+/* Phone: name and workplace on the left, the number to call on the right; nothing runs off the screen. */
+@media (max-width: 640px) {
+  .list.list > table { min-width: 0; display: block; }
+  .list > table > thead { display: none; }
+  .list > table > tbody { display: block; }
+  .list .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; height: auto; padding: 10px 0; border-bottom: 1px solid var(--ui-border); }
+  .list .row > td { padding: 0; border-bottom: 0; }
+  .list .row > td:first-child { display: none; }
+  .list .row > td:nth-child(3) { grid-area: 2 / 1; }
+  .list .row > td:last-child { grid-area: 1 / 2 / 3; }
+  .list .row > td:last-child > a { display: flex; align-items: center; min-height: 44px; }
+}

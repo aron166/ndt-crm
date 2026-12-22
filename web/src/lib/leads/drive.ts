@@ -12,6 +12,8 @@ import { readDossier } from "@/lib/enrichment/dossier";
 
 export interface DriveLead {
   id: number;
+  /** A losing result on an ordered job asks first. */
+  stage: string | null;
   companyName: string;
   personName: string | null;
   phone: string | null;
@@ -33,6 +35,7 @@ const UNTIERED_RANK = TIERS.length;
 
 type CandidateRow = {
   id: number;
+  status: string | null;
   tier: string | null;
   serviceInterest: string | null;
   message: string | null;
@@ -56,6 +59,7 @@ export async function getDriveQueue(tenantId: number, limit = 25): Promise<Drive
 
   const select = {
     id: true,
+    status: true,
     tier: true,
     serviceInterest: true,
     message: true,
@@ -132,6 +136,7 @@ export async function getDriveQueue(tenantId: number, limit = 25): Promise<Drive
     const extra = extraById.get(lead.id);
     return {
       id: lead.id,
+      stage: lead.status,
       companyName: lead.company?.name ?? `Lead #${lead.id}`,
       personName: p ? `${p.lastName} ${p.firstName}`.trim() : null,
       // Companies carry no phone column — the number lives on the employment

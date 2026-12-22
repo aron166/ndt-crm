@@ -13,7 +13,7 @@ import { useToast } from "@astryxdesign/core/Toast";
 import { useDeferredCall, DEFER_MS } from "./v2/useDeferredCall";
 import { DEFAULT_TRANSITIONS } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
-import { moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
+import { getWinOffer, moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
 import { LeadEditModal } from "./LeadEditModal";
 import { ScheduleCallDialog } from "./ScheduleCallDialog";
 import { OfferForm } from "./OfferForm";
@@ -22,9 +22,9 @@ import { CallOutcomeModal } from "../CallOutcomeModal";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/leads/qualification";
 import type { ScriptVariant } from "@/lib/leads/scripts";
-import { callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
+import { callEndsJob, callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
 import type { BookingKind } from "@/lib/booking/priority";
-import { bookingFor, END_JOB_CONFIRM, endsJob, nextMoves, offerLabel, replacedVisit, winAccepts, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
+import { acceptOnWin, bookingFor, END_JOB_CONFIRM, nextMoves, offerLabel, replacedVisit, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
 import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
 import { markLeadInvoicedAction } from "@/app/actions/documents";
 import { buildTimeline } from "@/lib/leads/timeline";
@@ -239,6 +239,16 @@ export function LeadDetailClient({
     });
   }
 
+  /** Asks about the offer that is out now, not when the page loaded, and sends back what the question named. */
+  function win() {
+    run(async () => {
+      const now = await getWinOffer(lead.id);
+      if ("error" in now) return now;
+      if (!confirm(wonConfirm(now.stage, now.out))) return { success: false };
+      return setLeadOutcomeAction(lead.id, "won", null, acceptOnWin(now.stage, now.out));
+    });
+  }
+
   function runNext(m: Move) {
     setActionError(null); setActionNote(null);
     switch (m.kind) {
@@ -258,8 +268,7 @@ export function LeadDetailClient({
       case "signoff": return router.push(`/leads/${lead.id}/signoff`);
       case "invoiced": return run(() => markLeadInvoicedAction(lead.id));
       case "move":
-        if (m.to === "won" && !confirm(wonConfirm(status, deal.out))) return;
-        return runMove(m.to!, m.event);
+        return m.to === "won" ? win() : runMove(m.to!, m.event);
     }
   }
 
@@ -328,7 +337,7 @@ export function LeadDetailClient({
   /** One tap on a call result. Whatever it was, the page is back on the next step afterwards. */
   function answer(a: CallAnswer) {
     const k = a.outcome;
-    if ((k === "wrong_number" || k === "not_interested") && endsJob(status, "lost") && !confirm(END_JOB_CONFIRM)) return;
+    if (callEndsJob(status, k) && !confirm(END_JOB_CONFIRM)) return;
     setActionError(null); setActionNote(null);
     if (k === "no_answer" || k === "wrong_number") { quickLog(k); return; }
     // Never booked by the tap itself: the drawer finds the time, then the call is logged against it.
@@ -394,10 +403,10 @@ export function LeadDetailClient({
   function handleOutcome(next: LeadOutcome) {
     // Lost opens the move dialog so the user picks a Hungarian reason; cancel leaves the select as is.
     if (next === "lost") { setMoveTarget("lost"); return; }
-    if (next === "won" && !confirm(wonConfirm(status, deal.out))) return;
+    if (next === "won") { win(); return; }
     setActionError(null); setActionNote(null);
     startOutcome(async () => {
-      const res = await setLeadOutcomeAction(lead.id, next, null, next === "won" && winAccepts(status) ? deal.out?.id : undefined);
+      const res = await setLeadOutcomeAction(lead.id, next);
       if ("error" in res) setActionError(res.error);
       else if (res.warning) setActionNote(res.warning);
       router.refresh();
@@ -480,7 +489,7 @@ export function LeadDetailClient({
         assignPending={assignPending}
         onAssign={handleAssign}
         outcome={outcome}
-        outcomePending={outcomePending}
+        outcomePending={outcomePending || movePending}
         onOutcome={handleOutcome}
         converted={converted}
         website={lead.company?.website ?? null}
@@ -536,6 +545,7 @@ export function LeadDetailClient({
         leadId={lead.id}
         leadOpen={leadOpen}
         replaceFor={(kind) => replacedVisit(status, kind, deal)}
+        missed={deal.missed}
         onClose={() => setBooking(null)}
         onBooked={handleBooked}
       />

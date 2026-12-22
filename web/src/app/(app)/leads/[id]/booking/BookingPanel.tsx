@@ -28,7 +28,7 @@ import css from "./booking.module.css";
 const keyOf = (s: { machineId: number; startsAt: string }) => `${s.machineId}@${s.startsAt}`;
 const MAX_PROBES = 7;
 
-export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, replaceFor, embedded = false }: { embedded?: boolean; replaceFor?: (kind: BookingKind) => number | null; leadId: number; leadOpen: boolean; initialKind?: BookingKind; onBooked?: (kind: BookingKind, taskId: number) => void }) {
+export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, replaceFor, missed = [], embedded = false }: { missed?: number[]; embedded?: boolean; replaceFor?: (kind: BookingKind) => number | null; leadId: number; leadOpen: boolean; initialKind?: BookingKind; onBooked?: (kind: BookingKind, taskId: number) => void }) {
   const router = useRouter();
   const [siteLoaded, setSiteLoaded] = useState(false);
   const [siteError, setSiteError] = useState<string | null>(null);
@@ -217,7 +217,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       )}
 
       {/* PROPOSAL copy. One control: a segmented row on wide screens, a stack of large rows under 640px (CSS only). */}
-      {replaceTaskId != null && <span className={css.muted} role="status">Az új időpont a mostani helyére kerül.</span>}
+      {replaceTaskId != null && <span className={css.muted} role="status">{missed.includes(replaceTaskId) ? "A korábbi időpont elmaradtként lezárul. Ha megvolt, előbb jelöld késznek a feladatok között." : "Az új időpont a mostani helyére kerül."}</span>}
       <div className={css.field}>
         <span id="booking-kind-label">Foglalás típusa</span>
         <div className={css.kinds} role="group" aria-labelledby="booking-kind-label">

@@ -1467,7 +1467,7 @@ Request: the same fields as `slots` (without `wanted`, `urgent`, `days`, `count`
 
 Request:
 - `leadId` (int > 0), `settlementId` (int > 0), `siteSource` (as above), `startsAt` (ISO), `kind` (required, as above)
-- `siteAddress?` (max 500), `minutes?` (15..600), `machineId?` (default: the check's best machine), `demoWith?` (`aron`|`peter`, sets the assignee), `overrideReason?` (5..500 chars), `replaceTaskId?` (an open visit of the same lead: cancelled in the same transaction, and it does not block the new time; 409 when it is no longer open)
+- `siteAddress?` (max 500), `minutes?` (15..600), `machineId?` (default: the check's best machine), `demoWith?` (`aron`|`peter`, sets the assignee), `overrideReason?` (5..500 chars), `replaceTaskId?` (an open visit of the same lead, ahead or missed: cancelled in the same transaction, and it does not block the new time; 409 when it is no longer open)
 
 The route check runs again on the write. -> 201 `{ success: true, taskId, machineId, overridden, check: CheckResult }`; `overridden` is true when the machine could not make the time and `overrideReason` was given (stored on the task, otherwise null).
 

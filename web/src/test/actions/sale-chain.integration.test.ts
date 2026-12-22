@@ -52,7 +52,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     await db.contact.deleteMany({ where: own });
     await db.person.deleteMany({ where: { lastName: MARK } });
     await db.company.deleteMany({ where: { name: { startsWith: MARK } } });
-    await db.user.deleteMany({ where: { email: "it-lanc@example.test" } });
+    await db.user.deleteMany({ where: { email: { in: ["it-lanc@example.test", "it-lanc-2@example.test"] } } });
   }
 
   beforeAll(async () => {
@@ -386,9 +386,12 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
   it("a new lead with many company calls behind it can still be called", async () => {
     const { id } = await make({ status: "new", attempts: 8 });
     expect(await leads.logLeadCall(id, { outcome: "no_answer", note: "Nem vette fel" })).toMatchObject({ success: true });
-    expect(await get(id)).toMatchObject({ status: "contacting", attempts: 7 });
-    expect(await leads.logLeadCall(id, { outcome: "no_answer", note: "Nem vette fel" })).toMatchObject({ success: true });
-    expect(await get(id)).toMatchObject({ status: "recall" });
+    expect(await get(id)).toMatchObject({ status: "contacting", attempts: 6 });
+    expect((await openTasks(id)).map((t) => t.type)).toEqual(["call"]); // one more call, not the closing mail
+    for (const status of ["contacting", "recall"]) {
+      expect(await leads.logLeadCall(id, { outcome: "no_answer", note: "Nem vette fel" })).toMatchObject({ success: true });
+      expect(await get(id)).toMatchObject({ status });
+    }
   });
 
   it("'Nyert' from a stage that waits for no answer leaves the offer alone and says so", async () => {
@@ -425,10 +428,10 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     for (const known of [false, true]) {
       const { id } = await make({ status: "contacting" });
       const name = `${MARK} Új ${known ? "Ismert" : "Cég"}`;
-      if (known) await db.company.create({ data: { tenantId: 1, name: `${MARK} ÚJ ISMERT` } });
+      const old = known ? await db.company.create({ data: { tenantId: 1, name: `${MARK} ÚJ ISMERT` } }) : null;
       await db.lead.update({ where: { id }, data: { companyId: null, contactId: null } });
       expect(await offers.createLeadOfferAction(id, { template: "demo" })).toHaveProperty("error");
-      const both = await Promise.all([1, 2].map(() => offers.createLeadOfferAction(id, { template: "demo", companyName: name })));
+      const both = await Promise.all([1, 2].map(() => offers.createLeadOfferAction(id, { template: "demo", companyName: name, ...(old ? { companyId: old.id } : {}) })));
       expect(both.some((r) => "success" in r)).toBe(true);
       expect(await db.company.count({ where: { name: { equals: name, mode: "insensitive" } } })).toBe(1);
       expect((await get(id)).companyId).not.toBeNull();
@@ -437,6 +440,86 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
       expect(await offers.acceptLeadOfferAction(q.id)).toEqual({ success: true });
       expect(await get(id)).toMatchObject({ status: "ordered" });
     }
+  });
+
+  const noCompany = async () => {
+    const { id } = await make({ status: "contacting" });
+    await db.lead.update({ where: { id }, data: { companyId: null, contactId: null } });
+    return id;
+  };
+  it("a company that already has the typed name is shown, not taken: the user picks it or makes a new one", async () => {
+    const name = `${MARK} Névrokon`;
+    const old = await db.company.create({ data: { tenantId: 1, name, city: "Győr" } });
+    const one = await noCompany(), two = await noCompany();
+    expect(await offers.createLeadOfferAction(one, { template: "demo", companyName: ` ${MARK}   névrokon ` })).toEqual({ matches: [{ id: old.id, name, city: "Győr" }] });
+    expect(await quote(one)).toBeNull();
+    expect((await get(one)).companyId).toBeNull();
+    expect(await offers.createLeadOfferAction(one, { template: "demo", companyName: name, companyId: old.id })).toMatchObject({ success: true });
+    expect((await get(one)).companyId).toBe(old.id);
+    expect(await offers.createLeadOfferAction(two, { template: "demo", companyName: `${MARK}  Névrokon`, newCompany: true })).toMatchObject({ success: true });
+    const made = (await get(two)).companyId!;
+    expect(made).not.toBe(old.id);
+    expect(await db.company.findUniqueOrThrow({ where: { id: made } })).toMatchObject({ name });
+  });
+  it("% and _ in a company name are letters, not wildcards", async () => {
+    await db.company.create({ data: { tenantId: 1, name: `${MARK} Fal Kft.` } });
+    for (const typed of [`${MARK} %`, `${MARK} F_l Kft.`]) {
+      const id = await noCompany();
+      expect(await offers.createLeadOfferAction(id, { template: "demo", companyName: typed }), typed).toMatchObject({ success: true });
+      expect(await db.company.findUniqueOrThrow({ where: { id: (await get(id)).companyId! } })).toMatchObject({ name: typed });
+    }
+  });
+  it("a company that is not ours or is deleted cannot be picked", async () => {
+    const gone = await db.company.create({ data: { tenantId: 1, name: `${MARK} Törölt`, deletedAt: new Date() } });
+    const id = await noCompany();
+    for (const companyId of [gone.id, 2_000_000_000]) {
+      expect(await offers.createLeadOfferAction(id, { template: "demo", companyName: `${MARK} Törölt`, companyId })).toEqual({ error: expect.stringContaining("cég") });
+    }
+    expect(await get(id)).toMatchObject({ companyId: null });
+    expect(await quote(id)).toBeNull();
+  });
+
+  it("an older offer marked accepted after the order does not take over the job", async () => {
+    const { id } = await make({ status: "qualified", offerType: "service" });
+    const v1 = await sent(id, { template: "big_service", netHuf: 900_000 });
+    const v2 = await sent(id, { template: "big_service", netHuf: 480_000 });
+    expect(await offers.acceptLeadOfferAction(v2.id)).toEqual({ success: true });
+    await db.quote.update({ where: { id: v1.id }, data: { status: "accepted", acceptedAt: new Date(Date.now() + 60_000) } }); // what the Ajánlatok page does
+    expect(await leads.getWinOffer(id)).toMatchObject({ out: { id: v2.id } });
+    expect(await leads.setLeadOutcomeAction(id, "won", null, v2.id)).toMatchObject({ success: true });
+    expect(await db.leadDocument.findMany({ where: { leadId: id, kind: "order" }, select: { quoteId: true } })).toEqual([{ quoteId: v2.id }]);
+  });
+
+  it("'Nyert' is refused when the offer it named was rejected meanwhile", async () => {
+    const { id } = await make({ status: "qualified", offerType: "service" });
+    const q = await sent(id);
+    await db.quote.update({ where: { id: q.id }, data: { status: "rejected" } });
+    expect(await leads.setLeadOutcomeAction(id, "won", null, q.id)).toEqual({ error: expect.stringContaining("időközben változott") });
+    expect(await get(id)).toMatchObject({ status: "offer_sent", convertedDealId: null });
+  });
+
+  it("'Nyert' is refused when the question showed no offer and one went out since", async () => {
+    const { id } = await make({ status: "qualified", offerType: "service" });
+    const q = await sent(id);
+    expect(await leads.setLeadOutcomeAction(id, "won", null, null)).toEqual({ error: expect.stringContaining("időközben változott") });
+    expect(await get(id)).toMatchObject({ status: "offer_sent", convertedDealId: null });
+    expect(await state(q.id)).toBe("sent");
+    const bare = await make({ status: "contacting" });
+    expect(await leads.setLeadOutcomeAction(bare.id, "won", null, null)).toMatchObject({ success: true });
+  });
+
+  it.each(["contacting", "qualified"])("an owner set while the call from %s is being saved is kept", async (status) => {
+    const other = (await db.user.create({ data: { tenantId: 1, name: MARK, email: "it-lanc-2@example.test", passwordHash: "x" } })).id;
+    const { id } = await make({ status, assignedToId: null });
+    let call!: ReturnType<typeof leads.logLeadCall>;
+    await db.$transaction(async (tx) => {
+      await tx.lead.update({ where: { id }, data: { assignedToId: other } });
+      call = leads.logLeadCall(id, { outcome: "no_answer", note: "Nem vette fel" }); // reads the lead without an owner, then waits for this row
+      await new Promise((r) => setTimeout(r, 700));
+    });
+    expect(await call).toMatchObject({ success: true });
+    expect(await get(id)).toMatchObject({ assignedToId: other });
+    if (status === "contacting") expect((await openTasks(id)).map((t) => t.assignedToId)).toContain(other);
   });
 
   it("an offer marked accepted by hand does not outrank the newer one until the lead is ordered", async () => {
@@ -461,20 +544,21 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await state(q.id)).toBe("sent");
   });
 
-  it("a visit that took place is not replaced by the next one", async () => {
+  it("'Új időpont' after a missed visit closes the old one", async () => {
     const { id } = await make({ status: "ordered", offerType: "service" });
     await db.lead.update({ where: { id }, data: { statusEnteredAt: new Date(Date.now() - 5 * DAY) } });
     const past = await visit(id, "job");
     await db.task.update({ where: { id: past.id }, data: { startsAt: new Date(Date.now() - DAY) } });
     expect((await buttons(id))[0]).toBe("Munka kész, aláíratás");
-    const page = (await leadPage({ params: Promise.resolve({ id: String(id) }) })) as { props: { children: { props: { deal: { visitId: number | null } } } } };
-    expect(page.props.children.props.deal.visitId).toBeNull();
+    const page = (await leadPage({ params: Promise.resolve({ id: String(id) }) })) as { props: { children: { props: { deal: { visitId: number | null; missed: number[] } } } } };
+    expect(page.props.children.props.deal).toMatchObject({ visitId: past.id, missed: [past.id] });
     const town = await db.huSettlement.findFirstOrThrow({ where: { name: "Győr" } });
     await db.equipment.create({ data: { tenantId: 1, name: MARK, bookable: true, baseSettlementId: town.id } });
     const r = await createBooking({ tenantId: 1, userId } as Parameters<typeof createBooking>[0], {
       leadId: id, settlementId: town.id, siteSource: "stated", kind: "job", startsAt: LEAVE.toISOString(), overrideReason: "teszt időpont", replaceTaskId: past.id,
     });
-    expect(r).toMatchObject({ status: 409 });
-    expect(await db.task.findUniqueOrThrow({ where: { id: past.id } })).toMatchObject({ status: "created" });
+    expect(r).toMatchObject({ success: true });
+    expect(await db.task.findUniqueOrThrow({ where: { id: past.id } })).toMatchObject({ status: "cancelled" });
+    expect((await openTasks(id)).filter((t) => t.type === "meeting").map((t) => t.id)).toEqual([(r as { taskId: number }).taskId]);
   });
 });

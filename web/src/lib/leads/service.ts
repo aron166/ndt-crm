@@ -148,8 +148,8 @@ export async function writeLeadTransition(
     leadId: number; tenantId: number; fromStatus: string | null; transition: LeadTransition; plan: TransitionPlan;
     companyId: number | null; personId: number | null; who: string;
     actorUserId: number | null; actorAgentId?: string | null; escalationUserId?: number | null; now: Date;
-    /** Entering "ordered": the offer the person accepted by name. */
-    acceptQuoteId?: number;
+    /** Entering "ordered" or "won": the offer the person accepted by name; null = the question said there was none. */
+    acceptQuoteId?: number | null;
   },
 ): Promise<number[]> {
   const { leadId, tenantId, plan, now } = args;
@@ -191,11 +191,11 @@ export async function writeLeadTransition(
  * clicks at once cannot leave one without the other. A job is not ordered on an offer nobody was given, and "Nyert" by hand
  * accepts one only from a stage that waits for their yes.
  */
-async function acceptOfferWithLead(tx: Tx, tenantId: number, leadId: number, from: string | null, stage: string, now: Date, quoteId?: number): Promise<void> {
+async function acceptOfferWithLead(tx: Tx, tenantId: number, leadId: number, from: string | null, stage: string, now: Date, quoteId?: number | null): Promise<void> {
   if ((stage !== "ordered" && stage !== "won") || !winAccepts(from)) return;
   const { count, out } = await jobOffers(tx, tenantId, leadId, await jobStart(tx, tenantId, leadId), from === "ordered");
-  // Another offer went out, or was accepted, since the button was drawn.
-  if (quoteId != null && out && out.id !== quoteId) throw new Error(LEAD_CHANGED);
+  // Another offer went out, or was accepted, since the button was drawn; or the named one was refused meanwhile.
+  if (quoteId !== undefined && (out || stage === "won") && (out?.id ?? null) !== quoteId) throw new Error(LEAD_CHANGED);
   if (!out) {
     // No offer in the CRM at all (made elsewhere, before this rule) is let through; settleOrder says so.
     if (stage === "ordered" && (count > 0 || quoteId != null)) throw new Refused(NO_OFFER_OUT);
@@ -238,8 +238,8 @@ export interface ChangeLeadStatusOpts extends Omit<TransitionInput, "tasks" | "a
   skipAutomationActions?: readonly string[];
   /** Which table event this is; omitted = the first row from the current stage to the target. */
   event?: string;
-  /** Entering "ordered": the offer the person accepted by name; without it the one that went out last. */
-  acceptQuoteId?: number;
+  /** Entering "ordered" or "won": the offer the person accepted by name; without it the one that went out last, null = none was shown. */
+  acceptQuoteId?: number | null;
   /** "Eredmény: Nyert" on a lead before "ordered": allowed, and logged as order_won. */
   wonByHand?: boolean;
 }
@@ -304,7 +304,7 @@ export async function changeLeadStatus(
     await writeLeadTransition(tx, {
       leadId, tenantId: ctx.tenantId, fromStatus: before.status, transition, plan,
       companyId: before.companyId, personId: before.contact?.personId ?? null, who: leadWho(before, leadId),
-      actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now, acceptQuoteId: opts.acceptQuoteId ?? wonOffer?.id,
+      actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now, acceptQuoteId: opts.acceptQuoteId === undefined ? wonOffer?.id : opts.acceptQuoteId,
     });
   };
   try {
@@ -467,8 +467,8 @@ export async function setLeadOutcome(
   outcome: LeadOutcome,
   ctx: LeadCtx,
   lostReason?: string | null,
-  /** won: the offer the confirm named; refused when another one is out by now. */
-  acceptQuoteId?: number,
+  /** won: the offer the confirm named; refused when another one is out by now (null = it named none). */
+  acceptQuoteId?: number | null,
 ): Promise<Result<{ dealId?: number; warning?: string }>> {
   if (!LEAD_OUTCOMES.includes(outcome)) return { error: "Ismeretlen kimenetel" };
   const before = await loadLead(leadId, ctx.tenantId);
@@ -817,6 +817,13 @@ export async function logLeadCallOutcome(
           select: { id: true },
         })
       : null;
+    if (newOwner != null) {
+      // Only while it is still empty: someone may have taken the lead since it was read.
+      const { count } = await tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId, assignedToId: null }, data: { assignedToId: newOwner } });
+      if (count === 0 && transitionPlan) {
+        transitionPlan.data.assignedToId = (await tx.lead.findFirst({ where: { id: leadId, tenantId: ctx.tenantId }, select: { assignedToId: true } }))?.assignedToId ?? newOwner;
+      }
+    }
     if (callPlan.transition && transitionPlan) {
       await writeLeadTransition(tx, {
         leadId, tenantId: ctx.tenantId, fromStatus: lead.status, transition: callPlan.transition, plan: transitionPlan,
@@ -829,7 +836,6 @@ export async function logLeadCallOutcome(
         data: { nextAction: "Visszahívás", nextDue: plan.callbackAt },
       });
     }
-    if (newOwner != null && !transitionPlan) await tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId, assignedToId: null }, data: { assignedToId: newOwner } });
     if (lead.companyId) {
       await tx.company.updateMany({ where: { id: lead.companyId, tenantId: ctx.tenantId }, data: { lastInteractionDate: input.occurredAt ?? now } });
     }

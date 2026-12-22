@@ -6,6 +6,7 @@ import {
   CALL_OUTCOME_EVENT, CALL_OUTCOME_LOST_REASON, LOST_REASONS, MAX_ATTEMPTS, addWorkdays, cadenceTask, findTransition,
   type LeadTransition, type LifecycleLead, type TransitionInput,
 } from "./lifecycle";
+import { endsJob } from "./next-move";
 
 // Lead call-outcome logging — PURE module (no DB), shared by the UI modal, the
 // server action and the public API. The note-required / callback rules live in
@@ -83,6 +84,11 @@ export function callTypeLabel(key: string | null): string {
  * lost/disqualified" — the outcome key on its own is not a reason, so these two
  * additionally require a short free-text `lostReason`.
  */
+/** Every call result that closes the lead: the server closes on it, and each screen asks first when that ends an order. */
+export const closesLead = (key: string) => Object.hasOwn(CALL_OUTCOME_LOST_REASON, key);
+export const callEndsJob = (stage: string | null, key: string) => closesLead(key) && endsJob(stage, "lost");
+
+/** The ones that need a typed reason ("Rossz szám" says it all). */
 export const LOST_CALL_OUTCOMES: readonly CallOutcomeKey[] = ["not_interested", "disqualified"];
 export function isLostCallOutcome(key: string): boolean {
   return (LOST_CALL_OUTCOMES as readonly string[]).includes(key);
@@ -262,8 +268,9 @@ export function planCallOutcome(
 
   switch (input.outcome) {
     case "no_answer": {
-      // Calls logged on the company count too, but giving up is a step out of "contacting": the first call from here never is.
-      const n = from === "contacting" ? lead.attempts + 1 : Math.min(lead.attempts + 1, MAX_ATTEMPTS - 1);
+      // Calls logged on the company count too, but giving up is a step out of "contacting": the first call from here never is,
+      // and what follows it is one more call (attempt 7), not the closing mail.
+      const n = from === "contacting" ? lead.attempts + 1 : Math.min(lead.attempts + 1, MAX_ATTEMPTS - 2);
       if (n >= MAX_ATTEMPTS) {
         event = "attempts_exhausted";
         ti.attempts = MAX_ATTEMPTS;
@@ -293,12 +300,10 @@ export function planCallOutcome(
       ti.nextAction = input.bookingAt ? (from === "offer_sent" ? "Demó" : "Egyeztetés") : "Időpont egyeztetése";
       ti.nextDue = input.bookingAt ?? addWorkdays(now, 3);
       break;
-    case "not_interested":
-    case "disqualified":
-    case "wrong_number":
-      ti.lostReason = input.lostCode ?? CALL_OUTCOME_LOST_REASON[input.outcome];
-      ti.lostNote = input.lostReason ?? null;
-      break;
+  }
+  if (closesLead(input.outcome)) {
+    ti.lostReason = input.lostCode ?? CALL_OUTCOME_LOST_REASON[input.outcome];
+    ti.lostNote = input.lostReason ?? null;
   }
   // The same answer has another event name in these stages; a parked lead has no row of its own to come back on a call.
   if (input.outcome === "wants_offer" && from === "discovery_booked") event = "meeting_done_fit";

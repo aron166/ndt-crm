@@ -115,7 +115,7 @@ export default async function PersonsPage({
       />
 
       {/* Table */}
-      <div className={k.tableWrap}>
+      <div className={`${k.tableWrap} ${s.list}`}>
         <table className={k.table}>
           <thead>
             <tr>

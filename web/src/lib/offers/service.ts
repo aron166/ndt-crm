@@ -32,11 +32,14 @@ function leadEmail(lead: { customFields: unknown; contact: { email: string | nul
   return lead.contact?.email || lead.contact?.person?.email || (typeof cf.contact_email === "string" ? cf.contact_email : null) || null;
 }
 
+export interface CompanyMatch { id: number; name: string; city: string | null }
+
 /**
- * Create the draft offer document for a lead. A lead without a company gets the one named here (an existing one by the same
- * name, else a new one): an offer, and later the deal, needs it. No stage move: that happens when the offer is sent.
+ * Create the draft offer document for a lead. A lead without a company gets the one named here: an offer, and later the deal,
+ * needs it. Two customers can share a name, so companies that have it already come back as `matches` with nothing written, until
+ * the call says which one (companyId) or that it is another (newCompany). No stage move: that happens when the offer is sent.
  */
-export async function createLeadOffer(leadId: number, input: OfferInput & { companyName?: string }, ctx: LeadCtx): Promise<Result<{ quoteId: number; hasPlaceholders: boolean }>> {
+export async function createLeadOffer(leadId: number, input: OfferInput & { companyName?: string; companyId?: number; newCompany?: boolean }, ctx: LeadCtx): Promise<Result<{ quoteId: number; hasPlaceholders: boolean }> | { matches: CompanyMatch[] }> {
   const { tenantId } = ctx;
   const lead = await db.lead.findFirst({
     where: { id: leadId, tenantId },
@@ -44,12 +47,21 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
   });
   if (!lead) return { error: "Lead nem található" };
   if (lead.outcome !== "open") return { error: "Lezárt leadhez nem készül ajánlat" };
-  const companyName = input.companyName?.trim().slice(0, 200) || null;
+  const companyName = input.companyName?.replace(/\s+/g, " ").trim().slice(0, 200) || null;
   if (!lead.companyId && !companyName) return { error: "Add meg a cég nevét: anélkül nem készül ajánlat" }; // PROPOSAL copy
   const status = lead.status ?? "new";
   // A demo often ends in a new price, so the offer can be made before and after it too.
   if (!["qualified", "offer_sent", "demo_booked", "demo_done"].includes(status) && !QUALIFY_EVENT[status]) {
     return { error: "Ebből a fázisból nem küldhető ajánlat" };
+  }
+
+  if (!lead.companyId && input.companyId) {
+    if (!(await db.company.findFirst({ where: { id: input.companyId, tenantId, deletedAt: null }, select: { id: true } }))) return { error: "Ez a cég már nincs a CRM-ben" }; // PROPOSAL copy
+  } else if (!lead.companyId && !input.newCompany) {
+    // An insensitive "equals" is an ILIKE: % and _ in a name are letters here.
+    const name = { equals: companyName!.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
+    const matches = await db.company.findMany({ where: { tenantId, deletedAt: null, name }, orderBy: { id: "asc" }, take: 5, select: { id: true, name: true, city: true } });
+    if (matches.length > 0) return { matches };
   }
 
   const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
@@ -68,8 +80,7 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
       let companyId = lead.companyId;
       newCompanyId = null;
       if (companyId == null) {
-        const known = await tx.company.findFirst({ where: { tenantId, deletedAt: null, name: { equals: companyName!, mode: "insensitive" } }, select: { id: true } });
-        companyId = known?.id ?? (newCompanyId = (await tx.company.create({ data: { tenantId, name: companyName!, accountType: "Lead" }, select: { id: true } })).id);
+        companyId = input.companyId ?? (newCompanyId = (await tx.company.create({ data: { tenantId, name: companyName!, accountType: "Lead" }, select: { id: true } })).id);
         const { count } = await tx.lead.updateMany({ where: { id: leadId, tenantId, companyId: null }, data: { companyId } });
         if (count === 0) throw new Error("LEAD_GOT_COMPANY"); // a second click named it first
       }

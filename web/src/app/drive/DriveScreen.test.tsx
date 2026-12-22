@@ -7,7 +7,7 @@ vi.mock("@/app/actions/leads", () => ({ logLeadCall }));
 import { readCallNote, writeCallNote } from "@/lib/leads/call-note";
 import { DriveScreen } from "./DriveScreen";
 
-const lead = { id: 7, companyName: "Minta Kft.", personName: null, phone: null, city: null, tier: null, serviceInterest: null, message: null, lastNote: null, apropo: [], callbackAt: null };
+const lead = { id: 7, stage: "contacting", companyName: "Minta Kft.", personName: null, phone: null, city: null, tier: null, serviceInterest: null, message: null, lastNote: null, apropo: [], callbackAt: null };
 
 describe("drive list: the note left on the lead page", () => {
   beforeEach(() => { sessionStorage.clear(); writeCallNote(7, "Régi jegyzet"); });
@@ -21,6 +21,18 @@ describe("drive list: the note left on the lead page", () => {
     logLeadCall.mockResolvedValue({ success: true });
     log();
     await waitFor(() => expect(readCallNote(7)).toBe(""));
+  });
+  it.each(["Rossz szám", "Nem érdekli", "Diszkvalifikált"])("asks before '%s' ends an ordered job", (name) => {
+    logLeadCall.mockReset();
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<DriveScreen initialQueue={[{ ...lead, stage: "ordered" }]} />);
+    fireEvent.change(document.querySelector("textarea")!, { target: { value: "Hívás" } });
+    fireEvent.click(screen.getByRole("button", { name }));
+    const why = screen.queryByPlaceholderText(/Miért veszett el/);
+    if (why) { fireEvent.change(why, { target: { value: "Nem kell" } }); fireEvent.click(screen.getByRole("button", { name: "Mentés" })); }
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("véget ér a megrendelt munka"));
+    expect(logLeadCall).not.toHaveBeenCalled();
+    ask.mockRestore();
   });
   it("does not offer 'accepted': the server takes it only while an offer is out", () => {
     render(<DriveScreen initialQueue={[lead]} />);
