@@ -2,6 +2,11 @@ export type Pos = { x: number; y: number };
 export type Size = { w: number; h: number };
 export type Insets = { top: number; right: number; bottom: number; left: number };
 
+/** Room kept free around the launcher: the top bar, the phone's review bar (80px rule) or the desktop status bar, and the phone menu bar. */
+export function launcherInsets(phone: boolean, menuBar: number, margin: number): Insets {
+  return { top: 60, left: margin, right: margin, bottom: (phone ? 80 : 26 + margin) + menuBar };
+}
+
 /** Keep the box fully inside the viewport minus the insets. A viewport too small to fit pins to the top/left inset. */
 export function clampPosition(pos: Pos, viewport: Size, size: Size, insets: Insets): Pos {
   const maxX = Math.max(insets.left, viewport.w - insets.right - size.w);

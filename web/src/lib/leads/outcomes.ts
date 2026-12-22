@@ -32,13 +32,18 @@ export const CALL_OUTCOMES = [
 ] as const;
 export type CallOutcomeKey = (typeof CALL_OUTCOMES)[number]["key"];
 
+const offerIsOut = (stage: string | null) => stage === "offer_sent" || stage === "demo_done";
+
+/** The full list for the board and the drive screen; "accepted" only where an offer is out (null = stage not known). */
+export const outcomesFor = (stage: string | null) => CALL_OUTCOMES.filter((o) => o.key !== "offer_accepted" || offerIsOut(stage));
+
 /**
  * The results the lead page offers after a call, by stage: only the ones that can be true there. `disqualified` is a
  * reason of "Nem kéri", so it has no button. PROPOSAL copy.
  */
 export interface CallResult { key: CallOutcomeKey; label: string }
 export function callResultsFor(stage: string): CallResult[] {
-  const offerOut = stage === "offer_sent" || stage === "demo_done";
+  const offerOut = offerIsOut(stage);
   const done = stage === "ordered";
   return [
     { key: "no_answer", label: "Nem vette fel" },

@@ -1,5 +1,6 @@
 "use client";
 
+import { writeCallNote } from "@/lib/leads/call-note";
 import { displayScriptLabel, displayScriptText } from "@/lib/leads/placeholder";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -10,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { logLeadCall } from "@/app/actions/leads";
 import { correctCallOutcome } from "@/app/actions/calls";
 import type { BookingConflictInfo } from "@/lib/leads/service";
-import { CALL_OUTCOMES, CALL_TYPES, type CallOutcomeKey, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX } from "@/lib/leads/outcomes";
+import { outcomesFor, CALL_TYPES, type CallOutcomeKey, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX } from "@/lib/leads/outcomes";
 import { FormField } from "@/components/ui/FormField";
 import { localInputToIso } from "./[id]/booking/booking-view";
 import type { ScriptVariant } from "@/lib/leads/scripts";
@@ -21,7 +22,7 @@ import type { ScriptVariant } from "@/lib/leads/scripts";
 
 
 export function CallOutcomeModal({
-  open, onClose, leadId, title, stageDescription, onLogged, scriptVariants = [], correctsInteractionId = null, initialOutcome, initialNote, hideMeetingBooked = false, onBook,
+  open, onClose, leadId, stage = null, title, stageDescription, onLogged, scriptVariants = [], correctsInteractionId = null, initialOutcome, initialNote, hideMeetingBooked = false, onBook,
 }: {
   open: boolean;
   onClose: () => void;
@@ -37,6 +38,8 @@ export function CallOutcomeModal({
   initialOutcome?: CallOutcomeKey;
   /** Pre-fills the note each time the modal opens (the lead page's calling mode). */
   initialNote?: string;
+  /** The lead's stage: decides which results can be true. */
+  stage?: string | null;
   /** The lead page books through its own drawer, so the outcome is not offered there. */
   hideMeetingBooked?: boolean;
   /** On the lead page the drawer is right here: open it instead of linking to the same page. */
@@ -151,7 +154,7 @@ export function CallOutcomeModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           <FormField label="Eredmény" required>
             <select className="input-ds" value={outcome} onChange={(e) => setOutcome(e.target.value)} autoFocus>
-              {CALL_OUTCOMES.filter((o) => !(hideMeetingBooked && o.key === "meeting_booked")).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+              {outcomesFor(stage).filter((o) => !(hideMeetingBooked && o.key === "meeting_booked")).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>
           </FormField>
 
@@ -173,7 +176,7 @@ export function CallOutcomeModal({
             // PROPOSAL copy
             onBook
               ? <Button type="button" variant="outline" onClick={() => onBook(note)}>Időpont foglalása</Button>
-              : <p className="text-sm"><Link href={`/leads/${leadId}?mode=call&book=1`} onClick={() => { try { if (note.trim()) sessionStorage.setItem(`callNote:${leadId}`, JSON.stringify({ note: note.trim(), at: Date.now() })); } catch { /* storage blocked */ } }}>Időpont foglalása a lead lapján</Link></p>
+              : <p className="text-sm"><Link href={`/leads/${leadId}?mode=call&book=1`} onClick={() => { if (note.trim()) writeCallNote(leadId, note.trim()); }}>Időpont foglalása a lead lapján</Link></p>
           )}
 
           {isLostCallOutcome(outcome) && (

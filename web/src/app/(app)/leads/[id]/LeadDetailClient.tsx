@@ -564,6 +564,7 @@ export function LeadDetailClient({
         open={correcting !== null}
         onClose={() => setCorrecting(null)}
         leadId={lead.id}
+        stage={status}
         title={[personName, lead.company?.name].filter(Boolean).join(" · ") || null}
         stageDescription={statuses.find((x) => x.key === status)?.description ?? null}
         onLogged={() => { setCorrecting(null); router.refresh(); }}

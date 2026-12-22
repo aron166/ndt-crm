@@ -5,7 +5,7 @@ import { MessageSquare } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { A } from "@/lib/assistant/labels";
-import { clampPosition, loadPosition, savePosition, snapToEdge, type Pos } from "@/lib/assistant/launcher-position";
+import { clampPosition, launcherInsets, loadPosition, savePosition, snapToEdge, type Pos } from "@/lib/assistant/launcher-position";
 
 const AssistantDrawer = dynamic(() => import("./AssistantDrawer").then((m) => m.AssistantDrawer), { ssr: false });
 
@@ -16,8 +16,9 @@ const PULSE_KEY = "assistant.launcher.pulsed";
 
 function insets() {
   const phone = window.matchMedia("(max-width: 767px)").matches;
-  // top bar is 60px; phones have no status bar but a fixed review action bar (80px rule)
-  return { top: 60, left: MARGIN, right: MARGIN, bottom: phone ? 80 : 26 + MARGIN };
+  // Measured, so the notch space is in it; 0 on a desktop, where the bar is not shown.
+  const menuBar = document.querySelector("[data-bottom-nav]")?.getBoundingClientRect().height ?? 0;
+  return launcherInsets(phone, menuBar, MARGIN);
 }
 
 export function AssistantLauncher({ userId, pending }: { userId: number | null; pending: number }) {

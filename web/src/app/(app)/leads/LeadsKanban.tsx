@@ -1,5 +1,6 @@
 "use client";
 
+import { writeCallNote } from "@/lib/leads/call-note";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -370,9 +371,10 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
       open={callingId !== null}
       onClose={() => setCallingId(null)}
       leadId={callingId ?? 0}
+      stage={calling?.status ?? null}
       title={calling ? [personNameOf(calling), calling.company?.name].filter(Boolean).join(" · ") : null}
       stageDescription={statuses.find((s) => s.key === calling?.status)?.description ?? null}
-      onLogged={() => router.refresh()}
+      onLogged={() => { if (callingId !== null) writeCallNote(callingId, ""); router.refresh(); }} // a note left on the lead page is spent
       scriptVariants={scriptVariants}
     />
     {error && (

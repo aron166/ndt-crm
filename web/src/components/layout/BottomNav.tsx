@@ -10,7 +10,7 @@ export function BottomNav({ overdueLeads, overdueTasks }: { overdueLeads: number
   const pathname = usePathname();
   const late: Record<string, number> = { "/leads": overdueLeads, "/tasks": overdueTasks };
   return (
-    <nav className={s.bar} aria-label="Fő menü">
+    <nav data-bottom-nav className={s.bar} aria-label="Fő menü">
       {DAILY.map((item) => {
         const { href, label, icon: Icon } = item;
         const n = late[href] ?? 0;

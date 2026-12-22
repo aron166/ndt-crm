@@ -1,11 +1,12 @@
 "use client";
 
+import { writeCallNote } from "@/lib/leads/call-note";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { logLeadCall } from "@/app/actions/leads";
 import { queueCallTranscript } from "@/app/actions/calls";
 import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
-import { CALL_OUTCOMES, CALL_OUTCOMES_NEEDING_DETAIL, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX, type CallOutcomeKey } from "@/lib/leads/outcomes";
+import { outcomesFor, CALL_OUTCOMES, CALL_OUTCOMES_NEEDING_DETAIL, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX, type CallOutcomeKey } from "@/lib/leads/outcomes";
 import { TIER_LABEL, isTier } from "@/lib/leads/tier";
 import type { DriveLead } from "@/lib/leads/drive";
 import type { ScriptVariant } from "@/lib/leads/scripts";
@@ -125,6 +126,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
           technologyWord: technologyWord.trim() || undefined,
         });
         if ("error" in res) { setError(res.error); return; }
+        writeCallNote(lead.id, ""); // a note left on the lead page is spent
         if (res.bookingConflicts?.length > 0) setConflictNotice(res.bookingConflicts);
         resetFields();
         setDone((d) => new Set(d).add(lead.id));
@@ -328,7 +330,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
       {/* Once an outcome needs a detail, the other five buttons go away: in a
           car the screen must hold one decision at a time, not seven. */}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {(selectedOutcome ? CALL_OUTCOMES.filter((o) => o.key === selectedOutcome) : CALL_OUTCOMES).map((o) => (
+        {(selectedOutcome ? CALL_OUTCOMES.filter((o) => o.key === selectedOutcome) : outcomesFor(null)).map((o) => (
           <button key={o.key} disabled={pending} onClick={() => tapOutcome(o.key)} className={k.btn} style={outcomeBtnStyle(OUTCOME_TONE[o.key])}>
             {o.label}
           </button>
@@ -367,7 +369,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
               href={`/leads/${lead.id}?mode=call&book=1&from=drive`}
               className={`${k.btn} ${k.btnPrimary}`}
               style={{ width: "100%", textDecoration: "none", justifyContent: "center" }}
-              onClick={() => { try { if (note.trim()) sessionStorage.setItem(`callNote:${lead.id}`, JSON.stringify({ note: note.trim(), at: Date.now() })); } catch { /* storage blocked */ } }}
+              onClick={() => { if (note.trim()) writeCallNote(lead.id, note.trim()); }}
             >Időpont foglalása a lead lapján</Link>
           )}
           {(selectedOutcome === "not_interested" || selectedOutcome === "disqualified") && (

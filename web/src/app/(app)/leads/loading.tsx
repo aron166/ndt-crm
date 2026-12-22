@@ -1,11 +1,9 @@
+import { headers } from "next/headers";
 import { KanbanSkeleton, TablePageSkeleton } from "@/components/PageSkeleton";
+import { opensAsList } from "./view";
 
-/** A phone gets the list, everything else the board (see leads/view.ts). */
-export default function Loading() {
-  return (
-    <>
-      <div className="md:hidden"><TablePageSkeleton cols={2} rows={6} /></div>
-      <div className="max-md:hidden"><KanbanSkeleton cols={8} /></div>
-    </>
-  );
+/** The same rule as the page: a phone waits for the list, a desktop for the board. */
+export default async function Loading() {
+  const list = opensAsList(undefined, (await headers()).get("user-agent"));
+  return list ? <TablePageSkeleton cols={2} rows={6} /> : <KanbanSkeleton cols={8} />;
 }
