@@ -15,7 +15,7 @@ const TASKS_SHOWN = 10;
 export default async function TodayPage() {
   const now = new Date();
   const { userId } = await getActor(TENANT_ID);
-  const { leads, callbacks, tasks, everyone, undated, moreLeads } = await getToday(userId, now);
+  const { leads, callbacks, tasks, taskTotal, everyone, undated, moreLeads, moreCalls } = await getToday(userId, now);
 
   const date = new Intl.DateTimeFormat("hu-HU", {
     timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long",
@@ -52,20 +52,21 @@ export default async function TodayPage() {
       </section>
 
       <section className={s.section} aria-labelledby="ma-callbacks">
-        <h2 id="ma-callbacks" className={s.h2}>Mára ütemezett hívások{callbacks.length > 0 && <span className={s.count}>{callbacks.length}</span>}</h2>
+        <h2 id="ma-callbacks" className={s.h2}>Ütemezett hívások{callbacks.length > 0 && <span className={s.count}>{callbacks.length + moreCalls}</span>}</h2>
         {callbacks.length === 0 ? (
           <div className={s.empty}>Mára nincs több ütemezett hívás.</div>
         ) : (
           <ul className={s.list}>
             {callbacks.map((c, i) => (
-              <CallRow key={c.taskId} lead={c.lead} primary={leads.length === 0 && i === 0} step={null} due={dueLabel(c.due, now)} />
+              <CallRow key={c.taskId} lead={c.lead} href={c.href} primary={leads.length === 0 && i === 0} step={c.booked ? null : c.title} due={dueLabel(c.due, now)} />
             ))}
           </ul>
         )}
+        {moreCalls > 0 && <Link href="/tasks" className={s.link}>További {moreCalls} késő hívás a feladatok között</Link>}
       </section>
 
       <section className={s.section} aria-labelledby="ma-tasks">
-        <h2 id="ma-tasks" className={s.h2}>Feladatok{tasks.length > 0 && <span className={s.count}>{tasks.length}</span>}</h2>
+        <h2 id="ma-tasks" className={s.h2}>Feladatok{taskTotal > 0 && <span className={s.count}>{taskTotal}</span>}</h2>
         {tasks.length === 0 ? (
           <div className={s.empty}>Mára nincs más feladatod.</div>
         ) : (
@@ -86,7 +87,7 @@ export default async function TodayPage() {
             })}
           </ul>
         )}
-        <Link href="/tasks" className={s.link}>Összes feladat</Link>
+        <Link href="/tasks" className={s.link}>{taskTotal > TASKS_SHOWN ? `Mind a ${taskTotal} feladat` : "Összes feladat"}</Link>
       </section>
 
       <nav className={s.foot} aria-label="További listák">

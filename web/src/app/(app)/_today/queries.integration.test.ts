@@ -24,7 +24,7 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     await db.lead.deleteMany({ where: { subject: { startsWith: MARK } } });
     await db.invoice.deleteMany({ where: { companyName: { startsWith: MARK } } });
     await db.company.deleteMany({ where: { name: { startsWith: MARK } } });
-    await db.user.deleteMany({ where: { email: EMAIL } });
+    await db.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
     await db.tenant.deleteMany({ where: { name: MARK } });
   }
 
@@ -58,7 +58,70 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     expect(taskIds).not.toContain(alien.id);
   });
 
-  it("counts invoices without credit notes, and skips deleted companies and other tenants", async () => {
+  const wipe = async () => {
+    await db.task.deleteMany({ where: { title: { startsWith: MARK } } });
+    await db.lead.deleteMany({ where: { subject: { startsWith: MARK } } });
+  };
+  const midday = new Date(now); // due right now: today, whatever hour the suite runs
+  const newLead = (assignedToId: number | null, subject: string, nextDue: Date | null) =>
+    db.lead.create({ data: { tenantId: 1, assignedToId, subject: `${MARK} ${subject}`, status: "new", nextDue } });
+
+  it("a user with no open lead sees everyone's leads but never a colleague's tasks", async () => {
+    await wipe();
+    const other = await db.user.create({ data: { tenantId: 1, name: MARK, email: `2-${EMAIL}`, passwordHash: "x" } });
+    const l = await newLead(other.id, "másé", yesterday);
+    const base = { tenantId: 1, dueDate: yesterday, status: "created" };
+    const theirs = await db.task.create({ data: { ...base, assignedToId: other.id, title: `${MARK} kolléga`, type: "email" } });
+    const theirCall = await db.task.create({ data: { ...base, assignedToId: other.id, title: `${MARK} kolléga hívása`, type: "call" } });
+    const free = await db.task.create({ data: { ...base, assignedToId: null, title: `${MARK} gazdátlan`, type: "email" } });
+    const r = await getToday(userId, now);
+    expect(r.everyone).toBe(true);
+    expect(r.leads.map((x) => x.id)).toContain(l.id);
+    const seen = [...r.tasks.map((t) => t.id), ...r.callbacks.map((c) => c.taskId)];
+    expect(seen).toContain(free.id);
+    expect(seen).not.toContain(theirs.id);
+    expect(seen).not.toContain(theirCall.id);
+    await wipe();
+    await db.user.delete({ where: { id: other.id } });
+  });
+
+  it("shows and counts an unassigned due lead next to my own", async () => {
+    await wipe();
+    const mine = await newLead(userId, "enyém", yesterday);
+    const free = await newLead(null, "gazdátlan", yesterday);
+    const undated = await newLead(null, "dátum nélkül", null);
+    const r = await getToday(userId, now);
+    expect(r.everyone).toBe(false);
+    expect(r.leads.map((x) => x.id)).toEqual(expect.arrayContaining([mine.id, free.id]));
+    expect(r.undated).toBeGreaterThanOrEqual(1);
+    expect(r.leads.map((x) => x.id)).not.toContain(undated.id);
+  });
+
+  it("lists an untagged follow-up call with the calls, not among the tasks", async () => {
+    await wipe();
+    await newLead(userId, "enyém", yesterday);
+    const call = await db.task.create({ data: { tenantId: 1, assignedToId: userId, title: `${MARK} visszahívás`, type: "call", dueDate: yesterday, status: "created" } });
+    const r = await getToday(userId, now);
+    expect(r.callbacks.map((c) => c.taskId)).toContain(call.id);
+    expect(r.tasks.map((t) => t.id)).not.toContain(call.id);
+  });
+
+  it("past the caps, today's lead and today's call are still there and the counts are the real ones", async () => {
+    await wipe();
+    const old = (i: number) => new Date(now.getTime() - (i + 2) * 24 * 3_600_000);
+    await db.lead.createMany({ data: Array.from({ length: 60 }, (_, i) => ({ tenantId: 1, assignedToId: userId, subject: `${MARK} régi ${i}`, status: "new", nextDue: old(i) })) });
+    await db.task.createMany({ data: Array.from({ length: 60 }, (_, i) => ({ tenantId: 1, assignedToId: userId, title: `${MARK} régi hívás ${i}`, type: "call", dueDate: old(i), status: "created" })) });
+    const lead = await newLead(userId, "mai", midday);
+    const call = await db.task.create({ data: { tenantId: 1, assignedToId: userId, title: `${MARK} mai hívás`, type: "call", dueDate: midday, status: "created" } });
+    const r = await getToday(userId, now);
+    expect(r.leads.map((x) => x.id)).toContain(lead.id);
+    expect(r.callbacks.map((c) => c.taskId)).toContain(call.id);
+    expect(r.leads.length + r.moreLeads).toBeGreaterThanOrEqual(61);
+    expect(r.callbacks.length + r.moreCalls).toBeGreaterThanOrEqual(61);
+    await wipe();
+  });
+
+  it("a cancelled invoice is not a job, and skips deleted companies and other tenants", async () => {
     const make = (tenantId: number, name: string, deletedAt: Date | null = null) =>
       db.company.create({ data: { tenantId, name: `${MARK} ${name}`, deletedAt } });
     const [ok, gone, alien] = [await make(1, "cég"), await make(1, "törölt", now), await make(tenant2, "idegen")];
@@ -67,8 +130,12 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     await db.invoice.createMany({
       data: [inv(ok, 100, 2021), inv(ok, 100, 2022), inv(ok, -100, 2023), inv(gone, 100, 2023), inv(alien, 100, 2023)],
     });
+    const [storno, part] = [await make(1, "sztornózott"), await make(1, "részben jóváírt")];
+    await db.invoice.createMany({ data: [inv(storno, 500, 2022), inv(storno, -500, 2022), inv(part, 500, 2022), inv(part, -200, 2022)] });
     const rows = await getPastCustomers(now);
-    expect(rows.find((r) => r.id === ok.id)).toMatchObject({ invoices: 2, lastYear: 2022, group: "other" });
+    expect(rows.some((r) => r.id === storno.id)).toBe(false); // its only invoice was cancelled
+    expect(rows.find((r) => r.id === part.id)).toMatchObject({ invoices: 1 });
+    expect(rows.find((r) => r.id === ok.id)).toMatchObject({ invoices: 1, lastYear: 2021, group: "other" });
     expect(rows.some((r) => r.id === gone.id || r.id === alien.id)).toBe(false);
   });
 });
