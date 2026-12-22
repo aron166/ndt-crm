@@ -47,7 +47,7 @@ export default async function TodayPage() {
             ))}
           </ul>
         )}
-        {moreLeads > 0 && <Link href="/leads?view=queue" className={s.link}>További {moreLeads} lead a hívólistában</Link>}
+        {moreLeads > 0 && <Link href="/leads?view=queue" className={s.link}>További {moreLeads} lead a listában</Link>}
         {undated > 0 && <Link href="/leads?view=queue" className={s.link}>{undated} leadnél nincs határidő</Link>}
       </section>
 
