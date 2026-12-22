@@ -157,7 +157,7 @@ export async function writeLeadTransition(
       actorUserId: args.actorUserId, actorAgentId: args.actorAgentId ?? null, at: now,
     },
   });
-  if (!plan.self) await moveOfferWithLead(tx, tenantId, leadId, plan.data.status, now);
+  if (!plan.self) await acceptOfferWithLead(tx, tenantId, leadId, plan.data.status, now);
   const ids: number[] = [];
   for (const t of plan.tasks) {
     const task = await tx.task.create({
@@ -174,19 +174,14 @@ export async function writeLeadTransition(
   return ids;
 }
 
-/**
- * The stage and the offer say the same thing, whichever way the lead moved: in "offer_sent" an offer is out, in
- * "ordered" it is accepted. Only the newest one moves, and only when none is in that state yet.
- */
-async function moveOfferWithLead(tx: Tx, tenantId: number, leadId: number, stage: string, now: Date): Promise<void> {
-  const step = stage === "offer_sent" ? { from: "draft", data: { status: "sent", sentAt: now } }
-    : stage === "ordered" ? { from: "sent", data: { status: "accepted", acceptedAt: now } } : null;
-  if (!step) return;
+/** The lead is ordered, whichever button did it: its newest sent offer is the accepted one, unless one is already. */
+async function acceptOfferWithLead(tx: Tx, tenantId: number, leadId: number, stage: string, now: Date): Promise<void> {
+  if (stage !== "ordered") return;
   const offers = await tx.quote.findMany({
-    where: { tenantId, leadId, template: { not: null } }, select: { id: true, status: true }, orderBy: { id: "desc" },
+    where: { tenantId, leadId, template: { not: null }, status: { in: ["sent", "accepted"] } }, select: { id: true, status: true }, orderBy: { id: "desc" },
   });
-  const next = offers.some((o) => o.status === step.data.status) ? null : offers.find((o) => o.status === step.from);
-  if (next) await tx.quote.updateMany({ where: { id: next.id, tenantId, status: step.from }, data: step.data });
+  if (offers.length === 0 || offers.some((o) => o.status === "accepted")) return;
+  await tx.quote.updateMany({ where: { id: offers[0].id, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: now } });
 }
 
 function leadWho(lead: LeadRow, leadId: number): string {
@@ -233,6 +228,11 @@ export async function changeLeadStatus(
       ?? (opts.wonByHand && newStatus === "won" && from !== "lost" ? { from, event: "order_won", to: "won", action: null } : null);
   if (!transition || transition.to !== newStatus) {
     return { error: `Nem engedélyezett lépés: ${leadStatusLabel(before.status, statuses)} → ${leadStatusLabel(newStatus, statuses)}` };
+  }
+  // "Ajánlat kiküldve" means one really went out: only "Elküldtem" and "Küldés e-mailben" get here, and both mark the offer first.
+  if (newStatus === "offer_sent" && from !== "offer_sent"
+    && !(await db.quote.findFirst({ where: { tenantId: ctx.tenantId, leadId, status: { in: ["sent", "accepted"] } }, select: { id: true } }))) {
+    return { error: "Előbb küldd el az ajánlatot: a lead lapján „Elküldtem” vagy „Küldés e-mailben”." }; // PROPOSAL copy
   }
   if (opts.ownerId != null) {
     const user = await db.user.findFirst({ where: { id: opts.ownerId, tenantId: ctx.tenantId }, select: { id: true } });

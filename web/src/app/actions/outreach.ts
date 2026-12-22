@@ -377,10 +377,10 @@ export async function recordCall(
   }
 
   if (leadId != null) {
-    // The attempt counter of a lead being chased counts every unanswered call, wherever it was logged.
+    // The attempt counter of a lead being chased counts every unanswered call, wherever it was logged: "Nem vette fel" never stands next to 0/8.
     if (outcome === "no_answer") {
       await db.lead.updateMany({
-        where: { id: leadId, tenantId: TENANT_ID, status: "contacting", attempts: { lt: MAX_ATTEMPTS } }, data: { attempts: { increment: 1 } },
+        where: { id: leadId, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
       });
     }
     await keepLeadDated(leadId, TENANT_ID, now);

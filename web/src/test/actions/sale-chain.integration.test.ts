@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** One sale from the first call to payment, through the real server actions. Skipped unless CONTENT_IT_DATABASE_URL is local. */
 const CONNECTION = process.env.CONTENT_IT_DATABASE_URL;
@@ -19,6 +19,10 @@ vi.mock("@/lib/actor", async (orig) => ({
   },
   getActor,
 }));
+
+// No mail, and nothing else, may leave from here: the provider is called with fetch.
+const network = vi.fn(() => { throw new Error("network call in a test"); });
+vi.stubGlobal("fetch", network);
 
 describe.skipIf(!enabled)("the sale chain (integration)", () => {
   let db: (typeof import("@/lib/db"))["db"];
@@ -69,7 +73,9 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     const person = await db.person.create({ data: { tenantId: 1, firstName: "Anna", lastName: MARK } });
     contactId = (await db.contact.create({ data: { tenantId: 1, companyId, personId: person.id, phone: "+36300000001" } })).id;
   });
+  afterEach(() => expect(network).not.toHaveBeenCalled());
   afterAll(async () => {
+    vi.unstubAllGlobals();
     await clean();
     await db.tenant.update({ where: { id: 1 }, data: { settings: settings as object } });
     await db.$disconnect();
@@ -142,16 +148,25 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect((await openTasks(id)).map((t) => t.title)).toEqual([expect.stringContaining("Átadás")]);
   });
 
-  it("a stage moved by hand takes the offer with it", async () => {
+  it("'Ajánlat kiküldve' is refused by hand while no offer went out, whatever asks for it", async () => {
+    const { id } = await make({ status: "qualified", offerType: "service" });
+    expect(await leads.moveLead(id, "offer_sent", { event: "offer_sent" })).toHaveProperty("error"); // no offer at all
+    const q = await draft(id);
+    expect(await leads.moveLead(id, "offer_sent", { event: "offer_sent" })).toHaveProperty("error"); // only a draft
+    expect(await get(id)).toMatchObject({ status: "qualified" });
+    expect(await quote(id)).toMatchObject({ status: "draft", sentAt: null });
+    expect(await offers.markLeadOfferSentAction(q.id)).toMatchObject({ success: true });
+    expect(await get(id)).toMatchObject({ status: "offer_sent" });
+  });
+
+  it("a lead moved to ordered by hand accepts its newest sent offer and makes the order document", async () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     const older = await draft(id);
     const newer = await draft(id);
-    await leads.moveLead(id, "offer_sent", { event: "offer_sent" });
-    expect(await quote(id)).toMatchObject({ id: newer.id, status: "sent" });
-    expect((await quote(id)).sentAt).not.toBeNull();
-    expect(await db.quote.findUniqueOrThrow({ where: { id: older.id } })).toMatchObject({ status: "draft" });
-    await leads.moveLead(id, "ordered", { event: "offer_accepted" });
+    await offers.markLeadOfferSentAction(newer.id);
+    expect(await leads.moveLead(id, "ordered", { event: "offer_accepted" })).toMatchObject({ success: true });
     expect(await quote(id)).toMatchObject({ id: newer.id, status: "accepted" });
+    expect(await db.quote.findUniqueOrThrow({ where: { id: older.id } })).toMatchObject({ status: "draft" });
     expect(await db.leadDocument.count({ where: { leadId: id, kind: "order", quoteId: newer.id } })).toBe(1);
   });
 
@@ -170,9 +185,9 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect((await get(id)).nextDue).not.toBeNull();
   });
 
-  it("an unanswered call logged on the company counts as an attempt on its open lead", async () => {
-    const { id } = await make({ status: "contacting", attempts: 2 });
+  it.each(["new", "contacting"])("an unanswered call logged on the company counts as an attempt on its open lead in %s", async (status) => {
+    const { id } = await make({ status, attempts: 2 });
     await outreach.recordCall({ companyId, outcome: "no_answer" });
-    expect(await get(id)).toMatchObject({ attempts: 3, status: "contacting" });
+    expect(await get(id)).toMatchObject({ attempts: 3, status });
   });
 });

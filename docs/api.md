@@ -317,7 +317,7 @@ curl -X PATCH $CRM/api/leads/12 \
 
 | field | effect |
 |---|---|
-| `status` | move to a column (must exist for the tenant) — fires `lead_status_changed` |
+| `status` | move to a column (must exist for the tenant) — fires `lead_status_changed`. `offer_sent` is a `400` until an offer of the lead is marked sent ("Elküldtem" or "Küldés e-mailben" on the lead page) |
 | `outcome` | `won` → converts to a deal (returns `converted_deal_id`) · `lost` — **`lost_reason` required** (3–500 chars free text) · `open` re-opens a lost lead |
 | `lost_reason` | only valid together with `outcome: "lost"`, and mandatory with it |
 | `assigned_to_id` | user id or `null` |

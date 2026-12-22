@@ -189,8 +189,8 @@ export function LeadDetailClient({
   for (const r of interactions) if (r.leadId === lead.id && isAutoOutcome(r)) autoPct[`i-${r.id}`] = Math.round((r.autoConfidence ?? 0) * 100);
 
   const moves = nextMoves(closed ? "won" : status, { ...deal, hasPhone: !!phone, hasEmail: !!email });
-  // Every stage the rules allow from here; the dialog collects a reason where one is needed.
-  const stageTargets = [...new Set(DEFAULT_TRANSITIONS.filter((x) => x.from === status && x.to !== status).map((x) => x.to))];
+  // Every stage the rules allow from here, except "offer_sent": only sending the offer leads there; the dialog collects a reason where one is needed.
+  const stageTargets = [...new Set(DEFAULT_TRANSITIONS.filter((x) => x.from === status && x.to !== status && x.to !== "offer_sent").map((x) => x.to))];
   // A form slug ("service_concrete") is already a label in the key facts; only free text belongs here.
   const rawSubject = lead.serviceInterest || lead.subject;
   const subject = rawSubject && !/^[a-z0-9]+(_[a-z0-9]+)+$/.test(rawSubject) ? rawSubject : null;
