@@ -182,6 +182,7 @@ describe("the offer form", () => {
     expect(onDone).not.toHaveBeenCalled();
     fireEvent.click(ui.getByRole("button", { name: /új cég/ }));
     await waitFor(() => expect(act.createLeadOfferAction).toHaveBeenLastCalledWith(1, expect.objectContaining({ companyName: "minta kft.", newCompany: true })));
+    await waitFor(() => expect((old as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(old);
     await waitFor(() => expect(act.createLeadOfferAction).toHaveBeenLastCalledWith(1, expect.objectContaining({ companyId: 31 })));
     fireEvent.change(ui.getByLabelText(/Cég neve/), { target: { value: "Másik Kft." } });
