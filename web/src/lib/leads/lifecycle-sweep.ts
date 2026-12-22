@@ -134,20 +134,32 @@ export async function startHeldReply(
   return { due: done.due };
 }
 
-/** Closed by "Nem lead", and nothing happened to it since: the only kind of close a hot reply may undo. */
-async function closedAsNoLead(client: Pick<Prisma.TransactionClient, "lead" | "leadStatusHistory">, tenantId: number, leadId: number) {
-  const lead = await client.lead.findFirst({ where: { id: leadId, tenantId, status: "lost", outcome: "lost", convertedDealId: null }, select: { assignedToId: true } });
-  if (!lead) return null;
-  const last = await client.leadStatusHistory.findMany({ where: { tenantId, leadId }, orderBy: { id: "desc" }, take: 2, select: { event: true, actorUserId: true } });
-  return last[0]?.event === "lead_lost" && last[1]?.event === REPLY_DISMISSED_EVENT ? { ...lead, closedBy: last[1].actorUserId } : null;
-}
+/** `hotAt`, `noAt`: when they wrote it (ms, 0 = not known). `news`: the hot sign was not there at the last sync. */
+export interface HotReply { hotAt: number; noAt: number; news: boolean }
 
 /**
- * Somebody said "Nem lead", and later the same person turned hot: open again, with the one call task the reopen makes.
- * The caller must know the hot signal is new (the sync: it was not hot at the last run). False when it is not such a lead.
+ * The only two closes a hot reply may undo, when nothing happened to the lead since:
+ * "Nem lead", if the hot sign came after what the person could see; and the sync's own close on a no, if the hot reply is
+ * newer than that no and no person changed the lead since.
  */
-export async function reopenDismissedReply(tenantId: number, leadId: number, agentId: string): Promise<boolean> {
-  const lead = await closedAsNoLead(db, tenantId, leadId);
+async function reopenable(client: Pick<Prisma.TransactionClient, "lead" | "leadStatusHistory" | "auditLog">, tenantId: number, leadId: number, agentId: string, h: HotReply) {
+  const lead = await client.lead.findFirst({ where: { id: leadId, tenantId, status: "lost", outcome: "lost", convertedDealId: null }, select: { assignedToId: true } });
+  if (!lead) return null;
+  const [close, before] = await client.leadStatusHistory.findMany({
+    where: { tenantId, leadId }, orderBy: { id: "desc" }, take: 2, select: { event: true, actorUserId: true, actorAgentId: true, at: true },
+  });
+  if (close?.event !== "lead_lost") return null;
+  if (before?.event === REPLY_DISMISSED_EVENT) return h.news ? { ...lead, closedBy: before.actorUserId } : null;
+  if (close.actorUserId != null || close.actorAgentId !== agentId || h.hotAt <= (h.noAt || close.at.getTime())) return null;
+  const changed = await client.auditLog.findFirst({
+    where: { tenantId, entityType: "lead", entityId: leadId, actorUserId: { not: null }, occurredAt: { gte: close.at } }, select: { id: true },
+  });
+  return changed ? null : { ...lead, closedBy: null };
+}
+
+/** They turned hot after a no: open again, with the one call task the reopen makes. False when this close must stand. */
+export async function reopenOnHotReply(tenantId: number, leadId: number, agentId: string, h: HotReply): Promise<boolean> {
+  const lead = await reopenable(db, tenantId, leadId, agentId, h);
   if (!lead) return false;
   let gone = false;
   try {
@@ -156,14 +168,14 @@ export async function reopenDismissedReply(tenantId: number, leadId: number, age
       ...(lead.assignedToId == null ? { ownerId: (await resolveDemoHost(tenantId, "peter")) ?? lead.closedBy ?? undefined } : {}),
       first: async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
-        if (await closedAsNoLead(tx, tenantId, leadId)) return;
+        if (await reopenable(tx, tenantId, leadId, agentId, h)) return;
         gone = true;
-        throw new Error("no longer closed as no lead");
+        throw new Error("this close must stand");
       },
     });
     if (!("error" in r)) return true;
     // Another run may have reopened it between the two reads; anything else must not pass silently.
-    if (!(await closedAsNoLead(db, tenantId, leadId))) return false;
+    if (!(await reopenable(db, tenantId, leadId, agentId, h))) return false;
     throw new Error(`reopen refused: ${r.error}`);
   } catch (err) {
     if (gone) return false;

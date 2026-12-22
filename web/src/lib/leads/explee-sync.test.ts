@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn().mockResolvedValue(null), reopenDismissedReply: vi.fn().mockResolvedValue(false) }));
+vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn().mockResolvedValue(null), reopenOnHotReply: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn().mockResolvedValue({ success: true, changed: true }) }));
 vi.mock("@/lib/leads/intake-notify", () => ({ sendAutoReply: vi.fn(), sendLeadPing: vi.fn() }));
 vi.mock("@/lib/leads/ingest", async (orig) => ({ ...(await orig<object>()), ingestLead: vi.fn() }));
@@ -167,6 +167,40 @@ describe("syncExplee", () => {
     expect(d.suppression.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { tenantId_email: { tenantId: 1, email: PROFILE.email } },
     }));
+  });
+
+  /** The thread with these replies in it, oldest first. */
+  const replies = (...intents: string[]) => (t: ReturnType<typeof thread>) => ({
+    ...t, messages: intents.map((intent, i) => ({ id: `r${i}`, type: "reply", subject: "Re", body_text: "Válasz", intent, ts: `2026-12-0${i + 1}T08:00:00Z` })),
+  });
+
+  it.each([["question"], ["auto_reply"], ["out_of_office"], ["hot_lead"], ["not_interested"]])("an unsubscribe with a newer %s after it is still suppressed, from the day they asked", async (later) => {
+    expect(await syncExplee(1, fakeExplee(later, false, replies("unsubscribe", later)).fetchImpl)).toMatchObject({ errors: 0 });
+    expect(d.suppression.upsert).toHaveBeenCalledTimes(1);
+    expect(d.suppression.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { tenantId_email: { tenantId: 1, email: PROFILE.email } }, update: {},
+      create: expect.objectContaining({ requestedAt: new Date("2026-12-01T08:00:00Z") }),
+    }));
+  });
+
+  it("an unsubscribe and then a hot reply: they asked for the call, so it starts; the address stays suppressed", async () => {
+    await syncExplee(1, fakeExplee("question", false, replies("unsubscribe", "hot_lead", "question")).fetchImpl);
+    expect(startLeadLifecycle).toHaveBeenCalledWith(1, 501);
+    expect(runAutomations).toHaveBeenCalledWith(expect.objectContaining({ skipActionTypes: OUTBOUND_ACTION_TYPES }));
+    expect(d.suppression.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([{ intent: "not_interested" }, { intent: "question", saidNo: true }])("a stored no (%o) gives way to a newer hot reply, also under a later neutral mail", async (explee) => {
+    d.lead.findFirst.mockResolvedValueOnce({ id: 501, companyId: 11, contact: { personId: 12 }, customFields: { explee }, outcome: "open", convertedDealId: null });
+    await syncExplee(1, fakeExplee("question", false, replies("not_interested", "hot_lead", "question")).fetchImpl);
+    expect(startHeldReply).toHaveBeenCalledWith(1, 501, { userId: null, agentId: "explee" });
+    expect(d.lead.updateMany.mock.calls.at(-1)![0].data.customFields.explee).toMatchObject({ hot: true, saidNo: false });
+  });
+
+  it("the latest word is no, over an older hot reply: closed, no call", async () => {
+    await syncExplee(1, fakeExplee("not_interested", true, replies("hot_lead", "question")).fetchImpl);
+    expect(startLeadLifecycle).not.toHaveBeenCalled();
+    expect(changeLeadStatus).toHaveBeenCalledWith(501, "lost", expect.anything(), expect.anything());
   });
 
   it("not_interested: lost, but not suppressed", async () => {

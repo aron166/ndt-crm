@@ -4,7 +4,7 @@ import { reportError } from "@/lib/report-error";
 import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { setTenantSettings } from "@/lib/tenant-settings";
-import { reopenDismissedReply, startHeldReply, startLeadLifecycle } from "./lifecycle-sweep";
+import { reopenOnHotReply, startHeldReply, startLeadLifecycle } from "./lifecycle-sweep";
 import { HOT_INTENT, NEGATIVE_INTENTS, isHot, ownText, readExplee } from "./reply-check";
 import { changeLeadStatus, type LeadCtx } from "./service";
 import { ingestLead, appThreadKey } from "./ingest";
@@ -102,10 +102,22 @@ export async function syncExplee(
       if (!t) { res.skipped++; continue; }
       const latest = t.latest_intent ?? item.intent;
       const intent = latest ?? (item.hot ? HOT_INTENT : null);
-      // On the hot list an auto-reply is only their last mail: they did answer before it.
-      if (t.erased || (intent && NOT_A_REPLY.has(intent) && !item.hot)) { res.skipped++; continue; }
       const p = t.lead ?? {};
       const email = p.email?.trim() || null;
+      // Asked once, asked for good, whatever they wrote after it. Before the skip below: an auto-reply may be their last mail.
+      const unsubscribed = t.messages.find((m) => m.intent === "unsubscribe");
+      if (email && !t.erased && (unsubscribed || latest === "unsubscribe")) {
+        await db.suppression.upsert({
+          where: { tenantId_email: { tenantId, email: email.toLowerCase() } },
+          update: {},
+          create: {
+            tenantId, email: email.toLowerCase(), requestedAt: unsubscribed?.ts ? new Date(unsubscribed.ts) : new Date(),
+            channel: "email", source: EXPLEE_APP, note: "Explee: leiratkozás",
+          },
+        });
+      }
+      // On the hot list an auto-reply is only their last mail: they did answer before it.
+      if (t.erased || (intent && NOT_A_REPLY.has(intent) && !item.hot)) { res.skipped++; continue; }
       const negative = intent != null && NEGATIVE_INTENTS.has(intent);
       const lastInbound = [...t.messages].reverse().find((m) => m.type === "reply" && !m.erased)?.body_text ?? null;
       // Explee profiles rarely carry a phone; people write it in their reply (signature).
@@ -160,15 +172,21 @@ export async function syncExplee(
       const cf = ((current?.customFields as Record<string, unknown> | null) ?? {});
       const before = readExplee(cf);
       const whyHot = meta.whyHot ?? before.whyHot;
-      // A no counts until they really write a hot mail: the hot list keeps its old entries, so being on it is no news.
-      const lastClear = [...t.messages].reverse().find((m) => m.type === "reply" && (m.intent === HOT_INTENT || NEGATIVE_INTENTS.has(m.intent ?? "")))?.intent;
-      const saidNo = latest !== HOT_INTENT && (negative || before.saidNo || NEGATIVE_INTENTS.has(lastClear ?? ""));
-      const hot = isHot({ intent: latest, hot: item.hot || isHot(before), whyHot, saidNo });
-      // Not hot at the last run, so this is news, also to a "Nem lead" said since: the hot list keeps its old entries for good.
-      if (!isNew && hot && !isHot(before)) {
-        // Before the write below, which ends the waiting.
-        await startHeldReply(tenantId, leadId, { userId: null, agentId: EXPLEE_APP });
-        await reopenDismissedReply(tenantId, leadId, EXPLEE_APP);
+      // Their newest clear word decides, by the time it was written; neutral mails do not. The hot list keeps its old entries,
+      // so being on it is no news after a no. After an unsubscribe a hot reply counts too: they asked for the call themselves,
+      // and the address stays suppressed. A stored no also outlives a hot reply the last sync had already seen.
+      const replies = t.messages.filter((m) => m.type === "reply");
+      const newest = (match: (m: ExpleeMessage) => boolean, undated: number) =>
+        Math.max(0, ...replies.filter(match).map((m) => Date.parse(m.ts ?? "") || undated));
+      const hotAt = newest((m) => m.intent === HOT_INTENT || latest === HOT_INTENT, 0);
+      const noAt = newest((m) => NEGATIVE_INTENTS.has(m.intent ?? ""), Infinity);
+      const lastSync = Date.parse(String((cf.explee as { syncedAt?: unknown } | undefined)?.syncedAt)) || 0;
+      const saidNo = latest !== HOT_INTENT && (negative || (noAt > 0 && hotAt <= noAt) || (before.saidNo && hotAt <= lastSync));
+      const hot = isHot({ intent: latest, hot: item.hot || replies.some((m) => m.intent === HOT_INTENT) || isHot(before), whyHot, saidNo });
+      // Before the write below, which ends the waiting.
+      if (!isNew && hot && !isHot(before)) await startHeldReply(tenantId, leadId, { userId: null, agentId: EXPLEE_APP });
+      if (hot && lead?.outcome === "lost") {
+        await reopenOnHotReply(tenantId, leadId, EXPLEE_APP, { hotAt, noAt, news: hotAt && lastSync ? hotAt > lastSync : !isHot(before) });
       }
       await db.lead.updateMany({
         where: { id: leadId, tenantId },
@@ -185,14 +203,6 @@ export async function syncExplee(
       if (rows.length) res.messages += (await db.interaction.createMany({ data: rows, skipDuplicates: true })).count;
 
       if (negative) {
-        // Suppression first: it is the compliance write, the lost close is the convenience.
-        if (intent === "unsubscribe" && email) {
-          await db.suppression.upsert({
-            where: { tenantId_email: { tenantId, email: email.toLowerCase() } },
-            update: {},
-            create: { tenantId, email: email.toLowerCase(), requestedAt: new Date(), channel: "email", source: EXPLEE_APP, note: "Explee: leiratkozás" },
-          });
-        }
         // Only an open, unconverted lead is closed: a won customer answering a cold mail stays won.
         if (isNew || (lead?.outcome === "open" && !lead.convertedDealId)) {
           const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });

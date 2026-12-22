@@ -117,6 +117,34 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     await db.task.delete({ where: { id: loose.id } });
   });
 
+  it("a booked meeting or a call task ticked done ends the waiting; an open call task does not", async () => {
+    const task = (leadId: number, over: object) => db.task.create({ data: { tenantId: 1, leadId, title: `${MARK} feladat`, type: "call", status: "created", ...over } });
+    const meeting = await reply("email_changed");
+    const call = await reply("email_changed");
+    const t = await task(call.id, {});
+    expect([await waits(meeting.id), await waits(call.id)]).toEqual([true, true]);
+    await task(meeting.id, { type: "meeting", startsAt: new Date(Date.now() + DAY) });
+    await db.task.update({ where: { id: t.id }, data: { status: "done", completedAt: new Date() } });
+    expect([await waits(meeting.id), await waits(call.id)]).toEqual([false, false]);
+  });
+
+  it("the leads-by-stage audience of a campaign leaves it out", async () => {
+    const { loadLeadAudience } = await import("@/lib/campaigns/service");
+    const lead = async (intent: string) => {
+      const company = await db.company.create({ data: { tenantId: tenant2, name: `${MARK} ${intent} Kft.` } });
+      return reply(intent, { tenantId: tenant2, assignedToId: null, companyId: company.id });
+    };
+    await lead("email_changed");
+    await lead("hot_lead");
+    const c = await db.campaign.create({
+      data: {
+        tenantId: tenant2, name: `${MARK} kampány`, slug: `it-reply-check-stage-${Date.now()}`, status: "draft", kind: "sequence",
+        audience: { source: "leads_by_stage", stages: ["new"] }, steps: { create: [{ tenantId: tenant2, position: 1, channel: "call" }] },
+      },
+    });
+    expect(await loadLeadAudience({ tenantId: tenant2, userId: null } as never, c.slug, { dry_run: true, batch: "it" })).toMatchObject({ ok: true, summary: { leads: 1 } });
+  });
+
   it("is on no call list, in no late count and gets no escalation, but it is listed with its text", async () => {
     const old = await oldReply("recipient_gone");
     const hot = await reply("hot_lead", { nextDue: yesterday });
@@ -325,7 +353,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
   });
 
   /** One run of the real sync over one replied contact. */
-  const sync = async (key: string, intent: string, onHotList = intent === "hot_lead") => {
+  const sync = async (key: string, intent: string | null, onHotList = intent === "hot_lead", messages: { intent: string | null; ts: string | null }[] = []) => {
     const { syncExplee } = await import("@/lib/leads/explee-sync");
     const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
     const at = new Date().toISOString();
@@ -334,7 +362,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
       if (u.pathname.endsWith("/autogtm/campaigns")) return json({ campaigns: [{ id: 5, name: MARK }] });
       if (u.pathname.endsWith("/hot-leads")) return json({ leads: onHotList ? [{ person_id: key, campaign_id: 5, why_hot: "Érdekel" }] : [], has_more: false });
       if (u.pathname.endsWith("/71/inbox")) return json({ contacts: u.searchParams.get("tab") === "need_reply" ? [{ person_id: key, campaign_id: 5, latest_intent: intent, reply_count: 1, latest_reply_at: at }] : [], has_more: false });
-      return json({ latest_intent: intent, can_reply: true, lead: { name: "Teszt Elek" }, messages: [] });
+      return json({ latest_intent: intent, can_reply: true, lead: { name: "Teszt Elek" }, messages: messages.map((m, i) => ({ id: `${key}-${i}`, type: "reply", body_text: "Válasz", ...m })) });
     };
     return syncExplee(1, f as typeof fetch, true);
   };
@@ -379,6 +407,86 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     await sync("rc6", "hot_lead");
     expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "open", status: "new" });
     expect(await openTasks(l.id)).toHaveLength(1);
+  });
+
+  /** Replies in a thread, oldest first, all written before anything the test does now. */
+  const wrote = (...intents: (string | null)[]) => intents.map((intent, i) => ({ intent, ts: new Date(Date.now() - (30 - i) * DAY).toISOString() }));
+
+  it("a lead the sync closed on a no opens again on a newer hot reply, with exactly one call, however often it runs", async () => {
+    for (const [key, no] of [["rc7", "not_interested"], ["rc8", "unsubscribe"]]) {
+      const l = await tracked(key);
+      await sync(key, no, false, wrote(no));
+      expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", lostReason: "no_need" });
+
+      // A neutral mail on top must not hide it.
+      const thread = [...wrote(no), ...["hot_lead", "question"].map((intent, i) => ({ intent, ts: new Date(Date.now() + i).toISOString() }))];
+      expect((await Promise.all([sync(key, "question", false, thread), sync(key, "question", false, thread)])).map((r) => "errors" in r && r.errors)).toEqual([0, 0]);
+      await sync(key, "question", true, thread);
+      expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ status: "new", outcome: "open", lostReason: null });
+      expect(await openTasks(l.id)).toHaveLength(1);
+      expect(await db.leadStatusHistory.count({ where: { leadId: l.id, event: "inbound_received" } })).toBe(1);
+
+      // A person closes it: the same thread does not open it again.
+      const { changeLeadStatus } = await import("@/lib/leads/service");
+      await changeLeadStatus(l.id, "lost", { tenantId: 1, userId, actor: "user" }, { event: "lead_lost", lostReason: "price", fireAutomations: false });
+      await sync(key, "hot_lead", true, thread);
+      expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", lostReason: "price" });
+    }
+  });
+
+  it("a full sync over old threads opens no lead that said no", async () => {
+    const undated = [{ intent: "hot_lead", ts: null }, { intent: "not_interested", ts: null }];
+    const threads: [string | null, boolean, { intent: string | null; ts: string | null }[]][] = [
+      ["not_interested", false, wrote("not_interested")],
+      ["not_interested", true, wrote("hot_lead", "not_interested")],
+      ["question", false, wrote("hot_lead", "not_interested", "question")],
+      ["question", true, wrote("hot_lead", "unsubscribe", "question")],
+      ["auto_reply", true, wrote("hot_lead", "not_interested", "auto_reply")],
+      ["question", true, wrote("hot_lead", null, "question")], // Explee did not mark the no itself
+      [null, true, wrote("not_interested")],
+      [null, true, []],
+      ["hot_lead", true, wrote("hot_lead", "not_interested")], // an out of date latest word
+      ["hot_lead", true, wrote("hot_lead", "not_interested").reverse()], // newest first
+      ["question", true, undated],
+      ["hot_lead", true, undated],
+    ];
+    const { changeLeadStatus } = await import("@/lib/leads/service");
+    // As live has them: closed by the sync, with the no stored the old way or the new way.
+    for (const stored of [{ intent: "not_interested" }, { intent: "question", saidNo: true, hot: false }]) {
+      for (const [i, [latest, onHotList, messages]] of threads.entries()) {
+        const key = `old${i}${"saidNo" in stored ? "b" : "a"}`;
+        const l = await tracked(key, { customFields: { explee: { ...stored, syncedAt: yesterday.toISOString() } } });
+        await changeLeadStatus(l.id, "lost", { tenantId: 1, userId: null, actor: "agent", actorAgentId: "explee" }, { event: "lead_lost", lostReason: "no_need", fireAutomations: false });
+        for (let run = 0; run < 2; run++) expect(await sync(key, latest, onHotList, messages)).toMatchObject({ errors: 0 });
+        expect([key, (await db.lead.findUnique({ where: { id: l.id } }))!.outcome, (await openTasks(l.id)).length]).toEqual([key, "lost", 0]);
+      }
+    }
+  });
+
+  it("a full sync opens no 'Nem lead' on a hot reply that was already there at the last sync", async () => {
+    const l = await tracked("rc12", { customFields: { explee: { intent: "question", syncedAt: yesterday.toISOString() } } });
+    await act.dismissReply(l.id);
+    await sync("rc12", "question", true, wrote("hot_lead", "question"));
+    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost" });
+    await sync("rc12", "question", true, [...wrote("hot_lead", "question"), { intent: "hot_lead", ts: new Date().toISOString() }]);
+    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "open" });
+  });
+
+  it("a lead the sync closed stays closed when a person changed it since, or when it became a deal", async () => {
+    const [changed, converted, byApi] = [await tracked("rc9"), await tracked("rc10"), await tracked("rc11")];
+    for (const key of ["rc9", "rc10"]) await sync(key, "not_interested", false, wrote("not_interested"));
+    const log = await db.auditLog.create({ data: { tenantId: 1, actorUserId: "00000000-0000-4000-8000-000000000001", action: "update", entityType: "lead", entityId: changed.id, changes: {} } });
+    const company = await db.company.create({ data: { tenantId: 1, name: `${MARK} Kft.` } });
+    const deal = await db.deal.create({ data: { tenantId: 1, companyId: company.id, title: MARK } });
+    await db.lead.update({ where: { id: converted.id }, data: { convertedDealId: deal.id } });
+    const { changeLeadStatus } = await import("@/lib/leads/service");
+    await changeLeadStatus(byApi.id, "lost", { tenantId: 1, userId: null, actor: "agent", actorAgentId: "other-app" }, { event: "lead_lost", lostReason: "no_need", fireAutomations: false });
+    for (const key of ["rc9", "rc10", "rc11"]) await sync(key, "hot_lead", true, wrote("not_interested", "hot_lead"));
+    for (const l of [changed, converted, byApi]) {
+      expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost" });
+      expect(await openTasks(l.id)).toEqual([]);
+    }
+    await db.auditLog.delete({ where: { id: log.id } });
   });
 
   it("a hot reply leaves alone a lead closed for another reason, a no, and a converted lead", async () => {

@@ -205,6 +205,15 @@ describe("lead_idle", () => {
     expect(m.automationRule.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { lastRunAt: now } });
   });
 
+  it("leaves out a reply that still waits for a check", async () => {
+    m.interaction.groupBy.mockResolvedValue([]);
+    const waiting = { ...lead, id: 43, status: "new", assignedToId: null, customFields: { explee: { intent: "email_changed" } } };
+    m.lead.findMany.mockImplementation(async ({ where }: { where: { sourceApp?: string; id?: { notIn: number[] } } }) =>
+      where.sourceApp === "explee" ? [waiting] : [lead, waiting].filter((l) => !where.id?.notIn.includes(l.id)));
+    expect((await runIdleAutomations(now)).tasksCreated).toBe(1);
+    expect(m.task.create.mock.calls.map((c) => c[0].data.leadId)).toEqual([42]);
+  });
+
   it("does not stamp lastRunAt when no lead matched at all", async () => {
     m.lead.findMany.mockResolvedValue([]);
     const res = await runIdleAutomations(now);

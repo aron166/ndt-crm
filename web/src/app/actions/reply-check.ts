@@ -40,7 +40,7 @@ export async function dismissReply(leadId: number): Promise<{ success: true } | 
       // Checked again under a lock: somebody may have said "lead" since.
       first: async (tx) => {
         if (await lockHeldReply(tx, ctx.tenantId, leadId)) {
-          // Tells this close from every other one: only this one is reopened when they turn hot later (reopenDismissedReply).
+          // Tells this close from every other one: only this one is reopened when they turn hot later (reopenOnHotReply).
           await tx.leadStatusHistory.create({
             data: { tenantId: ctx.tenantId, leadId, fromStatus: "new", toStatus: "new", event: REPLY_DISMISSED_EVENT, actorUserId: ctx.userId, at },
           });
