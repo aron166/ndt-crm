@@ -18,10 +18,12 @@ const SHORT: Partial<Record<LostReason, string>> = { price: "Drága", unqualifie
 export interface CallAnswer { outcome: CallOutcomeKey; callbackAt?: string; lostCode?: LostReason; lostReason?: string }
 
 /** During and after the call: one note, one set of results. Every result is one tap; two of them ask one more thing. */
-export function CallMode({ stage, accepts, note, pending, onNote, onAnswer, onCancel }: {
+export function CallMode({ stage, accepts, guide, note, pending, onNote, onAnswer, onCancel }: {
   stage: string;
   /** The offer "Elfogadta" is about; true = one made outside the CRM, false = nothing went out, so nothing to accept. */
   accepts: string | boolean;
+  /** What to say, above the note. */
+  guide?: React.ReactNode;
   note: string;
   pending: boolean;
   onNote: (v: string) => void;
@@ -34,6 +36,7 @@ export function CallMode({ stage, accepts, note, pending, onNote, onAnswer, onCa
   // PROPOSAL copy (whole component)
   return (
     <section className={s.callMode} aria-label="Hívás">
+      {guide}
       <label className={s.field}>
         Jegyzet (nem kötelező)
         <Textarea className={s.note} rows={3} value={note} onChange={(e) => onNote(e.target.value)} placeholder="Mit mondott?" />

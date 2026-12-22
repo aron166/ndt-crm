@@ -26,11 +26,11 @@ export function LeadFilters({ query, sources, users, children }: {
         />
       </label>
       <select className={s.pick} aria-label="Forrás" value={query.source ?? ""} onChange={(e) => go({ source: e.target.value || null })}>
-        <option value="">Forrás: mind</option>
+        <option value="">Forrás</option>
         {sources.map((x) => <option key={x}>{x}</option>)}
       </select>
       <select className={s.pick} aria-label="Felelős" value={query.owner ?? ""} onChange={(e) => go({ owner: e.target.value || null })}>
-        <option value="">Felelős: mind</option>
+        <option value="">Felelős</option>
         {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         <option value="none">Nincs felelős</option>
       </select>

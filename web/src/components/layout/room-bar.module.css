@@ -9,7 +9,7 @@
 }
 .tab:hover { color: var(--ui-text); }
 .tab[aria-current="page"] { color: var(--ui-text); }
-.tab::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--ui-text); transform: scaleX(0); transform-origin: left; transition: transform var(--ui-dur) var(--ui-ease-out); }
+.tab::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--ui-accent); transform: scaleX(0); transform-origin: left; transition: transform var(--ui-dur) var(--ui-ease-out); }
 .tab[aria-current="page"]::after { transform: scaleX(1); }
 .tab:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .late { min-width: 20px; margin-top: 4px; padding: 0 6px; border-radius: var(--ui-radius-pill); font-family: var(--ui-font); font-size: 12px; line-height: 20px; font-weight: 700; letter-spacing: 0; text-align: center; background: var(--ui-danger); color: var(--ui-on-danger); }

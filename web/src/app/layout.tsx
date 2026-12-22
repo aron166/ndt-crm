@@ -5,7 +5,7 @@ import { Insights } from "@/components/Insights";
 
 const figtree = Figtree({
   variable: "--font-sans",
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"], // ő and ű live in latin-ext
   display: "swap",
 });
 

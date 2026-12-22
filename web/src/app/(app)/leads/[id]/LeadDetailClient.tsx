@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Button as AButton } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useDeferredCall, DEFER_MS } from "./v2/useDeferredCall";
-import { DEFAULT_TRANSITIONS } from "@/lib/leads/lifecycle";
+import { DEFAULT_TRANSITIONS, offerTypeOf } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
 import { getWinOffer, moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
 import { LeadEditModal } from "./LeadEditModal";
@@ -40,6 +40,9 @@ import { Fold } from "./v2/Fold";
 import { Timeline } from "./v2/Timeline";
 import { Details, sourceRows, type Fact } from "./v2/Details";
 import { CallMode, type CallAnswer } from "./v2/CallMode";
+import { CallGuidePanel } from "./v2/CallGuidePanel";
+import { callGuide } from "@/lib/leads/call-guide";
+import { sourceLabel } from "../table/rows";
 import { Asked } from "./v2/Asked";
 import { BookingDrawer } from "./v2/BookingDrawer";
 import s from "./v2/lead2.module.css";
@@ -111,8 +114,10 @@ function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () 
 
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref,
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller,
 }: {
+  /** Who is signed in: the script introduces them. */
+  caller?: string | null;
   /** Set when the lead is open beside the table: where the table is without it. */
   closeHref?: string;
   lead: Lead;
@@ -463,7 +468,13 @@ export function LeadDetailClient({
         {actionError && <p className={s.error} role="alert">{actionError}</p>}
         {actionNote && <p className={s.note} role="status">{actionNote}</p>}
         {calling && !closed ? (
-          <CallMode stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
+          <CallMode
+            guide={<CallGuidePanel leadId={lead.id} answers={qualification} known={questions.map((q) => q.slug)} guide={callGuide({
+              kind, offerType: offerTypeOf(lead), source: sourceLabel(lead.source, lead.sourceApp), caller: caller ?? null,
+              spoke: interactions.some((i) => i.leadId === lead.id && i.type === "call" && i.outcome && i.outcome !== "no_answer" && i.outcome !== "wrong_number"),
+              offer: deal.out ? offerLabel(deal.out) : null,
+            })} />}
+            stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
         ) : offering && !closed ? (
           <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} needsCompany={lead.companyId == null} onCancel={() => setOffering(false)} onDone={() => { setOffering(false); router.refresh(); }} />
         ) : (

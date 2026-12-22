@@ -924,6 +924,5 @@ html, body { overflow-x: hidden; }
 /* The three rooms: large words, the one you are in is a solid ink block. */
 .astryx-side-nav-item { min-height: 48px; font-size: 17px; font-weight: 600; }
 .astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; font-weight: 500; }
-.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background-color: var(--color-text-primary); }
-.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"] * { color: var(--color-background-card); }
+.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background-color: var(--color-background-muted); }
 .astryx-layout-content { min-width: 0; overflow-x: auto; }

@@ -73,29 +73,61 @@
   --ui-chart-4: var(--ui-border-strong);
 }
 
-/* Palette (2026-12-22, "one line from first call to paid"): concrete ground, white sheets, near-black ink and ONE
-   colour, marking blue, that means "do this now". Red only for late or failed. Set on the Astryx names so its own
-   buttons, menus and dialogs follow. */
+/* Palette (2026-12-22, second round: the first grey-green one looked low budget to Áron). A deep pine frame, a clean
+   cool page, white sheets that lift by shadow instead of lines, one green that means "do this" and "how far the sale is".
+   Red only for late or failed. Set on the Astryx names so its own buttons, menus and dialogs follow. */
 [data-astryx-theme] {
-  --color-background-body: #ebedea;
+  --color-background-body: #f4f6f5;
   --color-background-surface: #ffffff;
   --color-background-card: #ffffff;
   --color-background-popover: #ffffff;
-  --color-background-muted: #e0e3df;
-  --color-text-primary: #14181a;
-  --color-text-secondary: #505759;
-  --color-text-accent: #1a3bd6;
-  --color-border: #d2d6d1;
-  --color-border-emphasized: #aeb5ae;
-  --color-accent: #1a3bd6;
+  --color-background-muted: #ebefed;
+  --color-text-primary: #10211d;
+  --color-text-secondary: #55645f;
+  --color-text-accent: #08684f;
+  --color-text-disabled: #84918c;
+  --color-border: #e3e8e6;
+  --color-border-emphasized: #c9d2ce;
+  --color-accent: #0a7559;
   --color-on-accent: #ffffff;
-  --color-accent-muted: #dfe4fb;
-  --color-text-success: #17590c;
-  --color-text-warning: #664600;
+  --color-accent-muted: #e2f2ec;
+  --color-text-success: #08684f;
+  --color-text-warning: #7a4a00;
   --color-text-info: #0b4a8f;
-  --color-error: #c4301a;
-  --color-text-error: #b02a16;
+  --color-error: #c8321f;
+  --color-text-error: #b32a18;
+  --color-error-muted: #fdeeea;
+  --color-warning-muted: #fdf3df;
   --ui-font-display: var(--font-display), var(--font-family-body);
-  --ui-on-accent-muted: #d5dcfd;
+  --ui-on-accent-muted: #d3ede4;
   --ui-late-on-accent: #ffd2c9;
+  --ui-shadow-raised: 0 1px 2px rgb(16 33 29 / 0.06), 0 6px 20px -8px rgb(16 33 29 / 0.10);
+  --ui-shadow-overlay: 0 2px 6px rgb(16 33 29 / 0.08), 0 20px 48px -12px rgb(16 33 29 / 0.24);
+
+  /* How far a sale is, as one colour that deepens until the money is in. Always beside the stage's name. */
+  --ui-stage-new: var(--ui-surface-muted);
+  --ui-stage-contact: color-mix(in oklch, var(--ui-accent) 14%, var(--ui-surface));
+  --ui-stage-offer: color-mix(in oklch, var(--ui-accent) 32%, var(--ui-surface));
+  --ui-stage-ordered: var(--ui-accent);
+  --ui-stage-done: color-mix(in oklch, var(--ui-accent) 60%, var(--ui-text));
+  --ui-stage-paid: var(--ui-text);
+}
+
+/* The menu (and on a phone the top bar and the drawer) is the dark frame round the light work. Its own copy of the names, so everything inside follows. */
+[data-astryx-theme] :is(.astryx-side-nav, .astryx-app-shell-header, .astryx-mobile-nav) {
+  --color-background-body: #10302a;
+  --color-background-surface: #10302a;
+  --color-background-card: #1b4039;
+  --color-background-muted: #27504a;
+  --color-text-primary: #f3f8f6;
+  --color-text-secondary: #a9c2ba;
+  --color-text-accent: #8fe0c4;
+  --color-icon-primary: #f3f8f6;
+  --color-icon-secondary: #a9c2ba;
+  --color-border: #27504a;
+  --color-border-emphasized: #35625a;
+  --color-accent: #8fe0c4;
+  --color-overlay-hover: rgb(255 255 255 / 0.07);
+  background-color: var(--color-background-body);
+  color: var(--color-text-primary);
 }
