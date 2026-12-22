@@ -3,3 +3,12 @@
  * opened for, and a finger cannot drag cards. ?view=board opens the board anywhere.
  */
 export const opensAsList = (view: string | undefined): boolean => view === "queue" || view == null;
+
+type Params = { get(key: string): string | null };
+const KEPT = ["view", "owner", "tier"];
+const kept = (p: Params) => KEPT.flatMap((k) => { const v = p.get(k); return v ? [[k, v]] : []; });
+
+/** What a card puts in the lead's address, so the lead can lead back to the same board. */
+export const boardParams = (board: Params): string => new URLSearchParams([["from", "board"], ...kept(board)]).toString();
+/** And back: the board as it was filtered. */
+export const boardHref = (lead: Params): string => `/leads?${new URLSearchParams(kept(lead))}`;

@@ -7,7 +7,7 @@ import { RefreshOnFocus } from "@/components/RefreshOnFocus";
 import { CallLine, NextCall, type CallItem } from "./_today/NextCall";
 import { ReplyChecks } from "./_today/ReplyChecks";
 import { getToday } from "./_today/queries";
-import { dueLabel } from "./_today/today";
+import { callOrder, dueLabel } from "./_today/today";
 import s from "./_today/today.module.css";
 
 const TENANT_ID = 1;
@@ -24,13 +24,9 @@ export default async function TodayPage() {
     timeZone: "Europe/Budapest", month: "long", day: "numeric", weekday: "long",
   }).format(now);
   const stage = (key: string | null) => (key ? leadStatusLabel(key, statuses) : null);
-  const dueLeads: CallItem[] = leads.map((l) => ({
-    key: `l${l.id}`, lead: l, href: `/leads/${l.id}?from=ma`, step: l.nextAction, due: l.nextDue && dueLabel(l.nextDue, now), stage: stage(l.status),
-  }));
-  const booked: CallItem[] = callbacks.map((c) => ({
-    key: `c${c.taskId}`, lead: c.lead, href: c.href, step: c.booked ? null : c.title, due: dueLabel(c.due, now), stage: stage(c.lead.status),
-  }));
-  const [next, ...rest] = [...dueLeads, ...booked];
+  const [next, ...rest] = callOrder(leads, callbacks, now).map((c): CallItem => "taskId" in c
+    ? { key: `c${c.taskId}`, lead: c.lead, href: c.href, step: c.booked ? null : c.title, due: dueLabel(c.due, now), stage: stage(c.lead.status) }
+    : { key: `l${c.id}`, lead: c, href: `/leads/${c.id}?from=ma`, step: c.nextAction, due: c.nextDue && dueLabel(c.nextDue, now), stage: stage(c.status) });
   const restLeads = rest.filter((i) => i.key.startsWith("l"));
   const restBooked = rest.filter((i) => i.key.startsWith("c"));
   const more = [
@@ -43,7 +39,7 @@ export default async function TodayPage() {
   return (
     <div className={s.page}>
       <RefreshOnFocus />
-      <PageHeader title="Hívások" eyebrow={date} help={everyone && next ? "Nincs hozzád rendelt lead, ezért mindenkiét látod." : undefined} />
+      <PageHeader tab title="Hívások" eyebrow={date} help={everyone && next ? "Nincs hozzád rendelt lead, ezért mindenkiét látod." : undefined} />
 
       <div className={s.day}>
         {next ? <NextCall key={next.key} item={next} /> : (

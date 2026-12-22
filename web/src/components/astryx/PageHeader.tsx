@@ -1,9 +1,6 @@
 import Link from "next/link";
-import { ROOMS } from "@/components/layout/nav-items";
 import s from "./page.module.css";
 
-/** The room tabs above already say these names in large letters. */
-const SAID = new Set(ROOMS.flatMap((r) => r.tabs.map((t) => t.label)));
 
 export type SegLink = { key: string; label: string; href: string };
 
@@ -30,8 +27,10 @@ export function Seg({ items, current, label }: { items: SegLink[]; current: stri
  * The one primary button is always at the right end of the first row; views and filters sit under it.
  */
 export function PageHeader({
-  title, eyebrow, help, views, actions, filters,
+  tab, title, eyebrow, help, views, actions, filters,
 }: {
+  /** This page is a list of a room: the tab above is its visible title. */
+  tab?: boolean;
   title: React.ReactNode;
   eyebrow?: React.ReactNode;
   help?: React.ReactNode;
@@ -42,10 +41,9 @@ export function PageHeader({
   /** <Seg> filters, search. */
   filters?: React.ReactNode;
 }) {
-  const said = typeof title === "string" && SAID.has(title);
   return (
     <header className={s.header}>
-      {said ? (
+      {tab ? (
         <>
           <h1 className={s.srOnly}>{title}</h1>
           <div className={s.toolRow}>

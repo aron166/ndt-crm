@@ -5,8 +5,10 @@ import { QueueRow } from "./QueueRow";
 import s from "./queue.module.css";
 
 export function CallQueue({
-  groups, statuses, now, recall, lost, owner, ownerName, total, loaded,
+  groups, statuses, now, recall, lost, owner, ownerName, total, loaded, stage,
 }: {
+  /** The station of the line this list is cut to, by name. */
+  stage: { label: string; allHref: string } | null;
   groups: ReturnType<typeof groupQueue<Row>>;
   statuses: LeadStatusDef[];
   now: Date;
@@ -23,11 +25,12 @@ export function CallQueue({
         <div className={s.empty}>
           {/* PROPOSAL copy */}
           <span>
-            {owner === "me" ? "Nincs rád osztott nyitott lead."
+            {stage ? `Nincs lead ebben a szakaszban: ${stage.label}.`
+              : owner === "me" ? "Nincs rád osztott nyitott lead."
               : owner === "all" ? "Nincs nyitott lead."
               : `${ownerName ?? "Ennek a felhasználónak"} nevén nincs nyitott lead.`}
           </span>
-          {owner !== "all" && <Link href="/leads?view=queue&owner=all" className={s.link}>Mindenki listája</Link>}
+          {stage ? <Link href={stage.allHref} className={s.link}>Minden szakasz</Link> : owner !== "all" && <Link href="/leads?view=queue&owner=all" className={s.link}>Mindenki listája</Link>}
         </div>
       ) : (
         groups.map((g) => (

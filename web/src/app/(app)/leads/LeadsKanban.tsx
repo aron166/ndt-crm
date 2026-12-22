@@ -2,7 +2,8 @@
 
 import { writeCallNote } from "@/lib/leads/call-note";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { boardParams } from "./view";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Building2, Phone, Clock, CalendarClock, Trash2, PhoneCall } from "lucide-react";
@@ -90,6 +91,7 @@ function LeadCard({
   dragging: boolean;
 }) {
   const router = useRouter();
+  const href = `/leads/${lead.id}?${boardParams(useSearchParams())}`;
   const personName = personNameOf(lead);
   const phone = phoneOf(lead);
   const days = daysSince(lead.lastContactAt);
@@ -101,12 +103,12 @@ function LeadCard({
       draggable
       onDragStart={() => onDragStart(lead.id)}
       onDragEnd={onDragEnd}
-      onClick={() => router.push(`/leads/${lead.id}`)}
+      onClick={() => router.push(href)}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(`/leads/${lead.id}`); }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(href); }
       }}
       className={cn("group relative select-none", dragging && "opacity-40 cursor-grabbing")}
       style={{
@@ -134,7 +136,7 @@ function LeadCard({
         aria-label="Lead-kártya törlése"
         draggable={false}
         onClick={(e) => { e.stopPropagation(); onDelete(lead.id); }}
-        className="absolute top-1 right-1 !size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] hover:text-[var(--ui-danger-text)]"
+        className="absolute top-1 right-1 !size-6 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] hover:text-[var(--ui-danger-text)]"
       >
         <Trash2 style={{ width: 12, height: 12 }} />
       </Button>
@@ -183,7 +185,7 @@ function LeadCard({
 
       {/* Person (headline) */}
       <Link
-        href={`/leads/${lead.id}`}
+        href={href}
         onClick={stop}
         style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, color: "var(--ui-text)", display: "block", marginBottom: 3, paddingRight: 24 }}
         onMouseOver={(e) => (e.currentTarget.style.color = "var(--ui-text-link)")}

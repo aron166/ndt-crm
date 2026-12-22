@@ -10,7 +10,6 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { MoreHorizontal, Search, Plus, LogOut } from "lucide-react";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { MORE, ROOMS, isOn, placeOf } from "./nav-items";
 import { createClient } from "@/lib/supabase/client";
 
@@ -50,14 +49,11 @@ export function CrmSideNav({
             <span>Keresés</span>
             <Kbd keys="mod+k" />
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger className="crm-new"><Plus size={16} aria-hidden /> Új</DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-auto min-w-44">
-              {/* PROPOSAL copy */}
-              <DropdownMenuItem onClick={onNewTask}>Új feladat</DropdownMenuItem>
-              <DropdownMenuItem onClick={onNewDeal}>Új munka</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* Plain buttons: a menu here would ship its library to every page and sit dead behind the phone drawer. */}
+          <div className="crm-new-row">
+            <button type="button" className="crm-new" onClick={onNewTask}><Plus size={16} aria-hidden /> Feladat</button>
+            <button type="button" className="crm-new" onClick={onNewDeal}><Plus size={16} aria-hidden /> Munka</button>
+          </div>
         </div>
       }
       footer={
@@ -77,7 +73,7 @@ export function CrmSideNav({
       >
         {MORE.map((m) => (
           <SideNavItem
-            key={m.href} label={m.label} href={m.href} icon={m.icon} isSelected={isOn(pathname, m)}
+            key={m.href} className="crm-sub" label={m.label} href={m.href} icon={m.icon} isSelected={isOn(pathname, m)}
             endContent={m.href === "/marketing" && marketingReview > 0 ? <Badge variant="info" label={String(marketingReview)} /> : undefined}
           />
         ))}

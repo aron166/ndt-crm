@@ -36,6 +36,7 @@ export function QuotesClient({ quotes, status }: { quotes: QuoteListItem[]; stat
   return (
     <div>
       <PageHeader
+        tab
         title="Ajánlatok"
         help="Bruttó árak." // PROPOSAL copy
         actions={<NewQuoteDialog />}

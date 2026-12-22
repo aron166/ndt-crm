@@ -100,6 +100,7 @@ export default async function TasksPage({
   return (
     <div>
       <PageHeader
+        tab
         title="Feladatok"
         eyebrow={<>{openCount} nyitott{overdueCount > 0 && <span style={{ color: "var(--ui-danger-text)" }}> · {overdueCount} lejárt</span>}</>}
         actions={<NewTaskButton />}

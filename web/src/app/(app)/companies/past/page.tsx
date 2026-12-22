@@ -25,6 +25,7 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
   return (
     <div className={`mount ${s.page}`}>
       <PageHeader
+        tab
         title="Régi ügyfelek"
         help={inGroup.length > 0 ? `${inGroup.length} cég, amelynek már számláztunk. Ebből ${withPhone} cégnél van telefonszám.` : undefined}
         filters={

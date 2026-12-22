@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { boardHref } from "../view";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -382,7 +383,7 @@ export function LeadDetailClient({
     startDelete(async () => {
       const res = await deleteLead(lead.id);
       if (res?.error) { alert(res.error); return; }
-      router.push("/leads");
+      router.push(back.href);
     });
   }
 
@@ -413,7 +414,8 @@ export function LeadDetailClient({
   const from = params.get("from");
   // PROPOSAL copy
   const back = from === "drive" ? { href: "/drive", label: "Vissza a hívólistához" }
-    : from === "ma" ? { href: "/", label: "Vissza a mai listához" } : { href: "/leads", label: "Vissza a leadekhez" };
+    : from === "ma" ? { href: "/", label: "Vissza a mai listához" }
+    : { href: from === "board" ? boardHref(params) : "/leads", label: "Vissza a leadekhez" };
 
   return (
     <div className={s.page}>

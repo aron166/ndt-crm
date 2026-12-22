@@ -21,6 +21,7 @@ export function LeadsHeader({ view, title, help, openCount, closedCount, owner, 
 }) {
   return (
     <PageHeader
+      tab={view !== "closed"}
       title={title}
       help={help}
       actions={actions}

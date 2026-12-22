@@ -88,6 +88,7 @@ export default async function PersonsPage({
   return (
     <div>
       <PageHeader
+        tab
         title="Személyek"
         eyebrow={`${total.toLocaleString("hu-HU")} személy`} /* PROPOSAL copy */
         actions={<CreatePersonButton />}

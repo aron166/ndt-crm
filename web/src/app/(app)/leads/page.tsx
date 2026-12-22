@@ -75,6 +75,7 @@ export default async function LeadsPage({
     q.set("view", isQueue ? "queue" : sideView ?? "board");
     if (!isQueue && tier) q.set("tier", tier);
     q.set("owner", key);
+    if (isQueue && rawStage) q.set("stage", rawStage);
     return `/leads?${q.toString()}`;
   };
   // PROPOSAL copy
@@ -93,7 +94,7 @@ export default async function LeadsPage({
     const now = new Date();
     const [statuses, counts] = await Promise.all([getLeadStatuses(TENANT_ID), getFooterCounts()]);
     const line = statuses.filter((x) => x.key !== "won" && (MAIN_STAGES as readonly string[]).includes(x.key));
-    const known = statuses.map((x) => x.key);
+    const known = line.map((x) => x.key); // any other open stage is shown at the first station, so the line adds up to the list
     const first = line.find((x) => x.isInitial)?.key ?? line[0]?.key ?? "new";
     const stage = line.some((x) => x.key === rawStage) ? rawStage! : null;
     const [rows, perStage] = await Promise.all([
@@ -118,7 +119,7 @@ export default async function LeadsPage({
       <div className="mount">
         {header({
           view: "queue", title: "Leadek", activeFilters: explicitOwner ? 1 : 0,
-          help: ownerHelp ?? due,
+          help: ownerHelp ?? (stage ? undefined : due), // the late count is about the whole list
           owner: { current: ownerParam, users },
           actions: <CreateLeadButton />,
         })}
@@ -136,6 +137,7 @@ export default async function LeadsPage({
         <div className={qcss.split}>
           <CallQueue
             groups={groups} statuses={statuses} now={now} recall={counts.recall} lost={counts.lost}
+            stage={stage ? { label: line.find((x) => x.key === stage)!.label, allHref: listHref(null) } : null}
             owner={ownerParam} ownerName={users.find((u) => String(u.id) === ownerParam)?.name ?? null}
             total={stage ? perStage[stage] ?? 0 : openTotal} loaded={rows.length}
           />

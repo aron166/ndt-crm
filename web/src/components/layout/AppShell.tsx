@@ -64,6 +64,10 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // The phone drawer is a modal: what opens from it would sit behind it, out of reach. Close it first.
+  const fromMenu = (open: () => void) => () => { setDrawerOpen(false); open(); };
+
   const late = { "/leads": overdueLeadCount, "/tasks": overdueCount };
 
   return (
@@ -75,15 +79,15 @@ export function AppShell({
         className={nav.shell}
         variant="section"
         // Drawer below lg (1024): the 260px nav beside old full-width screens cut them off on laptops with zoom.
-        mobileNav={{ breakpoint: "lg" }}
+        mobileNav={{ breakpoint: "lg", isOpen: drawerOpen, onOpenChange: setDrawerOpen }}
         sideNav={
           <CrmSideNav
             email={email}
             late={late}
             marketingReview={marketingReviewCount}
-            onSearch={() => setSearchOpen(true)}
-            onNewTask={() => setTaskOpen(true)}
-            onNewDeal={() => (defaultPipeline ? setDealOpen(true) : router.push("/deals/setup"))}
+            onSearch={fromMenu(() => setSearchOpen(true))}
+            onNewTask={fromMenu(() => setTaskOpen(true))}
+            onNewDeal={fromMenu(() => (defaultPipeline ? setDealOpen(true) : router.push("/deals/setup")))}
           />
         }
       >

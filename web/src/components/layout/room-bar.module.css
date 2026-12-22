@@ -1,5 +1,6 @@
 /* The tabs of a room are its headline: large words, the current one in ink. */
-.bar { position: relative; display: flex; gap: 4px 28px; margin-block-end: 20px; overflow-x: auto; scrollbar-width: none; overflow-anchor: none; }
+/* Stays on top while the list scrolls under it (Áron 2026-12-21). */
+.bar { position: sticky; top: 0; z-index: 20; background: var(--ui-page); display: flex; gap: 4px 28px; margin-block-end: 20px; overflow-x: auto; scrollbar-width: none; overflow-anchor: none; }
 .bar::-webkit-scrollbar { display: none; }
 .tab {
   position: relative; display: inline-flex; align-items: flex-start; gap: 6px; flex: none; min-height: 52px; padding-block: 6px 10px;

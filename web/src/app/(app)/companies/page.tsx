@@ -164,6 +164,7 @@ export default async function CompaniesPage({
       <CompanyActiveFilters chips={activeChips} />
 
       <PageHeader
+        tab
         title="Cégek"
         eyebrow={
           `${total.toLocaleString("hu-HU")} cég` // PROPOSAL copy

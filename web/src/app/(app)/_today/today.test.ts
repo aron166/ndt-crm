@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedText, buildToday, dueLabel, type TodayLead } from "./today";
+import { askedText, buildToday, callOrder, dueLabel, type TodayLead } from "./today";
 
 // 2026-11-10 12:00 Budapest = 11:00Z
 const now = new Date("2026-11-10T11:00:00Z");
@@ -86,4 +86,18 @@ describe("dueLabel", () => {
   it("a task due today is not late: it has a day, not an hour", () => {
     expect(dueLabel(new Date("2026-11-09T23:00:00Z"), now, true)).toEqual({ text: "ma", late: false });
   });
+});
+
+describe("the next call", () => {
+  const at = new Date("2026-12-22T12:58:00Z"); // 13:58 in Budapest
+  const late = { id: 1 } as TodayLead;
+  const call = (due: string, booked = true) => ({ taskId: 9, due: new Date(due), booked, leadId: 2, lead: { id: 2 } }) as never;
+  it.each([
+    ["an agreed 14:00 call goes before a late lead at 13:58", call("2026-12-22T13:00:00Z"), 0],
+    ["an agreed 17:00 call waits behind it", call("2026-12-22T16:00:00Z"), 1],
+    ["a call nobody agreed a time for waits behind it", call("2026-12-22T13:00:00Z", false), 1],
+  ])("%s", (_n, c, place) => expect(callOrder([late], [c], at).indexOf(c)).toBe(place));
+  it.each([
+    ["2026-12-23T13:00:00Z", "holnap 14:00"], ["2027-01-15T08:00:00Z", "jan. 15. 9:00"],
+  ])("a call due %s never reads as today", (iso, text) => expect(dueLabel(new Date(iso), at)).toEqual({ text, late: false }));
 });

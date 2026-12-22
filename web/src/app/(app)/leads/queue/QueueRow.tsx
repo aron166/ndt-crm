@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { Badge } from "@astryxdesign/core/Badge";
 import { SaleTrack } from "@/components/sale-line/SaleLine";
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
+import { TIER_LABEL, isTier } from "@/lib/leads/tier";
 import { dueLabel } from "../../_today/today";
 import { CallButton } from "./CallButton";
 import type { GroupKey, QueueRow as Row } from "./queue-data";
@@ -13,7 +15,10 @@ export function QueueRow({ row, group, now, stageLabel }: { row: Row; group: Gro
   return (
     <div className={s.qrow} data-u={group}>
       <div className={s.cell}>
-        <Link href={`/leads/${row.id}`} className={s.name}>{row.name}</Link>
+        <span className={s.nameLine}>
+          <Link href={`/leads/${row.id}`} className={s.name}>{row.name}</Link>
+          {isTier(row.tier) && <Badge variant="neutral" label={TIER_LABEL[row.tier]} />}
+        </span>
         {sub && <span className={s.muted}>{sub}</span>}
       </div>
       <div className={s.cell}>

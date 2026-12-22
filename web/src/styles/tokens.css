@@ -90,6 +90,9 @@
   --color-accent: #1a3bd6;
   --color-on-accent: #ffffff;
   --color-accent-muted: #dfe4fb;
+  --color-text-success: #17590c;
+  --color-text-warning: #664600;
+  --color-text-info: #0b4a8f;
   --color-error: #c4301a;
   --color-text-error: #b02a16;
   --ui-font-display: var(--font-display), var(--font-family-body);
