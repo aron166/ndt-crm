@@ -1,6 +1,8 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
 import { answersFrom } from "@/lib/leads/qualification";
+import { firstPhone } from "@/lib/phone";
 import { fullName } from "@/lib/utils";
 
 const TENANT_ID = 1;
@@ -67,36 +69,40 @@ export function getQueueTotal(assignedToId: number | null) {
   return db.lead.count({ where: queueWhere(assignedToId, TENANT_ID) });
 }
 
+/** What a queue row is built from. Shared by the queue and the Ma page. */
+export const QUEUE_SELECT = {
+  id: true, tier: true, attempts: true, nextAction: true, nextDue: true, status: true,
+  subject: true, serviceInterest: true, qualification: true, customFields: true,
+  company: { select: { name: true, city: true } },
+  contact: {
+    select: { phone: true, role: true, person: { select: { firstName: true, lastName: true, phone: true } } },
+  },
+} satisfies Prisma.LeadSelect;
+
+export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELECT }>): QueueRow {
+  const cf = (l.customFields ?? {}) as Record<string, unknown>;
+  const p = l.contact?.person;
+  const personName = p ? fullName(p.firstName, p.lastName) : (cf.contact_name as string | undefined) || null;
+  return {
+    id: l.id,
+    name: l.company?.name || (personName && personName !== "-" ? personName : null) || l.subject || "Névtelen lead", // PROPOSAL copy
+    personName: personName && personName !== "-" ? personName : null,
+    role: l.contact?.role ?? null,
+    town: answersFrom(l.qualification).location || l.company?.city || null,
+    phone: firstPhone(l.contact?.phone, p?.phone, cf.contact_phone as string | undefined),
+    tier: l.tier, attempts: l.attempts ?? 0, nextAction: l.nextAction, nextDue: l.nextDue, status: l.status,
+  };
+}
+
 /** Also served as GET /api/leads/queue (app key), which passes the key's tenant. */
 export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT): Promise<QueueRow[]> {
   const leads = await db.lead.findMany({
     where: queueWhere(assignedToId, tenantId),
-    select: {
-      id: true, tier: true, attempts: true, nextAction: true, nextDue: true, status: true,
-      subject: true, serviceInterest: true, qualification: true, customFields: true,
-      company: { select: { name: true, city: true } },
-      contact: {
-        select: { phone: true, role: true, person: { select: { firstName: true, lastName: true, phone: true } } },
-      },
-    },
+    select: QUEUE_SELECT,
     orderBy: [{ nextDue: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     take: limit,
   });
-  return leads.map((l) => {
-    const cf = (l.customFields ?? {}) as Record<string, unknown>;
-    const p = l.contact?.person;
-    const personName = p ? fullName(p.firstName, p.lastName) : (cf.contact_name as string | undefined) || null;
-    const phone = l.contact?.phone ?? p?.phone ?? (cf.contact_phone as string | undefined) ?? null;
-    return {
-      id: l.id,
-      name: l.company?.name || (personName && personName !== "-" ? personName : null) || l.subject || "Névtelen lead", // PROPOSAL copy
-      personName: personName && personName !== "-" ? personName : null,
-      role: l.contact?.role ?? null,
-      town: answersFrom(l.qualification).location || l.company?.city || null,
-      phone: phone || null,
-      tier: l.tier, attempts: l.attempts ?? 0, nextAction: l.nextAction, nextDue: l.nextDue, status: l.status,
-    };
-  });
+  return leads.map(toQueueRow);
 }
 
 export async function getFooterCounts() {
