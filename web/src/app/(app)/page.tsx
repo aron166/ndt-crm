@@ -13,10 +13,10 @@ const TENANT_ID = 1;
 const TASKS_SHOWN = 10;
 
 /** Ma: who do I call now, and what did they ask. The old dashboard lives at /overview. All copy is PROPOSAL. */
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: { searchParams: Promise<{ checks?: string }> }) {
   const now = new Date();
   const { userId } = await getActor(TENANT_ID);
-  const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls, checks, moreChecks } = await getToday(userId, now);
+  const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls, checks, moreChecks } = await getToday(userId, now, (await searchParams).checks === "all");
 
   const date = new Intl.DateTimeFormat("hu-HU", {
     timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long",

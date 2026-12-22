@@ -3,6 +3,7 @@ import type { EmailDraft } from "@prisma/client";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { atLocal, localDay } from "@/lib/booking/time";
+import { heldCompanyIds } from "@/lib/leads/reply-check";
 import { deliverClaimedDraft, prepareDraftSend, type Prepared } from "@/lib/outreach/send-draft";
 import { mailboxConfig, type MailboxConfig } from "@/lib/integrations/mailbox";
 import { MEMBER_KINDS, audienceOf, inWindow, type CampaignKind } from "./rules";
@@ -122,7 +123,9 @@ async function runOne(
     if (room <= 0) return "cap_reached" as const;
     }
 
-    const drafts = await tx.emailDraft.findMany({ where: { tenantId, campaign: c.slug, status: "approved" }, orderBy: { id: "asc" }, take: MAX_CANDIDATES });
+    // Left out here, not skipped below: a handful of held ones at the front would stop everybody behind them.
+    const held = await heldCompanyIds(tx, tenantId);
+    const drafts = await tx.emailDraft.findMany({ where: { tenantId, campaign: c.slug, status: "approved", companyId: { notIn: held } }, orderBy: { id: "asc" }, take: MAX_CANDIDATES });
     const companyIds = [...new Set(drafts.map((d) => d.companyId))];
     const [members, replied] = await Promise.all([
       tx.campaignMember.findMany({ where: { tenantId, campaignId: c.id, companyId: { in: companyIds } }, select: { companyId: true, state: true, stepPosition: true } }),

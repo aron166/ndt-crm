@@ -18,12 +18,12 @@ export function ReplyChecks({ rows, more }: { rows: ReplyCheck[]; more: number }
               {r.personName && r.personName !== r.name && <span className={s.muted}>{r.personName}</span>}
             </Link>
             {r.text ? <blockquote className={s.reply}>{r.text}</blockquote> : <p className={s.muted}>A válasz szövege nem érhető el.</p>}
-            {r.saidNo && <p className={s.muted}>Nemet írt, de ezen a leaden már dolgozott valaki. Maradjon nyitva?</p>}
+            {r.saidNo && <p className={s.muted}>Nemet írt. Maradjon nyitva a lead?</p>}
             <ReplyDecision leadId={r.id} name={r.name} saidNo={r.saidNo} />
           </li>
         ))}
       </ul>
-      {more > 0 && <Link href="/leads?view=queue" className={s.link}>További {more} válasz a leadek között</Link>}
+      {more > 0 && <Link href="/?checks=all#ma-check" className={s.link}>További {more} válasz</Link>}
     </section>
   );
 }

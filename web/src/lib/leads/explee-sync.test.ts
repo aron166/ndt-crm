@@ -146,12 +146,13 @@ describe("syncExplee", () => {
   it("existing lead matched by e-mail gets the thread, no duplicate lead", async () => {
     d.lead.findFirst
       .mockResolvedValueOnce(null) // not by Explee key
+      .mockResolvedValueOnce(null) // no open one
       .mockResolvedValueOnce({ id: 9, companyId: 3, contact: { personId: 4 }, customFields: { utm_source: "x" }, outcome: "open" });
     const res = await syncExplee(1, fakeExplee().fetchImpl);
     expect(ingest).not.toHaveBeenCalled();
     expect(res).toMatchObject({ created: 0, updated: 1 });
-    const byEmail = d.lead.findFirst.mock.calls[1][0];
-    expect(byEmail.where).toMatchObject({ tenantId: 1, contact: { email: { equals: PROFILE.email, mode: "insensitive" } } });
+    for (const c of [1, 2]) expect(d.lead.findFirst.mock.calls[c][0].where).toMatchObject({ tenantId: 1, contact: { OR: [{ email: { equals: PROFILE.email, mode: "insensitive" } }, { person: { email: { equals: PROFILE.email, mode: "insensitive" } } }] } });
+    expect(d.lead.findFirst.mock.calls[1][0].where).toMatchObject({ outcome: "open", convertedDealId: null });
     const im = d.interaction.createMany.mock.calls[0][0];
     expect(im.data.every((r: { leadId: number; companyId: number; personId: number }) => r.leadId === 9 && r.companyId === 3 && r.personId === 4)).toBe(true);
     const meta = d.lead.updateMany.mock.calls.map((c) => c[0].data.customFields).find(Boolean);
@@ -224,7 +225,7 @@ describe("syncExplee", () => {
 
   it("negative reply on a won lead matched by e-mail: thread saved, lead stays won", async () => {
     d.lead.findFirst
-      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null).mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: 9, companyId: 3, contact: { personId: 4 }, customFields: {}, outcome: "won", convertedDealId: 77 });
     await syncExplee(1, fakeExplee("not_interested").fetchImpl);
     expect(changeLeadStatus).not.toHaveBeenCalled();

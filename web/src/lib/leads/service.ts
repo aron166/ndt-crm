@@ -318,6 +318,9 @@ export async function changeLeadStatus(
 
   const escalationUserId = plan.tasks.some((t) => t.escalate) ? await resolveDemoHost(ctx.tenantId, "aron") : null;
   const move = async (tx: Tx) => {
+    // The lead before its tasks, as everywhere: two writers wait for each other instead of deadlocking. (A logged call
+    // gets there by itself: its first insert points at the lead.)
+    await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${ctx.tenantId} FOR UPDATE`;
     await opts.first?.(tx);
     await closeHeldVisit(tx, ctx.tenantId, leadId, transition.event, before.statusEnteredAt, now, opts.visitTaskId);
     // Moving the card is acting on the lead: its open callback task is done.

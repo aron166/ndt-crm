@@ -37,10 +37,10 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
 
   const wipe = async () => {
     await db.campaign.deleteMany({ where: { name: { startsWith: MARK } } });
-    const leads = { lead: { subject: { startsWith: MARK } } };
+    const leads = { lead: { OR: [{ subject: { startsWith: MARK } }, { company: { name: { startsWith: MARK } } }] } };
     await db.task.deleteMany({ where: leads });
     await db.interaction.deleteMany({ where: leads });
-    await db.lead.deleteMany({ where: { subject: { startsWith: MARK } } });
+    await db.lead.deleteMany({ where: { OR: [{ subject: { startsWith: MARK } }, { company: { name: { startsWith: MARK } } }] } });
     const own = { company: { name: { startsWith: MARK } } };
     await db.interaction.deleteMany({ where: { OR: [own, { person: { lastName: MARK } }] } });
     await db.contact.deleteMany({ where: own });
@@ -165,7 +165,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
 
     const held = await rc.heldLeadIds(1);
     const mine = { assignedToId: userId, tenantId: 1 };
-    expect(await db.task.count({ where: { ...mine, AND: [rc.notHeldCall(held)] } })).toBe(0);
+    expect(await db.task.count({ where: { ...mine, AND: [rc.notHeldContact(held)] } })).toBe(0);
     expect((await queue.getQueueRows(userId, 1)).map((r) => [r.id, r.held ?? false]).sort()).toEqual([[old.id, true], [hot.id, false]].sort());
     expect((await queue.getQueueRows(userId, 1, 50, true)).map((r) => r.id)).toEqual([hot.id]);
     const drive = (await getDriveQueue(1, 1000)).map((l) => l.id);
@@ -354,7 +354,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
   });
 
   type Msg = { intent: string | null; ts: string | null; body_text?: string };
-  interface Thread { key: string; campaign?: number; intent: string | null; onHotList?: boolean; messages?: Msg[]; email?: string }
+  interface Thread { key: string; campaign?: number; intent: string | null; onHotList?: boolean; messages?: Msg[]; email?: string; company?: string }
   /** One run of the real sync, full, over these threads in this order. */
   const syncAll = async (...threads: Thread[]) => {
     const { syncExplee } = await import("@/lib/leads/explee-sync");
@@ -370,7 +370,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
       }
       const t = threads.find((x) => u.pathname.endsWith(`/campaigns/${x.campaign ?? 5}/inbox/${x.key}`))!;
       return json({
-        latest_intent: t.intent, can_reply: true, lead: { name: "Teszt Elek", email: t.email },
+        latest_intent: t.intent, can_reply: true, lead: { name: `Teszt ${MARK}`, email: t.email, company_name: t.company },
         messages: (t.messages ?? []).map((m, i) => ({ id: `${t.key}-${t.campaign ?? 5}-${i}`, type: "reply", body_text: "Válasz", ...m })),
       });
     };
@@ -458,17 +458,17 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
 
     it.each([[[]], [["question"]], [["auto_reply"]]])("no then hot in one, a newer no in the other (then %o): the no wins, in both read orders", async (onTop) => {
       for (const flip of [false, true]) {
-        for (const start of ["waiting", "closed by the sync", "the newer no first"]) {
+        for (const start of ["waiting", "held", "the newer no first"]) {
           const key = `two${flip ? 1 : 0}${onTop.join("")}${start.replaceAll(" ", "")}`;
           const l = await both(key);
           const [no1, hot2, no3, ...top] = [now("not_interested"), now("hot_lead", 1000), now("not_interested", 2000), ...onTop.map((x) => now(x, 3000))];
           const a = t(key, 5, [no1, hot2]);
           const b = t(key, 6, [no3, ...top]);
-          if (start === "closed by the sync") await syncAll(t(key, 5, [no1]));
+          if (start === "held") await syncAll(t(key, 5, [no1]));
           if (start === "the newer no first") await syncAll(b);
           for (let run = 0; run < 3; run++) {
             expect(await syncAll(...inOrder(flip, a, b))).toMatchObject({ errors: 0 });
-            expect([start, flip, run, ...(await state(l.id))]).toEqual([start, flip, run, "lost", 0]);
+            expect([start, flip, run, (await state(l.id))[0], await waits(l.id)]).toEqual([start, flip, run, "open", true]);
           }
           await db.lead.update({ where: { id: l.id }, data: { contactId: null } }); // the next round's e-mail must not find it
         }
@@ -488,16 +488,25 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     });
   });
 
+  /** As the sync before this rule left it: closed on a no, with the mails saved. */
+  const closedBefore = async (key: string, messages: Msg[]) => {
+    const { changeLeadStatus } = await import("@/lib/leads/service");
+    const no = messages.at(-1)!;
+    const l = await tracked(key, { customFields: { explee: { intent: no.intent, saidNo: true, noAt: Date.parse(no.ts!) } } });
+    await seen(l.id, key, messages);
+    await changeLeadStatus(l.id, "lost", { tenantId: 1, userId: null, actor: "agent", actorAgentId: "explee" }, { event: "lead_lost", lostReason: "no_need", fireAutomations: false });
+    return l;
+  };
+
   it("a call a person logged on the closed lead counts as a change: no hot reply opens it", async () => {
     const { logLeadCallOutcome } = await import("@/lib/leads/service");
-    const l = await tracked("rc14");
-    await sync("rc14", "not_interested", false, wrote("not_interested"));
+    const l = await closedBefore("rc14", wrote("not_interested"));
     expect(await logLeadCallOutcome(l.id, { outcome: "no_answer", note: "Nem vette fel" }, { tenantId: 1, userId, actor: "user" })).not.toHaveProperty("error");
     await sync("rc14", "hot_lead", true, [...wrote("not_interested"), now("hot_lead")]);
     expect(await state(l.id)).toEqual(["lost", 0]);
   });
 
-  it.each([[[]], [["question"]], [["auto_reply"]]])("a new no (then %o) closes a lead that is on the call list, and one a person confirmed; reopened by hand it stays open", async (onTop) => {
+  it.each([[[]], [["question"]], [["auto_reply"]]])("a new no (then %o) holds a lead that is on the call list, and one a person confirmed; closed and reopened by hand it stays open", async (onTop) => {
     for (const start of ["hot", "confirmed"]) {
       const key = `no${start}${onTop.join("")}`;
       const l = await tracked(key);
@@ -509,11 +518,12 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
       const thread = [...first, now("not_interested", 1000), ...onTop.map((x) => now(x, 2000))];
       const latest = thread.at(-1)!.intent;
       expect(await sync(key, latest, false, thread)).toMatchObject({ errors: 0 });
-      expect([start, ...(await state(l.id))]).toEqual([start, "lost", 0]);
+      expect([start, ...(await state(l.id)), await waits(l.id)]).toEqual([start, "open", 1, true]);
 
+      await byHand(l.id, "lost");
       await byHand(l.id, "new");
       for (let run = 0; run < 2; run++) await sync(key, latest, start === "hot", thread);
-      expect([start, ...(await state(l.id))]).toEqual([start, "open", 1]);
+      expect([start, ...(await state(l.id)), await waits(l.id)]).toEqual([start, "open", 1, false]);
     }
   });
 
@@ -524,7 +534,8 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const strip = await CallbackStrip({ userId });
     return Object.entries({
-      ma: today.leads.some((l) => l.id === id), scheduled: today.callbacks.some((c) => c.leadId === id),
+      ma: today.leads.some((l) => l.id === id), tasks: (await db.task.count({ where: { leadId: id, type: { in: ["call", "email"] }, status: "created", AND: [rc.notHeldContact(await rc.heldLeadIds(1))] } })) > 0,
+      todo: (await db.task.findMany({ where: { id: { in: today.tasks.map((t) => t.id) }, type: "email" }, select: { leadId: true } })).some((t) => t.leadId === id), scheduled: today.callbacks.some((c) => c.leadId === id),
       api: (await queue.getQueueRows(null, 1, 1000, true)).some((r) => r.id === id),
       list: (await queue.getQueueRows(null, 1, 1000)).some((r) => r.id === id && !r.held),
       car: (await getDriveQueue(1, 1000)).some((l) => l.id === id),
@@ -537,7 +548,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     return JSON.stringify([l, await db.task.findMany({ where: { leadId: id }, orderBy: { id: "asc" } }), await db.leadStatusHistory.findMany({ where: { leadId: id }, orderBy: { id: "asc" } })]);
   };
 
-  describe("a no on a lead a person has worked on goes back to the check", () => {
+  describe("a new no holds every lead we already have", () => {
     /** A hot lead on the call list, then a no by mail that no sync has read yet. */
     const saidNoUnread = async (key: string, noAt: string | null = yesterday.toISOString()) => {
       const l = await tracked(key);
@@ -560,8 +571,24 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     const task = (id: number, over: object = {}) => db.task.create({ data: { tenantId: 1, leadId: id, assignedToId: userId, title: `${MARK} hívás`, type: "call", status: "created", dueDate: new Date(), setMembership: ["callback"], ...over } });
     const audited = (entityType: string, entityId: number) => db.auditLog.create({ data: { tenantId: 1, actorUserId: "00000000-0000-4000-8000-000000000001", action: "update", entityType, entityId, changes: { before: {}, after: {} } } });
     const longAgo = new Date(Date.now() - 4 * DAY);
+    /** `start` runs into our lock on the lead; `write` is saved while it waits there. */
+    const whileLocked = async <T,>(id: number, start: () => Promise<T>, write: (tx: Parameters<Parameters<typeof db.$transaction>[0]>[0]) => Promise<unknown>) => {
+      let running!: Promise<T>;
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${id} FOR UPDATE`;
+        running = start();
+        await new Promise((r) => setTimeout(r, 700));
+        await write(tx);
+      });
+      return running;
+    };
+
 
     const cases: [string, (id: number) => Promise<unknown>][] = [
+      ["untouched", async () => undefined],
+      ["only a yes on the check", (id) => history(id, "reply_confirmed", "new", new Date())],
+      ["a rule's task", (id) => task(id, { setMembership: [] })],
+      ["an e-mail to write", (id) => task(id, { type: "email", setMembership: [], title: `${MARK} levél` })],
       ["callback edited after the no", async (id) => { const t = await task(id, { createdAt: longAgo }); await db.task.update({ where: { id: t.id }, data: { description: "új leírás" } }); }],
       ["calendar tag change", async (id) => { const t = await task(id, { createdAt: longAgo }); await db.task.update({ where: { id: t.id }, data: { setMembership: ["callback", "gcal:proba"] } }); }],
       ["visit booked", (id) => task(id, { type: "meeting", setMembership: [], startsAt: callbackAt, dueDate: callbackAt, bookingKind: "demo" })],
@@ -624,24 +651,88 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
       expect(await waits(l.id)).toBe(false);
     });
 
-    it("nobody worked on it: the sync closes it, also after a yes on the check, a rule's task and note, and its own reopen", async () => {
-      for (const what of ["untouched", "confirmed", "rules", "reopened by the sync"]) {
-        const key = `erintetlen${what}`.replaceAll(" ", "");
+    it("a lead waiting for its first check stays there and shows the no; the yes starts its first call", async () => {
+      const l = await tracked("elsoellenorzes");
+      const first = [now("question")];
+      await sync("elsoellenorzes", "question", false, first);
+      const before = await work(l.id);
+      expect(await sync("elsoellenorzes", "not_interested", false, [...first, { ...now("not_interested", 1000), body_text: "Mégsem kérjük." }])).toMatchObject({ held: 1 });
+      expect([await waits(l.id), await work(l.id)]).toEqual([true, before]);
+      expect((await getToday(userId, new Date())).checks.find((c) => c.id === l.id)).toMatchObject({ text: "Mégsem kérjük.", saidNo: true });
+      expect(await act.confirmReply(l.id)).toEqual({ success: true });
+      expect([await waits(l.id), ...(await state(l.id))]).toEqual([false, "open", 1]);
+    });
+
+    it("the sync's result says how many it held, and an old no counts for none", async () => {
+      const a = await saidNoUnread("szamol1");
+      const b = await saidNoUnread("szamol2");
+      const threads = [{ key: "szamol1", intent: "not_interested", messages: a.thread }, { key: "szamol2", intent: "not_interested", messages: b.thread }];
+      expect(await syncAll(...threads)).toMatchObject({ held: 2, errors: 0 });
+      expect(await syncAll(...threads)).toMatchObject({ held: 0 });
+      for (const { l } of [a, b]) await act.confirmReply(l.id);
+      expect(await syncAll(...threads)).toMatchObject({ held: 0 });
+      expect([await waits(a.l.id), await waits(b.l.id)]).toEqual([false, false]);
+    });
+
+    it("any move by a person into or out of lost answers it: a call that ends in no, then Szakasz váltása", async () => {
+      const { l, thread } = await saidNoUnread("hivasnem");
+      await sync("hivasnem", "not_interested", false, thread);
+      expect(await waits(l.id)).toBe(true);
+      await call(l.id, "not_interested", { lostReason: "no_need" });
+      expect((await state(l.id))[0]).toBe("lost");
+      await move(l.id, "new");
+      await sync("hivasnem", "not_interested", false, thread);
+      expect([(await state(l.id))[0], await waits(l.id)]).toEqual(["open", false]);
+    });
+
+    it("a close or a reopen by a person answers it, one by an app does not", async () => {
+      const { changeLeadStatus } = await import("@/lib/leads/service");
+      const byApp = (id: number, to: "new" | "lost") => changeLeadStatus(id, to, { tenantId: 1, userId: null, actor: "agent", actorAgentId: "masik-app" }, { event: to === "new" ? "lead_reopened" : "lead_lost", ...(to === "lost" ? { lostReason: "price" as const } : {}), fireAutomations: false });
+      for (const [key, close, reopen, still] of [["appapp", byApp, byApp, true], ["appember", byApp, byHand, false], ["emberapp", byHand, byApp, false]] as const) {
         const { l, thread } = await saidNoUnread(key);
-        if (what === "confirmed") await history(l.id, "reply_confirmed", "new", new Date());
-        if (what === "rules" || what === "reopened by the sync") {
-          await task(l.id, { setMembership: [] });
-          await db.interaction.create({ data: { tenantId: 1, leadId: l.id, type: "note", notes: "szabály" } });
-        }
         await sync(key, "not_interested", false, thread);
-        if (what === "reopened by the sync") {
-          const again = [...thread, now("hot_lead")];
-          await sync(key, "hot_lead", true, again);
-          expect(await state(l.id)).toEqual(["open", 1]);
-          await sync(key, "not_interested", false, [...again, now("not_interested", 1000)]);
-        }
-        expect([what, ...(await state(l.id)), await waits(l.id)]).toEqual([what, "lost", 0, false]);
+        await close(l.id, "lost");
+        await reopen(l.id, "new");
+        expect([key, (await state(l.id))[0], await waits(l.id)]).toEqual([key, "open", still]);
       }
+    });
+
+    it("a task without a type stays in the lists while the lead waits", async () => {
+      const { l, thread } = await saidNoUnread("tipusnelkul");
+      const t = await task(l.id, { type: null, setMembership: [], title: `${MARK} teendő` });
+      await sync("tipusnelkul", "not_interested", false, thread);
+      expect(await waits(l.id)).toBe(true);
+      expect(await db.task.count({ where: { id: t.id, AND: [rc.notHeldContact(await rc.heldLeadIds(1))] } })).toBe(1);
+    });
+
+    it("every waiting check is reachable from Ma, a parked one too", async () => {
+      const ids: number[] = [];
+      for (let i = 0; i < 7; i++) {
+        const { l, thread } = await saidNoUnread(`sok${i}`);
+        if (i === 0) await db.lead.update({ where: { id: l.id }, data: { status: "recall", recallDate: callbackAt } });
+        await sync(`sok${i}`, "not_interested", false, thread);
+        ids.push(l.id);
+      }
+      const some = await getToday(userId, new Date());
+      expect([some.checks.length, some.moreChecks]).toEqual([5, 2]);
+      const all = await getToday(userId, new Date(), true);
+      expect([all.checks.map((c) => c.id).sort(), all.moreChecks]).toEqual([ids.sort(), 0]);
+    });
+
+    it("a stage move waits for the lead before it touches the tasks: no deadlock with a click on the check", async () => {
+      const { l } = await saidNoUnread("holtpont");
+      await task(l.id, { setMembership: [] });
+      const { changeLeadStatus } = await import("@/lib/leads/service");
+      const r = await whileLocked(l.id, () => changeLeadStatus(l.id, "qualified", { tenantId: 1, userId, actor: "user" }, { ...qualified, fireAutomations: false } as never),
+        (tx) => tx.task.updateMany({ where: { leadId: l.id }, data: { description: "közben" } }));
+      expect(r).not.toHaveProperty("error");
+    });
+
+    it("so does a logged call", async () => {
+      const { l } = await saidNoUnread("holtponthivas");
+      await task(l.id, { setMembership: [] });
+      await whileLocked(l.id, () => call(l.id, "wants_offer"), (tx) => tx.task.updateMany({ where: { leadId: l.id }, data: { description: "közben" } }));
+      expect((await db.lead.findUniqueOrThrow({ where: { id: l.id } })).status).toBe("qualified");
     });
 
     it("no: closed from the stage it was in, as not needed; a newer hot reply frees a held lead with its work", async () => {
@@ -723,7 +814,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
       expect([before, await listed()]).toEqual([1, 0]);
     });
 
-    it("a person starts on it at the very moment the sync reads the no: never closed over their head", async () => {
+    it("a person starts on it at the very moment the sync reads the no: their move and the hold both stand", async () => {
       for (let i = 0; i < 8; i++) {
         const { l, thread } = await saidNoUnread(`verseny${i}`);
         const { changeLeadStatus } = await import("@/lib/leads/service");
@@ -731,31 +822,10 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
           changeLeadStatus(l.id, "qualified", { tenantId: 1, userId, actor: "user" }, { ...qualified, fireAutomations: false } as never),
           sync(`verseny${i}`, "not_interested", false, thread),
         ]);
-        await sync(`verseny${i}`, "not_interested", false, thread); // a refused run comes again
-        const [outcome] = await state(l.id);
-        expect("error" in moved ? "lost" : "open").toBe(outcome);
-        expect(await waits(l.id)).toBe(outcome === "open");
+        expect(moved).not.toHaveProperty("error");
+        expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "open", status: "qualified" });
+        expect(await waits(l.id)).toBe(true);
       }
-    });
-
-    /** `start` runs into our lock on the lead; `write` is saved while it waits there. */
-    const whileLocked = async <T,>(id: number, start: () => Promise<T>, write: (tx: Parameters<Parameters<typeof db.$transaction>[0]>[0]) => Promise<unknown>) => {
-      let running!: Promise<T>;
-      await db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${id} FOR UPDATE`;
-        running = start();
-        await new Promise((r) => setTimeout(r, 700));
-        await write(tx);
-      });
-      return running;
-    };
-
-    it("work saved after the sync looked and before it closes: held, in the same run", async () => {
-      const { l, thread } = await saidNoUnread("kozben");
-      const run = await whileLocked(l.id, () => sync("kozben", "not_interested", false, thread),
-        (tx) => tx.interaction.create({ data: { tenantId: 1, leadId: l.id, type: "call", userId, outcome: "interested", occurredAt: new Date() } }));
-      expect(run).toMatchObject({ errors: 0 });
-      expect([(await state(l.id))[0], await waits(l.id)]).toEqual(["open", true]);
     });
 
     it("a hold saved while an app's own fields wait to be written is kept", async () => {
@@ -793,12 +863,76 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
       }
     });
 
-    it("work a person logged on the company or the person, not on the lead, holds it too", async () => {
-      for (const where of ["company", "person"] as const) {
-        const { company, person, lead } = await withPerson({ threadKey: `app~explee~idem~explee~5~ceg${where}`, customFields: { explee: { intent: "hot_lead", hot: true } } });
-        await db.interaction.create({ data: { tenantId: 1, type: "call", userId, occurredAt: new Date(), ...(where === "company" ? { companyId: company.id } : { personId: person.id }) } });
-        await sync(`ceg${where}`, "not_interested", false, [now("not_interested")]);
-        expect([where, (await state(lead.id))[0], await waits(lead.id)]).toEqual([where, "open", true]);
+  });
+
+  describe("a contact we do not have yet", () => {
+    const fresh = (key: string, over: Partial<Thread> = {}): Thread =>
+      ({ key, intent: "not_interested", email: `${key}@pelda.example.test`, company: `${MARK} ${key} Kft.`, messages: [{ ...now("not_interested"), ts: yesterday.toISOString() }], ...over });
+    const leadsOf = (key: string) => db.lead.findMany({ where: { tenantId: 1, OR: [{ company: { name: `${MARK} ${key} Kft.` } }, { contact: { email: `${key}@pelda.example.test` } }] }, select: { id: true, outcome: true, lostReason: true } });
+
+    it("a no as the first reply: one closed lead, no hold, and nothing new however often a full sync runs", async () => {
+      expect(await syncAll(fresh("ujnem"))).toMatchObject({ created: 1, held: 0, errors: 0 });
+      const once = await leadsOf("ujnem");
+      expect(once).toEqual([{ id: expect.any(Number), outcome: "lost", lostReason: "no_need" }]);
+      for (let run = 0; run < 2; run++) expect(await syncAll(fresh("ujnem"))).toMatchObject({ created: 0, held: 0, errors: 0 });
+      expect(await leadsOf("ujnem")).toEqual(once);
+      expect([await waits(once[0].id), await openTasks(once[0].id)]).toEqual([false, []]);
+      // Nor does another no on it: it is closed already.
+      expect(await syncAll(fresh("ujnem", { messages: [...fresh("ujnem").messages!, now("not_interested")] }))).toMatchObject({ created: 0, held: 0, errors: 0 });
+      expect(await leadsOf("ujnem")).toEqual(once);
+    });
+
+    it("an unsubscribe as the first reply: closed and suppressed", async () => {
+      await syncAll(fresh("ujleirat", { intent: "unsubscribe", messages: [now("unsubscribe")] }));
+      expect(await leadsOf("ujleirat")).toMatchObject([{ outcome: "lost" }]);
+      expect(await db.suppression.deleteMany({ where: { tenantId: 1, email: "ujleirat@pelda.example.test" } })).toEqual({ count: 1 });
+    });
+
+    it("a first no under a later question waits for the check and shows the no", async () => {
+      await syncAll(fresh("ujkerdes", { intent: "question", messages: [{ ...now("not_interested"), body_text: "Nem kérjük." }, now("question", 1000)] }));
+      const [l] = await leadsOf("ujkerdes");
+      expect([l.outcome, await waits(l.id)]).toEqual(["open", true]);
+      expect((await getToday(userId, new Date(), true)).checks.find((c) => c.id === l.id)).toMatchObject({ text: "Nem kérjük.", saidNo: true });
+    });
+
+    it("an open lead with their address is held instead, also when a newer one or the thread's own is closed", async () => {
+      for (const [key, on] of [["nyitott1", "contact"], ["nyitott2", "person"], ["nyitott3", "contact"]] as const) {
+        const address = `${key}@pelda.example.test`;
+        const { contact, person, lead } = await withPerson({ sourceApp: "landing", source: "landing", customFields: {} });
+        if (on === "contact") await db.contact.update({ where: { id: contact.id }, data: { email: address } });
+        else await db.person.update({ where: { id: person.id }, data: { email: address } });
+        await reply("not_interested", { contactId: contact.id, status: "lost", outcome: "lost", createdAt: new Date(), ...(key === "nyitott3" ? { threadKey: `app~explee~idem~explee~5~${key}` } : {}) });
+        const count = await db.lead.count({ where: { tenantId: 1 } });
+        expect(await syncAll(fresh(key))).toMatchObject({ created: 0, held: 1, errors: 0 });
+        expect([key, await waits(lead.id), await callable(lead.id), (await state(lead.id))[0]]).toEqual([key, true, [], "open"]);
+        expect(await db.lead.count({ where: { tenantId: 1 } })).toBe(count);
+      }
+    });
+
+    it("a hot reply newer than the no stays on their own closed lead, the other open one is left alone", async () => {
+      await syncAll(fresh("ujraforro"));
+      const { contact, lead } = await withPerson({ sourceApp: "landing", source: "landing", customFields: {} });
+      await db.contact.update({ where: { id: contact.id }, data: { email: "ujraforro@pelda.example.test" } });
+      await syncAll(fresh("ujraforro", { intent: "hot_lead", onHotList: true, messages: [...fresh("ujraforro").messages!, now("not_interested"), now("hot_lead", 1000)] }));
+      expect((await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).customFields).toEqual({});
+    });
+
+    it("a no we already saw on their closed lead does not hold a lead opened with that address since", async () => {
+      for (const key of ["regi1", "regi2"]) {
+        const thread = fresh(key);
+        await syncAll(thread);
+        const [closed] = await leadsOf(key);
+        if (key === "regi2") await db.lead.update({ where: { id: closed.id }, data: { threadKey: null } }); // matched by address only
+        const { contact, lead } = await withPerson({ sourceApp: "landing", source: "landing", customFields: { explee: { intent: "question", saidNo: false } } });
+        await db.contact.update({ where: { id: contact.id }, data: { email: `${key}@pelda.example.test` } });
+        expect(await syncAll(thread)).toMatchObject({ created: 0, held: 0, errors: 0 });
+        expect([key, await waits(lead.id), (await state(closed.id))[0]]).toEqual([key, false, "lost"]);
+        // Their own closed lead takes the old thread, so nothing of it lands on the open one.
+        if (key === "regi1") expect((await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).customFields).toEqual({ explee: { intent: "question", saidNo: false } });
+        // A new one does.
+        thread.messages = [...thread.messages!, now("not_interested")];
+        expect(await syncAll(thread)).toMatchObject({ created: 0, held: 1, errors: 0 });
+        expect([key, await waits(lead.id)]).toEqual([key, true]);
       }
     });
   });
@@ -811,13 +945,13 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     expect(await db.suppression.deleteMany({ where: { tenantId: 1, email: address } })).toEqual({ count: 1 });
   });
 
-  it("a lead the sync made itself is not newer than their no: a run that failed to close it does so next time", async () => {
+  it("a lead the sync made and did not get to close: it is one we have, so the next run holds it", async () => {
     const l = await tracked("rc15", { createdAt: new Date() });
     await sync("rc15", "not_interested", false, [{ intent: "not_interested", ts: yesterday.toISOString() }]);
-    expect(await state(l.id)).toEqual(["lost", 0]);
+    expect(await state(l.id)).toEqual(["open", 0]);
   });
 
-  it("a no that Explee marks only after it was saved still closes the lead; one a person reopened since goes back to the check", async () => {
+  it("a no that Explee marks only after it was saved still holds the lead, one a person reopened since too", async () => {
     for (const onTop of [[], ["question"], ["auto_reply"]]) {
       for (const reopened of [false, true]) {
         const key = `kesoi${onTop.join("")}${reopened}`;
@@ -828,11 +962,12 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
         if (reopened) { await new Promise((r) => setTimeout(r, 5)); await byHand(l.id, "lost"); await byHand(l.id, "new"); }
         const thread = [hot, no, ...onTop.map((x) => now(x, 2))];
         for (let run = 0; run < 2; run++) await sync(key, thread.at(-1)!.intent, false, thread);
-        expect([key, ...(await state(l.id)), await waits(l.id)]).toEqual([key, ...(reopened ? ["open", 1, true] : ["lost", 0, false])]);
+        expect([key, ...(await state(l.id)), await waits(l.id)]).toEqual([key, "open", 1, true]);
         if (!reopened) {
+          await byHand(l.id, "lost");
           await byHand(l.id, "new");
           await sync(key, thread.at(-1)!.intent, false, thread);
-          expect([key, ...(await state(l.id))]).toEqual([key, "open", 1]);
+          expect([key, ...(await state(l.id)), await waits(l.id)]).toEqual([key, "open", 1, false]);
         }
       }
     }
@@ -840,8 +975,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
 
   it("a lead the sync closed on a no opens again on a newer hot reply, with exactly one call, however often it runs", async () => {
     for (const [key, no] of [["rc7", "not_interested"], ["rc8", "unsubscribe"]]) {
-      const l = await tracked(key);
-      await sync(key, no, false, wrote(no));
+      const l = await closedBefore(key, wrote(no));
       expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", lostReason: "no_need" });
 
       // A neutral mail on top must not hide it.
@@ -901,8 +1035,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
   });
 
   it("a lead the sync closed stays closed when a person changed it since, or when it became a deal", async () => {
-    const [changed, converted, byApi] = [await tracked("rc9"), await tracked("rc10"), await tracked("rc11")];
-    for (const key of ["rc9", "rc10"]) await sync(key, "not_interested", false, wrote("not_interested"));
+    const [changed, converted, byApi] = [await closedBefore("rc9", wrote("not_interested")), await closedBefore("rc10", wrote("not_interested")), await tracked("rc11")];
     const log = await db.auditLog.create({ data: { tenantId: 1, actorUserId: "00000000-0000-4000-8000-000000000001", action: "update", entityType: "lead", entityId: changed.id, changes: {} } });
     const company = await db.company.create({ data: { tenantId: 1, name: `${MARK} Kft.` } });
     const deal = await db.deal.create({ data: { tenantId: 1, companyId: company.id, title: MARK } });

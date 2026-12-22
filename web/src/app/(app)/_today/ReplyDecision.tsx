@@ -28,7 +28,7 @@ export function ReplyDecision({ leadId, name, saidNo = false }: { leadId: number
   return (
     <div className={s.results}>
       <button type="button" className={s.result} disabled={pending} aria-label={`Igen, lead: ${name}`}
-        onClick={() => decide(confirmReply, saidNo ? "A lead nyitva marad, a feladatai és a találkozói nem változtak." : "Bekerült a hívandó leadek közé.")}>Igen, lead</button>
+        onClick={() => decide(confirmReply, saidNo ? "A lead nyitva marad." : "Bekerült a hívandó leadek közé.")}>Igen, lead</button>
       <button type="button" className={s.result} disabled={pending} aria-label={`Nem lead: ${name}`}
         onClick={() => decide(dismissReply, "Lezárva. A lezárt leadek között megtalálod.")}>Nem lead</button>
       {error && <p className={s.resultError} role="alert">{error}</p>}

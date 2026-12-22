@@ -243,7 +243,8 @@ describe("Vanda #194 fixes", () => {
     const c = { ...base, audience, outboundAutomations: false, approvedHash: approvalHash({ memberCompanyIds: [7, 9], steps: base.steps as Parameters<typeof approvalHash>[0]["steps"], dailyCap: 2, outboundAutomations: false, audience: { ...audience, route: "resend" } }) };
     d.campaign.findFirst.mockResolvedValue(c);
     d.campaignMember.findMany.mockResolvedValue([mem(1, 7, "a@x.example.test"), mem(2, 9, "b@x.example.test")]);
-    d.lead.findMany.mockResolvedValue([{ companyId: 7 }, { companyId: 9 }]); // both open leads: the stage audience
+    // Both open leads: the stage audience. Neither waits for a check (the two queries that carry these filters).
+    d.lead.findMany.mockImplementation(async ({ where }: { where: { customFields?: unknown; sourceApp?: string } }) => (where.customFields || where.sourceApp ? [] : [{ companyId: 7 }, { companyId: 9 }]));
     // This campaign has no draft for either; company 7 replied in another campaign (the any-campaign query has no `campaign`).
     d.emailDraft.findMany.mockImplementation(async ({ where }: { where: { campaign?: string; status?: string } }) =>
       where.status === "replied" && where.campaign === undefined ? [{ companyId: 7 }] : []);

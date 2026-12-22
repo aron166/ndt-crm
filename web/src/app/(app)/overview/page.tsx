@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
+import { heldLeadIds, notHeldContact } from "@/lib/leads/reply-check";
 import Link from "next/link";
 import { formatRelativeTime, contactFreshness } from "@/lib/utils";
 import { NOT_FA } from "@/lib/companies/filters";
@@ -32,7 +32,7 @@ export default async function DashboardPage() {
 
   const { userId } = await getActor(TENANT_ID);
   // The call of a reply that waits for a check is not owed yet.
-  const calls = { AND: [notHeldCall(await heldLeadIds(TENANT_ID))] };
+  const calls = { AND: [notHeldContact(await heldLeadIds(TENANT_ID))] };
   const contentPending = userId == null ? 0 : await countPendingForReviewer(TENANT_ID, userId);
 
   const [

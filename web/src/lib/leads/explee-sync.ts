@@ -5,7 +5,7 @@ import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { reopenOnHotReply, startHeldReply, startLeadLifecycle } from "./lifecycle-sweep";
-import { HOT_INTENT, NEGATIVE_INTENTS, everWorkedOn, isHot, ownText, readExplee } from "./reply-check";
+import { HOT_INTENT, NEGATIVE_INTENTS, isHot, ownText, readExplee } from "./reply-check";
 import { splitAddresses } from "@/lib/suppression/match";
 import { changeLeadStatus, type LeadCtx } from "./service";
 import { ingestLead, appThreadKey } from "./ingest";
@@ -17,9 +17,9 @@ import {
 
 // Explee replies into the CRM (Áron 2026-12-15: everyone who replied, owner Péter).
 // Reads Explee only; writes leads, interactions and suppressions here. Nothing is sent
-// to anyone: outbound automations are skipped as in createLead, negative replies are
-// closed as lost so nobody calls them by mistake (or, once a person worked on the lead,
-// held for that person to decide), and only a hot reply gets a call task:
+// to anyone: outbound automations are skipped as in createLead, a new contact whose first
+// reply is a no is saved as lost, a no on a lead we already have holds it until a person
+// decides (never closed here), and only a hot reply gets a call task:
 // any other one waits for a person to check it (reply-check.ts).
 
 export const EXPLEE_APP = "explee";
@@ -29,9 +29,11 @@ const PETER_EMAILS = ["peterznagy@gmail.com", "peter.z.nagy@gmail.com"];
 /** Machine replies, not a person answering: no lead. */
 const NOT_A_REPLY = new Set(["out_of_office", "auto_reply", "bounce", "bounced"]);
 
-export interface ExpleeSyncResult { created: number; updated: number; skipped: number; messages: number; errors: number }
+export interface ExpleeSyncResult { created: number; updated: number; skipped: number; messages: number; errors: number; /** Leads newly waiting for a decision on a no. */ held: number }
 
 const idemKey = (campaignId: number, personId: string) => `explee~${campaignId}~${personId}`.toLowerCase();
+
+const isOpen = (l: { outcome: string; convertedDealId: number | null } | null) => l?.outcome === "open" && !l.convertedDealId;
 
 const callIdOf = (messageId: string) => `explee:${messageId}`;
 
@@ -116,7 +118,7 @@ export async function syncExplee(
 
   const ownerId = await findPeter(tenantId);
   const ctx: LeadCtx = { tenantId, userId: null, actor: "agent", actorAgentId: EXPLEE_APP };
-  const res: ExpleeSyncResult = { created: 0, updated: 0, skipped: 0, messages: 0, errors: 0 };
+  const res: ExpleeSyncResult = { created: 0, updated: 0, skipped: 0, messages: 0, errors: 0, held: 0 };
 
   for (const [key, item] of todo) {
     try {
@@ -128,15 +130,24 @@ export async function syncExplee(
       const intent = latest ?? (item.hot ? HOT_INTENT : null);
       const p = t.lead ?? {};
       const email = p.email?.trim() || null;
-      // Match: our own earlier sync (Explee key), then any lead with this e-mail, else a new lead.
+      const words = clearWords(t.messages, latest);
+      const saved = new Map((await db.interaction.findMany({
+        where: { tenantId, callId: { in: [words.hot, words.no].flatMap((m) => (m?.id ? [callIdOf(m.id)] : [])) } }, select: { callId: true, leadId: true },
+      })).map((i) => [i.callId, i.leadId]));
+      // News = no earlier sync saved this very mail. A mail without an id cannot be looked up: `other` answers for it.
+      const isNews = (m: ExpleeMessage | null, other: boolean) => (m?.id ? !saved.has(callIdOf(m.id)) : other);
+
+      // Match: our own earlier sync (Explee key), else a lead with this e-mail, an open one first: that is the one somebody
+      // calls. A new no moves on to it from a closed lead of ours too. None: a new lead.
       const threadKey = appThreadKey(EXPLEE_APP, `idem~${key}`);
       const select = { id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true, contact: { select: { personId: true, email: true, person: { select: { email: true } } } } } as const;
       let lead = await db.lead.findFirst({ where: { tenantId, threadKey }, select });
-      if (!lead && email) {
-        lead = await db.lead.findFirst({
-          where: { tenantId, contact: { email: { equals: email, mode: "insensitive" } } },
-          orderBy: { createdAt: "desc" }, select,
-        });
+      if (email && (!lead || (!isOpen(lead) && words.noAt >= words.hotAt && isNews(words.no, false)))) {
+        const same = { equals: email, mode: "insensitive" as const };
+        const where = { tenantId, contact: { OR: [{ email: same }, { person: { email: same } }] } };
+        const newest = { orderBy: { createdAt: "desc" as const }, select };
+        lead = (await db.lead.findFirst({ where: { ...where, outcome: "open", convertedDealId: null }, ...newest }))
+          ?? lead ?? (await db.lead.findFirst({ where, ...newest }));
       }
 
       // Asked once, asked for good, whatever they wrote after it. Before the skip below: an auto-reply may be their last mail.
@@ -165,16 +176,10 @@ export async function syncExplee(
         country: p.country ?? null, syncedAt: startedAt,
       };
 
-      const words = clearWords(t.messages, latest);
-      const saved = new Set((await db.interaction.findMany({
-        where: { tenantId, callId: { in: [words.hot, words.no].flatMap((m) => (m?.id ? [callIdOf(m.id)] : [])) } }, select: { callId: true },
-      })).map((i) => i.callId));
-      // News = no earlier sync saved this very mail. A mail without an id cannot be looked up: `other` answers for it.
-      const isNews = (m: ExpleeMessage | null, other: boolean) => (m?.id ? !saved.has(callIdOf(m.id)) : other);
-
-      // On the hot list an auto-reply is only their last mail: they did answer before it. And a new no under it still closes the lead we have.
-      // Explee may mark a no only after we saved the mail: then it is news to a lead whose last sync knew of no no.
-      const isNewNo = (other: boolean) => isNews(words.no, other) || (lead != null && words.no != null && knewNoNo(lead.customFields));
+      // On the hot list an auto-reply is only their last mail: they did answer before it. And a new no under it still holds the lead we have.
+      // Explee may mark a no only after we saved the mail: then it is news to the lead it was saved on, if its last sync knew of no no.
+      const isNewNo = (other: boolean) => isNews(words.no, other)
+        || (lead != null && words.no != null && knewNoNo(lead.customFields) && (!words.no.id || saved.get(callIdOf(words.no.id)) === lead.id));
       const newNoUnder = lead != null && words.no != null && words.noAt >= Math.max(words.hotAt, readExplee(lead.customFields).hotAt ?? 0) && isNewNo(false);
       if (intent && NOT_A_REPLY.has(intent) && !item.hot && !newNoUnder) { res.skipped++; continue; }
 
@@ -222,42 +227,29 @@ export async function syncExplee(
       // Everything below comes before the two writes that remember this run: a run that fails here sees the same news again.
       if (!isNew && hot && !isHot(before)) await startHeldReply(tenantId, leadId, { userId: null, agentId: EXPLEE_APP });
       if (hot && lead?.outcome === "lost") await reopenOnHotReply(tenantId, leadId, EXPLEE_APP, { hotAt, noAt: before.noAt ? noAt : 0, news: hotNews });
-      // Only an open, unconverted lead is concerned: a won customer answering a cold mail stays won. And only a no that is
-      // news: an old one, read again by a full sync, must not undo what a person decided since.
+      // Only a no that is news: an old one, read again by a full sync, must not undo what a person decided since.
       const newNo = saidNo && (negative || words.no != null)
         && isNewNo(!before.saidNo || ((before.noAt ?? 0) > 0 && Number.isFinite(words.noAt) && words.noAt > before.noAt!));
-      const open = !isNew && newNo && lead?.outcome === "open" && !lead.convertedDealId;
-      // Nobody ever worked on it: closed. Otherwise it waits for that person's decision, with everything on it as it is.
-      let worked = open && (await everWorkedOn(db, tenantId, leadId));
-      if (isNew ? negative : open && !worked) {
-        try {
-          const r = await changeLeadStatus(leadId, "lost", ctx, {
-            event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false,
-            // Asked again under a lock: somebody may have started on it a moment ago.
-            first: async (tx) => {
-              if (isNew) return;
-              await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
-              if (!(await everWorkedOn(tx, tenantId, leadId))) return;
-              worked = true;
-              throw new Error("somebody works on it");
-            },
-          });
-          if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);
-        } catch (err) {
-          if (!worked) throw err;
-        }
+      // A lead made in this very run from a no is saved as closed: nobody can have touched it. The sync closes no other lead:
+      // one we already had waits for a person's decision, with everything on it as it is.
+      if (isNew && negative) {
+        const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
+        if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);
       }
+      const holds = newNo && (isNew ? !negative : isOpen(lead));
       const noKey = words.no?.id ? callIdOf(words.no.id) : `${key}~${words.no?.ts ?? "undated"}`;
+      let asked = false;
       await db.$transaction(async (tx) => {
         // Read again under a lock: the no we ask about must not be lost to, or asked twice by, another write.
         await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
         const fresh = (await tx.lead.findFirst({ where: { id: leadId, tenantId }, select: { customFields: true } }))?.customFields ?? cf;
         let { askNo, askedNos = [] } = readExplee(fresh);
         if (!saidNo) askNo = null; // a newer hot reply answers it
-        else if (worked && !askedNos.includes(noKey)) {
+        else if (holds && !askedNos.includes(noKey)) {
           const newest = await tx.leadStatusHistory.findFirst({ where: { tenantId, leadId }, orderBy: { id: "desc" }, select: { id: true } });
           askNo = { key: noKey, after: newest?.id ?? 0 };
           askedNos = [...askedNos, noKey];
+          asked = true;
         }
         await tx.lead.updateMany({
           where: { id: leadId, tenantId },
@@ -294,6 +286,7 @@ export async function syncExplee(
         });
       }
       if (isNew) res.created++; else res.updated++;
+      if (asked) res.held++;
     } catch (err) {
       res.errors++;
       reportError("explee.sync.contact", err, { campaignId: item.campaignId });

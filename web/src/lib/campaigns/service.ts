@@ -23,7 +23,7 @@ import { loadSuppressionSet } from "@/lib/suppression";
 import { isSuppressed } from "@/lib/suppression/match";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
 import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { heldCompanyIds, heldLeadIds } from "@/lib/leads/reply-check";
 import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
@@ -670,13 +670,13 @@ export async function dailyList(tenantId: number, slug: string, now: Date = new 
     select: { id: true, state: true, stepPosition: true, nextEligibleOn: true, priority: true, city: true, lastTouchedAt: true, companyId: true },
   });
   const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
-  // Here the open lead is what puts a company on the list, so one that waits for a check must not.
-  const held = leadsAudience ? await heldLeadIds(tenantId) : [];
   // A company that became a lead some other way leaves the list (its lead owns the follow-up).
   const open = new Set((await db.lead.findMany({
-    where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, companyId: { in: all.map((m) => m.companyId) } },
+    where: { tenantId, outcome: "open", convertedDealId: null, companyId: { in: all.map((m) => m.companyId) } },
     select: { companyId: true },
   })).map((l) => l.companyId));
+  // Here the open lead is what puts a company on the list, so one that waits for a check must not.
+  if (leadsAudience) for (const id of await heldCompanyIds(db, tenantId)) open.delete(id);
   // Prospects: a company that became a lead leaves the list. Leads by stage: the reverse, a lead that closed leaves it.
   const sel = selectDailyList(
     // Still counted for "touched today" (the cap), never listed.
@@ -1150,7 +1150,7 @@ export async function exportQueued(ctx: CampaignCtx, slug: string, now: Date = n
 
 /**
  * The queued members an e-mail step may reach on `today` (Budapest key): on an e-mail step, eligible by date, the
- * company never replied (any campaign), a prospect has no open lead (a stage audience needs one), and the address is
+ * company never replied (any campaign), a prospect has no open lead (a stage audience needs one, not held), and the address is
  * not suppressed. `address` null = no address (callers count it). One filter for drafting and the export (Vanda #218-1).
  */
 async function emailReachable(tenantId: number, c: { id: number; slug: string; audience: Prisma.JsonValue | null; steps: { position: number; channel: string }[] }, today: string) {
@@ -1177,6 +1177,8 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
   const repliedCo = new Set(replied.map((x) => x.companyId));
   const openLead = new Set(leads.map((l) => l.companyId));
   const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
+  // A lead that waits for a check is not one to write to.
+  if (leadsAudience) for (const id of await heldCompanyIds(db, tenantId)) openLead.delete(id);
   const members = [];
   for (const m of queued) {
     const address = memberAddress(m, contacts);

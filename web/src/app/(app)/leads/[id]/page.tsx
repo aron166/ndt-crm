@@ -137,7 +137,7 @@ export default async function LeadDetailPage({
         check={held && (
           <section className={today.checkNote} aria-label="Ellenőrzésre vár">
             {/* PROPOSAL copy */}
-            <p>{held.no ? "Nemet írt, de ezen a leaden már dolgozott valaki. Maradjon nyitva?" : "Ez a válasz még ellenőrzésre vár. Lead lesz belőle?"}</p>
+            <p>{held.no ? "Nemet írt. Maradjon nyitva a lead?" : "Ez a válasz még ellenőrzésre vár. Lead lesz belőle?"}</p>
             <ReplyDecision leadId={leadId} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} saidNo={held.no != null} />
           </section>
         )}

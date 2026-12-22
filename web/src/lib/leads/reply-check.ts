@@ -8,8 +8,8 @@ import { REPLY_CONFIRMED_EVENT, type LostReason } from "./lifecycle";
 // Only "hot_lead" goes straight to the call list; any other reply is a lead a person has to look at first.
 // Waiting is DERIVED, not stored: an untouched Explee lead whose reply was never hot. The decision is a
 // lead_status_history row (or the lost close), which the sync never writes over, so it cannot be undone by a sync.
-// Second kind (2026-12-22): a no on a lead a person has worked on. The sync neither closes it nor leaves it callable: it
-// notes which no it asks about (`askNo`), touches nothing else, and a person decides.
+// Second kind (2026-12-22): a new no on a lead we already have, in any stage. The sync never closes such a lead and does not
+// leave it callable either: it notes which no it asks about (`askNo`), touches nothing else, and a person decides.
 
 export const HOT_INTENT = "hot_lead";
 /** History the system writes by itself. Any other event means somebody already worked on the lead. */
@@ -18,12 +18,12 @@ const SYSTEM_EVENTS = ["lead_created", "sla_missed"];
 export const NEGATIVE_INTENTS: ReadonlySet<string> = new Set(["not_interested", "unsubscribe"]);
 
 type Client = Pick<Prisma.TransactionClient, "lead" | "interaction" | "task" | "auditLog">;
-/** `no`: waits because of a no on a lead somebody worked on; the call id of that mail. */
-export interface HeldReply { id: number; assignedToId: number | null; intent: string | null; status: string | null; no?: string }
+/** `no`: waits because of a no on a lead we already had; the call id of that mail. */
+export interface HeldReply { id: number; companyId: number | null; assignedToId: number | null; intent: string | null; status: string | null; no?: string }
 /** The no we ask about, and the newest history row at that moment: a decision is a later row. */
 export interface AskedNo { key: string; after: number }
-/** History that answers the question: "Igen, lead", or a person closing or reopening the lead some other way. */
-const NO_ANSWERED = [REPLY_CONFIRMED_EVENT, "lead_lost", "lead_reopened"];
+/** History that answers the question: "Igen, lead", or any move by a person into or out of lost. */
+const NO_ANSWERED = { actorUserId: { not: null }, OR: [{ event: REPLY_CONFIRMED_EVENT }, { toStatus: "lost" }, { fromStatus: "lost" }] } satisfies Prisma.LeadStatusHistoryWhereInput;
 
 /**
  * The one rule for "hot", for the sync and for every list. `hot` = Explee's hot list has them, or an earlier sync found
@@ -68,15 +68,15 @@ async function findAskedNos(client: Client, tenantId: number, leadId?: number): 
       customFields: { path: ["explee", "askNo", "key"], string_starts_with: "" }, // = there is one
     },
     select: {
-      id: true, assignedToId: true, status: true, customFields: true,
-      statusHistory: { where: { event: { in: NO_ANSWERED } }, orderBy: { id: "desc" }, take: 1, select: { id: true } },
+      id: true, assignedToId: true, companyId: true, status: true, customFields: true,
+      statusHistory: { where: NO_ANSWERED, orderBy: { id: "desc" }, take: 1, select: { id: true } },
     },
     orderBy: { id: "desc" },
   });
   return rows.flatMap((r) => {
     const { askNo, intent } = readExplee(r.customFields);
     if (!askNo || (r.statusHistory[0]?.id ?? 0) > askNo.after) return [];
-    return [{ id: r.id, assignedToId: r.assignedToId, intent, status: r.status, no: askNo.key }];
+    return [{ id: r.id, companyId: r.companyId, assignedToId: r.assignedToId, intent, status: r.status, no: askNo.key }];
   });
 }
 
@@ -98,7 +98,7 @@ async function findUncheckedReplies(client: Client, tenantId: number, leadId?: n
   const waiting = rows.filter((r) => !isHot(readExplee(r.customFields)));
   if (waiting.length === 0) return [];
   const touched = await workedOn(client, tenantId, waiting);
-  return waiting.filter((r) => !touched.has(r.id)).map((r) => ({ id: r.id, assignedToId: r.assignedToId, intent: readExplee(r.customFields).intent, status: "new" }));
+  return waiting.filter((r) => !touched.has(r.id)).map((r) => ({ id: r.id, companyId: r.companyId, assignedToId: r.assignedToId, intent: readExplee(r.customFields).intent, status: "new" }));
 }
 
 type Waiting = { id: number; companyId: number | null; createdAt: Date; contact: { personId: number | null } | null; statusHistory: { id: number }[] };
@@ -140,62 +140,18 @@ async function workedOn(client: Client, tenantId: number, leads: Waiting[]): Pro
   return touched;
 }
 
-/** Written by the sync and the morning sweep: nobody's work. */
-const SYSTEM_AGENTS = ["explee", "w2_sweep"];
-
-/**
- * Has a person ever worked on this lead, in any way and at any time? "Igen, lead" alone is not work. What cannot be told
- * apart from a person's work counts as work: then a person decides, and a lead is never closed over somebody's head.
- */
-export async function everWorkedOn(client: Prisma.TransactionClient, tenantId: number, leadId: number): Promise<boolean> {
-  const lead = await client.lead.findFirst({
-    where: { id: leadId, tenantId },
-    select: {
-      sourceApp: true, status: true, attempts: true, companyId: true, contactId: true, createdAt: true, contact: { select: { personId: true } },
-      quotes: { take: 1, select: { id: true } },
-      statusHistory: { select: { event: true, actorUserId: true, actorAgentId: true, at: true } },
-      tasks: { select: { id: true, type: true, status: true, setMembership: true, completedAt: true } },
-      interactions: { where: { OR: [{ actorAgentId: null }, { actorAgentId: { notIn: SYSTEM_AGENTS } }] }, select: { type: true, userId: true, actorAgentId: true } },
-    },
-  });
-  // Not made by the sync (by hand, a form, another app), or already further than a new lead.
-  if (!lead || lead.sourceApp !== "explee" || lead.status !== "new" || lead.attempts > 0 || lead.quotes.length > 0) return true;
-  const bySystem = (h: { actorUserId: number | null; actorAgentId: string | null }) => h.actorUserId == null && SYSTEM_AGENTS.includes(h.actorAgentId ?? "");
-  if (lead.statusHistory.some((h) => ![...SYSTEM_EVENTS, REPLY_CONFIRMED_EVENT].includes(h.event) && !bySystem(h))) return true;
-  // The one thing nobody signs is an automation rule's note.
-  if (lead.interactions.some((i) => i.userId != null || i.actorAgentId != null || i.type !== "note")) return true;
-  // A stage move of the sync ticks off the open calls at the very moment it is logged; any other done task was a person.
-  const systemMoves = new Set(lead.statusHistory.filter(bySystem).map((h) => h.at.getTime()));
-  if (lead.tasks.some((t) => t.type === "meeting" || t.setMembership?.includes(CALLBACK_TAG) || (t.status === "done" && !systemMoves.has(t.completedAt?.getTime() ?? 0)))) return true;
-
-  // Work that is not on the lead itself: on their company or person page, or an edit. To the minute, as the forms save it.
-  const since = { gte: new Date(Math.floor(lead.createdAt.getTime() / 60_000) * 60_000) };
-  const personId = lead.contact?.personId;
-  const them = [...(lead.companyId != null ? [{ companyId: lead.companyId }] : []), ...(personId != null ? [{ personId }] : [])];
-  const edited = [
-    { entityType: "lead", entityId: leadId }, { entityType: "task", entityId: { in: lead.tasks.map((t) => t.id) } },
-    ...(lead.companyId != null ? [{ entityType: "company", entityId: lead.companyId }] : []),
-    ...(lead.contactId != null ? [{ entityType: "contact", entityId: lead.contactId }] : []),
-    ...(personId != null ? [{ entityType: "person", entityId: personId }] : []),
-  ];
-  // One after the other: this also runs inside a transaction, on one connection.
-  if (them.length) {
-    if (await client.interaction.findFirst({ where: { tenantId, leadId: null, userId: { not: null }, occurredAt: since, OR: them }, select: { id: true } })) return true;
-    if (await client.task.findFirst({ where: { tenantId, leadId: null, type: { in: ["call", "meeting"] }, createdAt: since, OR: them }, select: { id: true } })) return true;
-  }
-  if (await client.campaignEvent.findFirst({ where: { tenantId, leadId, actorUserId: { not: null } }, select: { id: true } })) return true;
-  const edits = await client.auditLog.findMany({ where: { tenantId, actorUserId: { not: null }, occurredAt: since, OR: edited }, select: { changes: true } });
-  return edits.some((e) => (e.changes as { after?: { event?: unknown } | null } | null)?.after?.event !== REPLY_CONFIRMED_EVENT);
-}
-
 /** One read per page render, however many lists on it ask. */
 export const heldReplies = cache((tenantId: number) => findHeldReplies(db, tenantId));
 export const heldLeadIds = async (tenantId: number): Promise<number[]> => (await heldReplies(tenantId)).map((h) => h.id);
 
-/** Every task except the calls of leads that wait for a check. Use inside AND: it is an OR. */
-export function notHeldCall(held: number[]): Prisma.TaskWhereInput {
+/** Nobody mails or calls a company while one of its leads waits, even if it has another open lead. */
+export const heldCompanyIds = async (client: Client, tenantId: number): Promise<number[]> =>
+  [...new Set((await findHeldReplies(client, tenantId)).flatMap((h) => (h.companyId != null ? [h.companyId] : [])))];
+
+/** Every task except the calls and e-mails of leads that wait for a check. One filter for lists and counts. Use inside AND: it is an OR. */
+export function notHeldContact(held: number[]): Prisma.TaskWhereInput {
   // Spelled out for NULLs: NOT IN alone drops tasks with no lead or no type.
-  return held.length === 0 ? {} : { OR: [{ leadId: null }, { leadId: { notIn: held } }, { type: null }, { type: { not: "call" } }] };
+  return held.length === 0 ? {} : { OR: [{ leadId: null }, { leadId: { notIn: held } }, { type: null }, { type: { notIn: ["call", "email"] } }] };
 }
 
 /** "It is not a lead": the closing reason that fits what they wrote. */

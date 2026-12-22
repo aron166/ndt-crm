@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/integrations/resend", () => ({
   sendEmail: (h.send = vi.fn(async () => ({ ok: true, id: `re_${++h.n}` }))),
+  getResendConfig: async () => null,
 }));
 vi.mock("@/lib/integrations/mailbox", () => ({
   mailboxConfig: () => h.cfg,
@@ -144,6 +145,40 @@ describe.skipIf(!enabled)("scheduled sending (integration)", () => {
     await db.user.deleteMany({ where: w });
     await db.tenant.deleteMany({ where: { id: tenantId } });
     await db.$disconnect();
+  });
+
+  /** Their company has an open lead whose no waits for a person's decision. */
+  const lead = (companyId: number, held: boolean) => db.lead.create({
+    data: { tenantId, companyId, status: "new", source: "explee", sourceApp: "landing", customFields: held ? { explee: { intent: "not_interested", saidNo: true, askNo: { key: "explee:x", after: 0 } } } : {} },
+  });
+
+  it("a held lead's company gets no approved draft, and five of them do not block the queue behind", async () => {
+    const c = await mk({ n: 7, dailyCap: 15 });
+    for (const [i, m] of c.members.entries()) await lead(m.companyId, i < 6);
+    expect((await go(c.slug))?.sentDraftId).toBe(c.draftIds[6]);
+    expect(await Promise.all(c.draftIds.slice(0, 6).map(status))).toEqual(Array(6).fill("approved"));
+    await db.lead.updateMany({ where: { tenantId, companyId: c.members[0].companyId }, data: { customFields: {} } }); // decided
+    expect((await go(c.slug, new Date(NOW.getTime() + 10 * 60_000)))?.sentDraftId).toBe(c.draftIds[0]);
+  });
+
+  it("a held lead's company is not exported or drafted by a stage campaign, nor on its call list, not even with a second open lead", async () => {
+    const c = await mk({ n: 2 });
+    await db.emailDraft.deleteMany({ where: { id: { in: c.draftIds } } });
+    const [a, b] = c.members;
+    await lead(a.companyId, true);
+    await lead(a.companyId, false);
+    await lead(b.companyId, false);
+    const r = await svc.exportQueued(aronCtx, c.slug, NOW);
+    expect("memberIds" in r && r.memberIds).toEqual([b.id]);
+    // Approved as it stands now, so drafting is not stopped by the changed audience.
+    const now = await db.campaign.findUniqueOrThrow({ where: { id: c.id }, include: { steps: true } });
+    await db.campaign.update({ where: { id: c.id }, data: { approvedHash: await svc.approvalHashNow(tenantId, now) } });
+    await svc.draftEmailStep(aronCtx, c.slug, NOW);
+    const drafted = await db.emailDraft.findMany({ where: { tenantId, campaign: c.slug }, select: { companyId: true } });
+    expect(drafted.some((d) => d.companyId === a.companyId)).toBe(false);
+    await db.campaignStep.updateMany({ where: { campaignId: c.id }, data: { channel: "call" } });
+    const list = await svc.dailyList(tenantId, c.slug, NOW);
+    expect("items" in list && list.items!.map((x) => (x as { member_id?: number; id?: number }).member_id ?? (x as { id?: number }).id)).toEqual([b.id]);
   });
 
   it("does nothing with no switched-on campaign, and with the switch off", async () => {
