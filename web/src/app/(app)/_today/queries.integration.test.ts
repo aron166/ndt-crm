@@ -23,6 +23,8 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     await db.task.deleteMany({ where: { title: { startsWith: MARK } } });
     await db.lead.deleteMany({ where: { subject: { startsWith: MARK } } });
     await db.invoice.deleteMany({ where: { companyName: { startsWith: MARK } } });
+    await db.contact.deleteMany({ where: { company: { name: { startsWith: MARK } } } });
+    await db.person.deleteMany({ where: { lastName: MARK } });
     await db.company.deleteMany({ where: { name: { startsWith: MARK } } });
     await db.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
     await db.tenant.deleteMany({ where: { name: MARK } });
@@ -118,6 +120,53 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     expect(r.callbacks.map((c) => c.taskId)).toContain(call.id);
     expect(r.leads.length + r.moreLeads).toBeGreaterThanOrEqual(61);
     expect(r.callbacks.length + r.moreCalls).toBeGreaterThanOrEqual(61);
+    await wipe();
+  });
+
+  it("a parked lead is due on its recall date, not on the day it was parked", async () => {
+    await wipe();
+    await newLead(userId, "enyém", yesterday);
+    const parked = (subject: string, nextDue: Date | null, recallDate: Date | null) =>
+      db.lead.create({ data: { tenantId: 1, assignedToId: userId, subject: `${MARK} ${subject}`, status: "recall", nextDue, recallDate } });
+    const later = await parked("60 nap múlva", yesterday, new Date(now.getTime() + 60 * 86_400_000));
+    const due = await parked("eljött a napja", new Date(now.getTime() - 40 * 86_400_000), yesterday);
+    const plain = await parked("nincs visszahívási nap", yesterday, null);
+    const r = await getToday(userId, now);
+    const ids = r.leads.map((x) => x.id);
+    expect(ids).toEqual(expect.arrayContaining([due.id, plain.id]));
+    expect(ids).not.toContain(later.id);
+    expect(r.moreLeads).toBe(0);
+    expect(r.leads.find((x) => x.id === due.id)!.nextDue).toEqual(yesterday); // the row says how late the recall is
+    // A call somebody booked still shows, through its task.
+    const task = await db.task.create({ data: { tenantId: 1, assignedToId: userId, leadId: later.id, title: `${MARK} visszahívás`, type: "call", dueDate: midday, status: "created", setMembership: ["callback"] } });
+    expect((await getToday(userId, now)).callbacks.map((c) => c.taskId)).toContain(task.id);
+  });
+
+  it("a follow-up call with a person uses the number stored on that person's contact", async () => {
+    await wipe();
+    const company = await db.company.create({ data: { tenantId: 1, name: `${MARK} telefonos` } });
+    const [boss, person] = [
+      await db.person.create({ data: { tenantId: 1, firstName: "Béla", lastName: MARK } }),
+      await db.person.create({ data: { tenantId: 1, firstName: "Anna", lastName: MARK, phone: "+36300000009" } }),
+    ];
+    await db.contact.create({ data: { tenantId: 1, companyId: company.id, personId: boss.id, phone: "+36300000001", isPrimary: true } });
+    await db.contact.create({ data: { tenantId: 1, companyId: company.id, personId: person.id, phone: "+36300000002" } });
+    const base = { tenantId: 1, assignedToId: userId, title: `${MARK} hívás`, type: "call", dueDate: yesterday, status: "created", personId: person.id };
+    const [withCompany, personOnly] = [await db.task.create({ data: { ...base, companyId: company.id } }), await db.task.create({ data: base })];
+    const calls = (await getToday(userId, now)).callbacks;
+    for (const task of [withCompany, personOnly]) expect(calls.find((c) => c.taskId === task.id)?.lead.phone).toBe("+36300000002");
+  });
+
+  it("yesterday's missed call is on the page, on top, however long the old backlog is", async () => {
+    await wipe();
+    const old = (i: number) => new Date(now.getTime() - (i + 10) * 86_400_000);
+    await db.lead.createMany({ data: Array.from({ length: 60 }, (_, i) => ({ tenantId: 1, assignedToId: userId, subject: `${MARK} régi ${i}`, status: "new", nextDue: old(i) })) });
+    await db.task.createMany({ data: Array.from({ length: 60 }, (_, i) => ({ tenantId: 1, assignedToId: userId, title: `${MARK} régi hívás ${i}`, type: "call", dueDate: old(i), status: "created" })) });
+    const lead = await newLead(userId, "tegnapi", yesterday);
+    const call = await db.task.create({ data: { tenantId: 1, assignedToId: userId, title: `${MARK} tegnapi hívás`, type: "call", dueDate: yesterday, status: "created" } });
+    const r = await getToday(userId, now);
+    expect(r.leads[0].id).toBe(lead.id);
+    expect(r.callbacks[0].taskId).toBe(call.id);
     await wipe();
   });
 

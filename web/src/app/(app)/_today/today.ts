@@ -27,7 +27,13 @@ export function askedText(l: {
   return null;
 }
 
-const byDue = (a: Date | null, b: Date | null) => (a?.getTime() ?? Infinity) - (b?.getTime() ?? Infinity);
+/** Late first, the most recent on top (an old backlog must not bury yesterday's call); then what is ahead, soonest first. */
+const byDue = (now: Date) => (a: Date | null, b: Date | null): number => {
+  const [x, y] = [a, b].map((d) => (d && isLate(d, now) ? 0 : 1));
+  if (x !== y) return x - y;
+  const diff = (a?.getTime() ?? Infinity) - (b?.getTime() ?? Infinity) || 0;
+  return x === 0 ? -diff : diff;
+};
 
 /**
  * One person = one row. A lead whose call is booked for later today sits under the calls, not among the due
@@ -37,18 +43,19 @@ const byDue = (a: Date | null, b: Date | null) => (a?.getTime() ?? Infinity) - (
 export function buildToday(
   input: { leads: TodayLead[]; callbacks: TodayCallback[] }, now: Date,
 ): { leads: TodayLead[]; callbacks: TodayCallback[] } {
+  const order = byDue(now);
   const upcoming = new Set(input.callbacks.filter((c) => c.booked && !isLate(c.due, now)).map((c) => c.leadId));
-  const leads = input.leads.filter((l) => !upcoming.has(l.id)).sort((a, b) => byDue(a.nextDue, b.nextDue));
+  const leads = input.leads.filter((l) => !upcoming.has(l.id)).sort((a, b) => order(a.nextDue, b.nextDue));
   const listed = new Set<number>(leads.map((l) => l.id));
   const callbacks: TodayCallback[] = [];
-  for (const c of [...input.callbacks].sort((a, b) => Number(b.booked) - Number(a.booked) || byDue(a.due, b.due))) {
+  for (const c of [...input.callbacks].sort((a, b) => Number(b.booked) - Number(a.booked) || order(a.due, b.due))) {
     if (c.leadId != null) {
       if (listed.has(c.leadId)) continue;
       listed.add(c.leadId);
     }
     callbacks.push(c);
   }
-  return { leads, callbacks: callbacks.sort((a, b) => byDue(a.due, b.due)) };
+  return { leads, callbacks: callbacks.sort((a, b) => order(a.due, b.due)) };
 }
 
 /** "3 napja késik", "tegnap óta késik", "ma 9:00, késik", "ma 14:30". PROPOSAL copy. */
