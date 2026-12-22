@@ -100,7 +100,7 @@ export default async function DashboardPage() {
 
   const stats = [
     { label: "Aktív cég",        value: statCompanies.toLocaleString("hu-HU"),    href: "/companies", color: "var(--ui-text)" },
-    { label: "Nyitott deal",     value: statOpenDeals.toLocaleString("hu-HU"),     href: "/deals",     color: "var(--ui-text)" },
+    { label: "Nyitott munka",     value: statOpenDeals.toLocaleString("hu-HU"),     href: "/deals",     color: "var(--ui-text)" },
     { label: "Nyitott feladat",  value: statOpenTasks.toLocaleString("hu-HU"),     href: "/tasks",     color: overdueTasks.length > 0 ? "var(--ui-danger-text)" : "var(--ui-text)" },
     { label: "Interakció / hét", value: statInteractionsWeek.toLocaleString("hu-HU"), href: "/companies", color: "var(--ui-text)" },
     { label: UI.inboxTitle,      value: contentPending.toLocaleString("hu-HU"),    href: "/marketing", color: contentPending > 0 ? "var(--ui-danger-text)" : "var(--ui-text)", sub: UI.mine },

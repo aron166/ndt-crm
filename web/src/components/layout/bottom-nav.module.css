@@ -1,5 +1,6 @@
 /* Same width as the drawer breakpoint in AppShell (lg, 1024). The shell ends above the bar, so nothing on a page is under it. */
 .shell { height: calc(100dvh - var(--bottom-nav-h)) !important; min-height: 0 !important; }
+@media (max-width: 1023px) { .shell [role="main"] { padding-bottom: var(--container-padding-block-end, 0px) !important; } } /* the bar holds the notch space */
 .bar { display: none; }
 @media (max-width: 1023px) {
   .bar {

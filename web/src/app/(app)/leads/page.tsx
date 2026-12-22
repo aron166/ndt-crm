@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
 import { headers } from "next/headers";
+import { opensAsList } from "./view";
 import { serializeDates } from "@/lib/serialize";
 import { getLeadStatuses, getScriptVariants } from "@/lib/leads/queries";
 import { LeadsKanban } from "./LeadsKanban";
@@ -36,10 +37,7 @@ export default async function LeadsPage({
 }) {
   const { view, page: rawPage, tier: rawTier, owner: rawOwner } = await searchParams;
   const showConverted = view === "closed" || view === "converted";
-  // No view = the leads board (Aron 2026-11-10: a lead is not a call), except on a phone: a finger cannot drag its
-  // cards, so there the same leads come as a list. ?view=board and ?view=queue open either one anywhere.
-  const phone = view == null && /Mobi/i.test((await headers()).get("user-agent") ?? "");
-  const isQueue = view === "queue" || phone;
+  const isQueue = opensAsList(view, (await headers()).get("user-agent"));
   const sideView = view === "recall" || view === "lost" ? view : null;
   const parsedPage = Number.parseInt(rawPage ?? "1", 10);
   const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;

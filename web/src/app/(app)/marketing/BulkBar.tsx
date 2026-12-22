@@ -20,7 +20,7 @@ function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
       className={k.card}
       style={{
         position: "fixed", left: "50%", transform: "translateX(-50%)",
-        bottom: "max(16px, env(safe-area-inset-bottom))",
+        bottom: "calc(16px + var(--bottom-nav-h, 0px) + var(--safe-bottom, 0px))",
         zIndex: 60, flexDirection: "row", alignItems: "center", gap: 12,
         padding: "10px 14px", boxShadow: "var(--ui-shadow-overlay)",
         maxWidth: "calc(100vw - 32px)",
