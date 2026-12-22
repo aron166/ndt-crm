@@ -73,43 +73,35 @@
   --ui-chart-4: var(--ui-border-strong);
 }
 
-/* Palette: Áron's pick, 2026-12-22 (to be refined later). Base measured on ramp.com: warm paper, near-black ink, lime.
-   The product serves several businesses, so it wears none of their brands. --brand fills the main button and is the ONE
-   value a business may change later (with --on-brand). Lime cannot be read on white, so marks (tab line, menu icons,
-   the edge of what is selected, focus) use --mark, the ink. Late stays red for everybody. */
+/* Colours only: the ones Corvid and Studio wear, on plain Astryx (Áron, 2026-12-22: "normal astryx style, i wanted the
+   colors only"). Corners, shadows, type and controls stay the kit's own: do not override them here.
+   Blue = press this, pink-red = late. --brand is the ONE value a business may change later (with --on-brand). */
 [data-astryx-theme] {
-  --brand: #e4f222;
-  --on-brand: #0c0a08;
-  --mark: #0c0a08;
-  --desk: #f4f2f0;
-  --color-background-body: #ffffff;
+  --brand: #1a5fb8;
+  --on-brand: #ffffff;
+  --color-background-body: #f5f7ff;
   --color-background-surface: #ffffff;
   --color-background-card: #ffffff;
   --color-background-popover: #ffffff;
-  --color-background-muted: #f4f2f0;
-  --color-text-primary: #0c0a08;
-  --color-text-secondary: #5f5b56;
-  --color-text-accent: #0c0a08;
-  --color-text-disabled: #8b867f;
-  --color-border: #e7e4e0;
-  --color-border-emphasized: #d4d0ca;
+  --color-background-muted: #eef2fc;
+  --color-text-primary: #151a33;
+  --color-text-secondary: #4a5270;
+  --color-text-accent: #14508f;
+  --color-text-disabled: #7c86a6;
+  --color-border: #dfe5f4;
+  --color-border-emphasized: #c5cee4;
   --color-accent: var(--brand);
   --color-on-accent: var(--on-brand);
-  --color-accent-muted: #f4f2f0;
-  --color-text-success: #1c6b43;
+  --color-accent-muted: #dcebff;
+  --color-text-success: #17633f;
   --color-text-warning: #8a4b00;
-  --color-text-info: #0c0a08;
-  --color-error: #d1330f;
-  --color-text-error: #c02c0b;
-  --color-error-muted: #fdeeea;
+  --color-text-info: #14508f;
+  --color-error: #b01e5c;
+  --color-text-error: #a81a55;
+  --color-error-muted: #ffe3ef;
   --color-warning-muted: #fdf1e3;
-  --radius-element: 20px;
-  --radius-container: 16px;
   --ui-font-display: var(--font-family-body);
-  --ui-accent-hover: color-mix(in oklch, var(--brand) 88%, var(--on-brand));
-  --ui-mark: var(--mark);
-  --ui-focus: var(--mark);
-  --ui-control-border: #8b867f;
-  --ui-shadow-raised: 0 0 0 1px #e7e4e0;
-  --ui-shadow-overlay: 0 0 0 1px #d4d0ca, 0 16px 40px -16px rgb(12 10 8 / 0.3);
+  --ui-accent-hover: color-mix(in oklch, var(--brand) 86%, var(--color-text-primary));
+  --ui-mark: var(--brand);
+  --ui-control-border: #7c86a6;
 }

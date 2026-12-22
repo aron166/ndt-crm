@@ -58,7 +58,7 @@
 /* ── Ma: one call at a time ── */
 .day { display: grid; gap: 28px; margin-block-end: 40px; }
 .next, .clear { display: flex; flex-direction: column; gap: 18px; min-width: 0; padding: 24px 20px 20px; border-radius: var(--ui-radius-surface); }
-.next { color: var(--ui-text); background: var(--ui-surface-muted); animation: next-in 280ms var(--ui-ease-out) both; }
+.next { color: var(--ui-text); background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); animation: next-in 280ms var(--ui-ease-out) both; }
 @keyframes next-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 .clear { background: var(--ui-surface); justify-content: center; }
 .clearLink { display: inline-flex; align-items: center; min-height: 44px; font-size: 17px; font-weight: 600; color: var(--ui-text-link); text-decoration: underline; text-underline-offset: 4px; }

@@ -11,7 +11,7 @@
 @import "@astryxdesign/theme-neutral/theme.css";
 @import "../styles/tokens.css";
 
-/* Astryx type: Geist loaded by next/font, not the
+/* Astryx type: Figtree (the kit's own face) loaded by next/font, not the
    theme's render-blocking Google @import. */
 [data-astryx-theme="neutral"] {
   --font-family-body: var(--font-sans), -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -902,14 +902,10 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
 }
 
 /* ── Astryx shell (CrmSideNav) ───────────────────────────────── */
-.crm-new-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.crm-new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 0; border-radius: var(--radius-element); background: var(--color-background-card); color: var(--color-text-primary); font-size: 14px; font-weight: 600; cursor: pointer; }
-.crm-new:hover { background: var(--color-background-muted); }
-.crm-new:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
 .crm-nav-top { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 8px; }
 .crm-search {
-  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px;
-  border-radius: var(--radius-element); background: var(--color-background-card);
+  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px;
+  border-radius: var(--radius-element); background: var(--color-background-muted);
   color: var(--color-text-secondary); font-size: 14px; cursor: pointer; text-align: left;
   transition: box-shadow 150ms ease-out;
 }
@@ -923,20 +919,10 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
    overflow: hidden backs up Astryx's overflow: clip for browsers without clip. */
 html, body { overflow-x: hidden; }
 .astryx-app-shell { overflow: hidden; background-color: var(--color-background-body); }
-/* A strip of the navy frame, edge to edge whatever the page's own width and padding. */
-/* The desk and what lies on it: the menu at the edge, the page as one light pane, an opened lead as a second pane. */
-.astryx-app-shell, .astryx-app-shell-main { background-color: var(--desk); }
-.astryx-app-shell :has(> .astryx-side-nav) { border-color: transparent; }
-.crm-page { min-height: 100%; background: var(--color-background-body); padding-inline: max(16px, calc((100% - 1400px) / 2)); }
+.crm-page { max-width: 1464px; margin-inline: auto; padding-inline: 16px; }
 .crm-page > :first-child:not(nav) { padding-block-start: 24px; } /* a page without room tabs */
 @media (min-width: 1024px) {
-  .crm-page { min-height: calc(100dvh - 16px); margin: 8px; padding-inline: max(28px, calc((100% - 1400px) / 2)); border-radius: 12px; }
-  .crm-page:has(aside[data-pane]) { margin-inline-end: 468px; }
+  .crm-page { padding-inline: 32px; }
+  .crm-page:has(aside[data-pane]) { max-width: none; margin-inline: 0; padding-inline-end: 484px; } /* room for the open lead */
 }
-/* The three rooms. */
-.astryx-side-nav-item { min-height: 44px; font-size: 16px; font-weight: 500; }
-.astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; font-weight: 500; }
-.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background: var(--color-background-surface); }
-.astryx-side-nav-item { --color-icon-primary: var(--mark); --color-icon-secondary: var(--mark); }
-.astryx-side-nav-item svg:not([class*="chevron"]) { color: var(--mark) !important; } /* the kit sets its own icon colour inline */
 .astryx-layout-content { min-width: 0; overflow-x: auto; }

@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, JetBrains_Mono } from "next/font/google";
+import { Figtree, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Insights } from "@/components/Insights";
 
-// The brand's face, same as the landing page.
-const geist = Geist({
+const figtree = Figtree({
   variable: "--font-sans",
   subsets: ["latin", "latin-ext"], // ő and ű live in latin-ext
   display: "swap",
@@ -40,7 +39,7 @@ export default function RootLayout({
       // Light only for now (Kai, 2026-11-10, Astryx redesign). users.settings.theme
       // is kept but not read until the dark theme is designed again.
       data-theme="light"
-      className={`${geist.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${figtree.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="h-full">
         {children}

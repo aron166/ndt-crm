@@ -29,7 +29,7 @@
 .split { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; margin-inline: -12px; border-top: 1px solid var(--ui-border); }
 .wrap { container-type: inline-size; min-width: 0; }
 /* Its own pane, top to bottom, beside the page (globals.css makes the room). */
-.panel { position: fixed; inset: 8px 8px 8px auto; width: 452px; overflow-y: auto; overscroll-behavior: contain; background: var(--ui-surface); border-radius: var(--ui-radius-surface); animation: open var(--ui-dur) var(--ui-ease-out); }
+.panel { position: fixed; inset: 0 0 0 auto; width: 452px; border-inline-start: 1px solid var(--ui-border); overflow-y: auto; overscroll-behavior: contain; background: var(--ui-surface); animation: open var(--ui-dur) var(--ui-ease-out); }
 @keyframes open { from { opacity: 0; transform: translateX(12px); } }
 
 .table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 15px; color: var(--ui-text); }

@@ -4,6 +4,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { SideNav, SideNavHeading, SideNavItem } from "@astryxdesign/core/SideNav";
 import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -49,11 +50,10 @@ export function CrmSideNav({
             <span>Keresés</span>
             <Kbd keys="mod+k" />
           </button>
-          {/* Plain buttons: a menu here would ship its library to every page and sit dead behind the phone drawer. */}
-          <div className="crm-new-row">
-            <button type="button" className="crm-new" onClick={onNewTask}><Plus size={16} aria-hidden /> Feladat</button>
-            <button type="button" className="crm-new" onClick={onNewDeal}><Plus size={16} aria-hidden /> Munka</button>
-          </div>
+          <HStack gap={2}>
+            <Button label="Feladat" aria-label="Új feladat" size="sm" variant="primary" icon={<Plus size={14} />} onClick={onNewTask} />
+            <Button label="Munka" aria-label="Új munka" size="sm" icon={<Plus size={14} />} onClick={onNewDeal} />
+          </HStack>
         </div>
       }
       footer={
@@ -73,7 +73,7 @@ export function CrmSideNav({
       >
         {MORE.map((m) => (
           <SideNavItem
-            key={m.href} className="crm-sub" label={m.label} href={m.href} icon={m.icon} isSelected={isOn(pathname, m)}
+            key={m.href} label={m.label} href={m.href} icon={m.icon} isSelected={isOn(pathname, m)}
             endContent={m.href === "/marketing" && marketingReview > 0 ? <Badge variant="info" label={String(marketingReview)} /> : undefined}
           />
         ))}
