@@ -5,9 +5,8 @@ import { Mail, MoreHorizontal, Phone } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { TIER_LABEL, isTier } from "@/lib/leads/tier";
+import { telHref as telOf } from "@/lib/phone";
 import s from "./lead2.module.css";
-
-const telOf = (phone: string | null) => (phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : null);
 
 // tel: dials on a phone; a desktop browser only switches to calling mode.
 function CallLink({ tel, onCall, outline }: { tel: string | null; onCall: () => void; outline: boolean }) {

@@ -426,16 +426,17 @@ export function LeadDetailClient({
 
       <div className={s.split}>
         <div className={s.left}>
-          <Situation
-            last={last}
-            strip={{ status, stageLabel, nextAction: lead.nextAction, nextDue: lead.nextDue, ownerName, attempts: lead.attempts }}
-          />
+          {/* What they asked comes first: it is read before the call. */}
           {lead.message?.trim() && (
             <section className={s.card} aria-label="Üzenet">
               <h2 className={s.h2}>{/* PROPOSAL copy */}Üzenet</h2>
               <p className={s.msg}>{lead.message.trim()}</p>
             </section>
           )}
+          <Situation
+            last={last}
+            strip={{ status, stageLabel, nextAction: lead.nextAction, nextDue: lead.nextDue, ownerName, attempts: lead.attempts }}
+          />
           <Suggestions items={suggestions} pending={movePending} firstPrimary={firstPrimary} onRun={runSuggestion} />
           <section id="offers">{offersPanel}</section>
           <Timeline

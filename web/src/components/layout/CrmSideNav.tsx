@@ -13,7 +13,7 @@ import { Kbd } from "@astryxdesign/core/Kbd";
 import {
   Inbox, ClipboardList, LayoutDashboard, Building2, Users, KanbanSquare, FileText, Receipt,
   Megaphone, Settings, MoreHorizontal, BarChart3, CalendarDays, ScrollText, Wallet, Upload,
-  Search, Plus, LogOut,
+  Search, Plus, LogOut, PhoneCall,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -22,6 +22,7 @@ type Counts = { overdueTasks: number; overdueLeads: number; marketingReview: num
 // Grouped by the work of the day (direction A), not by database table. Every
 // route the old sidebar had is still here; the admin screens sit under Továbbiak.
 const MORE = [
+  { href: "/overview", label: "Áttekintés", icon: LayoutDashboard },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/reports/weekly", label: "Heti riport", icon: CalendarDays },
   { href: "/patchnotes", label: "Patchnotes", icon: ScrollText },
@@ -79,6 +80,7 @@ export function CrmSideNav({
       }
     >
       <SideNavSection title="Mai munka">
+        <SideNavItem label="Ma" href="/" icon={PhoneCall} isSelected={on("/")} />
         <SideNavItem
           label="Leadek" href="/leads" icon={Inbox} isSelected={on("/leads")}
           endContent={counts.overdueLeads > 0 ? <Badge variant="error" label={`${counts.overdueLeads} késik`} /> : undefined}
@@ -87,7 +89,6 @@ export function CrmSideNav({
           label="Feladatok" href="/tasks" icon={ClipboardList} isSelected={on("/tasks")}
           endContent={counts.overdueTasks > 0 ? <Badge variant="warning" label={`${counts.overdueTasks} lejárt`} /> : undefined}
         />
-        <SideNavItem label="Áttekintés" href="/" icon={LayoutDashboard} isSelected={on("/")} />
       </SideNavSection>
       <SideNavSection title="Ügyfelek">
         <SideNavItem label="Cégek" href="/companies" icon={Building2} isSelected={on("/companies")} />
