@@ -17,7 +17,7 @@ import { LeadDetailClient } from "./LeadDetailClient";
 import { CallMode } from "./v2/CallMode";
 import { OfferForm } from "./OfferForm";
 
-const none = { offers: 0, out: null, draft: null, visitBooked: false, visit: null, demo: null, signed: false, invoiced: false, onSite: true };
+const none = { offers: 0, out: null, draft: null, visitBooked: false, visits: [], demos: [], signed: false, invoiced: false, onSite: true };
 const page = (status: string, deal: object) => {
   const props = {
     lead: {
@@ -47,6 +47,12 @@ describe("the lead page", () => {
     ask.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Kifizette, lezárás" }));
     await waitFor(() => expect(act.setLeadOutcomeAction).toHaveBeenCalledWith(1, "won", null, null));
+  });
+
+  it("'Demó megvolt' names the demo it closes and sends its id", async () => {
+    page("demo_booked", { demos: [{ id: 44, at: Date.now() + 8 * 86_400_000 }, { id: 43, at: Date.now() - 86_400_000 }] });
+    fireEvent.click(screen.getByRole("button", { name: /^Demó megvolt.*\d/ }));
+    await waitFor(() => expect(act.moveLead).toHaveBeenCalledWith(1, "demo_done", { event: "demo_delivered", visitTaskId: 43 }));
   });
 
   it("a move that was saved with a problem says so", async () => {

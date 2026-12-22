@@ -24,7 +24,7 @@ import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/le
 import type { ScriptVariant } from "@/lib/leads/scripts";
 import { callEndsJob, callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
 import type { BookingKind } from "@/lib/booking/priority";
-import { acceptOnWin, bookingEvent, bookingFor, END_JOB_CONFIRM, nextMoves, offerLabel, replacedVisit, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
+import { acceptOnWin, bookingEvent, bookingFor, bookingKinds, END_JOB_CONFIRM, nextMoves, offerLabel, openVisits, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
 import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
 import { markLeadInvoicedAction } from "@/app/actions/documents";
 import { buildTimeline } from "@/lib/leads/timeline";
@@ -217,8 +217,6 @@ export function LeadDetailClient({
     }, 60);
   }
 
-  const runMove = (to: string, event?: string) => run(() => moveLead(lead.id, to, event ? { event } : {}));
-
   /** Run a write of the main block: one at a time, its error or note shown right there. */
   function run(write: () => Promise<{ error: string } | { success: true; warning?: string } | { success: boolean }>) {
     if (moveLock.current) return;
@@ -267,7 +265,7 @@ export function LeadDetailClient({
       case "signoff": return router.push(`/leads/${lead.id}/signoff`);
       case "invoiced": return run(() => markLeadInvoicedAction(lead.id));
       case "move":
-        return m.to === "won" ? win() : runMove(m.to!, m.event);
+        return m.to === "won" ? win() : run(() => moveLead(lead.id, m.to!, { event: m.event, ...(m.visitId ? { visitTaskId: m.visitId } : {}) }));
     }
   }
 
@@ -530,7 +528,8 @@ export function LeadDetailClient({
         kind={booking?.kind ?? "single_machine_demo"}
         leadId={lead.id}
         leadOpen={leadOpen}
-        replaceFor={(kind, now) => replacedVisit(status, kind, deal, now)}
+        openFor={(kind, now) => openVisits(status, kind, deal, now)}
+        kinds={bookingKinds(booking ?? {}, calling)}
         eventFor={(kind) => booking ? bookingEvent(booking, kind, calling) : undefined}
         onClose={() => setBooking(null)}
         onBooked={handleBooked}

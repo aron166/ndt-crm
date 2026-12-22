@@ -94,6 +94,7 @@ export interface BookingBody extends SearchBody {
   siteAddress?: string;
   overrideReason?: string;
   replaceTaskId?: number;
+  keepTaskIds?: number[];
   event?: string;
 }
 

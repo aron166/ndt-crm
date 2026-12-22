@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
@@ -29,10 +29,11 @@ import css from "./booking.module.css";
 const keyOf = (s: { machineId: number; startsAt: string }) => `${s.machineId}@${s.startsAt}`;
 const MAX_PROBES = 7;
 
-export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, replaceFor, eventFor, embedded = false }: {
+export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, openFor, kinds = BOOKING_KINDS, eventFor, embedded = false }: {
   embedded?: boolean;
-  /** The open visit that a booking of this kind takes the place of, at this moment. */
-  replaceFor?: (kind: BookingKind, now: number) => Visit | null;
+  /** The open visits of this kind at this moment: the one a booking takes the place of, and those that stay. */
+  openFor?: (kind: BookingKind, now: number) => { old: Visit | null; keep: number[] };
+  kinds?: readonly BookingKind[];
   /** The stage step a booking of this kind is. */
   eventFor?: (kind: BookingKind) => string | undefined;
   leadId: number; leadOpen: boolean; initialKind?: BookingKind; onBooked?: (kind: BookingKind, taskId: number) => void }) {
@@ -49,8 +50,14 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
   // The clock of the panel, not of the page: the old visit's time can pass while this is open.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
-  const old = replaceFor?.(kind, now) ?? null;
-  const replaceTaskId = old?.id ?? null;
+  const { old, keep } = openFor?.(kind, now) ?? { old: null, keep: [] };
+  // A job can take more days, so for one still ahead the person says it: moved, or one more. No times until then.
+  const [plan, setPlan] = useState<"move" | "add" | null>(null);
+  const asks = kind === "job" && old != null && old.at > now;
+  const undecided = asks && plan === null;
+  const adding = kind === "job" && plan === "add";
+  const replaceTaskId = old && !adding ? old.id : null;
+  const keepTaskIds = old && adding ? [old.id, ...keep] : keep;
   const event = eventFor?.(kind);
 
   const [loading, setLoading] = useState(false);
@@ -88,7 +95,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
 
   // 2. search whenever site, kind or days change
   useEffect(() => {
-    if (!leadOpen || !settlement) return;
+    if (!leadOpen || !settlement || undecided) return;
     const id = ++run.current;
     const moving = replaceTaskId != null ? { excludeTaskId: replaceTaskId } : {};
     // Reset in a microtask: the lint rule forbids synchronous setState in an effect body.
@@ -127,7 +134,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         }),
       );
     });
-  }, [leadOpen, settlement, kind, siteSource, days, replaceTaskId]);
+  }, [leadOpen, settlement, kind, siteSource, days, replaceTaskId, undecided]);
 
   const allCards = extra ? [extra, ...cards.filter((c) => keyOf(c) !== keyOf(extra))] : cards;
   const selected = allCards.find((c) => keyOf(c) === selectedKey) ?? null;
@@ -141,8 +148,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
     setDays(21);
   };
 
-  const book = useCallback(
-    async (a: BookArgs, from: "main" | "manual") => {
+  async function book(a: BookArgs, from: "main" | "manual") {
       if (!settlement) return;
       setPending(true);
       setBookError(null);
@@ -156,6 +162,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         ...(a.machineId ? { machineId: a.machineId } : {}),
         ...(a.overrideReason ? { overrideReason: a.overrideReason } : {}),
         ...(replaceTaskId != null ? { replaceTaskId } : {}),
+        ...(keepTaskIds.length > 0 ? { keepTaskIds } : {}),
         ...(event ? { event } : {}),
       });
       setPending(false);
@@ -169,9 +176,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         setCards(r.check.alternatives);
         setSelectedKey(r.check.alternatives[0] ? keyOf(r.check.alternatives[0]) : null);
       } else setBookError({ from, msg: r.error });
-    },
-    [leadId, settlement, siteSource, address, kind, router, onBooked, replaceTaskId, event],
-  );
+  }
 
   async function pickBundle(b: BundleHintDto) {
     if (!settlement || !b.suggestedStart) return;
@@ -230,11 +235,11 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       )}
 
       {/* PROPOSAL copy. One control: a segmented row on wide screens, a stack of large rows under 640px (CSS only). */}
-      {old && <span className={css.muted} role="status">{old.at <= now ? "A korábbi időpont elmaradtként lezárul. Ha megvolt, előbb jelöld késznek a feladatok között." : "Az új időpont a mostani helyére kerül."}</span>}
+      {old && !asks && <span className={css.muted} role="status">{old.at <= now ? "A korábbi időpont elmaradtként lezárul. Ha megvolt, előbb jelöld késznek a feladatok között." : "Az új időpont a mostani helyére kerül."}</span>}
       <div className={css.field}>
         <span id="booking-kind-label">Foglalás típusa</span>
         <div className={css.kinds} role="group" aria-labelledby="booking-kind-label">
-          {BOOKING_KINDS.map((k) => (
+          {kinds.map((k) => (
             <button key={k} type="button" aria-pressed={kind === k} className={css.kind} onClick={() => { setKind(k); setDays(21); }}>
               {BOOKING_KIND_LABEL[k]}
             </button>
@@ -242,6 +247,18 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         </div>
       </div>
 
+      {asks && (
+        <div className={css.field} role="group" aria-label="A mostani időpont">
+          {/* PROPOSAL copy */}
+          <span>Már van időpont: <strong>{fmtDate(new Date(old.at).toISOString())}</strong></span>
+          <div className={css.kinds}>
+            <button type="button" aria-pressed={plan === "move"} className={css.kind} onClick={() => setPlan("move")}>Áthelyezem</button>
+            <button type="button" aria-pressed={plan === "add"} className={css.kind} onClick={() => setPlan("add")}>További alkalom</button>
+          </div>
+        </div>
+      )}
+
+      {!undecided && <>
       {loading && (
         <div className={css.stack} aria-busy="true" aria-label="Keresés">
           <div className={css.skeleton} style={{ height: 330 }} />
@@ -316,6 +333,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
           bookError={bookError?.from === "manual" ? bookError.msg : null}
         />
       )}
+      </>}
     </section>
   );
 }

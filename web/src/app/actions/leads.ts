@@ -73,6 +73,8 @@ const moveDetailsSchema = z.object({
   recallDate: z.coerce.date().optional(),
   /** Entering "ordered": the offer the page showed, null = none. */
   acceptQuoteId: z.number().int().positive().nullable().optional(),
+  /** "Demó megvolt": the visit the button named. */
+  visitTaskId: z.number().int().positive().optional(),
 }).strict();
 export type MoveLeadDetails = z.input<typeof moveDetailsSchema>;
 

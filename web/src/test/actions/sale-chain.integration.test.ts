@@ -552,7 +552,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     await db.task.update({ where: { id: past.id }, data: { startsAt: new Date(Date.now() - DAY) } });
     expect((await buttons(id))[0]).toBe("Munka kész, aláíratás");
     const page = (await leadPage({ params: Promise.resolve({ id: String(id) }) })) as { props: { children: { props: { deal: object } } } };
-    expect(page.props.children.props.deal).toMatchObject({ visit: { id: past.id, at: expect.any(Number) } });
+    expect(page.props.children.props.deal).toMatchObject({ visits: [{ id: past.id, at: expect.any(Number) }] });
     const r = await (await booker())(id, "job", { replaceTaskId: past.id });
     expect(r).toMatchObject({ success: true });
     expect(await db.task.findUniqueOrThrow({ where: { id: past.id } })).toMatchObject({ status: "cancelled" });
@@ -577,7 +577,9 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await book(id, "single_machine_demo", { event: "demo_booked" })).toMatchObject({ success: true });
     expect(await get(id)).toMatchObject({ status: "demo_booked", nextAction: "Demó", nextDue: LEAVE });
     expect((await buttons(id))[0]).toBe("Demó megvolt");
-    expect(await leads.moveLead(id, "demo_done", { event: "demo_delivered" })).toMatchObject({ success: true });
+    const [demo] = await meetings(id);
+    await startAt(demo.id, -1);
+    expect(await leads.moveLead(id, "demo_done", { event: "demo_delivered", visitTaskId: demo.id })).toMatchObject({ success: true });
     expect(await meetings(id)).toMatchObject([{ status: "done", completedAt: expect.any(Date) }]);
     expect(await buttons(id)).toContain("Elfogadta");
     expect(await offers.acceptLeadOfferAction(q.id)).toEqual({ success: true });
@@ -611,6 +613,63 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await leads.logLeadCall(id, { outcome: "meeting_booked", note: "Időpont", existingBookingTaskId: (r as { taskId: number }).taskId })).toMatchObject({ success: true });
     expect(await get(id)).toMatchObject({ status: "discovery_booked", nextDue: LEAVE });
     expect(await meetings(id)).toHaveLength(1);
+  });
+
+  const startAt = (id: number, days: number) => db.task.update({ where: { id }, data: { startsAt: new Date(Date.now() + days * DAY) } });
+  const done = (id: number) => db.task.update({ where: { id }, data: { status: "done" } });
+  const statuses = async (leadId: number) => (await meetings(leadId)).map((t) => t.status);
+
+  it.each([false, true])("yesterday's demo is ticked done, the next is in 8 days: 'Demó megvolt' leaves that one alone (id sent: %s)", async (named) => {
+    const { id } = await make({ status: "demo_booked" });
+    const a = await visit(id, "single_machine_demo"), b = await visit(id, "single_machine_demo");
+    await startAt(a.id, -1); await done(a.id); await startAt(b.id, 8);
+    expect(await leads.moveLead(id, "demo_done", { event: "demo_delivered", ...(named ? { visitTaskId: b.id } : {}) })).toMatchObject({ success: true });
+    expect(await statuses(id)).toEqual(["done", "created"]);
+  });
+
+  it.each([false, true])("day 1 of a job is ticked done, day 2 is next week: the sign-off leaves day 2 alone (id sent: %s)", async (named) => {
+    const { id } = await make({ status: "ordered", offerType: "service" });
+    await db.lead.update({ where: { id }, data: { statusEnteredAt: new Date(Date.now() - 5 * DAY) } });
+    const a = await visit(id, "job"), b = await visit(id, "job");
+    await startAt(a.id, -1); await done(a.id); await startAt(b.id, 7);
+    expect(await documents.signOffLeadAction(id, { signerName: "Kiss Anna", signature, doneScope: "Kész", ...(named ? { visitTaskId: b.id } : {}) })).toMatchObject({ success: true });
+    expect(await statuses(id)).toEqual(["done", "created"]);
+  });
+
+  it.each([false, true])("a visit missed 3 days ago stays open when today's is closed (id sent: %s)", async (named) => {
+    const { id } = await make({ status: "demo_booked" });
+    const missed = await visit(id, "single_machine_demo"), today = await visit(id, "single_machine_demo");
+    await startAt(missed.id, -3); await startAt(today.id, 0);
+    expect(await leads.moveLead(id, "demo_done", { event: "demo_delivered", ...(named ? { visitTaskId: today.id } : {}) })).toMatchObject({ success: true });
+    expect(await statuses(id)).toEqual(["created", "done"]);
+  });
+
+  it("the visit of another lead is never closed", async () => {
+    const mine = await make({ status: "demo_booked" }), other = await make({ status: "demo_booked" });
+    const theirs = await visit(other.id, "single_machine_demo");
+    await startAt(theirs.id, -1);
+    expect(await leads.moveLead(mine.id, "demo_done", { event: "demo_delivered", visitTaskId: theirs.id })).toMatchObject({ success: true });
+    expect(await statuses(other.id)).toEqual(["created"]);
+  });
+
+  it("two bookings at once from 'Minősítve' leave one demo", async () => {
+    const { id } = await make({ status: "qualified" });
+    const book = await booker();
+    const both = await Promise.all([1, 2].map(() => book(id, "single_machine_demo")));
+    expect(both.filter((r) => "success" in r)).toHaveLength(1);
+    expect(both.find((r) => "error" in r)).toMatchObject({ status: 409, error: expect.stringContaining("már van időpont") });
+    expect(await statuses(id)).toEqual(["created"]);
+  });
+
+  it("a second day of a job is kept beside the first, only when it is asked for, and once", async () => {
+    const { id } = await make({ status: "ordered", offerType: "service" });
+    const first = await visit(id, "job"); // in 9 days; the new one is in 30
+    const book = await booker();
+    expect(await book(id, "job")).toMatchObject({ status: 409 });
+    const both = await Promise.all([1, 2].map(() => book(id, "job", { keepTaskIds: [first.id] })));
+    expect(both.filter((r) => "success" in r)).toHaveLength(1);
+    expect(await statuses(id)).toEqual(["created", "created"]);
+    expect(await get(id)).toMatchObject({ nextAction: "Helyszíni munka", nextDue: first.startsAt }); // the nearer day is the next step
   });
 
   it("the sign-off closes the visit of this job as done, and nothing else", async () => {

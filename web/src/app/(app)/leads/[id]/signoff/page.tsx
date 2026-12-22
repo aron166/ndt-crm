@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
-import { jobStart, sinceJob } from "@/lib/leads/deal";
+import { heldVisit, visitLabel } from "@/lib/leads/next-move";
+import { jobStart, loadDeal, sinceJob } from "@/lib/leads/deal";
 import { SignOffForm } from "./SignOffForm";
 
 const TENANT_ID = 1;
@@ -22,6 +23,7 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
     orderBy: { createdAt: "desc" },
     select: { number: true },
   });
+  const held = heldVisit((await loadDeal(TENANT_ID, lead)).visits, new Date().getTime());
   const p = lead.contact?.person;
   const contactName = p ? `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() : "";
 
@@ -34,9 +36,9 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
       </p>
       {/* PROPOSAL copy */}
       <p style={{ fontSize: 16, color: "var(--ui-text-muted)", margin: "0 0 16px" }}>
-        Megrendelő: {order?.number ?? "nincs"}
+        Megrendelő: {order?.number ?? "nincs"}{held && `, időpont: ${visitLabel(held)}`}
       </p>
-      <SignOffForm leadId={leadId} />
+      <SignOffForm leadId={leadId} visitTaskId={held?.id} />
     </div>
   );
 }

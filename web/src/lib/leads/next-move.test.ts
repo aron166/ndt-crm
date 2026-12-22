@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { acceptOnWin, bookingEvent, bookingFor, callbackChoices, endsJob, nextMoves, replacedVisit, type MoveFacts, type OfferRef, wonConfirm } from "./next-move";
+import { acceptOnWin, bookingEvent, bookingFor, bookingKinds, callbackChoices, endsJob, nextMoves, heldVisit, openVisits, type MoveFacts, type OfferRef, wonConfirm } from "./next-move";
 import { DEFAULT_TRANSITIONS } from "./lifecycle";
 
-const facts: MoveFacts = { hasPhone: true, hasEmail: true, offers: 0, out: null, draft: null, visitBooked: false, visit: null, demo: null, signed: false, invoiced: false, onSite: true };
+const facts: MoveFacts = { hasPhone: true, hasEmail: true, offers: 0, out: null, draft: null, visitBooked: false, visits: [], demos: [], signed: false, invoiced: false, onSite: true };
 const labels = (stage: string, f: Partial<MoveFacts> = {}) => {
   const m = nextMoves(stage, { ...facts, ...f });
   return [m.main?.label ?? null, ...m.quiet.map((q) => q.label)];
@@ -83,19 +83,36 @@ describe("nextMoves", () => {
   });
 });
 
-describe("replacedVisit", () => {
-  const NOW = 1_000, visit = { id: 5, at: 2_000 }, demo = { id: 6, at: 2_000 }, f = { visit, demo };
-  it("a new time takes the place of the visit the stage waits for, and of nothing else", () => {
-    expect(replacedVisit("ordered", "job", f, NOW)).toBe(visit);
-    expect(replacedVisit("ordered", "single_machine_demo", f, NOW)).toBeNull();
-    expect(replacedVisit("demo_booked", "single_machine_demo", f, NOW)).toBe(demo);
+describe("the open visits", () => {
+  const NOW = 1_000, visit = { id: 5, at: 2_000 }, demo = { id: 6, at: 2_000 }, f = { visits: [visit], demos: [demo] };
+  const old = (stage: string, kind: Parameters<typeof openVisits>[1], now = NOW) => openVisits(stage, kind, f, now).old;
+  it("a new time takes the place of the visit the stage waits for, also a missed one", () => {
+    expect(old("ordered", "job")).toBe(visit);
+    expect(old("ordered", "job", 3_000)).toBe(visit);
+    expect(old("demo_booked", "single_machine_demo", 3_000)).toBe(demo);
   });
   it("in the other stages one that is still ahead is moved, never doubled; one whose time passed may have taken place", () => {
-    for (const stage of ["qualified", "offer_sent", "recall", "demo_done"]) {
-      expect(replacedVisit(stage, "multi_unit_demo", f, NOW), stage).toBe(demo);
-      expect(replacedVisit(stage, "single_machine_demo", f, 3_000), stage).toBeNull();
+    for (const stage of ["qualified", "offer_sent", "recall", "demo_done", "ordered"]) {
+      expect(old(stage, "multi_unit_demo"), stage).toBe(demo);
+      expect(old(stage, "single_machine_demo", 3_000), stage).toBeNull();
     }
-    expect(replacedVisit("demo_booked", "single_machine_demo", f, 3_000)).toBe(demo);
+  });
+  it("names the others that are still ahead: they stay", () => {
+    const visits = [{ id: 9, at: 5_000 }, visit, { id: 1, at: 500 }];
+    expect(openVisits("ordered", "job", { visits, demos: [] }, NOW)).toEqual({ old: visits[0], keep: [5] });
+  });
+  it("the one that was held is the latest that starts today or earlier, by the Budapest day", () => {
+    const at = (iso: string, id: number) => ({ id, at: Date.parse(iso) });
+    const now = Date.parse("2027-01-12T08:00:00Z");
+    const later = at("2027-01-12T22:59:00Z", 3), next = at("2027-01-12T23:01:00Z", 4), missed = at("2027-01-09T09:00:00Z", 2);
+    expect(heldVisit([next, later, missed], now)).toBe(later);
+    expect(heldVisit([next, missed], now)).toBe(missed);
+    expect(heldVisit([next], now)).toBeNull();
+  });
+  it("'Demó megvolt' names the demo it closes, and none that is on another day", () => {
+    const now = Date.parse("2027-01-12T15:00:00Z"), today = { id: 3, at: Date.parse("2027-01-12T09:00:00Z") }, next = { id: 4, at: now + 8 * 86_400_000 };
+    expect(nextMoves("demo_booked", { ...facts, demos: [next, today] }, now).main).toMatchObject({ key: "demo-done", visitId: 3, hint: expect.stringContaining("10:00") });
+    expect(nextMoves("demo_booked", { ...facts, demos: [next] }, now).main).not.toHaveProperty("visitId");
   });
 });
 
@@ -131,6 +148,11 @@ describe("bookingEvent", () => {
     expect(bookingEvent(b, "job", false)).toBeUndefined();
     expect(bookingEvent(b, "job", true)).toBe("demo_booked");
     expect(bookingEvent({ kind: "job" }, "job", true)).toBeUndefined();
+  });
+  it("after a call on an offer that is out a site visit is not offered: the call would move the lead to the demo", () => {
+    expect(bookingKinds(bookingFor("offer_sent"), true)).toEqual(["multi_unit_demo", "single_machine_demo", "private"]);
+    expect(bookingKinds(bookingFor("offer_sent"), false)).toContain("job");
+    expect(bookingKinds(bookingFor("contacting"), true)).toContain("job");
   });
 });
 

@@ -53,6 +53,8 @@ const debrecenTask = {
   bookingKind: "single_machine_demo", equipmentId: 1, leadId: 9,
   siteSettlement: { id: 1235, name: "Debrecen", lat: 47.5333, lng: 21.6333 },
 };
+// Another lead's visit: on the route, but not among the open visits of lead 5.
+const theirs = async ({ where }: { where: { leadId?: number } }) => (where.leadId == null || where.leadId === debrecenTask.leadId ? [debrecenTask] : []);
 const lead = { id: 5, outcome: "open", companyId: null, assignedToId: 7, contact: null, company: { name: "Teszt Kft" } };
 
 const impossible = { leadId: 5, settlementId: 3001, siteSource: "stated", kind: "single_machine_demo", startsAt: "2026-11-25T16:00:00+01:00" };
@@ -99,7 +101,7 @@ describe("slots", () => {
 
 describe("check", () => {
   it("impossible time: infeasible, with feasible alternatives", async () => {
-    db.task.findMany.mockResolvedValue([debrecenTask]);
+    db.task.findMany.mockImplementation(theirs);
     const res = await checkPOST(req("check", { settlementId: 3001, startsAt: "2026-11-25T16:00:00+01:00", kind: "single_machine_demo" }));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -117,7 +119,7 @@ describe("check", () => {
 });
 
 describe("bookings", () => {
-  beforeEach(() => db.task.findMany.mockResolvedValue([debrecenTask]));
+  beforeEach(() => { db.task.findMany.mockImplementation(theirs); });
 
   it("409 with the check when the time is impossible and no reason is given", async () => {
     const res = await bookingsPOST(req("bookings", impossible));

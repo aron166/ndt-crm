@@ -366,6 +366,8 @@ export const createBookingSchema = z.object({
   overrideReason: z.string().trim().min(5).max(500).optional(),
   /** "Új időpont": the visit of this lead, ahead or missed, that the new one takes the place of. */
   replaceTaskId: z.number().int().positive().optional(),
+  /** The other open visits of this kind the person knows of: they stay. One that is not named here refuses the booking. */
+  keepTaskIds: z.array(z.number().int().positive()).max(50).optional(),
   /** The stage step this booking is: written with it, or neither is. */
   event: z.enum(["demo_booked", "call_meeting_booked"]).optional(),
 });
@@ -420,6 +422,12 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
       where: { id: input.replaceTaskId, tenantId: ctx.tenantId, leadId: lead.id, type: "meeting", status: { in: ["created", "in_progress"] } }, select: { id: true },
     });
     if (input.replaceTaskId != null && !old) return { error: "Az időpont időközben változott, frissítsd az oldalt", status: 409 }; // PROPOSAL copy
+    // Under the lock, so of two bookings at once the second one sees the first. One whose time passed blocks nothing.
+    const ahead = (await tx.task.findMany({
+      where: { tenantId: ctx.tenantId, leadId: lead.id, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { gt: new Date() } },
+      select: { id: true, startsAt: true, bookingKind: true },
+    })).filter((t) => (t.bookingKind === "job") === (input.kind === "job") && t.id !== old?.id);
+    if (ahead.some((t) => !input.keepTaskIds?.includes(t.id))) return { error: "Ehhez a leadhez már van időpont, frissítsd az oldalt", status: 409 }; // PROPOSAL copy
     const check = await checkTimeFor(ctx.tenantId, {
       ...(old ? { excludeTaskId: old.id } : {}),
       settlementId: input.settlementId, startsAt: input.startsAt, kind: input.kind, minutes: input.minutes,
@@ -449,7 +457,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
       select: { id: true },
     });
     if (old) await tx.task.updateMany({ where: { id: old.id, tenantId: ctx.tenantId }, data: { status: "cancelled" } });
-    return { task, check, machineId, overridden, replaced: old?.id ?? null };
+    return { task, check, machineId, overridden, replaced: old?.id ?? null, next: new Date(Math.min(input.startsAt.getTime(), ...ahead.map((t) => t.startsAt!.getTime()))) };
   };
   let out: Awaited<ReturnType<typeof write>>;
   if (input.event) {
@@ -471,13 +479,13 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
     out = await db.$transaction(write, { timeout: 15_000 });
   }
   if (out.error !== undefined) return { error: out.error, status: out.status, check: "check" in out ? out.check : undefined };
-  const { task, check, machineId, overridden, replaced } = out;
+  const { task, check, machineId, overridden, replaced, next } = out;
   if (replaced) audit("task", replaced, "update", null, { status: "cancelled", replacedBy: task.id }, auditOpts);
   audit("task", task.id, "create", null, {
     title, startsAt: input.startsAt.toISOString(), bookingKind: input.kind, leadId: lead.id,
     siteSettlementId: input.settlementId, equipmentId: machineId, overrideReason: overridden ? input.overrideReason : null,
   }, auditOpts);
-  try { await visitBooked(lead.id, ctx.tenantId, input.startsAt, input.kind); } catch (err) { reportError("booking.visitBooked", err, { leadId: lead.id }); }
+  try { await visitBooked(lead.id, ctx.tenantId, next, input.kind); } catch (err) { reportError("booking.visitBooked", err, { leadId: lead.id }); }
   await syncLeadCallbackEvents(ctx.tenantId, lead.id); // the call to arrange it is done: its calendar event goes too
   // Off unless the tenant switched it on; the booking is already written, so a failure here changes nothing.
   try { await sendBookingConfirmation(ctx.tenantId, task.id); } catch { /* never fails the booking */ }

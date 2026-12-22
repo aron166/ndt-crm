@@ -63,12 +63,12 @@ export async function loadDeal(tenantId: number, lead: {
   // An ordered job: a visit from before the order is not its visit, and a demo never is.
   const entered = lead.status === "ordered" ? lead.statusEnteredAt : null;
   const jobVisits = meetings.filter((t) => t.bookingKind === "job" && (!entered || t.startsAt! > entered));
-  const visit = (t: (typeof meetings)[number] | undefined): Visit | null => (t ? { id: t.id, at: t.startsAt!.getTime() } : null);
+  const visit = (t: (typeof meetings)[number]): Visit => ({ id: t.id, at: t.startsAt!.getTime() });
   return {
     offers: offers.count, out: offerRef(offers.out), draft: offerRef(offers.draft),
     visitBooked: jobVisits.length > 0,
-    visit: visit(jobVisits[0]),
-    demo: visit(meetings.find((t) => t.bookingKind !== "job")),
+    visits: jobVisits.map(visit),
+    demos: meetings.filter((t) => t.bookingKind !== "job").map(visit),
     signed: sheet != null,
     invoiced: invoiceEvent != null || invoiceTask != null,
     onSite: type === "service",

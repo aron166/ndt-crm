@@ -31,9 +31,34 @@ describe("BookingPanel", () => {
   });
 
   it("says the old visit was missed once its time passes, also while the panel stays open", async () => {
-    render(<BookingPanel leadId={5} leadOpen replaceFor={() => ({ id: 3, at: Date.parse("2027-01-10T08:05:00Z") })} />);
+    render(<BookingPanel leadId={5} leadOpen openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-10T08:05:00Z") }, keep: [] })} />);
     expect(await screen.findByText(/a mostani helyére kerül/)).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(6 * 60_000));
     expect(screen.getByText(/elmaradtként lezárul/)).toBeTruthy();
+  });
+
+  describe("a job that has a day still ahead", () => {
+    const open = () => render(<BookingPanel leadId={5} leadOpen initialKind="job" openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-11T09:00:00Z") }, keep: [2] })} />);
+    const book = async () => fireEvent.click(await screen.findByRole("button", { name: /^Foglalás: / }));
+    it("names its date and shows no time until one of the two is chosen", async () => {
+      open();
+      expect(await screen.findByText(/január 11\. 10:00|jan\. 11\. 10:00/)).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(screen.queryByRole("button", { name: /^Foglalás: / })).toBeNull();
+      expect(api.postSlots).not.toHaveBeenCalled();
+    });
+    it("moves it", async () => {
+      open();
+      fireEvent.click(await screen.findByRole("button", { name: "Áthelyezem" }));
+      await book();
+      await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ replaceTaskId: 3, keepTaskIds: [2] })));
+    });
+    it("'További alkalom' keeps both", async () => {
+      open();
+      fireEvent.click(await screen.findByRole("button", { name: "További alkalom" }));
+      await book();
+      await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ keepTaskIds: [3, 2] })));
+      expect(api.postBooking.mock.calls[0][0]).not.toHaveProperty("replaceTaskId");
+    });
   });
 });

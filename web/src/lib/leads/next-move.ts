@@ -1,5 +1,6 @@
 import { DEFAULT_TRANSITIONS, findTransition } from "./lifecycle";
-import type { BookingKind } from "@/lib/booking/priority";
+import { BOOKING_KINDS, type BookingKind } from "@/lib/booking/priority";
+import { budapestDay } from "@/lib/day";
 
 // The lead page's one answer to "what do I do now". Pure: the stage and the facts of the deal pick one main
 // move and at most two quiet ones; the stage rules (DEFAULT_TRANSITIONS) give the target stage of an event.
@@ -23,10 +24,15 @@ export interface Move {
   /** Target stage of the event, from the transition table. */
   to?: string;
   bookingKind?: BookingKind;
+  /** The visit this step closes as held; the hint names it. */
+  visitId?: number;
 }
 
 /** An open visit: its task and its start, in ms. */
 export interface Visit { id: number; at: number }
+
+const VISIT_FMT = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+export const visitLabel = (v: Visit) => VISIT_FMT.format(v.at);
 
 /** What the current job's papers and visits say (lib/leads/deal.ts reads them). */
 export interface DealFacts {
@@ -38,9 +44,9 @@ export interface DealFacts {
   draft: OfferRef | null;
   /** The job has an open visit, ahead or already past. */
   visitBooked: boolean;
-  /** The open site visit and demo: a new time replaces them. */
-  visit: Visit | null;
-  demo: Visit | null;
+  /** The open site visits of this job and the open demos, latest first. */
+  visits: Visit[];
+  demos: Visit[];
   signed: boolean;
   invoiced: boolean;
   /** A rental or a machine sale has no site visit and no completion sheet. */
@@ -65,7 +71,7 @@ const SIGN: Move = { key: "signoff", label: "Munka kész, aláíratás", kind: "
 const BEFORE_OFFER = ["new", "contacting", "discovery_booked", "qualified"];
 const CAN_SEND = [...BEFORE_OFFER, "offer_sent", "demo_booked", "demo_done"];
 
-export function nextMoves(stage: string, f: MoveFacts): NextMoves {
+export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now()): NextMoves {
   const move = (key: string, label: string, event: string): Move[] => {
     const t = findTransition(DEFAULT_TRANSITIONS, stage, event);
     return t ? [{ key, label, kind: "move", event, to: t.to }] : [];
@@ -89,7 +95,8 @@ export function nextMoves(stage: string, f: MoveFacts): NextMoves {
   // Said yes to a named offer. One made before offers were kept here has no name; one that never went out cannot be accepted.
   const accept: Move[] = (stage === "offer_sent" || stage === "demo_done") && (f.out || f.offers === 0)
     ? [{ key: "accept", label: "Elfogadta", kind: "accept", event: yes, to: findTransition(DEFAULT_TRANSITIONS, stage, yes)?.to, ...(f.out ? { hint: offerLabel(f.out) } : {}) }] : [];
-  const demoDone = move("demo-done", "Demó megvolt", "demo_delivered");
+  const held = heldVisit(f.demos, now);
+  const demoDone = move("demo-done", "Demó megvolt", "demo_delivered").map((m) => (held ? { ...m, visitId: held.id, hint: visitLabel(held) } : m));
   const demo = book("Demó foglalása", "single_machine_demo", stage === "offer_sent" ? "demo_booked" : undefined);
 
   // An offer that is made but not out yet is the next thing to do, whatever the stage says.
@@ -153,13 +160,23 @@ export const endsJob = (from: string | null, to: string) => from === "ordered" &
 export const END_JOB_CONFIRM = "Ezzel véget ér a megrendelt munka: az ajánlata, a megrendelője és a számlája lezárt munkaként marad meg, a következő ajánlat új munkát kezd. Folytatod?"; // PROPOSAL copy
 
 /**
- * The open visit a new booking takes the place of. Where the stage waits for exactly one, whenever it was. Elsewhere only one
- * still ahead: a second tap must not make a second visit, but one whose time passed may have taken place.
+ * What a new booking of this kind does to the open visits. It takes the place of `old`: where the stage waits for a visit,
+ * whenever that was; elsewhere only one still ahead, since one whose time passed may have taken place. `keep` = the others
+ * still ahead: the booking names them, so the server can refuse when there is one the person did not see.
  */
-export function replacedVisit(stage: string, kind: BookingKind, f: Pick<DealFacts, "visit" | "demo">, now: number): Visit | null {
-  const old = kind === "job" ? f.visit : stage === "ordered" ? null : f.demo;
-  return old && (["ordered", "demo_booked", "discovery_booked"].includes(stage) || old.at > now) ? old : null;
+export function openVisits(stage: string, kind: BookingKind, f: Pick<DealFacts, "visits" | "demos">, now: number): { old: Visit | null; keep: number[] } {
+  const all = kind === "job" ? f.visits : f.demos;
+  const waits = stage === "ordered" ? kind === "job" : stage === "demo_booked" || stage === "discovery_booked";
+  const old = all[0] && (waits || all[0].at > now) ? all[0] : null;
+  return { old, keep: all.filter((v) => v !== old && v.at > now).map((v) => v.id) };
 }
+
+/** The visit that was held when someone says so: the latest one that starts today (Budapest) or earlier. */
+export const heldVisit = <V extends Visit>(visits: V[], now: number): V | null =>
+  visits.filter((v) => budapestDay(new Date(v.at)) <= budapestDay(new Date(now))).sort((a, b) => b.at - a.at)[0] ?? null;
+
+/** The kinds the drawer offers. A call that books on an offer that is out moves the lead to the demo, so no site visit there. */
+export const bookingKinds = (b: { event?: string }, calling: boolean) => BOOKING_KINDS.filter((k) => !(calling && b.event === "demo_booked" && k === "job"));
 
 /** The stage step a booking carries. After a call every kind does; from a button a demo for a demo, a site visit for a site visit. */
 export const bookingEvent = (b: { kind: BookingKind; event?: string }, kind: BookingKind, calling: boolean) =>
