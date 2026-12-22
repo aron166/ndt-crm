@@ -20,7 +20,7 @@ import { computeTier } from "./tier";
 import { isMachineSale, machinePipelineIdFrom } from "./machine-sales";
 import { reportError } from "@/lib/report-error";
 import { jobOffers, jobStart, sinceJob } from "./deal";
-import { offerLabel, winAccepts } from "./next-move";
+import { heldVisit, offerLabel, winAccepts } from "./next-move";
 import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
@@ -123,6 +123,22 @@ export async function visitBooked(leadId: number, tenantId: number, startsAt: Da
     if (status === "ordered") ordered = count;
   }
   if (ordered > 0) await completeOpenLeadCallTasks(db, leadId, tenantId, now);
+}
+
+/**
+ * "Demó megvolt" and the sign-off: the visit that was held is done, so no later booking can cancel it. Only the one the page
+ * showed; without an id the latest. Never one from tomorrow on, and never a second one: that is not what the person said.
+ */
+async function closeHeldVisit(tx: Tx, tenantId: number, leadId: number, event: string, enteredAt: Date | null, now: Date, visitTaskId?: number): Promise<void> {
+  if (event !== "demo_delivered" && event !== "work_completed") return;
+  const job = event === "work_completed";
+  const open = (await tx.task.findMany({
+    where: { tenantId, leadId, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { not: null } },
+    select: { id: true, startsAt: true, bookingKind: true },
+  })).filter((t) => (t.bookingKind === "job") === job && (!job || !enteredAt || t.startsAt! > enteredAt)) // a job's visit is one from after its order
+    .map((t) => ({ id: t.id, at: t.startsAt!.getTime() }));
+  const held = heldVisit(visitTaskId === undefined ? open : open.filter((t) => t.id === visitTaskId), now.getTime());
+  if (held) await tx.task.updateMany({ where: { id: held.id, tenantId }, data: { status: "done", completedAt: now } });
 }
 
 /** Tag on every task the lifecycle creates, so a later stage move can retire them. */
@@ -240,6 +256,10 @@ export interface ChangeLeadStatusOpts extends Omit<TransitionInput, "tasks" | "a
   event?: string;
   /** Entering "ordered" or "won": the offer the person accepted by name; without it the one that went out last, null = none was shown. */
   acceptQuoteId?: number | null;
+  /** "Demó megvolt" and the sign-off: the visit the page showed as held. */
+  visitTaskId?: number;
+  /** Written in the same transaction, before the move: both happen or neither. What it throws comes back to the caller. */
+  first?: (tx: Tx) => Promise<void>;
   /** "Eredmény: Nyert" on a lead before "ordered": allowed, and logged as order_won. */
   wonByHand?: boolean;
 }
@@ -298,6 +318,8 @@ export async function changeLeadStatus(
 
   const escalationUserId = plan.tasks.some((t) => t.escalate) ? await resolveDemoHost(ctx.tenantId, "aron") : null;
   const move = async (tx: Tx) => {
+    await opts.first?.(tx);
+    await closeHeldVisit(tx, ctx.tenantId, leadId, transition.event, before.statusEnteredAt, now, opts.visitTaskId);
     // Moving the card is acting on the lead: its open callback task is done.
     // EXCEPT into `recall`, which IS "call this back later".
     if (newStatus !== RECALL_STATUS) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now, { keepLifecycle: true });
@@ -315,7 +337,7 @@ export async function changeLeadStatus(
       const conv = await convertLeadToDeal(leadId, ctx, move, wonOffer ? OFFER_TYPE_BY_TEMPLATE[wonOffer.template as OfferTemplate] : undefined);
       if ("error" in conv) return conv;
     } else {
-      await db.$transaction(move);
+      await db.$transaction(move, { timeout: 15_000 });
     }
   } catch (e) {
     if (isLeadChanged(e) && newStatus === "won") {

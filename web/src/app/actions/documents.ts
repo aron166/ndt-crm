@@ -19,6 +19,8 @@ const signOffSchema = z.object({
     // No coercion: "" or null must not become a 0 Ft scope change (Vanda #B6).
     newNetHuf: z.number().finite().min(0).max(1_000_000_000),
   }).nullable().optional(),
+  /** The visit the page showed. */
+  visitTaskId: z.number().int().positive().optional(),
 }).strict();
 export type SignOffActionInput = z.input<typeof signOffSchema>;
 

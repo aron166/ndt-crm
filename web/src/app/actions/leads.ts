@@ -71,6 +71,10 @@ const moveDetailsSchema = z.object({
   lostNote: z.string().trim().max(LOST_NOTE_MAX).optional(),
   recallReason: z.enum(RECALL_REASONS).optional(),
   recallDate: z.coerce.date().optional(),
+  /** Entering "ordered": the offer the page showed, null = none. */
+  acceptQuoteId: z.number().int().positive().nullable().optional(),
+  /** "Demó megvolt": the visit the button named. */
+  visitTaskId: z.number().int().positive().optional(),
 }).strict();
 export type MoveLeadDetails = z.input<typeof moveDetailsSchema>;
 
@@ -135,7 +139,7 @@ export async function logLeadCall(leadId: number, input: {
   callType?: string | null;
   /** Why it was lost, as a code; lostReason stays the words. */
   lostCode?: string | null;
-  /** offer_accepted: the offer named on the button. */
+  /** offer_accepted: the offer named on the button, null = it named none. */
   acceptQuoteId?: number | null;
   /** The meeting task the booking drawer created (call mode): log against it, no second task. */
   existingBookingTaskId?: number | null;
@@ -156,7 +160,7 @@ export async function logLeadCall(leadId: number, input: {
       ...(input.technologyWord ? { technologyWord: input.technologyWord } : {}),
       ...(input.callType ? { callType: input.callType } : {}),
       ...(input.lostCode ? { lostCode: input.lostCode } : {}),
-      ...(input.acceptQuoteId ? { acceptQuoteId: input.acceptQuoteId } : {}),
+      ...(input.acceptQuoteId !== undefined ? { acceptQuoteId: input.acceptQuoteId } : {}),
       ...(input.existingBookingTaskId ? { existingBookingTaskId: input.existingBookingTaskId } : {}),
     },
     ctx,

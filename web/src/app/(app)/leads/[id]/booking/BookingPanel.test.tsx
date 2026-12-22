@@ -1,0 +1,64 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({ getLeadSite: vi.fn(), postSlots: vi.fn(), postCheck: vi.fn(), postBooking: vi.fn() }));
+vi.mock("./booking-api", () => api);
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+import { BookingPanel } from "./BookingPanel";
+
+const town = { id: 1, name: "Győr", county: "Győr-Moson-Sopron", district: null, lat: 47, lng: 17, postcodes: ["9021"] };
+const leg = { stop: null, drive: null, gapMinutes: null };
+const slot = {
+  machineId: 1, startsAt: "2027-01-12T09:00:00.000Z", endsAt: "2027-01-12T10:30:00.000Z", feasible: true, flags: [], before: leg, after: leg, dayStops: [],
+  leaveBaseAt: null, homeAt: null, dayDriveMinutes: 0, addedDriveMinutes: 0, cost: 0, reason: "earliest", bundles: [],
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2027-01-10T08:00:00Z") });
+  vi.clearAllMocks();
+  api.getLeadSite.mockResolvedValue({ ok: true, data: { settlement: town, address: null, source: "stated" } });
+  api.postSlots.mockResolvedValue({ ok: true, data: { site: town, kind: "single_machine_demo", minutes: 90, from: "2027-01-11T00:00:00.000Z", machines: [{ id: 1, name: "Gép", base: town }], slots: [slot] } });
+  api.postCheck.mockResolvedValue({ ok: false, status: 500, error: "x" });
+  api.postBooking.mockResolvedValue({ ok: true, data: { success: true, taskId: 9 } });
+});
+afterEach(() => vi.useRealTimers());
+
+describe("BookingPanel", () => {
+  it("sends the stage step together with the booking", async () => {
+    render(<BookingPanel leadId={5} leadOpen eventFor={(kind) => (kind === "job" ? undefined : "demo_booked")} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Foglalás: / }));
+    await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ kind: "single_machine_demo", event: "demo_booked" })));
+  });
+
+  it("says the old visit was missed once its time passes, also while the panel stays open", async () => {
+    render(<BookingPanel leadId={5} leadOpen openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-10T08:05:00Z") }, keep: [] })} />);
+    expect(await screen.findByText(/a mostani helyére kerül/)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(6 * 60_000));
+    expect(screen.getByText(/elmaradtként lezárul/)).toBeTruthy();
+  });
+
+  describe("a job that has a day still ahead", () => {
+    const open = () => render(<BookingPanel leadId={5} leadOpen initialKind="job" openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-11T09:00:00Z") }, keep: [2] })} />);
+    const book = async () => fireEvent.click(await screen.findByRole("button", { name: /^Foglalás: / }));
+    it("names its date and shows no time until one of the two is chosen", async () => {
+      open();
+      expect(await screen.findByText(/január 11\. 10:00|jan\. 11\. 10:00/)).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(screen.queryByRole("button", { name: /^Foglalás: / })).toBeNull();
+      expect(api.postSlots).not.toHaveBeenCalled();
+    });
+    it("moves it", async () => {
+      open();
+      fireEvent.click(await screen.findByRole("button", { name: "Áthelyezem" }));
+      await book();
+      await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ replaceTaskId: 3, keepTaskIds: [2] })));
+    });
+    it("'További alkalom' keeps both", async () => {
+      open();
+      fireEvent.click(await screen.findByRole("button", { name: "További alkalom" }));
+      await book();
+      await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ keepTaskIds: [3, 2] })));
+      expect(api.postBooking.mock.calls[0][0]).not.toHaveProperty("replaceTaskId");
+    });
+  });
+});

@@ -24,7 +24,7 @@ import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/le
 import type { ScriptVariant } from "@/lib/leads/scripts";
 import { callEndsJob, callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
 import type { BookingKind } from "@/lib/booking/priority";
-import { acceptOnWin, bookingFor, END_JOB_CONFIRM, nextMoves, offerLabel, replacedVisit, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
+import { acceptOnWin, bookingEvent, bookingFor, bookingKinds, END_JOB_CONFIRM, nextMoves, offerLabel, openVisits, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
 import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
 import { markLeadInvoicedAction } from "@/app/actions/documents";
 import { buildTimeline } from "@/lib/leads/timeline";
@@ -161,7 +161,6 @@ export function LeadDetailClient({
   const [scheduling, setScheduling] = useState(false);
   const [picking, setPicking] = useState(false);
   const moveLock = useRef(false);
-  const bookedLock = useRef(false);
   const [outcomePending, startOutcome] = useTransition();
   const [assignPending, startAssign] = useTransition();
   const [movePending, startMove] = useTransition();
@@ -218,8 +217,6 @@ export function LeadDetailClient({
     }, 60);
   }
 
-  const runMove = (to: string, event?: string) => run(() => moveLead(lead.id, to, event ? { event } : {}));
-
   /** Run a write of the main block: one at a time, its error or note shown right there. */
   function run(write: () => Promise<{ error: string } | { success: true; warning?: string } | { success: boolean }>) {
     if (moveLock.current) return;
@@ -263,12 +260,12 @@ export function LeadDetailClient({
         // PROPOSAL copy
         if (!deal.draft || !confirm(`Elküldöd az ajánlatot (${offerLabel(deal.draft)}) e-mailben ide: ${email}?`)) return;
         return run(() => sendLeadOfferAction(deal.draft!.id));
-      case "accept": return deal.out ? run(() => acceptLeadOfferAction(deal.out!.id)) : runMove(m.to!, m.event);
+      case "accept": return deal.out ? run(() => acceptLeadOfferAction(deal.out!.id)) : run(() => moveLead(lead.id, m.to!, { event: m.event, acceptQuoteId: null }));
       case "booking": return setBooking({ kind: m.bookingKind ?? "single_machine_demo", event: m.event, to: m.to });
       case "signoff": return router.push(`/leads/${lead.id}/signoff`);
       case "invoiced": return run(() => markLeadInvoicedAction(lead.id));
       case "move":
-        return m.to === "won" ? win() : runMove(m.to!, m.event);
+        return m.to === "won" ? win() : run(() => moveLead(lead.id, m.to!, { event: m.event, ...(m.visitId ? { visitTaskId: m.visitId } : {}) }));
     }
   }
 
@@ -344,7 +341,7 @@ export function LeadDetailClient({
     if (k === "meeting_booked") { setBooking(bookingFor(status)); return; }
     startCall(async () => {
       try {
-        const res = await logLeadCall(lead.id, { ...a, note: callNote.trim() || answerLabel(k), ...(k === "offer_accepted" && deal.out ? { acceptQuoteId: deal.out.id } : {}) });
+        const res = await logLeadCall(lead.id, { ...a, note: callNote.trim() || answerLabel(k), ...(k === "offer_accepted" ? { acceptQuoteId: deal.out?.id ?? null } : {}) });
         if ("error" in res) { setActionError(res.error); return; }
         noteLogged();
         setMode(false);
@@ -371,23 +368,10 @@ export function LeadDetailClient({
   }
 
   function handleBooked(kind: BookingKind, taskId: number) {
-    if (bookedLock.current) return;
-    bookedLock.current = true;
-    try {
-      const b = booking;
-      // Close first so a failed follow-up move shows on the page, not behind the drawer.
-      setBooking(null);
-      // Call mode: the call log (against the meeting the drawer just created) moves the stage itself.
-      if (calling) {
-        const retry = { taskId, note: callNote.trim() || "Időpontot foglaltunk" };
-        logBookedCall(retry.taskId, retry.note);
-      } else if (b?.event && b.to) {
-        if (kind === b.kind) runMove(b.to, b.event);
-        else setActionNote("Lefoglalva; a szakasz nem változott."); // PROPOSAL copy
-      }
-    } finally {
-      bookedLock.current = false;
-    }
+    // The stage moved with the booking; after a call only the call itself is left to log.
+    setBooking(null);
+    if (calling) logBookedCall(taskId, callNote.trim() || "Időpontot foglaltunk");
+    else if (booking?.event && !bookingEvent(booking, kind, false)) setActionNote("Lefoglalva; a szakasz nem változott."); // PROPOSAL copy
   }
 
   function handleDelete() {
@@ -544,8 +528,9 @@ export function LeadDetailClient({
         kind={booking?.kind ?? "single_machine_demo"}
         leadId={lead.id}
         leadOpen={leadOpen}
-        replaceFor={(kind) => replacedVisit(status, kind, deal)}
-        missed={deal.missed}
+        openFor={(kind, now) => openVisits(status, kind, deal, now)}
+        kinds={bookingKinds(booking ?? {}, calling)}
+        eventFor={(kind) => booking ? bookingEvent(booking, kind, calling) : undefined}
         onClose={() => setBooking(null)}
         onBooked={handleBooked}
       />

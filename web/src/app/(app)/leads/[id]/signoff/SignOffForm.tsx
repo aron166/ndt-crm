@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 const fieldClass = "min-h-12 text-lg md:text-lg pointer-coarse:min-h-12"; // tablet signer: bigger touch targets
 const label: React.CSSProperties = { display: "block", fontSize: 16, fontWeight: 600, marginBottom: 6 };
 
-export function SignOffForm({ leadId }: { leadId: number }) {
+export function SignOffForm({ leadId, visitTaskId }: { leadId: number; visitTaskId?: number }) {
   const [signerName, setSignerName] = useState("");
   const [doneScope, setDoneScope] = useState("");
   const [change, setChange] = useState(false);
@@ -96,6 +96,7 @@ export function SignOffForm({ leadId }: { leadId: number }) {
         signature,
         doneScope: doneScope.trim(),
         scopeChange: change && changeText.trim() ? { text: changeText.trim(), newNetHuf: Number(newNet) } : null,
+        ...(visitTaskId ? { visitTaskId } : {}),
       });
       if ("error" in res && res.error) { setError(res.error); return; }
       if ("success" in res && res.success) setDone({ id: res.documentId, number: res.number });

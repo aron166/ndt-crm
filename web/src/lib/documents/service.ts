@@ -132,6 +132,8 @@ export interface SignOffInput {
   signature: string;
   doneScope: string;
   scopeChange?: { text: string; newNetHuf: number } | null;
+  /** The visit the page showed: closed as done with the sign-off. */
+  visitTaskId?: number;
 }
 
 /**
@@ -172,7 +174,7 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
   });
   if (prior) {
     const scopeChanged = (prior.data as { scopeChange?: unknown } | null)?.scopeChange != null;
-    const finished = await finishSignOff(leadId, prior.number, scopeChanged, prior.createdAt, lead.companyId, lead.contact?.personId ?? null, ctx);
+    const finished = await finishSignOff(leadId, prior.number, scopeChanged, prior.createdAt, lead.companyId, lead.contact?.personId ?? null, ctx, input.visitTaskId);
     return "error" in finished ? finished : { success: true, documentId: prior.id, number: prior.number };
   }
   const cf = (lead.customFields ?? {}) as Record<string, unknown>;
@@ -197,7 +199,7 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
   const doc = await insertDocument({ tenantId, leadId, quoteId: null, kind: "completion", data, createdById: ctx.userId });
   audit("lead", leadId, "update", null, { document: doc.number, kind: "completion", scopeChanged: data.scopeChange != null }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
 
-  const finished = await finishSignOff(leadId, doc.number, data.scopeChange != null, now, lead.companyId, lead.contact?.personId ?? null, ctx);
+  const finished = await finishSignOff(leadId, doc.number, data.scopeChange != null, now, lead.companyId, lead.contact?.personId ?? null, ctx, input.visitTaskId);
   return "error" in finished ? finished : { success: true, documentId: doc.id, number: doc.number };
 }
 
@@ -207,7 +209,7 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
  */
 async function finishSignOff(
   leadId: number, number: string, scopeChanged: boolean, signedAt: Date,
-  companyId: number | null, personId: number | null, ctx: LeadCtx,
+  companyId: number | null, personId: number | null, ctx: LeadCtx, visitTaskId?: number,
 ): Promise<Result> {
   const { tenantId } = ctx;
   const due = addWorkdays(new Date(), 1);
@@ -216,7 +218,7 @@ async function finishSignOff(
   });
   if (!alreadyMoved) {
     const moved = await changeLeadStatus(leadId, "ordered", ctx, {
-      event: "work_completed", nextAction: "Számla kiállítása a teljesítésigazolás alapján", nextDue: due,
+      event: "work_completed", nextAction: "Számla kiállítása a teljesítésigazolás alapján", nextDue: due, visitTaskId,
     });
     if ("error" in moved) {
       reportError("documents.signOff.move", new Error(moved.error), { leadId, document: number });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const act = vi.hoisted(() => ({ moveLead: vi.fn(), logLeadCall: vi.fn(), createLeadOfferAction: vi.fn(), setLeadOutcomeAction: vi.fn(), getWinOffer: vi.fn() }));
@@ -17,7 +17,7 @@ import { LeadDetailClient } from "./LeadDetailClient";
 import { CallMode } from "./v2/CallMode";
 import { OfferForm } from "./OfferForm";
 
-const none = { offers: 0, out: null, draft: null, visitBooked: false, visitId: null, demoId: null, missed: [], signed: false, invoiced: false, onSite: true };
+const none = { offers: 0, out: null, draft: null, visitBooked: false, visits: [], demos: [], signed: false, invoiced: false, onSite: true };
 const page = (status: string, deal: object) => {
   const props = {
     lead: {
@@ -47,6 +47,12 @@ describe("the lead page", () => {
     ask.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Kifizette, lezárás" }));
     await waitFor(() => expect(act.setLeadOutcomeAction).toHaveBeenCalledWith(1, "won", null, null));
+  });
+
+  it("'Demó megvolt' names the demo it closes and sends its id", async () => {
+    page("demo_booked", { demos: [{ id: 44, at: Date.now() + 8 * 86_400_000 }, { id: 43, at: Date.now() - 86_400_000 }] });
+    fireEvent.click(screen.getByRole("button", { name: /^Demó megvolt.*\d/ }));
+    await waitFor(() => expect(act.moveLead).toHaveBeenCalledWith(1, "demo_done", { event: "demo_delivered", visitTaskId: 43 }));
   });
 
   it("a move that was saved with a problem says so", async () => {
@@ -122,6 +128,17 @@ describe("what ends or closes a lead asks first", () => {
     await waitFor(() => expect(act.setLeadOutcomeAction).toHaveBeenLastCalledWith(1, "won", null, null));
   });
 
+  it("'Elfogadta' says when the page showed no offer, from the button and after a call", async () => {
+    page("offer_sent", {});
+    fireEvent.click(screen.getByRole("button", { name: "Elfogadta" }));
+    await waitFor(() => expect(act.moveLead).toHaveBeenCalledWith(1, "ordered", { event: "offer_accepted", acceptQuoteId: null }));
+    cleanup();
+    query.value = "mode=call";
+    page("offer_sent", {});
+    fireEvent.click(screen.getByRole("button", { name: "Elfogadta" }));
+    await waitFor(() => expect(act.logLeadCall).toHaveBeenCalledWith(1, expect.objectContaining({ outcome: "offer_accepted", acceptQuoteId: null })));
+  });
+
   it("'Nyert' on the board names the offer, and closes nothing on cancel", async () => {
     const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
     act.getWinOffer.mockResolvedValue({ stage: "offer_sent", out: OUT });
@@ -187,6 +204,18 @@ describe("the offer form", () => {
     await waitFor(() => expect(act.createLeadOfferAction).toHaveBeenLastCalledWith(1, expect.objectContaining({ companyId: 31 })));
     fireEvent.change(ui.getByLabelText(/Cég neve/), { target: { value: "Másik Kft." } });
     expect(ui.queryByRole("button", { name: /új cég/ })).toBeNull();
+  });
+  it("the company buttons wait for a full form, like the submit button", async () => {
+    act.createLeadOfferAction.mockResolvedValue({ matches: [{ id: 31, name: "Minta Kft.", city: "Győr" }] });
+    const { container } = render(<OfferForm leadId={1} offerType="service" needsCompany onDone={() => {}} onCancel={() => {}} />);
+    const ui = within(container);
+    fireEvent.change(ui.getByLabelText(/Nettó ár/), { target: { value: "480000" } });
+    fireEvent.change(ui.getByLabelText(/Cég neve/), { target: { value: "Minta Kft." } });
+    fireEvent.click(ui.getByRole("button", { name: "Ajánlat elkészítése" }));
+    const picks = [await ui.findByRole("button", { name: /Győr/ }), ui.getByRole("button", { name: /új cég/ })] as HTMLButtonElement[];
+    await waitFor(() => expect(picks.map((b) => b.disabled)).toEqual([false, false]));
+    fireEvent.change(ui.getByLabelText(/Nettó ár/), { target: { value: "" } });
+    expect(picks.map((b) => b.disabled)).toEqual([true, true]);
   });
   it("asks for the company when the lead has none", () => {
     const { container } = render(<OfferForm leadId={1} offerType="service" needsCompany onDone={() => {}} onCancel={() => {}} />);
