@@ -4,6 +4,9 @@ import { reportError } from "@/lib/report-error";
 import { audit } from "@/lib/audit";
 import { serializeDates } from "@/lib/serialize";
 import { json, leadApiCtx, parseLeadId, readJson, leadPatchSchema, LEAD_API_SELECT } from "@/lib/leads/api";
+import { asActor } from "@/lib/leads/actor-stamp";
+import { matchLostReason } from "@/lib/leads/lifecycle";
+import { proposeLost } from "@/lib/leads/proposals";
 import { changeLeadStatus, setLeadOutcome, assignLead, setLeadQualification } from "@/lib/leads/service";
 
 type Params = { params: Promise<{ id: string }> };
@@ -50,10 +53,12 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!parsed.success) return json({ error: "Validation failed", details: parsed.error.flatten() }, 400);
   const body = parsed.data;
 
-  const exists = await db.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { customFields: true } });
+  const exists = await db.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { outcome: true } });
   if (!exists) return json({ error: "Not found" }, 404);
 
   let warning: string | undefined;
+  // An app may only ask to close an open lead (proposals.ts). Asked again the same day it is the same question.
+  const asks = exists.outcome === "open" && (body.status === "lost" || body.outcome === "lost");
   try {
     // Order matters: assign + custom fields first (cheap), then status, then
     // outcome (won runs the deal conversion — last, so a bad status 400s first).
@@ -62,12 +67,18 @@ export async function PATCH(request: Request, { params }: Params) {
       if ("error" in r) return json({ error: r.error }, 400);
     }
     if (body.custom_fields) {
-      const before = (exists.customFields ?? {}) as Record<string, unknown>;
-      const merged: Record<string, unknown> = { ...before };
-      for (const [k, v] of Object.entries(body.custom_fields)) {
-        if (v === null) delete merged[k]; else merged[k] = v;
-      }
-      await db.lead.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { customFields: merged as Prisma.InputJsonValue } });
+      const patch = body.custom_fields;
+      // Read again under the lock: the Explee sync writes here too, and neither may lose the other's part.
+      const { before, merged } = await asActor({ userId: null, agentId: ctx.actorAgentId }, async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${id} AND "tenant_id" = ${ctx.tenantId} FOR UPDATE`;
+        const before = ((await tx.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { customFields: true } }))?.customFields ?? {}) as Record<string, unknown>;
+        const merged: Record<string, unknown> = { ...before };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) delete merged[k]; else merged[k] = v;
+        }
+        await tx.lead.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { customFields: merged as Prisma.InputJsonValue } });
+        return { before, merged };
+      });
       audit("lead", id, "update", { customFields: before }, { customFields: merged },
         { tenantId: ctx.tenantId, actor: "agent", actorAgentId: ctx.actorAgentId });
     }
@@ -75,7 +86,14 @@ export async function PATCH(request: Request, { params }: Params) {
       const r = await setLeadQualification(id, body.qualification, ctx);
       if ("error" in r) return json({ error: r.error }, 400);
     }
-    if (body.status !== undefined) {
+    if (asks) {
+      await proposeLost({
+        tenantId: ctx.tenantId, leadId: id, reason: body.lost_code ?? matchLostReason(body.lost_reason) ?? "other",
+        by: ctx.actorAgentId ?? "app", signalId: `api~${new Date().toISOString().slice(0, 10)}`,
+        note: body.lost_note ?? (matchLostReason(body.lost_reason) ? null : body.lost_reason),
+      });
+    }
+    if (body.status !== undefined && !(asks && body.status === "lost")) {
       const r = await changeLeadStatus(id, body.status, ctx, {
         event: body.event, nextAction: body.next_action, nextDue: body.next_due, offerType: body.offer_type,
         lostReason: body.lost_code, lostNote: body.lost_note, recallReason: body.recall_reason, recallDate: body.recall_date,
@@ -83,7 +101,7 @@ export async function PATCH(request: Request, { params }: Params) {
       if ("error" in r) return json({ error: r.error }, 400);
       warning = r.warning;
     }
-    if (body.outcome !== undefined) {
+    if (body.outcome !== undefined && !(asks && body.outcome === "lost")) {
       const r = await setLeadOutcome(id, body.outcome, ctx, body.lost_reason);
       if ("error" in r) return json({ error: r.error }, 400);
       warning = r.warning ?? warning;
@@ -94,5 +112,5 @@ export async function PATCH(request: Request, { params }: Params) {
   }
 
   const lead = await db.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: LEAD_API_SELECT });
-  return json({ ok: true, lead: serializeDates(lead), ...(warning ? { warning } : {}) });
+  return json({ ok: true, lead: serializeDates(lead), ...(asks ? { proposed: "lost" } : {}), ...(warning ? { warning } : {}) });
 }

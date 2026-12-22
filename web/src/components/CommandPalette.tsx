@@ -194,7 +194,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     className="w-full text-left flex items-center gap-3 px-4 py-2.5 transition-colors"
                     style={{
                       background: isActive ? "var(--ui-hover)" : "transparent",
-                      borderLeft: isActive ? "2px solid var(--ui-accent)" : "2px solid transparent",
+                      borderLeft: isActive ? "2px solid var(--ui-mark)" : "2px solid transparent",
                     }}
                   >
                     {iconFor(item.kind)}

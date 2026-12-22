@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { asActor, SYSTEM } from "./actor-stamp";
+import { withdrawProposals } from "./proposals";
 import { audit } from "@/lib/audit";
 import { resolveDemoHost } from "@/lib/booking/queries";
 import { atBudapest, budapestParts } from "./lifecycle";
@@ -88,7 +90,10 @@ export async function scheduleCallback(
     where: { tenantId, leadId, type: "call", status: { in: OPEN }, setMembership: { has: LIFECYCLE_TASK_TAG } }, // calls only: an offer or an invoice is still owed
     data: { status: "cancelled" },
   });
-  await db.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: "Ütemezett hívás", nextDue: due } });
+  await asActor(scheduledById != null ? { userId: scheduledById } : SYSTEM, async (tx) => {
+    await withdrawProposals(tx, tenantId, leadId); // they agreed a call: an older "close it?" is over
+    await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: "Ütemezett hívás", nextDue: due } });
+  });
 
   const ev = await syncCallbackEvent(tenantId, taskId, fetchImpl, scheduledById);
   return { taskId, warning: "warning" in ev ? ev.warning : null };

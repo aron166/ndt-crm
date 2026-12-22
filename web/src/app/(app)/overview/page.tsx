@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
+import { notHeldContact } from "@/lib/leads/reply-check";
 import Link from "next/link";
 import { formatRelativeTime, contactFreshness } from "@/lib/utils";
 import { NOT_FA } from "@/lib/companies/filters";
@@ -32,7 +33,7 @@ export default async function DashboardPage() {
 
   const { userId } = await getActor(TENANT_ID);
   // The call of a reply that waits for a check is not owed yet.
-  const calls = { AND: [notHeldCall(await heldLeadIds(TENANT_ID))] };
+  const calls = { AND: [notHeldContact(await doNotCallIds(TENANT_ID))] };
   const contentPending = userId == null ? 0 : await countPendingForReviewer(TENANT_ID, userId);
 
   const [
@@ -163,7 +164,7 @@ export default async function DashboardPage() {
             <div className={k.empty}>Nincs esedékes feladat</div>
           ) : (
             <div>
-              {[...overdueTasks.map((t) => ({ t, color: "var(--ui-danger)" })), ...todayTasks.map((t) => ({ t, color: "var(--ui-accent)" }))].map(({ t, color }) => (
+              {[...overdueTasks.map((t) => ({ t, color: "var(--ui-danger)" })), ...todayTasks.map((t) => ({ t, color: "var(--ui-mark)" }))].map(({ t, color }) => (
                 <Link key={t.id} href={`/tasks/${t.id}`} className={h.line}>
                   <span className={h.lineMain}>
                     <span className={h.dot} style={{ background: color }} />

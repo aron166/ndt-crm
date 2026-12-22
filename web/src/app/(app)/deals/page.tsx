@@ -88,6 +88,7 @@ export default async function DealsPage({
   return (
     <div className="mount">
       <PageHeader
+        tab
         title="Munkák"
         eyebrow={
           <>

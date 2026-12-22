@@ -238,7 +238,7 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
               onDrop={handleDrop}
               style={{
                 opacity: dragIndex === i ? 0.4 : 1,
-                borderTop: `2px solid ${showIndicator ? "var(--ui-accent)" : "transparent"}`,
+                borderTop: `2px solid ${showIndicator ? "var(--ui-mark)" : "transparent"}`,
                 borderRadius: 2,
                 transition: "opacity .15s",
               }}

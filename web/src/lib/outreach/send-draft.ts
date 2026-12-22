@@ -1,3 +1,4 @@
+import { findDoNotCallCompanies } from "@/lib/leads/do-not-call";
 import "server-only";
 import type { EmailDraft } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -31,6 +32,8 @@ export async function prepareDraftSend(tenantId: number, row: EmailDraft, via: "
   if (!gate.ok) return { ok: false, error: gate.error };
   const blocked = await campaignSendBlock(tenantId, row.campaign, via);
   if (blocked) return { ok: false, error: blocked };
+  // By hand too: a click on an old draft must not reach somebody who just said no.
+  if ((await findDoNotCallCompanies(tenantId)).has(row.companyId)) return { ok: false, error: "A cég leadje döntésre vár (nem kéri, vagy a válasza ellenőrizetlen): előbb azt döntsd el" }; // PROPOSAL copy
 
   // The consent/unsubscribe line is not optional. Without this guard a tenant
   // who never opened the settings panel cold-emails with no opt-out at all -

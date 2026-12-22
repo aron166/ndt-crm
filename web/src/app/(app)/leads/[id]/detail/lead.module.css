@@ -1,9 +1,7 @@
 /* Shared by the next-step strip, the call pad and the open-task list. Astryx tokens only. */
 .muted { color: var(--ui-text-muted); font-size: 14px; }
 
-.strip { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: var(--ui-radius-control); border-inline-start: 6px solid var(--ui-border-strong); background: var(--ui-surface-muted); }
-.strip[data-u="overdue"] { border-inline-start-color: var(--ui-danger); }
-.strip[data-u="today"] { border-inline-start-color: var(--ui-warning); }
+.strip { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: var(--ui-radius-control); background: var(--ui-surface-muted); }
 .k { font-size: 13px; color: var(--ui-text-muted); }
 .v { font-size: 20px; line-height: 1.25; font-weight: 600; color: var(--ui-text); overflow-wrap: anywhere; }
 .due { font-size: 14px; color: var(--ui-text-muted); }
@@ -15,11 +13,11 @@
 @media (max-width: 639px) { .pad { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pad button {
   font: inherit; font-size: 16px; font-weight: 600; min-height: 56px; padding: 8px 12px; cursor: pointer; color: var(--ui-text);
-  background: var(--ui-surface); border: 1px solid var(--ui-control-border); border-radius: var(--ui-radius-control);
+  background: var(--ui-surface); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control);
   transition: background-color var(--ui-dur-fast) ease-out;
 }
 .pad button:hover:not(:disabled) { background: var(--ui-surface-muted); }
-.pad button[aria-expanded="true"] { background: var(--ui-accent-surface); border-color: var(--ui-accent); }
+.pad button[aria-expanded="true"] { background: var(--ui-text); border-color: var(--ui-text); color: var(--ui-surface); }
 .pad button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .pad button:disabled { cursor: not-allowed; color: var(--ui-text-muted); }
 @media (prefers-reduced-motion: reduce) { .pad button { transition: none; } }

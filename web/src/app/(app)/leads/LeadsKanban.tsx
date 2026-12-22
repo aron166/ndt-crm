@@ -2,7 +2,8 @@
 
 import { writeCallNote } from "@/lib/leads/call-note";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { boardParams } from "./view";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Building2, Phone, Clock, CalendarClock, Trash2, PhoneCall } from "lucide-react";
@@ -90,6 +91,7 @@ function LeadCard({
   dragging: boolean;
 }) {
   const router = useRouter();
+  const href = `/leads/${lead.id}?${boardParams(useSearchParams())}`;
   const personName = personNameOf(lead);
   const phone = phoneOf(lead);
   const days = daysSince(lead.lastContactAt);
@@ -101,14 +103,14 @@ function LeadCard({
       draggable
       onDragStart={() => onDragStart(lead.id)}
       onDragEnd={onDragEnd}
-      onClick={() => router.push(`/leads/${lead.id}`)}
+      onClick={() => router.push(href)}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(`/leads/${lead.id}`); }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(href); }
       }}
-      className={cn("relative select-none", dragging && "opacity-40 cursor-grabbing")}
+      className={cn("group relative select-none", dragging && "opacity-40 cursor-grabbing")}
       style={{
         background: "var(--ui-surface)", borderRadius: "var(--ui-radius-surface)",
         border: `1px solid ${cbTone === "overdue" ? "var(--ui-danger-text)" : "var(--ui-border)"}`,
@@ -134,7 +136,7 @@ function LeadCard({
         aria-label="Lead-kártya törlése"
         draggable={false}
         onClick={(e) => { e.stopPropagation(); onDelete(lead.id); }}
-        className="absolute top-1 right-1 !size-6 bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] hover:text-[var(--ui-danger-text)]"
+        className="absolute top-1 right-1 !size-6 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] hover:text-[var(--ui-danger-text)]"
       >
         <Trash2 style={{ width: 12, height: 12 }} />
       </Button>
@@ -183,7 +185,7 @@ function LeadCard({
 
       {/* Person (headline) */}
       <Link
-        href={`/leads/${lead.id}`}
+        href={href}
         onClick={stop}
         style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, color: "var(--ui-text)", display: "block", marginBottom: 3, paddingRight: 24 }}
         onMouseOver={(e) => (e.currentTarget.style.color = "var(--ui-text-link)")}
@@ -409,7 +411,6 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
             key={status.key}
             className="kcol mount"
             style={{
-              // Stage colour is user data: only the header dot carries it (taste rule, 2026-11-10).
               background: isHover ? "var(--ui-hover)" : "var(--ui-surface-muted)",
               border: `1px solid ${isHover ? "var(--ui-border-strong)" : "var(--ui-border)"}`,
               transition: "border-color .15s, background .15s",
@@ -419,7 +420,6 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
             onDrop={() => handleDrop(status.key)}
           >
             <div className="kcol-head">
-              <span className="kcol-dot" style={{ background: status.color }} />
               <span className="kcol-title">{status.label}</span>
               {status.isCommitment && (
                 <span
@@ -438,16 +438,13 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
               </span>
             </div>
 
-            {status.description && (
+            {status.description && !isPlaceholderText(status.description) && (
               <details>
                 <summary style={{ fontSize: 12, color: "var(--ui-text-muted)", cursor: "pointer", padding: "0 10px 6px", listStyle: "none" }}>
                   Mit csinálunk itt?
                 </summary>
                 <div style={{ fontSize: 12, color: "var(--ui-text)", whiteSpace: "pre-wrap", padding: "0 10px 8px", lineHeight: 1.5 }}>
                   {displayScriptText(status.description)}
-                  {isPlaceholderText(status.description) && (
-                    <> <Link href="/leads/setup" style={{ color: "var(--ui-text-link)" }}>Beállítás</Link></>
-                  )}
                 </div>
               </details>
             )}

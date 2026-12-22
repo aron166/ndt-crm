@@ -12,6 +12,8 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn() }));
+// Who must not be mailed has its own real-database test (scheduled-send.integration).
+vi.mock("@/lib/leads/do-not-call", () => ({ findDoNotCallCompanies: async () => new Set() }));
 vi.mock("@/lib/db", () => ({
   db: {
     emailDraft: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn(), count: vi.fn() },

@@ -47,6 +47,7 @@ model Tenant {
   leadStatusTransitions  LeadStatusTransition[]
   leadStatusHistory      LeadStatusHistory[]
   leadDocuments          LeadDocument[]
+  leadProposals          LeadProposal[]
   automationRules        AutomationRule[]
   automationFirings      AutomationFiring[]
   automationEmailSends   AutomationEmailSend[]
@@ -308,6 +309,7 @@ model User {
   leadDocumentsCreated   LeadDocument[]          @relation("LeadDocumentCreator")
   campaignsOwned         Campaign[]              @relation("CampaignOwner")
   campaignsApproved      Campaign[]              @relation("CampaignApprover")
+  leadProposalsDecided   LeadProposal[]
 
   @@map("users")
 }
@@ -395,6 +397,7 @@ model Lead {
   documents     LeadDocument[]
 
   campaignMembers CampaignMember[]
+  proposals       LeadProposal[]
 
   @@unique([tenantId, threadKey])
   @@index([tenantId, nextDue])
@@ -1200,18 +1203,18 @@ model EnrichmentProposal {
 // strings (codebase convention — no Prisma enums), validated by Zod / the UI.
 
 model Campaign {
-  id             Int       @id @default(autoincrement())
-  tenantId       Int       @map("tenant_id")
-  name           String
-  slug           String // stable handle; auto-created on first content POST
-  project        String? // e.g. "birdsview"
-  description    String?
-  isArchived     Boolean   @default(false) @map("is_archived")
+  id                  Int       @id @default(autoincrement())
+  tenantId            Int       @map("tenant_id")
+  name                String
+  slug                String // stable handle; auto-created on first content POST
+  project             String? // e.g. "birdsview"
+  description         String?
+  isArchived          Boolean   @default(false) @map("is_archived")
   // Feature E2: the target AUDIENCE = a saved company view (segment). Resolved
   // live (no membership snapshot) so the audience tracks the underlying data.
   // This is ALSO the outreach target list: /api/outreach/targets restricts to
   // it when the campaign whose `slug` equals the outreach key sets one.
-  audienceViewId Int?      @map("audience_view_id")
+  audienceViewId      Int?      @map("audience_view_id")
   // Outreach defaults (2026-09-20). `slug` IS the outreach campaign key stored
   // in email_drafts.campaign / leads.campaign / interactions.campaign, so one
   // campaign row now names both the content queue and the cold-email batch.
@@ -1219,27 +1222,27 @@ model Campaign {
   // which is what lets a human pick a wave and a sender BEFORE any draft row
   // exists. Both nullable: a legacy outreach key with no campaign row keeps
   // behaving exactly as it did.
-  senderUserId   Int?      @map("sender_user_id")
-  currentWave    Int?      @map("current_wave")
+  senderUserId        Int?      @map("sender_user_id")
+  currentWave         Int?      @map("current_wave")
   // v2 campaigns (slice 1, 2026-11-11, docs/proposals/2026-11-11-prospects-and-campaigns.md v2.4).
   // kind NULL = a pre-v2 marketing row. Only Áron's session moves status to running (lib/campaigns).
-  kind           String? // content | ad | organic | cold_call | cold_email | sequence
-  status         String    @default("draft") // draft | running | paused | stopped | done
-  dailyCap       Int       @default(15) @map("daily_cap")
-  ownerUserId    Int?      @map("owner_user_id")
-  startsOn       DateTime? @map("starts_on") @db.Date
-  endsOn         DateTime? @map("ends_on") @db.Date
-  brief          Json? // the human-approved spec: { audience, offer, angle, notes }
-  briefProposal  Json?     @map("brief_proposal") // what an agent proposed; never written over `brief`
-  audience       Json? // recipe: { kind: "import" | "segment" | "lead_filter", ... }
-  approvedById   Int?      @map("approved_by_id")
-  approvedAt     DateTime? @map("approved_at")
-  approvedHash   String?   @map("approved_hash")
+  kind                String? // content | ad | organic | cold_call | cold_email | sequence
+  status              String    @default("draft") // draft | running | paused | stopped | done
+  dailyCap            Int       @default(15) @map("daily_cap")
+  ownerUserId         Int?      @map("owner_user_id")
+  startsOn            DateTime? @map("starts_on") @db.Date
+  endsOn              DateTime? @map("ends_on") @db.Date
+  brief               Json? // the human-approved spec: { audience, offer, angle, notes }
+  briefProposal       Json?     @map("brief_proposal") // what an agent proposed; never written over `brief`
+  audience            Json? // recipe: { kind: "import" | "segment" | "lead_filter", ... }
+  approvedById        Int?      @map("approved_by_id")
+  approvedAt          DateTime? @map("approved_at")
+  approvedHash        String?   @map("approved_hash")
   /// Promoted leads may fire send_email / webhook_out automations only when true (Vanda #188-8). Áron sets it; part of the approval hash.
-  outboundAutomations Boolean @default(false) @map("outbound_automations")
+  outboundAutomations Boolean   @default(false) @map("outbound_automations")
   /// The cron sender (/api/cron/campaign-send) may send this campaign's approved drafts. Áron turns it on; not in the approval hash (20261112040000).
-  scheduledSending    Boolean @default(false) @map("scheduled_sending")
-  createdAt      DateTime  @default(now()) @map("created_at")
+  scheduledSending    Boolean   @default(false) @map("scheduled_sending")
+  createdAt           DateTime  @default(now()) @map("created_at")
 
   tenant       Tenant           @relation(fields: [tenantId], references: [id])
   contentItems ContentItem[]
@@ -1311,11 +1314,11 @@ model CampaignMember {
   createdAt      DateTime  @default(now()) @map("created_at")
   stateChangedAt DateTime  @default(now()) @map("state_changed_at")
 
-  tenant   Tenant   @relation(fields: [tenantId], references: [id])
-  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  company  Company  @relation(fields: [companyId], references: [id])
-  person   Person?  @relation(fields: [personId], references: [id], onDelete: SetNull)
-  lead     Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  tenant   Tenant          @relation(fields: [tenantId], references: [id])
+  campaign Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  company  Company         @relation(fields: [companyId], references: [id])
+  person   Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
+  lead     Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
   events   CampaignEvent[]
 
   @@unique([campaignId, companyId])
@@ -1616,15 +1619,15 @@ model EmailDraft {
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
-  tenant          Tenant          @relation(fields: [tenantId], references: [id])
-  sender          User?           @relation("DraftSender", fields: [senderUserId], references: [id], onDelete: SetNull)
+  tenant          Tenant               @relation(fields: [tenantId], references: [id])
+  sender          User?                @relation("DraftSender", fields: [senderUserId], references: [id], onDelete: SetNull)
   // Restrict, not Cascade: a sent draft records an email that left the building.
-  company         Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  person          Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
-  createdBy       User?           @relation("DraftCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  company         Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  person          Person?              @relation(fields: [personId], references: [id], onDelete: SetNull)
+  createdBy       User?                @relation("DraftCreator", fields: [createdById], references: [id], onDelete: SetNull)
   providerEvents  EmailProviderEvent[]
   // SetNull: losing the template version must never delete the record of an email that left.
-  templateVersion ContentVersion? @relation("DraftTemplate", fields: [templateVersionId], references: [id], onDelete: SetNull)
+  templateVersion ContentVersion?      @relation("DraftTemplate", fields: [templateVersionId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, companyId, campaign, step])
   @@index([tenantId, campaign, status])
@@ -1814,4 +1817,49 @@ model DealStageProposal {
   @@index([tenantId, status, createdAt])
   @@index([tenantId, dealId])
   @@map("deal_stage_proposals")
+}
+
+/// Everything that happens to a lead, append-only. Written by database triggers (migration 20261222200000), never by the app.
+/// No relations on purpose: the history outlives a deleted lead. Holds no personal or free text.
+model LeadEvent {
+  id           Int      @id @default(autoincrement())
+  tenantId     Int      @map("tenant_id")
+  leadId       Int      @map("lead_id")
+  kind         String // created | changed | deleted | stage | touch | offer | document | visit
+  refTable     String   @map("ref_table")
+  refId        Int      @map("ref_id")
+  changes      Json     @default("{}")
+  actorUserId  Int?     @map("actor_user_id")
+  actorAgentId String?  @map("actor_agent_id")
+  at           DateTime
+  recordedAt   DateTime @default(now()) @map("recorded_at")
+  backfilled   Boolean  @default(false)
+
+  @@index([tenantId, leadId, at])
+  @@index([tenantId, kind, at])
+  @@map("lead_events")
+}
+
+/// An integration proposes a stage for a lead, a CRM user decides. No sync ever closes a lead by itself.
+model LeadProposal {
+  id          Int       @id @default(autoincrement())
+  tenantId    Int       @map("tenant_id")
+  leadId      Int       @map("lead_id")
+  toStatus    String    @map("to_status")
+  reason      String // a lost-reason key
+  proposedBy  String    @map("proposed_by")
+  externalId  String    @map("external_id")
+  note        String? // why, in the caller's words
+  status      String    @default("pending") // pending | accepted | rejected | superseded
+  decidedById Int?      @map("decided_by_id")
+  decidedAt   DateTime? @map("decided_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  lead      Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  decidedBy User?  @relation(fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, leadId, proposedBy, externalId], map: "lead_proposals_external_id_key")
+  @@index([tenantId, leadId, status])
+  @@map("lead_proposals")
 }

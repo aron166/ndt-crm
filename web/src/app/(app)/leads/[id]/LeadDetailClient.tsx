@@ -3,15 +3,16 @@
 import { useCallNote } from "./useCallNote";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Maximize2, X } from "lucide-react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { boardHref } from "../view";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Button as AButton } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useDeferredCall, DEFER_MS } from "./v2/useDeferredCall";
-import { DEFAULT_TRANSITIONS } from "@/lib/leads/lifecycle";
+import { DEFAULT_TRANSITIONS, offerTypeOf } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
 import { getWinOffer, moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
 import { LeadEditModal } from "./LeadEditModal";
@@ -39,11 +40,15 @@ import { Fold } from "./v2/Fold";
 import { Timeline } from "./v2/Timeline";
 import { Details, sourceRows, type Fact } from "./v2/Details";
 import { CallMode, type CallAnswer } from "./v2/CallMode";
+import { CallGuidePanel } from "./v2/CallGuidePanel";
+import { callGuide } from "@/lib/leads/call-guide";
+import { sourceLabel } from "../table/rows";
 import { Asked } from "./v2/Asked";
 import { BookingDrawer } from "./v2/BookingDrawer";
 import s from "./v2/lead2.module.css";
 import { TIER_LABEL, isTier } from "@/lib/leads/tier";
 import { isMachineSale } from "@/lib/leads/machine-sales";
+import { contradicts, KIND_LABEL, kindOf, kindTargets } from "@/lib/leads/kinds";
 
 export interface Interaction {
   id: number;
@@ -109,8 +114,13 @@ function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () 
 
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check,
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller, edits,
 }: {
+  edits?: { id: number; at: string | Date; changes: unknown; actorUserId: number | null; actorAgentId: string | null }[];
+  /** Who is signed in: the script introduces them. */
+  caller?: string | null;
+  /** Set when the lead is open beside the table: where the table is without it. */
+  closeHref?: string;
   lead: Lead;
   firstContactMin: number | null;
   interactions: Interaction[];
@@ -179,17 +189,17 @@ export function LeadDetailClient({
   const email = lead.contact?.email ?? person?.email ?? (cf.contact_email as string | undefined) ?? null;
   const phone = lead.contact?.phone ?? person?.phone ?? (cf.contact_phone as string | undefined) ?? null;
   const displayName = lead.company?.name ?? contactName ?? lead.subject ?? "Névtelen";
-  const stageLabel = statuses.find((x) => x.key === status)?.label ?? status;
+  const kind = kindOf({ status, outcome: lead.outcome, workDone: deal.signed, offerOut: deal.out != null });
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
 
   const stageLabels = Object.fromEntries(statuses.map((x) => [x.key, x.label]));
-  const timeline = buildTimeline({ interactions, auditEntries, statusHistory, tasks: datedTasks, offers, documents, lead, stageLabels });
+  const timeline = buildTimeline({ edits, users, interactions, auditEntries, statusHistory, tasks: datedTasks, offers, documents, lead, stageLabels });
   const autoPct: Record<string, number> = {};
   for (const r of interactions) if (r.leadId === lead.id && isAutoOutcome(r)) autoPct[`i-${r.id}`] = Math.round((r.autoConfidence ?? 0) * 100);
 
   const moves = nextMoves(closed ? "won" : status, { ...deal, hasPhone: !!phone, hasEmail: !!email });
   // Every stage the rules allow from here, except "offer_sent": only sending the offer leads there; the dialog collects a reason where one is needed.
-  const stageTargets = [...new Set(DEFAULT_TRANSITIONS.filter((x) => x.from === status && x.to !== status && x.to !== "offer_sent").map((x) => x.to))];
+  const stageTargets = kindTargets(kind, [...new Set(DEFAULT_TRANSITIONS.filter((x) => x.from === status && x.to !== status && x.to !== "offer_sent").map((x) => x.to))]);
   // A form slug ("service_concrete") is already a label in the key facts; only free text belongs here.
   const rawSubject = lead.serviceInterest || lead.subject;
   const subject = rawSubject && !/^[a-z0-9]+(_[a-z0-9]+)+$/.test(rawSubject) ? rawSubject : null;
@@ -382,7 +392,7 @@ export function LeadDetailClient({
     startDelete(async () => {
       const res = await deleteLead(lead.id);
       if (res?.error) { alert(res.error); return; }
-      router.push("/leads");
+      router.push(back.href);
     });
   }
 
@@ -412,12 +422,23 @@ export function LeadDetailClient({
 
   const from = params.get("from");
   // PROPOSAL copy
-  const back = from === "drive" ? { href: "/drive", label: "Vissza a hívólistához" }
-    : from === "ma" ? { href: "/", label: "Vissza a mai listához" } : { href: "/leads", label: "Vissza a leadekhez" };
+  const back = closeHref ? { href: closeHref, label: "Bezárás" }
+    : from === "drive" ? { href: "/drive", label: "Vissza a hívólistához" }
+    : from === "ma" ? { href: "/", label: "Vissza a mai listához" }
+    : { href: from === "board" ? boardHref(params) : "/leads", label: "Vissza a leadekhez" };
 
   return (
-    <div className={s.page}>
-      <Link href={back.href} className={s.back}><ArrowLeft size={14} aria-hidden />{back.label}</Link>
+    <div className={s.page} data-panel={closeHref ? "" : undefined}>
+      {closeHref ? (
+        <div className={s.panelBar}>
+          {/* PROPOSAL copy */}
+          <Link href={`/leads/${lead.id}`} className={s.back}><Maximize2 size={14} aria-hidden />Teljes oldal</Link>
+          <Link href={closeHref} scroll={false} className={s.back}><X size={16} aria-hidden />Bezárás</Link>
+        </div>
+      ) : <Link href={back.href} className={s.back}><ArrowLeft size={14} aria-hidden />{back.label}</Link>}
+
+      {/* PROPOSAL copy */}
+      {contradicts({ status, outcome: lead.outcome }) && <p className={s.error} role="note">Az eredmény és a szakasz mást mond. Állítsd be a helyes szakaszt.</p>}
 
       {check}
 
@@ -432,7 +453,7 @@ export function LeadDetailClient({
           town={lead.company?.city ?? null}
           phone={phone}
           email={email}
-          stageLabel={stageLabel}
+          kind={kind}
           canMove={!closed && stageTargets.length > 0}
           onStage={() => setPicking(true)}
           canClose={status !== "lost" && !closed}
@@ -448,7 +469,13 @@ export function LeadDetailClient({
         {actionError && <p className={s.error} role="alert">{actionError}</p>}
         {actionNote && <p className={s.note} role="status">{actionNote}</p>}
         {calling && !closed ? (
-          <CallMode stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
+          <CallMode
+            guide={<CallGuidePanel leadId={lead.id} answers={qualification} known={questions.map((q) => q.slug)} guide={callGuide({
+              kind, offerType: offerTypeOf(lead), source: sourceLabel(lead.source, lead.sourceApp), caller: caller ?? null,
+              spoke: interactions.some((i) => i.leadId === lead.id && i.type === "call" && i.outcome && i.outcome !== "no_answer" && i.outcome !== "wrong_number"),
+              offer: deal.out ? offerLabel(deal.out) : null,
+            })} />}
+            stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
         ) : offering && !closed ? (
           <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} needsCompany={lead.companyId == null} onCancel={() => setOffering(false)} onDone={() => { setOffering(false); router.refresh(); }} />
         ) : (
@@ -463,7 +490,7 @@ export function LeadDetailClient({
       </section>
 
       <Fold title="Ajánlatok és dokumentumok" count={offers.length + documents.length}>{offersPanel}</Fold>
-      <Fold title="Történet" count={timeline.length}>
+      <Fold title="Történet" count={timeline.length} open={closeHref != null}>
         <Timeline items={timeline} phone={phone} autoPct={autoPct} onCorrect={closed ? undefined : setCorrecting} />
       </Fold>
       <Details
@@ -507,9 +534,9 @@ export function LeadDetailClient({
             <DialogTitle>{/* PROPOSAL copy */}Szakasz váltása</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-2">
-            {stageTargets.map((k) => (
-              <Button key={k} type="button" variant="outline" onClick={() => { setPicking(false); setMoveTarget(k); }}>
-                {statuses.find((x) => x.key === k)?.label ?? k}
+            {stageTargets.map((t) => (
+              <Button key={t.kind} type="button" variant="outline" onClick={() => { setPicking(false); setMoveTarget(t.stage); }}>
+                {KIND_LABEL[t.kind]}
               </Button>
             ))}
           </div>
@@ -521,7 +548,7 @@ export function LeadDetailClient({
           leadId={lead.id}
           from={status}
           target={moveTarget}
-          targetLabel={statuses.find((x) => x.key === moveTarget)?.label ?? moveTarget}
+          targetLabel={KIND_LABEL[kindOf({ status: moveTarget })]}
           onClose={() => setMoveTarget(null)}
           onMoved={() => { setMoveTarget(null); router.refresh(); }}
         />

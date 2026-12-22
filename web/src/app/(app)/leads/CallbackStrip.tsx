@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
+import { notHeldContact } from "@/lib/leads/reply-check";
 import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { budapestMidnight } from "@/lib/reports/weekly";
 
@@ -14,6 +16,7 @@ export async function CallbackStrip({ userId }: { userId: number | null }) {
     where: {
       tenantId: TENANT_ID, assignedToId: userId, status: { in: ["created", "in_progress"] },
       setMembership: { has: CALLBACK_TAG }, dueDate: { lt: endOfToday },
+      AND: [notHeldContact(await doNotCallIds(TENANT_ID))],
     },
     orderBy: { dueDate: "asc" }, take: 20,
     select: { id: true, title: true, dueDate: true, leadId: true },

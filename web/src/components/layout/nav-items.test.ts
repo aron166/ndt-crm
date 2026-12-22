@@ -1,16 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { DAILY, MORE, isOn } from "./nav-items";
+import { MORE, ROOMS, isOn, placeOf } from "./nav-items";
 
 describe("menu", () => {
-  it("shows five daily screens and keeps every other old one under Továbbiak", () => {
-    expect(DAILY.map((d) => d.href)).toEqual(["/", "/leads", "/companies", "/quotes", "/tasks"]);
-    expect(MORE.map((d) => d.href).sort()).toEqual([
-      "/analytics", "/deals", "/import", "/invoices", "/marketing", "/overview", "/patchnotes", "/rate-card", "/reports/weekly", "/settings",
+  it("has three rooms and keeps every other screen under Továbbiak", () => {
+    expect(ROOMS.map((r) => r.label)).toEqual(["Ma", "Ügyfelek", "Pénz"]);
+    // Every screen of the old menu is still one or two taps away.
+    expect([...ROOMS.flatMap((r) => r.tabs), ...MORE].map((i) => i.href).sort()).toEqual([
+      "/", "/analytics", "/companies", "/companies/past", "/deals", "/import", "/invoices", "/leads", "/marketing",
+      "/overview", "/patchnotes", "/persons", "/quotes", "/rate-card", "/reports/weekly", "/settings", "/tasks",
     ]);
   });
   it.each([
-    ["/", "Ma"], ["/leads/12", "Leadek"], ["/persons/3", "Ügyfelek"], ["/companies/past", "Ügyfelek"], ["/campaigns/x", "Marketing"], ["/deals/setup", "Munkák"],
-  ])("%s lights up only %s", (path, label) => {
-    expect([...DAILY, ...MORE].filter((i) => isOn(path, i)).map((i) => i.label)).toEqual([label]);
+    ["/", "Ma", "Hívások"], ["/tasks/4", "Ma", "Feladatok"], ["/leads/12", "Ügyfelek", "Leadek"], ["/persons/3", "Ügyfelek", "Személyek"],
+    ["/companies/7", "Ügyfelek", "Cégek"], ["/companies/past", "Ügyfelek", "Régi ügyfelek"], ["/deals/setup", "Pénz", "Munkák"], ["/quotes/2", "Pénz", "Ajánlatok"],
+  ])("%s is in %s, %s", (path, room, tab) => {
+    const p = placeOf(path);
+    expect([p?.room.label, p?.tab.label]).toEqual([room, tab]);
+    expect(MORE.some((m) => isOn(path, m))).toBe(false);
+  });
+  it("a page outside the rooms belongs to no room", () => {
+    expect(placeOf("/settings/issuer")).toBeNull();
+    expect(MORE.filter((m) => isOn("/campaigns/x", m)).map((m) => m.label)).toEqual(["Marketing"]);
   });
 });

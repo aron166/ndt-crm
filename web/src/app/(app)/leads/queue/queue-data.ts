@@ -2,7 +2,7 @@ import { budapestDay, isDayOnly } from "@/lib/day";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { answersFrom } from "@/lib/leads/qualification";
 import { firstPhone } from "@/lib/phone";
 import { fullName } from "@/lib/utils";
@@ -101,21 +101,13 @@ export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELEC
 }
 
 /** Also served as GET /api/leads/queue (app key), which passes the key's tenant and wants only who to call (`callsOnly`). */
-export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT, callsOnly = false): Promise<QueueRow[]> {
-  const held = await heldLeadIds(tenantId);
+export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT, callsOnly = false, stage?: Prisma.LeadWhereInput): Promise<QueueRow[]> {
+  const held = await doNotCallIds(tenantId);
   const leads = await db.lead.findMany({
-    where: { ...queueWhere(assignedToId, tenantId), ...(callsOnly ? { id: { notIn: held } } : {}) },
+    where: { ...queueWhere(assignedToId, tenantId), ...(callsOnly ? { id: { notIn: held } } : {}), ...(stage ? { AND: [stage] } : {}) },
     select: QUEUE_SELECT,
     orderBy: [{ nextDue: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     take: limit,
   });
   return leads.map((l) => (held.includes(l.id) ? { ...toQueueRow(l), held: true } : toQueueRow(l)));
-}
-
-export async function getFooterCounts() {
-  const [recall, lost] = await Promise.all([
-    db.lead.count({ where: { tenantId: TENANT_ID, outcome: "open", convertedDealId: null, status: "recall" } }),
-    db.lead.count({ where: { tenantId: TENANT_ID, outcome: "lost", convertedDealId: null } }),
-  ]);
-  return { recall, lost };
 }

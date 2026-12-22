@@ -1,0 +1,25 @@
+/* What to say on the call: read at arm's length, so the spoken words are the largest text here. */
+.guide { display: flex; flex-direction: column; gap: 14px; }
+.goal { margin: 0; font-size: 14px; color: var(--ui-text); }
+.goal span { margin-right: 6px; color: var(--ui-text-muted); }
+.parts { display: flex; justify-content: space-between; gap: 4px 12px; border-bottom: 1px solid var(--ui-border-strong); }
+.parts button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin-bottom: -1px; padding: 0; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-size: 15px; white-space: nowrap; color: var(--ui-text-muted); cursor: pointer; }
+.parts button[aria-pressed="true"] { border-color: var(--ui-text); color: var(--ui-text); font-weight: 600; }
+.left { min-width: 18px; padding: 0 4px; border-radius: var(--ui-radius-pill); font-size: 12px; line-height: 18px; font-weight: 600; text-align: center; background: var(--ui-surface-muted); color: var(--ui-text); }
+.say { display: flex; flex-direction: column; gap: 8px; }
+.say p, .objections p { margin: 0; font-size: 18px; line-height: 1.45; color: var(--ui-text); }
+.ask { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.q { margin: 0 0 8px; font-size: 17px; line-height: 1.4; font-weight: 600; color: var(--ui-text); }
+.options { display: flex; flex-wrap: wrap; gap: 8px; }
+.options button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); background: var(--ui-surface); font: inherit; font-size: 15px; text-align: left; color: var(--ui-text); cursor: pointer; }
+.options button[aria-pressed="true"] { border-color: var(--ui-text); background: var(--ui-text); color: var(--ui-surface); font-weight: 600; }
+.input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--ui-control-border); border-radius: var(--ui-radius-control); background: var(--ui-surface); font: inherit; font-size: 16px; color: var(--ui-text); }
+.objections details { border-top: 1px solid var(--ui-border); }
+.objections details:first-child { border-top: 0; }
+.objections summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 16px; font-weight: 600; color: var(--ui-text); cursor: pointer; list-style: none; }
+.objections summary::-webkit-details-marker { display: none; }
+.objections summary::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border: solid var(--ui-text-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.objections details[open] summary::after { transform: rotate(225deg); }
+.objections p { padding: 0 0 14px; }
+.guide :is(button, input, summary):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.error { margin: 0; font-size: 14px; color: var(--ui-danger-text); }

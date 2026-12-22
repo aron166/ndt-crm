@@ -132,7 +132,7 @@ function ProposalCard({ proposal, onApplied }: { proposal: Proposal; onApplied: 
               }}>
                 <input type="checkbox" checked={selected.has(key)}
                   onChange={() => setSelected(prev => { const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n; })}
-                  style={{ marginTop: 3, accentColor: "var(--ui-accent)", cursor: "pointer", flexShrink: 0 }}
+                  style={{ marginTop: 3, accentColor: "var(--ui-mark)", cursor: "pointer", flexShrink: 0 }}
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 5, flexWrap: "wrap" }}>

@@ -1,15 +1,15 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { opensAsList } from "./view";
 import { serializeDates } from "@/lib/serialize";
 import { getLeadStatuses, getScriptVariants } from "@/lib/leads/queries";
-import { LeadsKanban } from "./LeadsKanban";
+import type { LeadsKanban } from "./LeadsKanban";
+import { LazyKanban } from "./LazyKanban";
 import { CreateLeadButton } from "./CreateLeadButton";
 import { CallbackStrip } from "./CallbackStrip";
 import { Settings2 } from "lucide-react";
 import { getLeadExtras } from "@/lib/leads/board";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { firstContactByLead } from "@/lib/leads/first-contact-query";
 import { minutesToFirstContact, tierAFlag } from "@/lib/leads/first-contact";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
@@ -17,11 +17,10 @@ import type { LeadStatusDef } from "@/lib/leads/statuses";
 import { TIERS, TIER_LABEL, isTier } from "@/lib/leads/tier";
 import { getActor } from "@/lib/actor";
 import { LeadsHeader } from "./queue/LeadsHeader";
-import { CallQueue } from "./queue/CallQueue";
-import { TripsAside } from "./queue/TripsAside";
-import { groupQueue, getQueueRows, getQueueTotal, getFooterCounts } from "./queue/queue-data";
+import { getQueueTotal } from "./queue/queue-data";
+import { LeadTable } from "./table/LeadTable";
+import { parseQuery } from "./table/rows";
 import { ClosedList, CLOSED_WHERE } from "./closed/ClosedList";
-import qcss from "./queue/queue.module.css";
 
 const TENANT_ID = 1;
 // ponytail: per-column cap (newest first) + "N / total" badge: a kanban has no
@@ -34,11 +33,12 @@ const wonSince = () => new Date(Date.now() - 30 * 86_400_000);
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; page?: string; tier?: string; owner?: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { view, page: rawPage, tier: rawTier, owner: rawOwner } = await searchParams;
+  const params = await searchParams;
+  const { view, page: rawPage, tier: rawTier, owner: rawOwner } = params;
+  if (opensAsList(view)) return <LeadTable tenantId={TENANT_ID} query={parseQuery(params)} />;
   const showConverted = view === "closed" || view === "converted";
-  const isQueue = opensAsList(view, (await headers()).get("user-agent"));
   const sideView = view === "recall" || view === "lost" ? view : null;
   const parsedPage = Number.parseInt(rawPage ?? "1", 10);
   const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
@@ -64,16 +64,16 @@ export default async function LeadsPage({
   // Board main columns and the queue are the same set (open, recall and lost off), so one count serves both tabs
   // and follows the owner filter. Recall leads sit off the main columns and stay out of it.
   const openTotal = ownerParam === "me" && myTotal != null ? myTotal : await getQueueTotal(assignedToId);
-  const queueTotalOther = openTotal;
 
+  const viewHref = (v: string) => `/leads?view=${v}${explicitOwner || rawOwner === "me" ? `&owner=${ownerParam}` : ""}`;
   const header = (
-    props: Pick<React.ComponentProps<typeof LeadsHeader>, "view" | "title" | "help" | "owner" | "actions"> & { queueCount?: number },
-  ) => <LeadsHeader {...props} queueCount={props.queueCount ?? queueTotalOther} openCount={openTotal} ownerHref={ownerHref} closedCount={convertedCount} />;
+    props: Pick<React.ComponentProps<typeof LeadsHeader>, "view" | "title" | "help" | "owner" | "actions" | "filters" | "activeFilters">,
+  ) => <LeadsHeader {...props} openCount={openTotal} ownerHref={ownerHref} viewHref={viewHref} closedCount={convertedCount} />;
   // Owner links keep the view and, on the board, the tier and side filters.
   const ownerHref = (key: string) => {
     const q = new URLSearchParams();
-    q.set("view", isQueue ? "queue" : sideView ?? "board");
-    if (!isQueue && tier) q.set("tier", tier);
+    q.set("view", sideView ?? "board");
+    if (tier) q.set("tier", tier);
     q.set("owner", key);
     return `/leads?${q.toString()}`;
   };
@@ -85,40 +85,6 @@ export default async function LeadsPage({
       <div className="mount">
         {header({ view: "closed", title: "Lezárt leadek" /* PROPOSAL copy */ })}
         <ClosedList page={page} total={convertedCount} />
-      </div>
-    );
-  }
-
-  if (isQueue) {
-    const now = new Date();
-    const [statuses, rows, counts, queueTotal] = await Promise.all([
-      getLeadStatuses(TENANT_ID), getQueueRows(assignedToId, TENANT_ID), getFooterCounts(), openTotal,
-    ]);
-    // Heading counts come from the loaded rows (at most 200, most urgent first), so
-    // past the cap they undercount; the list footer says so.
-    const groups = groupQueue(rows, now);
-    const n = (k: string) => groups.find((g) => g.key === k)?.rows.length ?? 0;
-    const late = n("overdue");
-    const today = n("today");
-    // PROPOSAL copy
-    const due = late + today === 0 ? "Ma nincs esedékes lead." : `${late} késésben, ${today} ma esedékes.`;
-    return (
-      <div className="mount">
-        {header({
-          view: "queue", title: "Leadek", queueCount: queueTotal,
-          help: ownerHelp ?? due,
-          owner: { current: ownerParam, users },
-          actions: <CreateLeadButton />,
-        })}
-        <CallbackStrip userId={actor.userId} />
-        <div className={qcss.split}>
-          <CallQueue
-            groups={groups} statuses={statuses} now={now} recall={counts.recall} lost={counts.lost}
-            owner={ownerParam} ownerName={users.find((u) => String(u.id) === ownerParam)?.name ?? null}
-            total={queueTotal} loaded={rows.length}
-          />
-          <TripsAside now={now} />
-        </div>
       </div>
     );
   }
@@ -192,7 +158,7 @@ export default async function LeadsPage({
   const [extras, firstContacts, held] = await Promise.all([
     getLeadExtras(TENANT_ID, leadRefs),
     firstContactByLead(TENANT_ID, leadRefs),
-    heldLeadIds(TENANT_ID),
+    doNotCallIds(TENANT_ID),
   ]);
   const now = new Date();
 
@@ -261,21 +227,22 @@ export default async function LeadsPage({
         title: "Leadek", // PROPOSAL copy
         help: ownerHelp,
         owner: { current: ownerParam, users },
-        actions: (
-          <div className="flex flex-wrap items-center gap-2">
-            <CreateLeadButton />
+        actions: <CreateLeadButton />,
+        activeFilters: (explicitOwner ? 1 : 0) + (tier ? 1 : 0) + (sideView ? 1 : 0),
+        filters: (
+          <>
             {TierFilter}
             {SideFilter}
             <Link href="/leads/setup" className="btn sm" style={{ gap: 6 }}>
               <Settings2 style={{ width: 13, height: 13 }} />
               Státuszok
             </Link>
-          </div>
+          </>
         ),
       })}
       <CallbackStrip userId={actor.userId} />
 
-      <LeadsKanban
+      <LazyKanban
         statuses={boardStatuses}
         sideView={sideView}
         leads={serializeDates(leadsForClient) as Parameters<typeof LeadsKanban>[0]["leads"]}

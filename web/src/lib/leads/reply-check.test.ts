@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/integrations/google-calendar", () => ({ CALLBACK_TAG: "callback" }));
 
-import { dismissReason, findHeldReplies, notHeldCall, replyText } from "./reply-check";
+import { dismissReason, findHeldReplies, notHeldContact, replyText } from "./reply-check";
 
 describe("findHeldReplies", () => {
   it("keeps every reply that was never hot, also one with an unknown or missing intent", async () => {
@@ -40,4 +40,4 @@ it("the closing reason follows the reply", () => {
   expect([dismissReason("recipient_gone"), dismissReason("email_changed"), dismissReason("question"), dismissReason(null)])
     .toEqual(["invalid_contact", "invalid_contact", "unqualified", "unqualified"]);
 });
-it("no waiting lead: no filter", () => { expect(notHeldCall([])).toEqual({}); });
+it("no waiting lead: no filter", () => { expect(notHeldContact([])).toEqual({}); });

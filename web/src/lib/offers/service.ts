@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { asActor, stampActor } from "@/lib/leads/actor-stamp";
 import { audit } from "@/lib/audit";
 import { reportError } from "@/lib/report-error";
 import { nextQuoteNumber } from "@/lib/quotes/number";
@@ -12,6 +13,8 @@ import {
   type OfferInput, type OfferMeta, type OfferPdfDoc, type OfferLine,
 } from "./offer";
 import { renderOfferPdf } from "./pdf";
+
+const actorOf = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgentId });
 
 // Offers from a lead (raw60 D12/D13/D18). Creating an offer is a draft: it sends
 // nothing and moves no stage. The email to the lead is a separate, manual button
@@ -78,6 +81,7 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
   for (let attempt = 0; ; attempt++) try {
     quoteId = await db.$transaction(async (tx) => {
       let companyId = lead.companyId;
+      await stampActor(tx, actorOf(ctx));
       newCompanyId = null;
       if (companyId == null) {
         companyId = input.companyId ?? (newCompanyId = (await tx.company.create({ data: { tenantId, name: companyName!, accountType: "Lead" }, select: { id: true } })).id);
@@ -192,10 +196,10 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Resu
   }
 
   // Claim the quote before sending: two concurrent clicks cannot both send.
-  const claim = await db.quote.updateMany({
+  const claim = await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({
     where: { id: quoteId, tenantId, status: q.status },
     data: { status: "sending" },
-  });
+  }));
   if (claim.count === 0) return { error: "Az ajánlat küldése már folyamatban van" };
 
   const brand = doc.meta.issuer.brand ?? doc.meta.issuer.legalName ?? "";
@@ -220,10 +224,10 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Resu
   });
   if (!sent.ok) {
     // Release the claim so the button works again.
-    await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status: q.status } });
+    await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status: q.status } }));
     return { error: sent.error };
   }
-  await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status: "sent", sentAt: new Date() } });
+  await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status: "sent", sentAt: new Date() } }));
   audit("quote", quoteId, "update", { status: q.status }, { status: "sent", to }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
 
   // The mail is out: now the lead moves. A refused move never undoes the send.
@@ -249,11 +253,11 @@ async function moveLeadToOfferSent(
     if ("error" in r) return r;
   }
   if (fresh && ["offer_sent", "demo_booked", "demo_done"].includes(from)) {
-    await db.lead.updateMany({
+    await asActor(actorOf(ctx), (tx) => tx.lead.updateMany({
       where: { id: leadId, tenantId: ctx.tenantId, status: from },
       // A revised offer starts its own follow-up; around a demo the demo's own dates stand.
       data: { offerType, ...(from === "offer_sent" ? { nextAction: "Ajánlat utánkövetés", nextDue: new Date(Date.now() + 2 * DAY) } : {}) }, // PROPOSAL copy
-    });
+    }));
   }
   return { success: true };
 }
@@ -277,7 +281,7 @@ export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<
   const doc = await loadOfferPdfDoc(quoteId, tenantId);
   if (!doc) return { error: "Ajánlat nem található" };
   if (offerDocHasPlaceholders(doc)) return { error: "Hiányzik az ár vagy a cégadat: készíts új ajánlatot árral" };
-  const claim = await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "draft" }, data: { status: "sent", sentAt: new Date() } });
+  const claim = await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "draft" }, data: { status: "sent", sentAt: new Date() } }));
   if (claim.count === 0) {
     const now = await db.quote.findFirst({ where: { id: quoteId, tenantId }, select: { status: true } });
     return now?.status === "sent" ? { success: true } : { error: "Az ajánlat időközben változott, frissítsd az oldalt" };
@@ -285,7 +289,7 @@ export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<
   const moved = await moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx);
   if ("error" in moved) {
     // Nothing left the building, so the mark is taken back: the offer and the stage must not disagree.
-    await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "draft", sentAt: null } });
+    await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "draft", sentAt: null } }));
     return moved;
   }
   audit("quote", quoteId, "update", { status: "draft" }, { status: "sent", by: "hand" }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
@@ -313,7 +317,7 @@ export async function acceptLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Re
     // Ordered before its offer was in the CRM: the offer catches up, unless this job already has an accepted one.
     const { out } = await jobOffers(db, tenantId, q.leadId, await jobStart(db, tenantId, q.leadId), true);
     if (out?.id !== quoteId) return { error: "Ehhez a munkához már másik ajánlat tartozik" }; // PROPOSAL copy
-    await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: new Date() } });
+    await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: new Date() } }));
     warning = await settleOrder(q.leadId, "ordered", ctx);
   } else {
     const r = await changeLeadStatus(q.leadId, "ordered", ctx, { event: q.lead.status === "demo_done" ? "order_placed" : "offer_accepted", acceptQuoteId: quoteId });

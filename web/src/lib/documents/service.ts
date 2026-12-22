@@ -3,6 +3,7 @@ import { jobOffers, jobStart, sinceJob } from "@/lib/leads/deal";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { asActor } from "@/lib/leads/actor-stamp";
 import { audit } from "@/lib/audit";
 import { reportError } from "@/lib/report-error";
 import { changeLeadStatus, LIFECYCLE_TASK_TAG, type LeadCtx } from "@/lib/leads/service";
@@ -112,16 +113,16 @@ export async function markLeadInvoiced(leadId: number, ctx: LeadCtx): Promise<Re
   if (already) return { success: true };
   const now = new Date();
   const nextAction = PAYMENT_STEP;
-  await db.$transaction([
-    db.leadStatusHistory.create({
+  await asActor({ userId: ctx.userId, agentId: ctx.actorAgentId }, async (tx) => {
+    await tx.leadStatusHistory.create({
       data: { tenantId, leadId, fromStatus: "ordered", toStatus: "ordered", event: INVOICE_SENT_EVENT, actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId ?? null, at: now },
-    }),
-    db.task.updateMany({
+    });
+    await tx.task.updateMany({
       where: { tenantId, leadId, status: { in: ["created", "in_progress"] }, title: { startsWith: INVOICE_TASK } },
       data: { status: "done", completedAt: now },
-    }),
-    db.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction, nextDue: new Date(now.getTime() + PAYMENT_DAYS * 86_400_000) } }),
-  ]);
+    });
+    await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction, nextDue: new Date(now.getTime() + PAYMENT_DAYS * 86_400_000) } });
+  });
   audit("lead", leadId, "update", { nextAction: lead.nextAction }, { nextAction, invoiced: true }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
   return { success: true };
 }

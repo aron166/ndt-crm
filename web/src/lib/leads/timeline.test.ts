@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildTimeline, type TimelineInput } from "./timeline";
+import { buildTimeline, editTitle, type TimelineInput } from "./timeline";
 
 const base: TimelineInput = {
   interactions: [], auditEntries: [], statusHistory: [], tasks: [], offers: [], documents: [],
@@ -74,5 +74,18 @@ describe("buildTimeline", () => {
       statusHistory: [{ id: 2, fromStatus: "offer_sent", toStatus: "offer_sent", event: "offer_silent", at: "2026-11-03T09:00:00Z" }],
     });
     expect(t.find((x) => x.id === "h-2")?.title).toBe("Szakasz: Ajánlat kiküldve");
+  });
+});
+
+describe("who changed what", () => {
+  const users = [{ id: 1, name: "Péter" }, { id: 2, name: "Áron" }];
+  it("names the field with its old and new value, in words", () => {
+    expect(editTitle({ assigned_to_id: { from: 1, to: 2 } }, users)).toBe("Felelős: Péter → Áron");
+    expect(editTitle({ source: { from: "cold_email", to: "corvid" } }, users)).toBe("Forrás: E-mail kampány → Corvid");
+    expect(editTitle({ estimated_value: { from: null, to: 5000 } }, users)).toMatch(/^Érték: nincs → 5.?000 Ft$/);
+  });
+  it("text we do not keep is only named, and upkeep is no row", () => {
+    expect(editTitle({ message: {} }, users)).toBe("Üzenet");
+    expect(editTitle({ status: { from: "new", to: "contacting" }, next_due: { from: null, to: "x" }, custom_fields: {} }, users)).toBeNull();
   });
 });

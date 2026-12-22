@@ -13,6 +13,7 @@ vi.mock("@/lib/leads/intro", () => ({ sendIntroMaterial: vi.fn() }));
 vi.mock("@/lib/leads/ingest", () => ({ ingestLead: vi.fn() }));
 vi.mock("@/app/actions/companies", () => ({ deleteCompany: vi.fn() }));
 vi.mock("@/app/actions/persons", () => ({ deletePerson: vi.fn() }));
+vi.mock("@/lib/leads/actor-stamp", async (orig) => ({ ...(await orig<object>()), asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
 vi.mock("@/lib/db", () => ({
   db: {
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn({ tx: true })),
@@ -60,7 +61,7 @@ describe("createLead (manual entry)", () => {
     expect(res).toMatchObject({ success: true, leadId: 501, duplicateOf: null });
     expect(ingest).toHaveBeenCalledTimes(1);
     const [input, ctx] = ingest.mock.calls[0];
-    expect(ctx).toEqual({ tenantId: 1, appSlug: "ndt-crm" });
+    expect(ctx).toEqual({ tenantId: 1, appSlug: "ndt-crm", userId: 7 });
     expect(input).toMatchObject({
       contact_name: "Teszt Elek", contact_phone: "+36 1 000 0000", channel: "manual", source: "telefon",
     });

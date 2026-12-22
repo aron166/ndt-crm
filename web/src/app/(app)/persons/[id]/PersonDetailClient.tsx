@@ -271,7 +271,7 @@ export function PersonDetailClient({
                 <span className={k.statK}>munkahely</span>
               </div>
               <div style={{ flex: "1 1 200px", minWidth: 0, maxWidth: "100%", overflow: "hidden" }}>
-                <Sparkline data={engagementSeries} width={240} height={48} color="var(--ui-accent)" />
+                <Sparkline data={engagementSeries} width={240} height={48} color="var(--ui-mark)" />
               </div>
             </div>
           </div>
@@ -362,7 +362,7 @@ export function PersonDetailClient({
                 <div className={k.list}>
                   {contacts.map((c) => (
                     <div key={c.id} className={k.row}>
-                      <span className={k.bar} style={{ background: c.endedAt ? "var(--ui-border-strong)" : "var(--ui-accent)" }} />
+                      <span className={k.bar} style={{ background: c.endedAt ? "var(--ui-border-strong)" : "var(--ui-mark)" }} />
                       <div className={k.cell}>
                         <span className={k.nameLine}>
                           <span className={k.strong}>{c.role ?? "Munkatárs"}</span>

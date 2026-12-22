@@ -4,6 +4,7 @@ import { stopTouchesAfterReply } from "@/lib/outreach/stop-touches";
 import { normalizeIntakeAnswers, withAnswers, effectiveAnswers } from "./qualification";
 import { computeTier, type LeadTier } from "./tier";
 import { w2FieldsFromAnswers } from "./lifecycle";
+import { openLead } from "./open-lead";
 
 // Transaction-agnostic lead ingestion (Platform Foundation #4).
 //
@@ -16,6 +17,7 @@ import { w2FieldsFromAnswers } from "./lifecycle";
 // The narrow slice of the Prisma client this needs. The real Prisma
 // TransactionClient satisfies it structurally; tests pass a mock.
 export interface LeadTx {
+  $executeRaw: Prisma.TransactionClient["$executeRaw"];
   company: {
     findFirst(args: Prisma.CompanyFindFirstArgs): Promise<{ id: number } | null>;
     create(args: Prisma.CompanyCreateArgs): Promise<{ id: number }>;
@@ -31,6 +33,9 @@ export interface LeadTx {
   lead: {
     create(args: Prisma.LeadCreateArgs): Promise<{ id: number }>;
     findFirst(args: Prisma.LeadFindFirstArgs): Promise<{ id: number; companyId: number | null; contactId: number | null; createdAt?: Date; customFields?: unknown; contact?: { personId: number } | null } | null>;
+  };
+  campaign: {
+    findFirst(args: Prisma.CampaignFindFirstArgs): Promise<{ slug: string } | null>;
   };
   emailDraft: {
     findFirst(args: Prisma.EmailDraftFindFirstArgs): Promise<{ id: number; companyId: number; campaign: string } | null>;
@@ -58,6 +63,8 @@ export interface IngestCtx {
    * match `draft_key`, so it cannot point outside the vouched outreach.
    */
   draftId?: number;
+  /** The signed-in person, when somebody typed the lead in. */
+  userId?: number | null;
 }
 
 export interface IngestResult {
@@ -85,6 +92,14 @@ export interface IngestResult {
   companyReused: boolean;
   /** True when an existing person was reused (deduped by email). */
   personReused: boolean;
+  /** What the new lead was filed under. */
+  campaign?: string | null;
+}
+
+/** An ad tag comes from a URL, so anybody can write it: it counts only when it is one of our campaigns. */
+async function ourCampaign(tx: LeadTx, tenantId: number, tags: (string | null | undefined)[]): Promise<string | null> {
+  for (const slug of tags) if (slug && (await tx.campaign.findFirst({ where: { tenantId, slug }, select: { slug: true } }))) return slug;
+  return null;
 }
 
 function splitName(name: string | undefined, emailFallback?: string): {
@@ -110,6 +125,77 @@ export const APP_THREAD_KEY_PREFIX = "app~";
 /** The stored form of a thread key that no draft vouched for: `app~<appSlug>~<key>`, lowercased. */
 export function appThreadKey(appSlug: string, threadKey: string): string {
   return `${APP_THREAD_KEY_PREFIX}${appSlug.trim().toLowerCase()}~${threadKey.trim().toLowerCase()}`;
+}
+
+/** Who wrote to us: the company, the person and their link, found or created. Used with a lead, and alone for a cold "no", which is saved but is no lead. */
+export async function resolveParty(
+  input: Pick<LeadIntake, "company_name" | "contact_name" | "contact_email" | "contact_phone">,
+  tenantId: number,
+  tx: Pick<LeadTx, "company" | "person" | "contact">,
+  knownCompanyId?: number,
+): Promise<{ companyId: number; personId: number; contactId: number; companyReused: boolean; personReused: boolean }> {
+  // 1. Dedupe Company by exact name (case-insensitive) within the tenant —
+  // unless the thread key already told us the company for certain.
+  const existingCompany = knownCompanyId != null
+    ? { id: knownCompanyId }
+    : await tx.company.findFirst({
+        where: { tenantId, name: { equals: input.company_name, mode: "insensitive" } },
+        select: { id: true },
+      });
+  const companyReused = Boolean(existingCompany);
+  const company =
+    existingCompany ??
+    (await tx.company.create({
+      data: {
+        tenantId,
+        name: input.company_name,
+        accountType: "Lead",
+      },
+      select: { id: true },
+    }));
+
+  // 2. Dedupe Person by email within the tenant (Person is the permanent entity).
+  let person: { id: number } | null = null;
+  if (input.contact_email) {
+    person = await tx.person.findFirst({
+      where: { tenantId, email: { equals: input.contact_email, mode: "insensitive" } },
+      select: { id: true },
+    });
+  }
+  const personReused = Boolean(person);
+  if (!person) {
+    const { firstName, lastName } = splitName(input.contact_name, input.contact_email);
+    person = await tx.person.create({
+      data: {
+        tenantId,
+        firstName,
+        lastName,
+        email: input.contact_email ?? null,
+        phone: input.contact_phone ?? null,
+      },
+      select: { id: true },
+    });
+  }
+
+  // 3. Ensure a current Contact linking person ↔ company (time-bounded state).
+  let contact = await tx.contact.findFirst({
+    where: { tenantId, personId: person.id, companyId: company.id, endedAt: null },
+    select: { id: true },
+  });
+  if (!contact) {
+    contact = await tx.contact.create({
+      data: {
+        tenantId,
+        personId: person.id,
+        companyId: company.id,
+        email: input.contact_email ?? null,
+        phone: input.contact_phone ?? null,
+        startedAt: new Date(),
+      },
+      select: { id: true },
+    });
+  }
+  return { companyId: company.id, personId: person.id, contactId: contact.id, companyReused, personReused };
 }
 
 export async function ingestLead(
@@ -204,67 +290,7 @@ export async function ingestLead(
   // A draft-vouched key is stored as is; otherwise the app-namespaced key.
   const threadKey = matchKey;
 
-  // 1. Dedupe Company by exact name (case-insensitive) within the tenant —
-  // unless the thread key already told us the company for certain.
-  const existingCompany = draft
-    ? { id: draft.companyId }
-    : await tx.company.findFirst({
-        where: { tenantId, name: { equals: input.company_name, mode: "insensitive" } },
-        select: { id: true },
-      });
-  const companyReused = Boolean(existingCompany);
-  const company =
-    existingCompany ??
-    (await tx.company.create({
-      data: {
-        tenantId,
-        name: input.company_name,
-        accountType: "Lead",
-      },
-      select: { id: true },
-    }));
-
-  // 2. Dedupe Person by email within the tenant (Person is the permanent entity).
-  let person: { id: number } | null = null;
-  if (input.contact_email) {
-    person = await tx.person.findFirst({
-      where: { tenantId, email: { equals: input.contact_email, mode: "insensitive" } },
-      select: { id: true },
-    });
-  }
-  const personReused = Boolean(person);
-  if (!person) {
-    const { firstName, lastName } = splitName(input.contact_name, input.contact_email);
-    person = await tx.person.create({
-      data: {
-        tenantId,
-        firstName,
-        lastName,
-        email: input.contact_email ?? null,
-        phone: input.contact_phone ?? null,
-      },
-      select: { id: true },
-    });
-  }
-
-  // 3. Ensure a current Contact linking person ↔ company (time-bounded state).
-  let contact = await tx.contact.findFirst({
-    where: { tenantId, personId: person.id, companyId: company.id, endedAt: null },
-    select: { id: true },
-  });
-  if (!contact) {
-    contact = await tx.contact.create({
-      data: {
-        tenantId,
-        personId: person.id,
-        companyId: company.id,
-        email: input.contact_email ?? null,
-        phone: input.contact_phone ?? null,
-        startedAt: new Date(),
-      },
-      select: { id: true },
-    });
-  }
+  const { companyId, personId, contactId, companyReused, personReused } = await resolveParty(input, tenantId, tx, draft?.companyId);
 
   // 4. Create the Lead at the tenant's INITIAL status (the configurable entry
   //    column of the lead pipeline; falls back to "new"). Marketing passthrough
@@ -311,38 +337,36 @@ export async function ingestLead(
   // the research already knew.
   const tier = (hasAnswers ? computeTier(answers) : null) ?? input.tier ?? null;
 
-  const lead = await tx.lead.create({
-    data: {
-      tenantId,
-      companyId: company.id,
-      contactId: contact.id,
-      source: input.source,
-      sourceApp,
-      channel: input.channel,
-      // A reply to our outreach belongs to that outreach's campaign even when
-      // the intake skill forgot to say so — the dashboard counts leads by it.
-      campaign: input.campaign ?? draft?.campaign ?? null,
-      threadKey,
-      status: statusKey,
-      subject: input.service_interest ?? null,
-      message: input.message ?? null,
-      serviceInterest: input.service_interest ?? null,
-      receivedDate: new Date(),
-      ...(hasAnswers
-        ? {
-            qualification: effectiveAnswers(answerSources) as Prisma.InputJsonValue,
-            answerSources: answerSources as Prisma.InputJsonValue,
-          }
-        : {}),
-      ...(tier ? { tier } : {}),
-      // W2 columns from the form answers (intent, buyer_type); unknown slugs stay null.
-      ...w2FieldsFromAnswers(answers),
-      ...(Object.keys(customFields).length > 0
-        ? { customFields: customFields as Prisma.InputJsonValue }
-        : {}),
-    },
-    select: { id: true },
-  });
+  const campaign = input.campaign ?? draft?.campaign ?? (await ourCampaign(tx, tenantId, [input.last_touch_utm_campaign, input.utm_campaign]));
+  const lead = await openLead(tx, {
+    tenantId,
+    companyId,
+    contactId,
+    source: input.source,
+    sourceApp,
+    channel: input.channel,
+    // A reply to our outreach belongs to that outreach's campaign even when
+    // the intake skill forgot to say so — the dashboard counts leads by it.
+    campaign,
+    threadKey,
+    status: statusKey,
+    subject: input.service_interest ?? null,
+    message: input.message ?? null,
+    serviceInterest: input.service_interest ?? null,
+    receivedDate: new Date(),
+    ...(hasAnswers
+      ? {
+          qualification: effectiveAnswers(answerSources) as Prisma.InputJsonValue,
+          answerSources: answerSources as Prisma.InputJsonValue,
+        }
+      : {}),
+    ...(tier ? { tier } : {}),
+    // W2 columns from the form answers (intent, buyer_type); unknown slugs stay null.
+    ...w2FieldsFromAnswers(answers),
+    ...(Object.keys(customFields).length > 0
+      ? { customFields: customFields as Prisma.InputJsonValue }
+      : {}),
+  }, { userId: ctx.userId ?? null, agentId: ctx.userId == null ? sourceApp : null });
 
   // 5. Audit (append-only). Attributed to the source app, no user.
   await tx.auditLog.create({
@@ -355,9 +379,9 @@ export async function ingestLead(
       changes: {
         before: null,
         after: {
-          companyId: company.id,
-          personId: person.id,
-          contactId: contact.id,
+          companyId,
+          personId,
+          contactId,
           source: input.source,
           sourceApp,
           channel: input.channel,
@@ -392,8 +416,8 @@ export async function ingestLead(
       sourceApp,
       eventType: "lead.submitted",
       payload: input as unknown as Prisma.InputJsonValue,
-      companyId: company.id,
-      personId: person.id,
+      companyId,
+      personId,
     },
   });
 
@@ -404,11 +428,12 @@ export async function ingestLead(
 
   return {
     leadId: lead.id,
+    campaign,
     deduped: false,
     draftId: draft?.id ?? null,
     tier,
-    companyId: company.id,
-    personId: person.id,
+    companyId,
+    personId,
     companyReused,
     personReused,
   };

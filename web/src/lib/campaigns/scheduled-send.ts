@@ -1,3 +1,4 @@
+import { findDoNotCallCompanies } from "@/lib/leads/do-not-call";
 import "server-only";
 import type { EmailDraft } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -122,7 +123,9 @@ async function runOne(
     if (room <= 0) return "cap_reached" as const;
     }
 
-    const drafts = await tx.emailDraft.findMany({ where: { tenantId, campaign: c.slug, status: "approved" }, orderBy: { id: "asc" }, take: MAX_CANDIDATES });
+    // Approved before they said no, or before anybody checked their reply. Left out here, or five of them would hold up the rest.
+    const saidNo = await findDoNotCallCompanies(tenantId, tx);
+    const drafts = await tx.emailDraft.findMany({ where: { tenantId, campaign: c.slug, status: "approved", companyId: { notIn: [...saidNo] } }, orderBy: { id: "asc" }, take: MAX_CANDIDATES });
     const companyIds = [...new Set(drafts.map((d) => d.companyId))];
     const [members, replied] = await Promise.all([
       tx.campaignMember.findMany({ where: { tenantId, campaignId: c.id, companyId: { in: companyIds } }, select: { companyId: true, state: true, stepPosition: true } }),

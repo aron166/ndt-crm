@@ -77,7 +77,7 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
               className="flex items-center gap-2"
               style={{
                 fontSize: 14, cursor: "pointer", padding: "6px 10px", borderRadius: "var(--ui-radius-control)",
-                border: `1px solid ${picked === s.key ? "var(--ui-accent)" : "var(--ui-border)"}`,
+                border: `1px solid ${picked === s.key ? "var(--ui-mark)" : "var(--ui-border)"}`,
                 background: picked === s.key ? "var(--ui-hover)" : "transparent",
               }}
             >

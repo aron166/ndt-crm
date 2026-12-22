@@ -1,79 +1,50 @@
-import Link from "next/link";
+import { PageHeader, Seg } from "@/components/astryx/PageHeader";
+import { MoreFilters } from "@/components/MoreFilters";
 import s from "./queue.module.css";
 
 export type LeadsViewName = "queue" | "board" | "closed";
 
-// PROPOSAL copy
-const VIEWS: { key: LeadsViewName; label: string; href: string }[] = [
-  { key: "board", label: "Tábla", href: "/leads?view=board" },
-  { key: "queue", label: "Lista", href: "/leads?view=queue" },
-  { key: "closed", label: "Lezárt", href: "/leads?view=closed" },
-];
-
-export function LeadsHeader({
-  view, title, help, openCount, queueCount, closedCount, owner, ownerHref, now = new Date(), actions,
-}: {
+/** One row on every view: which picture, the filters behind one button, and the new lead at the right end. PROPOSAL copy. */
+export function LeadsHeader({ view, title, help, openCount, closedCount, owner, ownerHref, viewHref, filters, activeFilters = 0, actions }: {
   view: LeadsViewName;
   title: string;
   help?: string;
   openCount: number;
-  queueCount: number;
   closedCount: number;
   owner?: { current: string; users: { id: number; name: string }[] };
-  now?: Date;
+  ownerHref: (key: string) => string;
+  /** Keeps the owner when the picture changes. */
+  viewHref: (view: LeadsViewName) => string;
+  filters?: React.ReactNode;
+  activeFilters?: number;
   actions?: React.ReactNode;
-  ownerHref?: (key: string) => string;
 }) {
-  // PROPOSAL copy
-  const dateLine = new Intl.DateTimeFormat("hu-HU", {
-    timeZone: "Europe/Budapest", weekday: "long", year: "numeric", month: "long", day: "numeric",
-  }).format(now);
-  const counts: Record<LeadsViewName, number | null> = { queue: queueCount, board: openCount, closed: closedCount };
-  const ownerLinks = owner && [
-    { key: "me", label: "Enyém" }, // PROPOSAL copy
-    { key: "all", label: "Mindenki" },
-    ...owner.users.map((u) => ({ key: String(u.id), label: u.name })),
-  ];
   return (
-    <header className={s.header}>
-      <div className={s.headRow}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <span className={s.date}>{dateLine}</span>
-          <h1 className={s.title}>{title}</h1>
-          {help && <p className={s.help}>{help}</p>}
-        </div>
-        <nav className={s.seg} aria-label="Nézet">
-          {VIEWS.map((v) => (
-            <Link
-              key={v.key}
-              href={v.href}
-              aria-current={v.key === view ? "page" : undefined}
-              className={`${s.segItem} ${v.key === view ? s.segItemOn : ""}`}
-            >
-              {v.label} · {counts[v.key]}
-            </Link>
-          ))}
-        </nav>
-      </div>
-      {(ownerLinks || actions) && (
-        <div className={s.headRow}>
-          {ownerLinks && owner ? (
-            <nav className={s.seg} aria-label="Kinek a listája">
-              {ownerLinks.map((o) => (
-                <Link
-                  key={o.key}
-                  href={ownerHref ? ownerHref(o.key) : `/leads?owner=${o.key}`}
-                  aria-current={o.key === owner.current ? "true" : undefined}
-                  className={`${s.segItem} ${o.key === owner.current ? s.segItemOn : ""}`}
-                >
-                  {o.label}
-                </Link>
-              ))}
-            </nav>
-          ) : <span />}
-          {actions}
-        </div>
-      )}
-    </header>
+    <PageHeader
+      tab={view !== "closed"}
+      title={title}
+      help={help}
+      actions={actions}
+      filters={
+        <>
+          <Seg label="Nézet" current={view} items={[
+            { key: "queue", label: `Lista · ${openCount}`, href: viewHref("queue") },
+            { key: "board", label: "Tábla", href: viewHref("board") },
+            { key: "closed", label: `Lezárt · ${closedCount}`, href: viewHref("closed") },
+          ]} />
+          {owner && (
+            <MoreFilters active={activeFilters}>
+              <span className={s.filterLabel}>Kinek a leadjei</span>
+              <Seg label="Kinek a leadjei" current={owner.current} items={[
+                { key: "me", label: "Enyém", href: ownerHref("me") },
+                { key: "all", label: "Mindenki", href: ownerHref("all") },
+                ...owner.users.map((u) => ({ key: String(u.id), label: u.name, href: ownerHref(String(u.id)) })),
+              ]} />
+              {filters}
+            </MoreFilters>
+          )}
+        </>
+      }
+    />
   );
 }

@@ -55,6 +55,7 @@ export default async function InvoicesPage({
   return (
     <div className="mount">
       <PageHeader
+        tab
         title="Számlák"
         eyebrow={
           <>

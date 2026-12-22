@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 // Nothing here sends a message, and nothing here creates an SLA task except the one the
 // existing reply intake creates for a positive e-mail reply.
 
+import { openLead } from "@/lib/leads/open-lead";
 import { getLeadStatuses } from "@/lib/leads/queries";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import type { Prisma } from "@prisma/client";
@@ -23,7 +24,7 @@ import { loadSuppressionSet } from "@/lib/suppression";
 import { isSuppressed } from "@/lib/suppression/match";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
 import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { doNotCallIds, findDoNotCallCompanies } from "@/lib/leads/do-not-call";
 import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
@@ -674,13 +675,14 @@ export async function dailyList(tenantId: number, slug: string, now: Date = new 
     where: { tenantId, outcome: "open", convertedDealId: null, companyId: { in: all.map((m) => m.companyId) } },
     select: { companyId: true },
   })).map((l) => l.companyId));
-  // Prospects: a company that became a lead leaves the list. Leads by stage: the reverse, a lead that closed leaves it.
+  // Prospects: a company that became a lead leaves the list. Leads by stage: the reverse, a lead that closed, or said no, leaves it.
+  const saidNo = await findDoNotCallCompanies(tenantId);
   const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
   const sel = selectDailyList(
     // Still counted for "touched today" (the cap), never listed.
     all.map((m) => ({
       ...m,
-      state: m.state === "queued" && (leadsAudience ? !open.has(m.companyId) : open.has(m.companyId)) ? "has_open_lead" : m.state,
+      state: m.state === "queued" && (leadsAudience ? !open.has(m.companyId) || saidNo.has(m.companyId) : open.has(m.companyId)) ? "has_open_lead" : m.state,
       nextEligibleOn: m.nextEligibleOn ? m.nextEligibleOn.toISOString().slice(0, 10) : null,
     })),
     callSteps, c.dailyCap, now,
@@ -804,17 +806,14 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
         ? await tx.contact.findFirst({ where: { tenantId, personId: m.personId, companyId: m.companyId, endedAt: null }, select: { id: true } })
         : null;
       const due = plan.promote.sla ? null : followup ?? atLocal(addWorkingDays(today, plan.promote.dueInWorkingDays), 9 * 60);
-      const lead = await tx.lead.create({
-        data: {
-          tenantId, companyId: m.companyId, contactId: contact?.id ?? null, assignedToId: ownerId,
-          source: "campaign", sourceApp: ctx.appSlug ?? "crm-ui", channel: input.outcome.startsWith("reply") ? "cold_email" : "cold_call",
-          campaign: c.slug, status: plan.promote.stage, receivedDate: now, statusEnteredAt: now,
-          // The SLA timer (startLeadLifecycle, after commit) sets owner, next action and due for an e-mail reply.
-          ...(plan.promote.sla ? {} : { nextAction: plan.promote.nextAction, nextDue: due }),
-          subject: `Kampány: ${c.slug}`,
-        },
-        select: { id: true },
-      });
+      const lead = await openLead(tx, {
+        tenantId, companyId: m.companyId, contactId: contact?.id ?? null, assignedToId: ownerId,
+        source: "campaign", sourceApp: ctx.appSlug ?? "crm-ui", channel: input.outcome.startsWith("reply") ? "cold_email" : "cold_call",
+        campaign: c.slug, status: plan.promote.stage, receivedDate: now, statusEnteredAt: now,
+        // The SLA timer (startLeadLifecycle, after commit) sets owner, next action and due for an e-mail reply.
+        ...(plan.promote.sla ? {} : { nextAction: plan.promote.nextAction, nextDue: due }),
+        subject: `Kampány: ${c.slug}`,
+      }, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? null : null });
       if (!plan.promote.sla) {
         await tx.leadStatusHistory.create({ data: { tenantId, leadId: lead.id, fromStatus: null, toStatus: plan.promote.stage, event: "campaign_promoted", actorUserId: ctx.userId, actorAgentId: ctx.userId == null ? ctx.appSlug ?? null : null, at: now } });
       }
@@ -902,7 +901,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   } else if (input.outcome === "reply_positive" && res.linked) {
     // The company's open lead may be a reply that waits for a check: now they answered well, so its first call starts.
     // Also when the member only moved to its call step: the daily list hides a company with an open lead, so the lead must ask.
-    await startHeldReply(tenantId, res.linked.id, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? undefined : undefined }, now)
+    await startHeldReply(tenantId, res.linked.id, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? undefined : undefined, keepNo: true }, now)
       .catch((err) => reportError("campaigns.recordOutcome.startHeldReply", err, { leadId: res.leadId }));
   }
   // Per-campaign automations (item 5): rules scoped to THIS campaign; outbound actions stay skipped unless Áron's switch is on.
@@ -991,7 +990,7 @@ export async function loadLeadAudience(ctx: CampaignCtx, slug: string, input: { 
     if (s) return s;
   }
   const tenantId = ctx.tenantId;
-  const held = await heldLeadIds(tenantId); // not checked yet: nobody is to call or write to them
+  const held = await doNotCallIds(tenantId); // not checked yet: nobody is to call or write to them
   const [leads, existing] = await Promise.all([
     db.lead.findMany({
       where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, status: { in: aud.stages }, companyId: { not: null }, company: { deletedAt: null } },
@@ -1164,13 +1163,14 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
   });
   const queued = all.filter((m) => emailSteps.includes(m.stepPosition) && (m.nextEligibleOn == null || m.nextEligibleOn.toISOString().slice(0, 10) <= today));
   const companyIds = queued.map((m) => m.companyId);
-  const [done, replied, leads, contacts, suppressed] = await Promise.all([
+  const [done, replied, leads, contacts, suppressed, saidNo] = await Promise.all([
     db.emailDraft.findMany({ where: { tenantId, campaign: c.slug, companyId: { in: companyIds } }, select: { companyId: true, step: true } }),
     // A reply in ANY campaign ends cold e-mail to that company (as the scheduler, Vanda #200-6).
     db.emailDraft.findMany({ where: { tenantId, status: "replied", companyId: { in: companyIds } }, select: { companyId: true } }),
     db.lead.findMany({ where: { tenantId, outcome: "open", convertedDealId: null, companyId: { in: companyIds } }, select: { companyId: true } }),
     db.contact.findMany({ where: { tenantId, endedAt: null, companyId: { in: companyIds } }, select: { companyId: true, personId: true, email: true, person: { select: { email: true } } } }),
     loadSuppressionSet(tenantId),
+    findDoNotCallCompanies(tenantId),
   ]);
   const repliedCo = new Set(replied.map((x) => x.companyId));
   const openLead = new Set(leads.map((l) => l.companyId));
@@ -1179,7 +1179,7 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
   for (const m of queued) {
     const address = memberAddress(m, contacts);
     // A prospect with an open lead belongs to sales; a stage audience needs its lead open (Vanda #194-1).
-    const out = repliedCo.has(m.companyId) || (leadsAudience ? !openLead.has(m.companyId) : openLead.has(m.companyId)) || (address != null && isSuppressed(address, suppressed));
+    const out = repliedCo.has(m.companyId) || saidNo.has(m.companyId) || (leadsAudience ? !openLead.has(m.companyId) : openLead.has(m.companyId)) || (address != null && isSuppressed(address, suppressed));
     if (!out) members.push({ ...m, address });
   }
   // Not-yet-eligible and off-e-mail-step members count as left out too.

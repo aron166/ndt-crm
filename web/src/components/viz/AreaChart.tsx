@@ -8,7 +8,7 @@ interface AreaChartProps {
   color?: string;
 }
 
-export function AreaChart({ data, height = 180, color = "var(--ui-accent)" }: AreaChartProps) {
+export function AreaChart({ data, height = 180, color = "var(--ui-mark)" }: AreaChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
 

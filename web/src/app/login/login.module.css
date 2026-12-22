@@ -11,6 +11,6 @@
 .form { display: flex; flex-direction: column; gap: 12px; }
 .label { display: block; margin-block-end: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ui-text-muted); }
 .field { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 12px; font: inherit; font-size: 14px; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); background: var(--ui-surface); color: var(--ui-text); }
-.field:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.field:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 1px; }
 .error { margin: 0; font-size: 14px; color: var(--ui-danger-text); }
 .submit { width: 100%; margin-block-start: 4px; }

@@ -23,19 +23,29 @@ export interface HeldReply { id: number; assignedToId: number | null; intent: st
  * them hot: once hot, always a lead, so a later "new address" mail does not take them off the call list. Only a no does,
  * and after a no (`saidNo`, kept through every later neutral mail) only a new hot reply counts, not the old signs.
  */
-export const isHot = (e: ExpleeState): boolean => e.intent === HOT_INTENT || (!e.saidNo && (e.hot || Boolean(e.whyHot?.trim())));
+export const isHot = (e: ExpleeState): boolean => !e.saidNo && !e.elsewhere && (e.intent === HOT_INTENT || e.hot || Boolean(e.whyHot?.trim()));
 
-export interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean }
+/**
+ * `hotAt`, `noAt`: when they last wrote it, in any campaign (ms, 0 = not known). `elsewhere`: they turned hot, and another
+ * lead of theirs got the call, so this one still waits for its check.
+ */
+export interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean; hotAt?: number; noAt?: number; elsewhere?: boolean }
 
 /** What the last sync saved on the lead. */
 export function readExplee(customFields: unknown): ExpleeState {
   const e = (customFields as { explee?: { [k in keyof ExpleeState]?: unknown } } | null)?.explee;
   const intent = typeof e?.intent === "string" ? e.intent : null;
+  const ms = (v: unknown) => (typeof v === "number" ? v : 0);
+  const saidNo = e?.saidNo === true || NEGATIVE_INTENTS.has(intent ?? "");
+  // Saved before we kept the time of a no: it was there at that sync, so it is not newer than that.
+  const syncedAt = (e as { syncedAt?: unknown } | undefined)?.syncedAt;
+  const noBy = saidNo && typeof syncedAt === "string" ? Date.parse(syncedAt) || 0 : 0;
   return {
     intent,
     hot: e?.hot === true,
     whyHot: typeof e?.whyHot === "string" ? e.whyHot : null,
-    saidNo: e?.saidNo === true || NEGATIVE_INTENTS.has(intent ?? ""),
+    saidNo,
+    hotAt: ms(e?.hotAt), noAt: ms(e?.noAt) || noBy, elsewhere: e?.elsewhere === true,
   };
 }
 
@@ -102,17 +112,16 @@ async function workedOn(client: Client, tenantId: number, leads: Waiting[]): Pro
 
 /** One read per page render, however many lists on it ask. */
 export const heldReplies = cache((tenantId: number) => findHeldReplies(db, tenantId));
-export const heldLeadIds = async (tenantId: number): Promise<number[]> => (await heldReplies(tenantId)).map((h) => h.id);
 
-/** Every task except the calls of leads that wait for a check. Use inside AND: it is an OR. */
-export function notHeldCall(held: number[]): Prisma.TaskWhereInput {
+/** Every task except the calls and e-mails of leads that wait for a check; meetings stay. Use inside AND: it is an OR. */
+export function notHeldContact(held: number[]): Prisma.TaskWhereInput {
   // Spelled out for NULLs: NOT IN alone drops tasks with no lead or no type.
-  return held.length === 0 ? {} : { OR: [{ leadId: null }, { leadId: { notIn: held } }, { type: null }, { type: { not: "call" } }] };
+  return held.length === 0 ? {} : { OR: [{ leadId: null }, { leadId: { notIn: held } }, { type: null }, { type: { notIn: ["call", "email"] } }] };
 }
 
 /** "It is not a lead": the closing reason that fits what they wrote. */
 export const dismissReason = (intent: string | null): LostReason =>
-  intent === "recipient_gone" || intent === "email_changed" ? "invalid_contact" : "unqualified";
+  intent === "recipient_gone" || intent === "email_changed" ? "invalid_contact" : NEGATIVE_INTENTS.has(intent ?? "") ? "no_need" : "unqualified";
 
 // "ezt írta" alone is an ordinary sentence; the head of a quoted mail has a colon or a date in brackets after it.
 const QUOTE_START =

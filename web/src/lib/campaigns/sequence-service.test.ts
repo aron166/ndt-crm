@@ -13,9 +13,12 @@ vi.mock("@/lib/leads/queries", () => ({ getLeadStatuses: vi.fn().mockResolvedVal
 vi.mock("@/lib/suppression", () => ({ loadSuppressionSet: vi.fn().mockResolvedValue({ emails: new Set(), domains: new Set() }) }));
 vi.mock("@/lib/content/service", () => ({ createItem: vi.fn() }));
 vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn(() => { throw new Error("never send from the campaign engine"); }), getResendConfig: vi.fn().mockResolvedValue(null) }));
+// Who must not be called has its own real-database tests (explee-no, scheduled-send).
+vi.mock("@/lib/leads/do-not-call", () => ({ doNotCallIds: async () => [], findDoNotCallCompanies: async () => new Set() }));
 vi.mock("@/lib/db", () => {
   const m = () => vi.fn();
   return { db: {
+    leadProposal: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 0 })) },
     campaign: { findFirst: m(), update: m() },
     campaignStep: { deleteMany: m(), createMany: m(), findMany: m() },
     campaignMember: { findFirst: m(), findMany: m(), updateMany: m(), createMany: m() },

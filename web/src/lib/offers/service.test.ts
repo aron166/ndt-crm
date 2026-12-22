@@ -12,8 +12,10 @@ vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn(), settleOrder: 
 vi.mock("@/lib/leads/deal", () => ({ jobStart: vi.fn().mockResolvedValue(null), jobOffers: vi.fn().mockResolvedValue({ count: 1, out: { id: 42 }, draft: null }) }));
 vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn() }));
 vi.mock("./pdf", () => ({ renderOfferPdf: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])) }));
+vi.mock("@/lib/leads/actor-stamp", async (orig) => ({ ...(await orig<object>()), asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
 vi.mock("@/lib/db", () => ({
   db: {
+    $executeRaw: vi.fn(),
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
     tenant: { findUnique: vi.fn() },
     quote: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },

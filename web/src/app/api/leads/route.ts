@@ -143,7 +143,7 @@ export async function POST(request: Request) {
           company: parsed.data.company_name,
           source: parsed.data.source ?? null,
           channel: parsed.data.channel,
-          campaign: parsed.data.campaign ?? null,
+          campaign: result.campaign ?? parsed.data.campaign ?? null,
           serviceInterest: parsed.data.service_interest ?? null,
           message: parsed.data.message ?? null,
           sourceApp: key.appSlug,

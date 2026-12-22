@@ -101,7 +101,7 @@ export function AnalyticsClient({
             {entityLinks.map(({ label, href, count, accent }) => (
               <a key={label} href={href} className={s.linkTile}>
                 <span>{label}</span>
-                <span className={k.num} style={{ fontSize: 14, color: accent ?? "var(--ui-accent)" }}>{count}</span>
+                <span className={k.num} style={{ fontSize: 14, color: accent ?? "var(--ui-mark)" }}>{count}</span>
               </a>
             ))}
           </div>

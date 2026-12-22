@@ -5,6 +5,7 @@ import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { findOpenLead } from "@/lib/campaigns/service";
 import { entryTasks } from "./lifecycle";
+import { openLead } from "./open-lead";
 import { LIFECYCLE_TASK_TAG, writeLeadTransition } from "./service";
 
 /**
@@ -57,15 +58,12 @@ export async function openLeadForKnownCompany(
       }
       return { leadId: open.id, created: false };
     }
-    const lead = await tx.lead.create({
-      data: {
-        tenantId, companyId: who.companyId, contactId: who.contactId, assignedToId: userId,
-        source: "telefon", sourceApp: "ndt-crm", channel: "manual", status: "qualified",
-        subject: "Régi ügyfél, új munka", // PROPOSAL copy
-        receivedDate: now, statusEnteredAt: now, nextAction: first.title, nextDue: first.dueDate,
-      },
-      select: { id: true },
-    });
+    const lead = await openLead(tx, {
+      tenantId, companyId: who.companyId, contactId: who.contactId, assignedToId: userId,
+      source: "telefon", sourceApp: "ndt-crm", channel: "manual", status: "qualified",
+      subject: "Régi ügyfél, új munka", // PROPOSAL copy
+      receivedDate: now, statusEnteredAt: now, nextAction: first.title, nextDue: first.dueDate,
+    }, { userId });
     await tx.leadStatusHistory.create({
       data: { tenantId, leadId: lead.id, fromStatus: null, toStatus: "qualified", event: "lead_created", actorUserId: userId, at: now },
     });

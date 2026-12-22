@@ -318,7 +318,7 @@ curl -X PATCH $CRM/api/leads/12 \
 | field | effect |
 |---|---|
 | `status` | move to a column (must exist for the tenant) — fires `lead_status_changed`. `offer_sent` is a `400` until an offer of the lead is marked sent ("Elküldtem" or "Küldés e-mailben" on the lead page). `ordered` is a `400` while the current job has offers but none went out. `ordered` and `won` accept the offer that went out last and make the order document; the answer carries `warning` when the document could not be made. Only from `offer_sent`, `demo_done` or `ordered`: `won` from any other stage leaves the offer as it is and says so in `warning` |
-| `outcome` | `won` → converts to a deal (returns `converted_deal_id`) · `lost` — **`lost_reason` required** (3–500 chars free text) · `open` re-opens a lost lead |
+| `outcome` | `won` → converts to a deal (returns `converted_deal_id`) · `lost` — **`lost_reason` required** (3–500 chars free text); on an open lead an app only **proposes** it: the lead stays open, the answer carries `"proposed": "lost"` and a person decides in the CRM (2026-12-22; `status: "lost"` works the same) · `open` re-opens a lost lead |
 | `lost_reason` | only valid together with `outcome: "lost"`, and mandatory with it |
 | `assigned_to_id` | user id or `null` |
 | `custom_fields` | shallow-merged; a `null` value deletes the key (≤16 KB) |
@@ -349,7 +349,9 @@ the same answer `/api/calls/result` gives. A `call_id` already used on a differe
 
 **Which route logs a confirmed voice call** (the cockpit, after Péter presses "Igen"): this one,
 with `call_id` = the confirmation's id. It is the human-confirmed path, the same function as the
-modal, so `meeting_booked` and `not_interested` apply directly. `POST /api/calls/result` is for an
+modal, so `meeting_booked` applies directly. `not_interested` and `disqualified` are saved, but do not close the
+lead (2026-12-22: only a signed-in person closes one): the answer carries `"outcome": "open", "proposed": "lost"`,
+nobody is told to call the lead meanwhile, and the CRM asks a person. `POST /api/calls/result` is for an
 UNconfirmed machine parse: by design it holds those two outcomes back as a confirm task, which after
 a confirmation would only ask Péter twice. Put "megerősítve Telegramon" in `note`: the API records
 the app key as the actor, not Péter.
@@ -400,7 +402,7 @@ interaction row, so re-wording or deleting a script never rewrites history.
 | `wrong_number` | logged only |
 | `wants_offer` | the lead moves to `qualified` (from `new`, `contacting`, `discovery_booked` or `recall`); `offer_type` becomes `service` when it had none; later stages keep their stage |
 | `offer_accepted` | `offer_sent` or `demo_done` → `ordered`; the offer that went out last is marked accepted (`accept_quote_id` names one: refused when another went out since) and the order document is made. Refused while the job has offers but none went out |
-| `not_interested`, `disqualified` | **requires `lost_reason`**; lead `outcome = lost`, `lost_reason` = that free text (the outcome key stays on the interaction row); leaves the board |
+| `not_interested`, `disqualified` | **requires `lost_reason`**; logged in the CRM by a person: lead `outcome = lost`, leaves the board. Sent by an app: the call is saved, the lead stays open with `proposed: "lost"` and leaves the call lists until a person answers |
 | `callback_requested` | creates a `call` task due at `callback_at` (assigned to `assigned_to_id`), moves to `recall` |
 | `meeting_booked` | moves to `demo_aron` / `demo_peter` per `demo_with` (`aron|peter`); optional `booking_at` + `booking_kind` schedule the demo — see below |
 

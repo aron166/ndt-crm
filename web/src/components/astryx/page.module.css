@@ -2,13 +2,19 @@
    Pattern source: leads/queue/queue.module.css and leads/[id]/detail/lead.module.css. */
 
 /* Header */
-.header { display: flex; flex-direction: column; gap: 16px; padding-block-end: 20px; border-bottom: 1px solid var(--ui-border); margin-block-end: 24px; }
-.headRow { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+.header { display: flex; flex-direction: column; gap: 12px; margin-block-end: 24px; }
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.headRow { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; justify-content: space-between; }
+/* Tools wrap under each other; the primary button never leaves the right end of the first row. */
+.toolRow { display: flex; gap: 12px 16px; align-items: flex-start; }
+.tools { flex: 1 1 0; min-width: 0; min-height: 40px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.toolRow .actions { flex: none; }
+@media (max-width: 639px) { .toolRow { gap: 8px; } .toolRow:has(.actions > :nth-child(2)) { flex-wrap: wrap; } .toolRow:has(.actions > :nth-child(2)) .tools { flex-basis: 100%; } .tools { gap: 8px; } .toolRow .segItem { padding: 0 10px; } }
 .headText { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .eyebrow { color: var(--ui-text-muted); font-size: 14px; }
-.title { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: var(--ui-text); overflow-wrap: anywhere; }
+.title { margin: 0; font-family: var(--ui-font-display); font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; color: var(--ui-text); overflow-wrap: anywhere; }
 .help { margin: 0; color: var(--ui-text-muted); font-size: 14px; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-inline-start: auto; }
 
 /* Segmented links (views and filters) */
 .moreFilters > summary { width: max-content; list-style: none; cursor: pointer; }
@@ -93,9 +99,9 @@ a.card:hover { box-shadow: var(--ui-shadow-overlay); }
 .btnIcon { min-width: 40px; padding: 0; }
 @media (pointer: coarse) { .btn, .segItem { min-height: 44px; } .btnIcon { min-width: 44px; } }
 .btnPrimary { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
-.btnPrimary:hover { background: color-mix(in srgb, var(--ui-accent) 85%, white); }
+.btnPrimary:hover { background: color-mix(in srgb, var(--ui-accent) 88%, black); }
 .link { color: var(--ui-text-link); text-decoration: underline; text-underline-offset: 2px; font-size: 14px; }
-.segItem:focus-visible, .name:focus-visible, .btn:focus-visible, .link:focus-visible, a.card:focus-visible, .back:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.segItem:focus-visible, .name:focus-visible, .btn:focus-visible, .link:focus-visible, a.card:focus-visible, .back:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
 
 /* Empty state and pager */
 .empty { display: flex; flex-direction: column; gap: 8px; padding: 32px 0; color: var(--ui-text-muted); }
