@@ -64,7 +64,7 @@ function ConfidenceBar({ value }: { value: number }) {
 function SourceBadge({ source }: { source: string }) {
   const color =
     source === "registry" ? "var(--ui-success-text)" :
-    source === "inference" ? "var(--ui-accent)" :
+    source === "inference" ? "var(--ui-mark)" :
     "var(--ui-text-muted)";
   return (
     <span className={s.source} style={{ borderColor: color, color }}>
@@ -78,7 +78,7 @@ function SourceBadge({ source }: { source: string }) {
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; color: string }> = {
     pending:  { label: "Várakozik", color: "var(--ui-warning-text)" },
-    running:  { label: "Fut",       color: "var(--ui-accent)" },
+    running:  { label: "Fut",       color: "var(--ui-mark)" },
     done:     { label: "Kész",      color: "var(--ui-success-text)" },
     failed:   { label: "Hiba",      color: "var(--ui-danger-text)" },
     approved: { label: "Jóváhagyta", color: "var(--ui-success-text)" },
@@ -393,7 +393,7 @@ export function EnrichmentClient({ runs, proposals }: Props) {
 
 function SparkleIcon() {
   return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--ui-accent)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline-block" }}>
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--ui-mark)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline-block" }}>
       <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z"/>
       <path d="M19 15l.75 2.25L22 18l-2.25.75L19 21l-.75-2.25L16 18l2.25-.75z"/>
       <path d="M5 3l.5 1.5L7 5l-1.5.5L5 7l-.5-1.5L3 5l1.5-.5z"/>

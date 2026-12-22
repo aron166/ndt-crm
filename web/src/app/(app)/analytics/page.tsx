@@ -193,7 +193,7 @@ export default async function AnalyticsPage({
             </Link>
           </span>
           <div className={s.spark}>
-            <Sparkline data={pipelineItems.map((p) => p.count)} width={80} height={28} color="var(--ui-accent)" />
+            <Sparkline data={pipelineItems.map((p) => p.count)} width={80} height={28} color="var(--ui-mark)" />
           </div>
         </div>
 
@@ -262,7 +262,7 @@ export default async function AnalyticsPage({
             {(totalRevenue / 1_000_000).toFixed(1)}M HUF összesen
           </span>
         </div>
-        <AreaChart data={revenueSeries} height={200} color="var(--ui-accent)" />
+        <AreaChart data={revenueSeries} height={200} color="var(--ui-mark)" />
         <div className={s.years}>
           {revenueByYear.map((r) => (
             <Link

@@ -67,47 +67,49 @@
 
 /* chart series: calm steps of the accent, then a neutral (added by the UI sweep) */
 [data-astryx-theme] {
-  --ui-chart-1: var(--ui-accent);
-  --ui-chart-2: color-mix(in oklch, var(--ui-accent) 65%, var(--ui-surface));
-  --ui-chart-3: color-mix(in oklch, var(--ui-accent) 40%, var(--ui-surface));
+  --ui-chart-1: var(--ui-mark);
+  --ui-chart-2: color-mix(in oklch, var(--ui-mark) 65%, var(--ui-surface));
+  --ui-chart-3: color-mix(in oklch, var(--ui-mark) 40%, var(--ui-surface));
   --ui-chart-4: var(--ui-border-strong);
 }
 
-/* Palette, 2026-12-22. The product is used by several businesses, so it wears none of their brands: a light desk, light
-   panes on it, one ink and one colour that pops. Proportions measured on superlist.com (desk #e4e4ed, pane #f9fafc, fill
-   #e9eaee, ink #181825). Every grey leans the same way (cool violet), which is what lets the pop sit well on all of them.
-   --brand is the ONE value a business may change later. It marks the main button, the menu icons and the edge of what is
-   selected. Late stays red for everybody. Set on the Astryx names so its own buttons, menus and dialogs follow. */
+/* Palette: Áron's pick, 2026-12-22 (to be refined later). Base measured on ramp.com: warm paper, near-black ink, lime.
+   The product serves several businesses, so it wears none of their brands. --brand fills the main button and is the ONE
+   value a business may change later (with --on-brand). Lime cannot be read on white, so marks (tab line, menu icons,
+   the edge of what is selected, focus) use --mark, the ink. Late stays red for everybody. */
 [data-astryx-theme] {
-  --brand: #e0300f;
-  --desk: #e4e4ed;
-  --color-background-body: #fafafd;
+  --brand: #e4f222;
+  --on-brand: #0c0a08;
+  --mark: #0c0a08;
+  --desk: #f4f2f0;
+  --color-background-body: #ffffff;
   --color-background-surface: #ffffff;
   --color-background-card: #ffffff;
   --color-background-popover: #ffffff;
-  --color-background-muted: #ededf3;
-  --color-text-primary: #181825;
-  --color-text-secondary: #626177;
-  --color-text-accent: #181825;
-  --color-text-disabled: #8e8da0;
-  --color-border: #e6e6ee;
-  --color-border-emphasized: #d3d3df;
+  --color-background-muted: #f4f2f0;
+  --color-text-primary: #0c0a08;
+  --color-text-secondary: #5f5b56;
+  --color-text-accent: #0c0a08;
+  --color-text-disabled: #8b867f;
+  --color-border: #e7e4e0;
+  --color-border-emphasized: #d4d0ca;
   --color-accent: var(--brand);
-  --color-on-accent: #ffffff;
-  --color-accent-muted: #e9e9f0;
+  --color-on-accent: var(--on-brand);
+  --color-accent-muted: #f4f2f0;
   --color-text-success: #1c6b43;
   --color-text-warning: #8a4b00;
-  --color-text-info: #181825;
-  --color-error: #e0300f;
-  --color-text-error: #cb2a0c;
+  --color-text-info: #0c0a08;
+  --color-error: #d1330f;
+  --color-text-error: #c02c0b;
   --color-error-muted: #fdeeea;
-  --color-warning-muted: #fdeeea;
-  --radius-element: 9px;
-  --radius-container: 12px;
+  --color-warning-muted: #fdf1e3;
+  --radius-element: 20px;
+  --radius-container: 16px;
   --ui-font-display: var(--font-family-body);
-  --ui-accent-hover: color-mix(in oklch, var(--brand) 86%, var(--color-text-primary));
-  --ui-focus: var(--brand);
-  --ui-control-border: #8e8da0;
-  --ui-shadow-raised: 0 0 0 1px #e6e6ee;
-  --ui-shadow-overlay: 0 0 0 1px #d3d3df, 0 16px 40px -16px rgb(24 24 37 / 0.3);
+  --ui-accent-hover: color-mix(in oklch, var(--brand) 88%, var(--on-brand));
+  --ui-mark: var(--mark);
+  --ui-focus: var(--mark);
+  --ui-control-border: #8b867f;
+  --ui-shadow-raised: 0 0 0 1px #e7e4e0;
+  --ui-shadow-overlay: 0 0 0 1px #d4d0ca, 0 16px 40px -16px rgb(12 10 8 / 0.3);
 }

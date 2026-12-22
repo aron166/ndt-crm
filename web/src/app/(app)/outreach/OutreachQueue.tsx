@@ -52,8 +52,8 @@ const STATUS_LABEL: Record<DraftStatus, string> = {
 
 const STATUS_TONE: Record<DraftStatus, string> = {
   draft: "var(--ui-text-muted)",
-  approved: "var(--ui-accent)",
-  sending: "var(--ui-accent)",
+  approved: "var(--ui-mark)",
+  sending: "var(--ui-mark)",
   sent: "var(--ui-success-text)",
   failed: "var(--ui-danger-text)",
   replied: "var(--ui-text-muted)",

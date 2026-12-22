@@ -128,7 +128,7 @@ export function ImportWizard() {
         <label
           className={`mt-5 flex flex-col items-center justify-center gap-2 cursor-pointer rounded-lg py-10 transition-colors ${s.drop}`}
         >
-          {loading ? <Loader2 className="size-6 animate-spin" style={{ color: "var(--ui-accent)" }} />
+          {loading ? <Loader2 className="size-6 animate-spin" style={{ color: "var(--ui-mark)" }} />
             : <Upload className="size-6" style={{ color: "var(--ui-text-muted)" }} />}
           <span className={s.dropText}>
             {loading ? "Feldolgozás…" : "Kattints a fájl kiválasztásához (.xlsx vagy .csv)"}

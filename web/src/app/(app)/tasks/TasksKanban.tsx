@@ -14,7 +14,7 @@ import { BOOKING_KIND_LABEL, isBookingKind } from "@/lib/booking/priority";
 
 const COLUMNS = [
   { key: "created",     label: "Kiírva",      color: "var(--ui-text-muted)" },
-  { key: "in_progress", label: "Folyamatban", color: "var(--ui-accent)" },
+  { key: "in_progress", label: "Folyamatban", color: "var(--ui-mark)" },
   { key: "done",        label: "Elvégezve",   color: "var(--ui-success-text)" },
   { key: "cancelled",   label: "Törölve",     color: "var(--ui-danger-text)" },
 ] as const;
@@ -143,7 +143,7 @@ function KanbanCard({
           marginBottom: 8,
         }}
         onClick={(e) => e.stopPropagation()}
-        onMouseOver={(e) => { if (task.status !== "done") e.currentTarget.style.color = "var(--ui-accent)"; }}
+        onMouseOver={(e) => { if (task.status !== "done") e.currentTarget.style.color = "var(--ui-mark)"; }}
         onMouseOut={(e) => { e.currentTarget.style.color = task.status === "done" ? "var(--ui-text-muted)" : "var(--ui-text)"; }}
       >
         {task.title}
@@ -181,7 +181,7 @@ function KanbanCard({
                 className="truncate"
                 style={{ fontSize: 12, color: "var(--ui-text)" }}
                 onClick={(e) => e.stopPropagation()}
-                onMouseOver={(e) => (e.currentTarget.style.color = "var(--ui-accent)")}
+                onMouseOver={(e) => (e.currentTarget.style.color = "var(--ui-mark)")}
                 onMouseOut={(e) => (e.currentTarget.style.color = "var(--ui-text)")}
               >
                 {personName}
@@ -194,7 +194,7 @@ function KanbanCard({
               className="truncate shrink-0 ml-auto"
               style={{ fontSize: 12, color: "var(--ui-text-muted)" }}
               onClick={(e) => e.stopPropagation()}
-              onMouseOver={(e) => (e.currentTarget.style.color = "var(--ui-accent)")}
+              onMouseOver={(e) => (e.currentTarget.style.color = "var(--ui-mark)")}
               onMouseOut={(e) => (e.currentTarget.style.color = "var(--ui-text-muted)")}
             >
               {task.company.name.length > 18 ? task.company.name.slice(0, 16) + "…" : task.company.name}
@@ -311,7 +311,7 @@ export function TasksKanban({ tasks: initialTasks }: TasksKanbanProps) {
             style={{
               height: 26, padding: "0 10px", fontSize: 12,
               background: filter === key ? "var(--ui-surface-muted)" : "var(--ui-surface)",
-              color: filter === key ? "var(--ui-accent)" : "var(--ui-text-muted)",
+              color: filter === key ? "var(--ui-mark)" : "var(--ui-text-muted)",
               border: `1px solid ${filter === key ? "var(--ui-border-strong)" : "var(--ui-border)"}`,
             }}
           >

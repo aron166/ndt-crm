@@ -79,7 +79,7 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
         variant="outline"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        style={activeView ? { color: "var(--ui-text-link)", borderColor: "var(--ui-accent)" } : undefined}
+        style={activeView ? { color: "var(--ui-text-link)", borderColor: "var(--ui-mark)" } : undefined}
       >
         <Bookmark style={{ width: 12, height: 12 }} />
         {activeView ? activeView.name : "Nézetek"}

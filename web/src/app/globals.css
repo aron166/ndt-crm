@@ -295,8 +295,8 @@
   --fg-soft: var(--ui-text-muted);
   --fg-mute: var(--ui-text-muted);
   --fg-faint: var(--ui-text-muted);
-  --indigo: var(--ui-accent);
-  --indigo-dim: var(--ui-accent);
+  --indigo: var(--ui-mark);
+  --indigo-dim: var(--ui-mark);
   --indigo-soft: var(--ui-surface-muted);
   --indigo-line: var(--ui-border-strong);
   --indigo-fg: var(--ui-text-link);
@@ -329,7 +329,7 @@
   --accent-foreground: var(--fg);
   --border: var(--line-soft);
   --input: var(--line);
-  --ring: var(--ui-accent);
+  --ring: var(--ui-mark);
 }
 
 @theme inline {
@@ -905,7 +905,7 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
 .crm-new-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .crm-new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 0; border-radius: var(--radius-element); background: var(--color-background-card); color: var(--color-text-primary); font-size: 14px; font-weight: 600; cursor: pointer; }
 .crm-new:hover { background: var(--color-background-muted); }
-.crm-new:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.crm-new:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
 .crm-nav-top { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 8px; }
 .crm-search {
   display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px;
@@ -914,7 +914,7 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
   transition: box-shadow 150ms ease-out;
 }
 .crm-search:hover { box-shadow: inset 0 0 0 1px var(--color-border-emphasized); }
-.crm-search:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.crm-search:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
 .crm-search span { flex: 1; }
 .crm-nav-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -936,7 +936,7 @@ html, body { overflow-x: hidden; }
 /* The three rooms. */
 .astryx-side-nav-item { min-height: 44px; font-size: 16px; font-weight: 500; }
 .astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; font-weight: 500; }
-.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background: linear-gradient(var(--color-accent), var(--color-accent)) right center / 3px 22px no-repeat var(--color-background-surface); }
-.astryx-side-nav-item { --color-icon-primary: var(--color-accent); --color-icon-secondary: var(--color-accent); }
-.astryx-side-nav-item svg:not([class*="chevron"]) { color: var(--color-accent) !important; } /* the kit sets its own icon colour inline */
+.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background: var(--color-background-surface); }
+.astryx-side-nav-item { --color-icon-primary: var(--mark); --color-icon-secondary: var(--mark); }
+.astryx-side-nav-item svg:not([class*="chevron"]) { color: var(--mark) !important; } /* the kit sets its own icon colour inline */
 .astryx-layout-content { min-width: 0; overflow-x: auto; }

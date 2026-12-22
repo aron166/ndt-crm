@@ -131,12 +131,12 @@ export function AssistantLauncher({ userId, pending }: { userId: number | null; 
           background: var(--ui-surface-overlay); color: var(--ui-text); border: 1px solid var(--ui-border-strong); box-shadow: var(--ui-shadow-overlay); }
         .assistant-launcher[data-placed="true"] { right: auto; bottom: auto; transition: left 200ms ease, top 200ms ease; }
         .assistant-launcher[data-dragging="true"] { transition: none; cursor: grabbing; }
-        .assistant-launcher:hover { border-color: var(--ui-accent); }
+        .assistant-launcher:hover { border-color: var(--ui-mark); }
         .assistant-launcher-label { display: none; }
         .assistant-launcher-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
           background: var(--ui-accent); color: var(--ui-on-accent); }
         .assistant-launcher[data-pulse="true"] { animation: assistantPulse 1.6s ease-out 2; }
-        @keyframes assistantPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 40%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+        @keyframes assistantPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-mark) 40%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
         @media (min-width: 768px) { .assistant-launcher-label { display: inline; } }
         @media (max-width: 767px) {
           /* clear the fixed review action bar (about 64px plus safe area) */

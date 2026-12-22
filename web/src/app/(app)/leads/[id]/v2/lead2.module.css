@@ -119,3 +119,5 @@
 .page[data-panel] .panelBar, .page[data-panel] .who { background: var(--ui-surface-muted); }
 .page[data-panel] .panelBar { border: 0; }
 .page[data-panel] .who { margin: -14px -20px 2px; padding: 4px 20px 12px; }
+/* The question on top belongs to the tinted head of the pane. */
+.page[data-panel] :is(section[aria-label="Lezárási javaslat"], section[aria-label="Ellenőrzésre vár"]) { margin: 0; padding: 4px 20px 20px; border-radius: 0; }

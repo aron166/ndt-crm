@@ -352,7 +352,7 @@ export function CompanyDetailClient({
             <section className={`${k.card} mount`}>
               <h2 className={k.h2}>Forgalom · 24 hónap</h2>
               {revenueSeries.length >= 2 ? (
-                <AreaChart data={revenueSeries} height={180} color="var(--ui-accent)" />
+                <AreaChart data={revenueSeries} height={180} color="var(--ui-mark)" />
               ) : (
                 <div className={s.chartEmpty}>Nincs elegendő számladat a grafikonhoz.</div>
               )}
@@ -596,7 +596,7 @@ export function CompanyDetailClient({
             <section className={`${k.card} mount`}>
               <div className={s.head}>
                 <h2 className={k.h2} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <MapPin style={{ width: 16, height: 16, color: "var(--ui-accent)" }} />
+                  <MapPin style={{ width: 16, height: 16, color: "var(--ui-mark)" }} />
                   Helyszín
                 </h2>
                 {mapsConnected && (
@@ -610,7 +610,7 @@ export function CompanyDetailClient({
                       });
                     }}
                     disabled={geocoding}
-                    style={{ fontSize: 12, padding: "3px 10px", borderRadius: 5, background: "var(--ui-surface-muted)", border: "1px solid var(--ui-border-strong)", color: "var(--ui-accent)", cursor: geocoding ? "wait" : "pointer", display: "flex", alignItems: "center", gap: 4 }}
+                    style={{ fontSize: 12, padding: "3px 10px", borderRadius: 5, background: "var(--ui-surface-muted)", border: "1px solid var(--ui-border-strong)", color: "var(--ui-mark)", cursor: geocoding ? "wait" : "pointer", display: "flex", alignItems: "center", gap: 4 }}
                   >
                     {geocoding && <Loader2 style={{ width: 11, height: 11, animation: "spin 1s linear infinite" }} />}
                     {geocoding ? "Geocodálás..." : company.lat ? "Újra" : "Geocodálás"}

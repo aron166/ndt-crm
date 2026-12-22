@@ -163,7 +163,7 @@ export default async function DashboardPage() {
             <div className={k.empty}>Nincs esedékes feladat</div>
           ) : (
             <div>
-              {[...overdueTasks.map((t) => ({ t, color: "var(--ui-danger)" })), ...todayTasks.map((t) => ({ t, color: "var(--ui-accent)" }))].map(({ t, color }) => (
+              {[...overdueTasks.map((t) => ({ t, color: "var(--ui-danger)" })), ...todayTasks.map((t) => ({ t, color: "var(--ui-mark)" }))].map(({ t, color }) => (
                 <Link key={t.id} href={`/tasks/${t.id}`} className={h.line}>
                   <span className={h.lineMain}>
                     <span className={h.dot} style={{ background: color }} />

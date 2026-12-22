@@ -122,9 +122,9 @@ function FilterGroup({
                   type="button"
                   onClick={() => onToggle(o.value)}
                   className="flex items-center gap-2 rounded-md px-2 py-1 text-left transition-colors"
-                  style={{ background: on ? "var(--ui-surface-muted)" : "transparent", color: on ? "var(--ui-accent)" : "var(--ui-text-muted)" }}
+                  style={{ background: on ? "var(--ui-surface-muted)" : "transparent", color: on ? "var(--ui-mark)" : "var(--ui-text-muted)" }}
                 >
-                  <span className="flex items-center justify-center" style={{ width: 14, height: 14, borderRadius: 4, border: `1px solid ${on ? "var(--ui-accent)" : "var(--ui-border)"}`, flexShrink: 0 }}>
+                  <span className="flex items-center justify-center" style={{ width: 14, height: 14, borderRadius: 4, border: `1px solid ${on ? "var(--ui-mark)" : "var(--ui-border)"}`, flexShrink: 0 }}>
                     {on && <Check className="size-3" />}
                   </span>
                   <span style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
@@ -144,7 +144,7 @@ function FilterGroup({
                   type="button"
                   onClick={() => onToggle(o.value)}
                   className="flex items-center gap-1 rounded-full px-2 py-1 text-xs transition-colors"
-                  style={{ border: `1px solid ${on ? "var(--ui-accent)" : "var(--ui-border)"}`, background: on ? "var(--ui-surface-muted)" : "transparent", color: on ? "var(--ui-accent)" : "var(--ui-text-muted)" }}
+                  style={{ border: `1px solid ${on ? "var(--ui-mark)" : "var(--ui-border)"}`, background: on ? "var(--ui-surface-muted)" : "transparent", color: on ? "var(--ui-mark)" : "var(--ui-text-muted)" }}
                 >
                   {on && <Check className="size-3" />}
                   {o.label}
@@ -248,7 +248,7 @@ function CompanyFilterBarInner({ facets }: { facets: CompanyFacets }) {
         className="flex min-h-11 items-center gap-1.5 px-3 rounded-lg text-sm transition-colors"
         style={{
           border: "1px solid var(--ui-border)",
-          color: activeCount ? "var(--ui-accent)" : "var(--ui-text-muted)",
+          color: activeCount ? "var(--ui-mark)" : "var(--ui-text-muted)",
           background: activeCount ? "var(--ui-surface-muted)" : "transparent",
         }}
       >

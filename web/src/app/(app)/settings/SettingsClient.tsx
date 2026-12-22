@@ -461,7 +461,7 @@ function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyR
     <div className={`mount ${s.stack}`}>
       {/* PROPOSAL copy */}
       <div className={`${k.muted} ${s.intro}`}>
-        <KeyRound style={{ width: 14, height: 14, color: "var(--ui-accent)", flexShrink: 0 }} />
+        <KeyRound style={{ width: 14, height: 14, color: "var(--ui-mark)", flexShrink: 0 }} />
         <span>Per-app kulcsok a CRM API-hoz. A kulcs csak hash-elve tárolódik, így a teljes érték egyszer jelenik meg, létrehozáskor.</span>
       </div>
 
@@ -594,7 +594,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
       {tab === "integrations" && (
         <div className={`mount ${s.stack}`}>
           <div className={`${k.muted} ${s.intro}`}>
-            <Zap style={{ width: 14, height: 14, color: "var(--ui-accent)" }} />
+            <Zap style={{ width: 14, height: 14, color: "var(--ui-mark)" }} />
             API kulcsok titkosítva tárolódnak. Integrációk bővíthetők: minden új integrációhoz csak egy <code className={s.code}>/lib/integrations/&lt;slug&gt;.ts</code> fájl kell.
           </div>
 

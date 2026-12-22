@@ -70,8 +70,8 @@
 }
 .pipeline-step.active {
   color: var(--ui-text-link);
-  background: color-mix(in srgb, var(--ui-accent) 8%, transparent);
-  border-color: color-mix(in srgb, var(--ui-accent) 30%, transparent);
+  background: color-mix(in srgb, var(--ui-mark) 8%, transparent);
+  border-color: color-mix(in srgb, var(--ui-mark) 30%, transparent);
 }
 
 .review-note {
@@ -263,10 +263,10 @@
   cursor: pointer;
 }
 .version-item:hover { background: var(--ui-surface-muted); }
-.version-item.active { background: color-mix(in srgb, var(--ui-accent) 8%, transparent); border-color: color-mix(in srgb, var(--ui-accent) 30%, transparent); }
+.version-item.active { background: color-mix(in srgb, var(--ui-mark) 8%, transparent); border-color: color-mix(in srgb, var(--ui-mark) 30%, transparent); }
 .version-item-head { display: flex; align-items: center; gap: 6px; }
 .version-num { font-size: 13px; font-weight: 600; color: var(--ui-text); }
-.version-flag { color: var(--ui-accent); font-size: 10px; }
+.version-flag { color: var(--ui-mark); font-size: 10px; }
 .version-flag.live { font-size: 11px; font-weight: 600; color: var(--ui-success-text); }
 .version-meta { font-size: 12px; color: var(--ui-text-muted); margin-top: 2px; }
 .version-note { font-size: 12px; color: var(--ui-text); white-space: pre-wrap; margin-top: 4px; }
@@ -400,9 +400,9 @@
   transition: background 0.12s, border-color 0.12s;
 }
 .actionbar-btn:hover { background: var(--ui-surface-muted); }
-.actionbar-btn:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.actionbar-btn:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
 .actionbar-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.actionbar-btn[aria-pressed="true"] { border-color: color-mix(in srgb, var(--ui-accent) 30%, transparent); background: color-mix(in srgb, var(--ui-accent) 8%, transparent); }
+.actionbar-btn[aria-pressed="true"] { border-color: color-mix(in srgb, var(--ui-mark) 30%, transparent); background: color-mix(in srgb, var(--ui-mark) 8%, transparent); }
 .actionbar-btn.edit { flex-basis: 100%; }
 
 .review-comment-panel {
@@ -481,7 +481,7 @@
   color: var(--ui-text);
 }
 .editor-textarea:focus-visible, .editor-input:focus-visible, .editor-caption-input:focus-visible, .editor-link-row input:focus-visible, .review-comment-panel textarea:focus-visible, .review-comment-panel select:focus-visible {
-  outline: 2px solid var(--ui-accent);
+  outline: 2px solid var(--ui-mark);
   outline-offset: 1px;
 }
 .editor-files { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }

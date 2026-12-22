@@ -484,7 +484,7 @@ export function AssistantDrawer({ open, pathname, itemId, onClose }: { open: boo
           transition: transform 200ms ease, opacity 200ms ease, visibility 0s linear 200ms;
           background: var(--ui-surface-overlay); color: var(--ui-text); box-shadow: var(--ui-shadow-overlay); }
         .assistant-drawer[data-open="true"] { transform: none; opacity: 1; visibility: visible; pointer-events: auto; transition: transform 200ms ease, opacity 200ms ease, visibility 0s; }
-        .assistant-chip:hover:not(:disabled) { border-color: var(--ui-accent); }
+        .assistant-chip:hover:not(:disabled) { border-color: var(--ui-mark); }
         .assistant-chip:disabled { opacity: 0.5; cursor: not-allowed; }
         @media (max-width: 767px) { .assistant-drawer { width: 100vw; border-left: 0; } }
         @keyframes assistantFade { from { opacity: 0 } to { opacity: 1 } }

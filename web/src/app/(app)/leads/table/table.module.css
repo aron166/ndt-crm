@@ -12,7 +12,7 @@
 .shows { display: flex; gap: 4px 15px; overflow-x: auto; scrollbar-width: none; }
 .show { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-size: 14px; font-weight: 400; color: var(--ui-text-muted); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
 .show:hover { color: var(--ui-text); }
-.show[aria-current] { color: var(--ui-text); font-weight: 600; border-color: var(--ui-accent); }
+.show[aria-current] { color: var(--ui-text); font-weight: 600; border-color: var(--ui-mark); }
 .n { font-size: 13px; font-weight: 400; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; }
 
 /* The stages: the numbers are the headline of the page. */
@@ -40,7 +40,7 @@
 .table tbody tr { position: relative; }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover { background: var(--ui-hover); }
-.table tbody tr[aria-selected], .table tbody tr[aria-selected]:hover { background: var(--ui-accent-surface); box-shadow: inset -3px 0 0 var(--ui-accent); }
+.table tbody tr[aria-selected], .table tbody tr[aria-selected]:hover { background: var(--ui-accent-surface); box-shadow: inset -3px 0 0 var(--ui-mark); }
 .table [data-num] { text-align: right; font-variant-numeric: tabular-nums; }
 .name { font-weight: 600; color: var(--ui-text); text-decoration: none; }
 .name::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the lead */
