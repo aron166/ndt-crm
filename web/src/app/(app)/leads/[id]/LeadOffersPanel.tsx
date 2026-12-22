@@ -10,6 +10,7 @@ import { createLeadOfferAction, sendLeadOfferAction, acceptLeadOfferAction } fro
 import { OFFER_TEMPLATES, OFFER_TEMPLATE_LABEL, type OfferTemplate } from "@/lib/offers/offer";
 import { DOCUMENT_TITLE, type DocumentKind } from "@/lib/documents/document";
 import { formatDateTime } from "@/lib/utils";
+import { quoteStatusLabel } from "@/lib/quotes/status";
 
 export interface LeadOffer {
   id: number;
@@ -63,7 +64,7 @@ export function LeadOffersPanel({ leadId, offers, documents, status }: { leadId:
     startTransition(async () => {
       const res = await sendLeadOfferAction(quoteId);
       if ("error" in res) { setError(res.error); return; }
-      setNote(`Elküldve: ${res.to}`); // PROPOSAL copy
+      setNote(res.warning ?? `Elküldve: ${res.to}`); // PROPOSAL copy
       router.refresh();
     });
   }
@@ -81,7 +82,7 @@ export function LeadOffersPanel({ leadId, offers, documents, status }: { leadId:
   }
 
   return (
-    <div className="card" style={{ padding: 16, marginTop: 16 }}>
+    <div className="card" style={{ padding: 16 }}>
       {/* PROPOSAL copy */}
       <h2 style={{ fontSize: 15, fontWeight: 600, margin: "0 0 12px" }}>Ajánlatok és dokumentumok</h2>
 
@@ -133,7 +134,7 @@ export function LeadOffersPanel({ leadId, offers, documents, status }: { leadId:
               <div key={o.id} style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", fontSize: 13 }}>
                 <strong>{o.quoteNumber}</strong>
                 <span>{OFFER_TEMPLATE_LABEL[o.template as OfferTemplate] ?? o.template}</span>
-                <span style={{ color: "var(--ui-text-muted)" }}>{o.status}</span>
+                <span style={{ color: "var(--ui-text-muted)" }}>{quoteStatusLabel(o.status)}</span>
                 <span style={{ color: "var(--ui-text-muted)" }}>{formatDateTime(o.createdAt)}</span>
                 <a href={`/leads/${leadId}/offers/${o.id}/pdf`} target="_blank" rel="noreferrer" className="row-link">PDF</a>
                 {open && (

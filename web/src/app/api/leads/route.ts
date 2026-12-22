@@ -45,7 +45,7 @@ export async function GET(request: Request) {
 
   const q = leadListQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!q.success) return json({ error: "Validation failed", details: q.error.flatten() }, 400);
-  const { status, outcome, assigned_to, q: search, campaign, page, page_size } = q.data;
+  const { status, outcome, assigned_to, q: search, campaign, page, page_size, updated_since } = q.data;
 
   const where = {
     tenantId: key.tenantId,
@@ -53,6 +53,7 @@ export async function GET(request: Request) {
     ...(outcome ? { outcome } : {}),
     ...(assigned_to ? { assignedToId: assigned_to } : {}),
     ...(campaign ? { campaign } : {}),
+    ...(updated_since ? { updatedAt: { gte: updated_since } } : {}),
     ...(search ? leadSearchWhere(search) : {}),
   };
   const [items, total] = await Promise.all([
@@ -92,6 +93,8 @@ export async function POST(request: Request) {
       400,
     );
   }
+  // The caller's own id wins over any Idempotency-Key: same dedupe + effects-recovery machinery.
+  if (parsed.data.external_id) parsed.data.idempotency_key = `ext~${parsed.data.external_id}`;
 
   try {
     const result = await db.$transaction((tx) =>

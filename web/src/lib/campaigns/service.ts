@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // Campaigns slice 1: the DB side. Rules live in ./rules.ts (pure, tested); this file loads,
 // checks tenant and permission, and writes. Every function takes the tenant from its ctx and
 // scopes every query by it. Who may call what is decided here, not in the routes:
@@ -22,16 +23,19 @@ import { loadSuppressionSet } from "@/lib/suppression";
 import { isSuppressed } from "@/lib/suppression/match";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
-import { changeLeadStatus } from "@/lib/leads/service";
+import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
+import { stopTouchesAfterReply } from "@/lib/outreach/stop-touches";
 import { nextStatusFor, outcomeMeta } from "@/lib/outreach/queue";
 import { createItem } from "@/lib/content/service";
 import type { ContentCategory } from "@/lib/content/types";
 import {
   approvalHash, canApprove, canSetStatus, inWindow, isForwardMove, planOutcome, selectDailyList, stepsFitKind,
-  MEMBER_KINDS, type CampaignKind, type CampaignStatus, type OutcomeKey, type StepDef, type StepChannel, scriptItemFor, campaignAutomationEvents, type StepCondition, audienceOf, type AudienceSource, OPEN_MEMBER_STATES, startFor } from "./rules";
+  MEMBER_KINDS, type CampaignKind, type CampaignStatus, type OutcomeKey, type CallOutcomeKey, type StepDef, type StepChannel, scriptItemFor, campaignAutomationEvents, type StepCondition, audienceOf, type AudienceSource, OPEN_MEMBER_STATES, startFor } from "./rules";
 import { closeSpecRequests } from "./spec-requests";
+import { isProspectEmail, routeRefusal, RESEND_PROSPECT_REFUSAL, SEND_ROUTES, type SendRoute } from "./send-route";
+import { toCsv, type ExportMember } from "./export-csv";
 export { requestSpecification } from "./spec-requests";
 import { planMembers, type MemberRow, type MembersPlan, reachFromContacts, isEmailAddress } from "./members";
 import { campaignVariants, emailContext, memberAddress, valuesFor } from "./preview";
@@ -107,7 +111,7 @@ async function needsProspectWriter(ctx: CampaignCtx, batch: string): Promise<Fai
 const CAMPAIGN_SELECT = {
   id: true, slug: true, name: true, kind: true, status: true, dailyCap: true, ownerUserId: true, senderUserId: true,
   startsOn: true, endsOn: true, brief: true, briefProposal: true, audience: true, project: true,
-  approvedById: true, approvedAt: true, approvedHash: true, outboundAutomations: true, isArchived: true, createdAt: true,
+  approvedById: true, approvedAt: true, approvedHash: true, outboundAutomations: true, scheduledSending: true, isArchived: true, createdAt: true,
   steps: {
     orderBy: { position: "asc" as const },
     select: { position: true, channel: true, waitDays: true, audienceRule: true, contentItemId: true },
@@ -269,15 +273,18 @@ export async function setSteps(ctx: CampaignCtx, slug: string, steps: StepInput[
 export async function updateCampaign(
   ctx: CampaignCtx,
   slug: string,
-  patch: { name?: string; daily_cap?: number; owner_user_id?: number | null; starts_on?: string | null; ends_on?: string | null; brief?: Prisma.InputJsonValue; adopt_brief_proposal?: boolean; outbound_automations?: boolean; audience?: { source: AudienceSource; stages?: string[] } },
+  patch: { name?: string; daily_cap?: number; owner_user_id?: number | null; starts_on?: string | null; ends_on?: string | null; brief?: Prisma.InputJsonValue; adopt_brief_proposal?: boolean; outbound_automations?: boolean; scheduled_sending?: boolean; audience?: { source: AudienceSource; stages?: string[] }; send_route?: SendRoute },
 ) {
   const s = needsSession(ctx);
   if (s) return s;
-  const c = await db.campaign.findFirst({ where: { tenantId: ctx.tenantId, slug }, select: { id: true, status: true, dailyCap: true, briefProposal: true, outboundAutomations: true, audience: true } });
+  const c = await db.campaign.findFirst({ where: { tenantId: ctx.tenantId, slug }, select: { id: true, status: true, dailyCap: true, briefProposal: true, outboundAutomations: true, scheduledSending: true, audience: true } });
   if (!c) return fail(404, "Kampány nem található");
   if (c.status === "stopped" || c.status === "done") return fail(409, "Lezárt kampány nem módosítható");
   const outboundChanged = patch.outbound_automations !== undefined && patch.outbound_automations !== c.outboundAutomations;
   if (outboundChanged && !(await isAron(ctx))) return fail(403, "A kimenő automatizmusokat csak Áron kapcsolhatja");
+  // Not part of the approval hash: the switch only lets already-approved drafts go; turning it off is always safe.
+  const scheduledChanged = patch.scheduled_sending !== undefined && patch.scheduled_sending !== c.scheduledSending;
+  if (scheduledChanged && patch.scheduled_sending && !(await isAron(ctx))) return fail(403, "Az ütemezett küldést csak Áron kapcsolhatja be");
   if (patch.owner_user_id != null) {
     const u = await db.user.findFirst({ where: { id: patch.owner_user_id, tenantId: ctx.tenantId }, select: { id: true } });
     if (!u) return fail(400, "Ismeretlen felelős");
@@ -288,8 +295,17 @@ export async function updateCampaign(
     const known = new Set((await getLeadStatuses(ctx.tenantId)).map((x) => x.key));
     if (!patch.audience.stages?.length || patch.audience.stages.some((x) => !known.has(x) || x === "won" || x === "lost")) return fail(400, "Válassz legalább egy nyitott lead szakaszt");
   }
-  const audience = patch.audience ? { source: patch.audience.source, stages: patch.audience.source === "leads_by_stage" ? [...new Set(patch.audience.stages ?? [])] : [] } : undefined;
-  const audienceChanged = audience !== undefined && JSON.stringify(audience) !== JSON.stringify(audienceOf(c.audience));
+  // The send route rides in the audience JSON (no migration); an audience edit keeps it, a route edit keeps the audience.
+  if (patch.send_route !== undefined && !SEND_ROUTES.includes(patch.send_route)) return fail(400, "Ismeretlen küldési út");
+  const was = audienceOf(c.audience);
+  const audience = patch.audience || patch.send_route
+    ? {
+      source: patch.audience?.source ?? was.source,
+      stages: patch.audience ? (patch.audience.source === "leads_by_stage" ? [...new Set(patch.audience.stages ?? [])] : []) : was.stages,
+      route: patch.send_route ?? was.route,
+    }
+    : undefined;
+  const audienceChanged = audience !== undefined && JSON.stringify(audience) !== JSON.stringify(was);
   const capChanged = (patch.daily_cap !== undefined && patch.daily_cap !== c.dailyCap) || outboundChanged || audienceChanged;
   const brief = patch.adopt_brief_proposal ? ((c.briefProposal as Prisma.JsonObject | null)?.brief as Prisma.InputJsonValue | undefined) : patch.brief;
   const data: Prisma.CampaignUpdateInput = {
@@ -300,6 +316,7 @@ export async function updateCampaign(
     ...(patch.ends_on !== undefined ? { endsOn: patch.ends_on ? new Date(`${patch.ends_on}T00:00:00Z`) : null } : {}),
     ...(brief !== undefined ? { brief } : {}),
     ...(outboundChanged ? { outboundAutomations: patch.outbound_automations } : {}),
+    ...(scheduledChanged ? { scheduledSending: patch.scheduled_sending } : {}),
     ...(audience !== undefined ? { audience } : {}),
     ...(capChanged && c.status !== "draft" ? BACK_TO_DRAFT : {}),
   };
@@ -589,6 +606,9 @@ export async function approveCampaign(ctx: CampaignCtx, slug: string, expect?: {
   if (c.steps.length === 0) return fail(409, "Nincs lépés");
   const misfit = stepsFitKind(c.kind as CampaignKind, c.steps, audienceOf(c.audience).source);
   if (misfit) return fail(409, misfit);
+  const aud = audienceOf(c.audience);
+  const refusal = routeRefusal(aud.route, isProspectEmail({ kind: c.kind, audienceSource: aud.source, steps: c.steps }));
+  if (refusal) return fail(409, refusal);
   // An e-mail step needs its own live asset or segment variants, and every variant live: a proposal never launches.
   const variants = await campaignVariants(ctx.tenantId, c.id, tx);
   if (variants.some((v) => v.status !== "live")) return fail(409, "Egy szegmensváltozat még nincs jóváhagyva (élő)");
@@ -708,7 +728,13 @@ export interface OutcomeInput {
   email?: string;
 }
 
-export async function recordOutcome(ctx: CampaignCtx, slug: string, input: OutcomeInput, now: Date = new Date()) {
+/**
+ * `callAlreadyLogged`: the call was written by the lead path (logLeadCallOutcome) or by the
+ * first campaign of a /calls tap. This touch then moves only the member: no second interaction,
+ * no company status write, no lead move (the lead path moved it). A missing lead is still
+ * created by the promotion rule.
+ */
+export async function recordOutcome(ctx: CampaignCtx, slug: string, input: OutcomeInput, now: Date = new Date(), opts: { callAlreadyLogged?: boolean } = {}) {
   const tenantId = ctx.tenantId;
   const c = await db.campaign.findFirst({
     where: { tenantId, slug },
@@ -733,11 +759,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   const plan = planOutcome({ state: m.state as never, stepPosition: m.stepPosition, attempts: m.attempts, hasPhone, replied }, input.outcome, c.steps as StepDef[], today);
   if ("error" in plan) return fail(409, plan.error);
 
-  const existingLead = await db.lead.findFirst({
-    where: { tenantId, companyId: m.companyId, outcome: "open", convertedDealId: null },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, status: true },
-  });
+  const existingLead = await findOpenLead(db, tenantId, m.companyId);
   const ownerId = c.ownerUserId ?? (await resolveDemoHost(tenantId, "peter"));
   let followup: Date | null = null;
   if (input.followup_date) {
@@ -752,25 +774,24 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
     let lockedLead = existingLead;
     if (plan.promote) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${m.companyId}::bigint)`;
-      lockedLead = await tx.lead.findFirst({
-        where: { tenantId, companyId: m.companyId, outcome: "open", convertedDealId: null },
-        orderBy: { createdAt: "desc" }, select: { id: true, status: true },
-      });
+      lockedLead = await findOpenLead(tx, tenantId, m.companyId);
     }
     let interactionId: number | null = null;
-    if (plan.logCall) {
+    if (plan.logCall && !opts.callAlreadyLogged) {
       const meta = outcomeMeta(input.outcome)!;
       const base = input.notes?.trim() || meta.label;
       const dur = input.duration_sec && input.duration_sec > 0 ? Math.round(input.duration_sec) : null;
       const notes = dur ? `${base} · ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, "0")}` : base;
       const it = await tx.interaction.create({
         data: {
-          tenantId, companyId: m.companyId, personId: m.personId, leadId: lockedLead?.id ?? null, type: "call", direction: "outbound",
+          tenantId, companyId: m.companyId, personId: m.personId, leadId: lockedLead?.id ?? null, userId: ctx.userId, type: "call", direction: "outbound",
           notes, outcome: meta.interactionOutcome, occurredAt: now, campaign: c.slug,
         },
         select: { id: true },
       });
       interactionId = it.id;
+      // The call happened: the linked lead's open callback tasks are done (same as the lead path).
+      if (lockedLead) await completeOpenLeadCallTasks(tx, lockedLead.id, tenantId, now);
       const newStatus = nextStatusFor(input.outcome, m.company.pipelineStatus);
       await tx.company.updateMany({ where: { id: m.companyId, tenantId }, data: { lastInteractionDate: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) } });
     }
@@ -821,6 +842,19 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
         actorUserId: ctx.userId, actorAgentId: ctx.userId == null ? ctx.appSlug ?? null : null, at: now,
       },
     });
+    // A reply logged here stops the outreach exactly like /outreach and the IMAP intake (C2):
+    // the newest sent touch of this campaign is the answered one.
+    if (input.outcome === "reply_positive" || input.outcome === "reply_negative") {
+      // The replying person's own touch; the company's newest only when the member has no person.
+      const answered = await tx.emailDraft.findFirst({
+        where: { tenantId, companyId: m.companyId, campaign: c.slug, status: "sent", ...(m.personId != null ? { personId: m.personId } : {}) },
+        orderBy: [{ sentAt: "desc" }, { step: "desc" }],
+        select: { id: true },
+      });
+      // Hub "positive" covers interested, question, forwarded: left for a person to classify.
+      await stopTouchesAfterReply(tx, tenantId, m.companyId,
+        answered ? { draftId: answered.id, replyType: input.outcome === "reply_negative" ? "no" : null } : null);
+    }
     const suppressAddr = normalizeEmail(input.email ?? m.person?.email ?? null);
     if (plan.suppress && suppressAddr) {
       const email = suppressAddr;
@@ -838,7 +872,11 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   if ("error" in res) return res;
 
   // Post-commit, like every other lead intake: never roll the logged call back.
-  if (plan.logCall) await recomputeCloseness({ tenantId, companyId: m.companyId, personId: m.personId });
+  if (res.interactionId != null) {
+    await recomputeCloseness({ tenantId, companyId: m.companyId, personId: m.personId });
+    audit("interaction", res.interactionId, "create", null,
+      { type: "call", outcome: outcomeMeta(input.outcome)?.interactionOutcome ?? input.outcome, leadId: res.leadId, companyId: m.companyId, personId: m.personId }, auditOpts(ctx));
+  }
   // A promotion never sends anything by itself: send_email and webhook_out rules are skipped
   // unless Áron switched the campaign's outbound automations on (Vanda #188-8).
   const outboundSkip = c.outboundAutomations ? [] : OUTBOUND_ACTIONS;
@@ -853,7 +891,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
         campaign: c.slug, serviceInterest: null, message: input.notes ?? null, sourceApp: ctx.appSlug ?? "crm-ui", tier: null,
       },
     }).catch((err) => reportError("campaigns.recordOutcome.automations", err, { leadId: res.leadId }));
-  } else if (plan.promote && res.linked && isForwardMove(MAIN_STAGES, res.linked.status, plan.promote.stage)) {
+  } else if (plan.promote && res.linked && !opts.callAlreadyLogged && isForwardMove(MAIN_STAGES, res.linked.status, plan.promote.stage)) {
     // An existing open lead moves forward only through the tenant's transition table.
     const r = await changeLeadStatus(res.linked.id, plan.promote.stage, {
       tenantId, userId: ctx.userId, actor: ctx.userId != null ? "user" : "agent", actorAgentId: ctx.appSlug,
@@ -879,6 +917,47 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
     suppressed: plan.suppress && Boolean(normalizeEmail(input.email ?? m.person?.email ?? null)),
     who,
   };
+}
+
+
+/** The company's campaign members waiting for a call now: queued, campaign running or paused, current step a call. */
+export async function findCallableMembers(tenantId: number, companyId: number, skipCampaignId?: number) {
+  const rows = await db.campaignMember.findMany({
+    where: {
+      tenantId, companyId, state: "queued", campaign: { status: { in: ["running", "paused"] } },
+      ...(skipCampaignId != null ? { NOT: { campaignId: skipCampaignId } } : {}),
+    },
+    select: { id: true, stepPosition: true, personId: true, campaign: { select: { id: true, slug: true, steps: { select: { position: true, channel: true } } } } },
+    orderBy: { id: "asc" },
+  });
+  return rows
+    .filter((m) => m.campaign.steps.find((st) => st.position === m.stepPosition)?.channel === "call")
+    .map((m) => ({ memberId: m.id, campaignId: m.campaign.id, slug: m.campaign.slug, personId: m.personId }));
+}
+
+/** The company's open lead (open, not converted, newest): the one lookup the call and campaign paths share. */
+export function findOpenLead(client: { lead: Pick<typeof db.lead, "findFirst"> }, tenantId: number, companyId: number) {
+  return client.lead.findFirst({
+    where: { tenantId, companyId, outcome: "open", convertedDealId: null },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, status: true },
+  });
+}
+
+/**
+ * A call already logged elsewhere (lead path, or the first campaign of a /calls tap) advances
+ * every other campaign member of the company waiting for a call. Never throws: the call is
+ * committed, a member that cannot move is reported. Returns how many moved.
+ */
+export async function advanceMembersForCall(ctx: CampaignCtx, companyId: number, outcome: CallOutcomeKey, now: Date = new Date(), skipCampaignId?: number): Promise<number> {
+  let moved = 0;
+  for (const m of await findCallableMembers(ctx.tenantId, companyId, skipCampaignId)) {
+    const r = await recordOutcome(ctx, m.slug, { member_id: m.memberId, outcome }, now, { callAlreadyLogged: true })
+      .catch((err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }));
+    if ("error" in r) reportError("campaigns.advanceMembersForCall", new Error(String(r.error)), { memberId: m.memberId });
+    else moved += 1;
+  }
+  return moved;
 }
 
 
@@ -940,6 +1019,18 @@ export async function loadLeadAudience(ctx: CampaignCtx, slug: string, input: { 
   return { ok: true as const, dry_run: false, summary };
 }
 
+/** The approval hash of a campaign as it stands now (same inputs as approveCampaign); compare with approvedHash. */
+export async function approvalHashNow(
+  tenantId: number,
+  c: { id: number; dailyCap: number; outboundAutomations: boolean; audience: Prisma.JsonValue | null; steps: { position: number; channel: string; waitDays: number; audienceRule: string; contentItemId: number | null }[] },
+) {
+  const [members, variants] = await Promise.all([
+    db.campaignMember.findMany({ where: { tenantId, campaignId: c.id }, select: { companyId: true } }),
+    campaignVariants(tenantId, c.id),
+  ]);
+  return approvalHash({ memberCompanyIds: members.map((m) => m.companyId), steps: c.steps as (StepDef & { contentItemId: number | null })[], dailyCap: c.dailyCap, outboundAutomations: c.outboundAutomations, audience: audienceOf(c.audience), variants });
+}
+
 /**
  * The e-mail step's work for today: a DRAFT in the Outreach queue for each queued member on an
  * e-mail step whose wait is over, with the step's live asset as subject and body. Nothing is sent
@@ -960,11 +1051,7 @@ export async function draftEmailStep(ctx: CampaignCtx, slug: string, now: Date =
   if (c.status !== "running") return fail(409, "Csak jóváhagyott, futó kampány e-mail lépése készít piszkozatot");
   // Drafted is what Áron approved: the approval hash over the same inputs as approveCampaign must still match,
   // so any drift (a variant restored or tagged after approval) waits for a re-approval (Vanda #195-1, r2-1).
-  const [hashMembers, hashVariants] = await Promise.all([
-    db.campaignMember.findMany({ where: { tenantId, campaignId: c.id }, select: { companyId: true } }),
-    campaignVariants(tenantId, c.id),
-  ]);
-  const hashNow = approvalHash({ memberCompanyIds: hashMembers.map((m) => m.companyId), steps: c.steps as (StepDef & { contentItemId: number | null })[], dailyCap: c.dailyCap, outboundAutomations: c.outboundAutomations, audience: audienceOf(c.audience), variants: hashVariants });
+  const hashNow = await approvalHashNow(tenantId, c);
   if (c.approvedHash == null || hashNow !== c.approvedHash) return fail(409, "A kampány változott a jóváhagyás óta (például egy szegmensváltozat); hagyd jóvá újra");
   // The cap is per day, not per click (Vanda #194-5).
   const madeToday = await db.emailDraft.count({ where: { tenantId, campaign: c.slug, createdAt: { gte: atLocal(localDay(now), 0) } } });
@@ -972,40 +1059,19 @@ export async function draftEmailStep(ctx: CampaignCtx, slug: string, now: Date =
   const today = localDay(now).key;
   const ymdKey = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
   if (!inWindow(ymdKey(c.startsOn), ymdKey(c.endsOn), today)) return { ok: true as const, drafted: 0, noAddress: 0, noAsset: 0, unresolved: 0 };
-  const emailSteps = new Map(c.steps.filter((x) => x.channel === "email").map((x) => [x.position, x]));
-  const members = (await db.campaignMember.findMany({
-    where: { tenantId, campaignId: c.id, state: "queued", stepPosition: { in: [...emailSteps.keys()] }, company: { deletedAt: null } },
-    orderBy: [{ priority: "asc" }, { id: "asc" }],
-    select: {
-      id: true, companyId: true, personId: true, stepPosition: true, nextEligibleOn: true, segment: true, lane: true, city: true,
-      person: { select: { email: true, firstName: true, lastName: true } }, company: { select: { name: true, city: true } },
-    },
-  })).filter((m) => m.nextEligibleOn == null || m.nextEligibleOn.toISOString().slice(0, 10) <= today);
   // The same context and render as the preview: what Áron saw is what is drafted (live versions only).
-  const ec = await emailContext(tenantId, c.id, c.senderUserId);
-  const companyIds = members.map((m) => m.companyId);
-  const [done, leads, contacts] = await Promise.all([
-    db.emailDraft.findMany({ where: { tenantId, campaign: c.slug, companyId: { in: companyIds } }, select: { companyId: true, step: true, status: true } }),
-    db.lead.findMany({ where: { tenantId, outcome: "open", convertedDealId: null, companyId: { in: companyIds } }, select: { companyId: true } }),
-    db.contact.findMany({ where: { tenantId, endedAt: null, companyId: { in: companyIds } }, select: { companyId: true, personId: true, email: true, person: { select: { email: true } } } }),
-  ]);
-  const seen = new Set(done.map((x) => `${x.companyId}:${x.step}`));
-  // A reply on any touch of this campaign, or (prospects) an open lead, ends the cold e-mails; a stage audience needs its lead open (Vanda #194-1).
-  const repliedCo = new Set(done.filter((x) => x.status === "replied").map((x) => x.companyId));
-  const openLead = new Set(leads.map((l) => l.companyId));
-  const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
+  const [{ members, seen }, ec] = await Promise.all([emailReachable(tenantId, c, today), emailContext(tenantId, c.id, c.senderUserId)]);
   let noAddress = 0, noAsset = 0, unresolved = 0;
   const data: Prisma.EmailDraftCreateManyInput[] = [];
   for (const m of members) {
     if (data.length >= room) break;
-    if (seen.has(`${m.companyId}:${m.stepPosition}`) || repliedCo.has(m.companyId)) continue;
-    if (leadsAudience ? !openLead.has(m.companyId) : openLead.has(m.companyId)) continue;
+    if (seen.has(`${m.companyId}:${m.stepPosition}`)) continue;
     const segment = segmentOf(m);
     const step = ec.steps.find((x) => x.position === m.stepPosition);
     const itemId = step ? pickAsset(step, ec.variants.get(m.stepPosition) ?? [], segment, true) : null;
     const asset = itemId != null ? ec.items.find((i) => i.id === itemId && i.status === "live" && i.liveVersion) : undefined;
     if (!asset) { noAsset++; continue; }
-    const to = memberAddress(m, contacts);
+    const to = m.address;
     if (!to) { noAddress++; continue; }
     const r = renderEmail({ subject: asset.title, body: asset.liveVersion!.body }, valuesFor(m, segment, ec));
     const subject = renderedText(r.subject);
@@ -1038,8 +1104,92 @@ export async function advanceOnSent(ctx: CampaignCtx, campaignSlug: string, comp
  * Sending a draft of a member campaign needs that campaign running: one sent back to draft (an edit),
  * paused or stopped sends nothing from its queue (Vanda #194-2). Other campaign keys are untouched.
  */
-export async function campaignSendBlock(tenantId: number, slug: string): Promise<string | null> {
-  const c = await db.campaign.findFirst({ where: { tenantId, slug }, select: { kind: true, status: true } });
-  if (!c || !MEMBER_KINDS.includes(c.kind as CampaignKind) || c.status === "running") return null;
-  return `A kampány most nem fut (${c.status}); a piszkozata indítás után küldhető`;
+export async function campaignSendBlock(tenantId: number, slug: string, via: "resend" | "mailbox" = "resend"): Promise<string | null> {
+  const c = await db.campaign.findFirst({ where: { tenantId, slug }, select: { kind: true, status: true, audience: true, steps: { select: { channel: true } } } });
+  if (!c || !MEMBER_KINDS.includes(c.kind as CampaignKind)) return null;
+  if (c.status !== "running") return `A kampány most nem fut (${c.status}); a piszkozata indítás után küldhető`;
+  const aud = audienceOf(c.audience);
+  // Resend never carries cold outreach (its acceptable use policy): not the hand click, not the scheduler (2026-11-18).
+  if (via === "resend" && isProspectEmail({ kind: c.kind, audienceSource: aud.source, steps: c.steps })) return RESEND_PROSPECT_REFUSAL;
+  if (via === "mailbox" && aud.route !== "mailbox") return "Ez a kampány nem a postafiókon megy ki";
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Export route (2026-11-18): queued members to a CSV for a cold-mail tool, then marked so the hub never mails them.
+
+/** The queued members with an address, as the CSV a cold-mail tool imports. Read only. Operators only (personal data). */
+export async function exportQueued(ctx: CampaignCtx, slug: string, now: Date = new Date()) {
+  const op = await needsOperator(ctx);
+  if (op) return op;
+  const c = await db.campaign.findFirst({ where: { tenantId: ctx.tenantId, slug }, select: { id: true, slug: true, audience: true, steps: { select: { position: true, channel: true } } } });
+  if (!c) return fail(404, "Kampány nem található");
+  // Exactly who the e-mail step could reach today (Vanda #218-1): the tool must not mail anyone the CRM would not.
+  const { members, excluded } = await emailReachable(ctx.tenantId, c, localDay(now).key);
+  const rows: ExportMember[] = [];
+  const memberIds: number[] = [];
+  for (const m of members) {
+    if (!m.address) continue;
+    memberIds.push(m.id);
+    rows.push({ email: m.address, firstName: m.person?.firstName ?? null, lastName: m.person?.lastName ?? null, company: m.company.name, why: m.why, segment: m.segment, contactSource: m.contactSource, source: m.source });
+  }
+  const csv = toCsv(rows);
+  audit("campaign", c.id, "update", null, { exported: { campaignId: c.id, memberIds, csvSha256: createHash("sha256").update(csv).digest("hex") } }, auditOpts(ctx));
+  return { ok: true as const, csv, memberIds, skippedNoEmail: members.length - memberIds.length, excluded };
+}
+
+/**
+ * The queued members an e-mail step may reach on `today` (Budapest key): on an e-mail step, eligible by date, the
+ * company never replied (any campaign), a prospect has no open lead (a stage audience needs one), and the address is
+ * not suppressed. `address` null = no address (callers count it). One filter for drafting and the export (Vanda #218-1).
+ */
+async function emailReachable(tenantId: number, c: { id: number; slug: string; audience: Prisma.JsonValue | null; steps: { position: number; channel: string }[] }, today: string) {
+  const emailSteps = c.steps.filter((x) => x.channel === "email").map((x) => x.position);
+  const all = await db.campaignMember.findMany({
+    where: { tenantId, campaignId: c.id, state: "queued", company: { deletedAt: null } },
+    orderBy: [{ priority: "asc" }, { id: "asc" }],
+    select: {
+      id: true, companyId: true, personId: true, stepPosition: true, nextEligibleOn: true, segment: true, lane: true, city: true,
+      why: true, source: true, contactSource: true,
+      person: { select: { email: true, firstName: true, lastName: true } }, company: { select: { name: true, city: true } },
+    },
+  });
+  const queued = all.filter((m) => emailSteps.includes(m.stepPosition) && (m.nextEligibleOn == null || m.nextEligibleOn.toISOString().slice(0, 10) <= today));
+  const companyIds = queued.map((m) => m.companyId);
+  const [done, replied, leads, contacts, suppressed] = await Promise.all([
+    db.emailDraft.findMany({ where: { tenantId, campaign: c.slug, companyId: { in: companyIds } }, select: { companyId: true, step: true } }),
+    // A reply in ANY campaign ends cold e-mail to that company (as the scheduler, Vanda #200-6).
+    db.emailDraft.findMany({ where: { tenantId, status: "replied", companyId: { in: companyIds } }, select: { companyId: true } }),
+    db.lead.findMany({ where: { tenantId, outcome: "open", convertedDealId: null, companyId: { in: companyIds } }, select: { companyId: true } }),
+    db.contact.findMany({ where: { tenantId, endedAt: null, companyId: { in: companyIds } }, select: { companyId: true, personId: true, email: true, person: { select: { email: true } } } }),
+    loadSuppressionSet(tenantId),
+  ]);
+  const repliedCo = new Set(replied.map((x) => x.companyId));
+  const openLead = new Set(leads.map((l) => l.companyId));
+  const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
+  const members = [];
+  for (const m of queued) {
+    const address = memberAddress(m, contacts);
+    // A prospect with an open lead belongs to sales; a stage audience needs its lead open (Vanda #194-1).
+    const out = repliedCo.has(m.companyId) || (leadsAudience ? !openLead.has(m.companyId) : openLead.has(m.companyId)) || (address != null && isSuppressed(address, suppressed));
+    if (!out) members.push({ ...m, address });
+  }
+  // Not-yet-eligible and off-e-mail-step members count as left out too.
+  return { members, seen: new Set(done.map((x) => `${x.companyId}:${x.step}`)), excluded: all.length - members.length };
+}
+
+/** Marks exported members: excluded with last_outcome "exported", so no draft and no send reaches them. Only still-queued members of this campaign. */
+export async function markExported(ctx: CampaignCtx, slug: string, memberIds: number[]) {
+  const op = await needsOperator(ctx);
+  if (op) return op;
+  if (!Array.isArray(memberIds) || memberIds.length > 5000 || memberIds.some((id) => !Number.isInteger(id) || id <= 0)) return fail(400, "Érvénytelen tagok");
+  const c = await db.campaign.findFirst({ where: { tenantId: ctx.tenantId, slug }, select: { id: true } });
+  if (!c) return fail(404, "Kampány nem található");
+  const now = new Date();
+  const { count } = await db.campaignMember.updateMany({
+    where: { tenantId: ctx.tenantId, campaignId: c.id, id: { in: memberIds }, state: "queued" },
+    data: { state: "excluded", lastOutcome: "exported", lastTouchedAt: now, stateChangedAt: now },
+  });
+  audit("campaign", c.id, "update", null, { markedExported: count }, auditOpts(ctx));
+  return { ok: true as const, marked: count };
 }

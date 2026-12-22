@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { db } from "@/lib/db";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
-import { changeLeadStatus } from "@/lib/leads/service";
+import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service";
 import { runAutomations } from "@/lib/automations/engine";
 import { resolveDemoHost } from "@/lib/booking/queries";
 import { approvalHash, type StepDef } from "./rules";
-import { addMembers, approveCampaign, recordOutcome, setCampaignStatus, specifyCampaign, setSteps, undoBatch, updateCampaign } from "./service";
+import { RESEND_PROSPECT_REFUSAL } from "./send-route";
+import { addMembers, advanceMembersForCall, approveCampaign, recordOutcome, setCampaignStatus, specifyCampaign, setSteps, undoBatch, updateCampaign } from "./service";
 
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 import { audit } from "@/lib/audit";
@@ -13,7 +14,7 @@ vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/enrichment/recompute", () => ({ recomputeCloseness: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn().mockResolvedValue({ success: true, changed: true }) }));
+vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn().mockResolvedValue({ success: true, changed: true }), completeOpenLeadCallTasks: vi.fn().mockResolvedValue(1) }));
 vi.mock("@/lib/booking/queries", () => ({ resolveDemoHost: vi.fn() }));
 vi.mock("@/lib/suppression", () => ({ loadSuppressionSet: vi.fn().mockResolvedValue({ emails: new Set(), domains: new Set() }) }));
 vi.mock("@/lib/content/service", () => ({ createItem: vi.fn().mockResolvedValue({ ok: true, itemId: 900, versionId: 1, existed: false, status: "in_review", ruleChecks: 0 }) }));
@@ -24,7 +25,7 @@ vi.mock("@/lib/db", () => {
     campaignMember: { findFirst: m(), findMany: m(), updateMany: m(), create: m(), deleteMany: m() },
     user: { findFirst: m() },
     person: { findMany: m(), create: m(), updateMany: m() },
-    emailDraft: { findMany: m() }, invoice: { findMany: m() }, proposal: { findMany: m() }, quote: { findMany: m() },
+    emailDraft: { findMany: m(), findFirst: m(), updateMany: m() }, invoice: { findMany: m() }, proposal: { findMany: m() }, quote: { findMany: m() },
     company: { findMany: m(), updateMany: m(), create: m() },
     campaignStep: { deleteMany: m(), createMany: m(), findMany: vi.fn().mockResolvedValue([]) },
     campaignEvent: { create: m(), findFirst: m() },
@@ -69,6 +70,8 @@ beforeEach(() => {
   d.lead.findFirst.mockResolvedValue(null);
   d.lead.create.mockResolvedValue({ id: 300 });
   d.interaction.create.mockResolvedValue({ id: 600 });
+  d.emailDraft.updateMany.mockResolvedValue({ count: 0 });
+  d.campaignMember.findMany.mockResolvedValue([]);
 });
 
 describe("recordOutcome: promotion without an SLA task flood", () => {
@@ -157,7 +160,8 @@ describe("only Áron launches", () => {
   });
   it("segment variants: a proposal variant blocks the launch; all variants live launch an e-mail step with no own asset, and join the hash", async () => {
     const step = { position: 1, channel: "email", waitDays: 0, contentItemId: null, contentItem: null };
-    d.campaign.findFirst.mockResolvedValue({ id: 3, status: "draft", kind: "cold_email", dailyCap: 15, outboundAutomations: false, steps: [step] });
+    // A prospect e-mail campaign launches on the mailbox route only (Resend refuses cold outreach, 2026-11-18).
+    d.campaign.findFirst.mockResolvedValue({ id: 3, status: "draft", kind: "cold_email", dailyCap: 15, outboundAutomations: false, audience: { route: "mailbox" }, steps: [step] });
     d.contentItem.findMany.mockResolvedValue([{ id: 60, status: "in_review", sourceMeta: { campaignStep: 1, segment: "A" } }]);
     expect(await approveCampaign({ tenantId: 1, userId: 2 }, "bp")).toMatchObject({ status: 409, error: expect.stringMatching(/szegmensváltozat/) });
     d.contentItem.findMany.mockResolvedValue([{ id: 60, status: "live", sourceMeta: { campaignStep: 1, segment: "A" } }]);
@@ -166,6 +170,12 @@ describe("only Áron launches", () => {
     const plain = approvalHash({ memberCompanyIds: [7], steps: [step as StepDef & { contentItemId: null }], dailyCap: 15 });
     expect((r as { approved_hash: string }).approved_hash).not.toBe(plain);
     expect(approvalHash({ memberCompanyIds: [7], steps: [step as StepDef & { contentItemId: null }], dailyCap: 15, variants: [] })).toBe(plain);
+  });
+  it("a prospect e-mail campaign on Resend is refused with the one-sentence reason (2026-11-18)", async () => {
+    const step = { position: 1, channel: "email", waitDays: 0, contentItemId: 5, contentItem: { status: "live" } };
+    d.campaign.findFirst.mockResolvedValue({ id: 3, status: "draft", kind: "cold_email", dailyCap: 15, outboundAutomations: false, audience: null, steps: [step] });
+    expect(await approveCampaign({ tenantId: 1, userId: 2 }, "bp")).toEqual({ status: 409, error: RESEND_PROSPECT_REFUSAL });
+    expect(d.campaign.updateMany).not.toHaveBeenCalled();
   });
   it("an app key can never approve", async () => {
     expect(await approveCampaign(APP, "bp")).toMatchObject({ status: 403 });
@@ -376,6 +386,31 @@ describe("a campaign promotion sends nothing by default (Vanda #188-8)", () => {
   });
 });
 
+describe("scheduled sending switch", () => {
+  beforeEach(() => {
+    (resolveDemoHost as M).mockResolvedValue(2);
+    d.campaign.findFirst.mockResolvedValue({ id: 3, status: "running", dailyCap: 15, briefProposal: null, outboundAutomations: false, scheduledSending: false });
+  });
+  it("on needs Aron: another session gets 403, an app key 403", async () => {
+    expect(await updateCampaign(SESSION, "bp", { scheduled_sending: true })).toMatchObject({ status: 403, error: "Az ütemezett küldést csak Áron kapcsolhatja be" });
+    expect(await updateCampaign(APP, "bp", { scheduled_sending: true })).toMatchObject({ status: 403 });
+    expect(d.campaign.update).not.toHaveBeenCalled();
+  });
+  it("Aron turns it on without sending the campaign back to draft", async () => {
+    expect(await updateCampaign({ tenantId: 1, userId: 2 }, "bp", { scheduled_sending: true })).toMatchObject({ ok: true, status: "running" });
+    const data = d.campaign.update.mock.calls[0][0].data;
+    expect(data).toMatchObject({ scheduledSending: true });
+    expect(data).not.toHaveProperty("status");
+    expect(data).not.toHaveProperty("approvedHash");
+  });
+  it("any session user turns it off; an app key may not", async () => {
+    d.campaign.findFirst.mockResolvedValue({ id: 3, status: "running", dailyCap: 15, briefProposal: null, outboundAutomations: false, scheduledSending: true });
+    expect(await updateCampaign(APP, "bp", { scheduled_sending: false })).toMatchObject({ status: 403 });
+    expect(await updateCampaign(SESSION, "bp", { scheduled_sending: false })).toMatchObject({ ok: true, status: "running" });
+    expect(d.campaign.update.mock.calls[0][0].data).toMatchObject({ scheduledSending: false });
+  });
+});
+
 describe("per-campaign automations (item 5)", () => {
   it("a touch raises its campaign events with the campaign id, outbound actions skipped while the switch is off", async () => {
     await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "interested" }, NOW);
@@ -389,5 +424,145 @@ describe("per-campaign automations (item 5)", () => {
     await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "no_answer" }, NOW);
     const camp = (runAutomations as M).mock.calls.map((c) => c[0]).filter((e) => String(e.type).startsWith("campaign_"));
     expect(camp).toEqual([expect.objectContaining({ type: "campaign_call_outcome", outcome: "no_answer", skipActionTypes: [] })]);
+  });
+});
+
+describe("one reply path (C2): a reply logged in the hub stops the outreach like /outreach does", () => {
+  beforeEach(() => {
+    d.campaignMember.findFirst.mockResolvedValue(member({ stepPosition: 1 }));
+    d.emailDraft.findFirst.mockResolvedValue({ id: 70 });
+    d.emailDraft.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it("reply_positive: the answered touch is replied, every queued touch to the company in every campaign is cancelled, the SLA starts once", async () => {
+    const r = await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "reply_positive" }, NOW);
+    expect(r).toMatchObject({ ok: true });
+    expect(d.emailDraft.findFirst.mock.calls[0][0].where).toMatchObject({ tenantId: 1, companyId: 7, campaign: "bp", status: "sent" });
+    const [flip, cancel] = d.emailDraft.updateMany.mock.calls.map((c) => c[0]);
+    expect(flip).toMatchObject({ where: { id: 70, tenantId: 1, status: "sent" }, data: { status: "replied", replyType: null } });
+    expect(cancel).toMatchObject({ where: { tenantId: 1, companyId: 7, status: { in: ["draft", "approved", "failed"] } }, data: { status: "cancelled" } });
+    expect(cancel.where).not.toHaveProperty("campaign");
+    expect(startLeadLifecycle).toHaveBeenCalledTimes(1);
+  });
+
+  it("the answered touch is the REPLYING person's, never a colleague's", async () => {
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "reply_positive" }, NOW);
+    expect(d.emailDraft.findFirst.mock.calls[0][0].where).toMatchObject({ companyId: 7, campaign: "bp", status: "sent", personId: 8 });
+  });
+
+  it("a member with no person: the company's newest sent touch is the answered one", async () => {
+    d.campaignMember.findFirst.mockResolvedValue(member({ stepPosition: 1, personId: null, person: null }));
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "reply_positive" }, NOW);
+    expect(d.emailDraft.findFirst.mock.calls[0][0].where).not.toHaveProperty("personId");
+  });
+
+  it("reply_negative stops the outreach too", async () => {
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "reply_negative" }, NOW);
+    expect(d.emailDraft.updateMany.mock.calls[0][0]).toMatchObject({ data: { status: "replied", replyType: "no" } });
+    expect(d.emailDraft.updateMany.mock.calls[1][0]).toMatchObject({ data: { status: "cancelled" } });
+  });
+
+  it("no sent touch found: nothing is flipped, the queued touches are still cancelled", async () => {
+    d.emailDraft.findFirst.mockResolvedValue(null);
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "reply_positive" }, NOW);
+    expect(d.emailDraft.updateMany).toHaveBeenCalledTimes(1);
+    expect(d.emailDraft.updateMany.mock.calls[0][0]).toMatchObject({ data: { status: "cancelled" } });
+  });
+
+  it("logging the same reply twice changes nothing more", async () => {
+    d.campaignMember.findFirst.mockResolvedValue(member({ stepPosition: 1, state: "promoted" }));
+    const r = await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "reply_positive" }, NOW);
+    expect(r).toMatchObject({ status: 409 });
+    expect(d.emailDraft.updateMany).not.toHaveBeenCalled();
+    expect(startLeadLifecycle).not.toHaveBeenCalled();
+    expect(d.lead.create).not.toHaveBeenCalled();
+  });
+
+  it("a call outcome touches no draft", async () => {
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "no_answer" }, NOW);
+    expect(d.emailDraft.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("one call-outcome writer (C1): the campaign path", () => {
+  it("a logged call carries the user and completes the linked lead's open call tasks, and is audited", async () => {
+    d.lead.findFirst.mockResolvedValue({ id: 250, status: "contacting" });
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "no_answer" }, NOW);
+    expect(d.interaction.create.mock.calls[0][0].data).toMatchObject({ userId: 5, leadId: 250, type: "call" });
+    expect(completeOpenLeadCallTasks).toHaveBeenCalledWith(expect.anything(), 250, 1, NOW);
+    expect(audit).toHaveBeenCalledWith("interaction", 600, "create", null, expect.objectContaining({ type: "call", outcome: "no_answer", leadId: 250 }), expect.anything());
+  });
+
+  it("no open lead: no task completion is attempted", async () => {
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "no_answer" }, NOW);
+    expect(completeOpenLeadCallTasks).not.toHaveBeenCalled();
+  });
+
+  it("callAlreadyLogged: member, event, campaign automations and audit happen; no second interaction, no lead move", async () => {
+    d.lead.findFirst.mockResolvedValue({ id: 250, status: "new" });
+    const r = await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "wants" }, NOW, { callAlreadyLogged: true });
+    expect(r).toMatchObject({ ok: true, member: { state: "promoted" }, interaction_id: null });
+    expect(d.interaction.create).not.toHaveBeenCalled();
+    expect(d.company.updateMany).not.toHaveBeenCalled();
+    expect(changeLeadStatus).not.toHaveBeenCalled();
+    expect(d.lead.create).not.toHaveBeenCalled();
+    expect(completeOpenLeadCallTasks).not.toHaveBeenCalled();
+    expect(d.campaignMember.updateMany.mock.calls[0][0].data).toMatchObject({ state: "promoted", leadId: 250 });
+    expect(d.campaignEvent.create.mock.calls[0][0].data).toMatchObject({ outcome: "wants", leadId: 250 });
+    const types = (runAutomations as M).mock.calls.map((c) => c[0].type);
+    expect(types).toContain("campaign_call_outcome");
+    expect(audit).toHaveBeenCalledWith("campaign", 3, "update", expect.anything(), expect.objectContaining({ member: 44, outcome: "wants" }), expect.anything());
+  });
+
+  it("advanceMembersForCall advances every queued member of the company on a call step, skips the rest", async () => {
+    d.campaignMember.findMany.mockResolvedValue([
+      { id: 44, stepPosition: 2, personId: 8, campaign: { id: 3, slug: "bp", steps: STEPS } },
+      { id: 45, stepPosition: 1, campaign: { id: 4, slug: "email-first", steps: STEPS } },
+    ]);
+    const n = await advanceMembersForCall(SESSION, 7, "no_answer", NOW);
+    expect(n).toBe(1);
+    expect(d.campaignMember.findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 1, companyId: 7, state: "queued", campaign: { status: { in: ["running", "paused"] } } });
+    expect(d.campaignMember.updateMany).toHaveBeenCalledTimes(1);
+    expect(d.interaction.create).not.toHaveBeenCalled();
+  });
+
+  it("advanceMembersForCall with no member does nothing", async () => {
+    d.campaignMember.findMany.mockResolvedValue([]);
+    expect(await advanceMembersForCall(SESSION, 7, "no_answer", NOW)).toBe(0);
+    expect(d.campaignMember.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("advanceMembersForCall: a member refused by the rules is reported, never thrown", async () => {
+    d.campaignMember.findMany.mockResolvedValue([{ id: 44, stepPosition: 2, campaign: { id: 3, slug: "bp", steps: STEPS } }]);
+    d.campaignMember.updateMany.mockResolvedValue({ count: 0 });
+    expect(await advanceMembersForCall(SESSION, 7, "no_answer", NOW)).toBe(0);
+  });
+});
+
+describe("a /calls tap that promotes (C1, Vanda #205-c): outbound actions only with the campaign switch", () => {
+  const OUT = ["send_email", "webhook_out"];
+  for (const on of [false, true]) {
+    it(`outbound_automations ${on}: every automation of an "interested" promotion ${on ? "may run" : "skips"} send_email and webhook_out`, async () => {
+      d.campaign.findFirst.mockResolvedValue({ id: 3, slug: "bp", status: "running", ownerUserId: 9, outboundAutomations: on, steps: STEPS });
+      const r = await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "interested" }, NOW);
+      expect(r).toMatchObject({ ok: true, lead: { created: true } });
+      const events = (runAutomations as M).mock.calls.map((c) => c[0]);
+      expect(events.map((e) => e.type)).toEqual(["lead_created", "campaign_call_outcome", "campaign_member_promoted"]);
+      for (const e of events) expect(e.skipActionTypes).toEqual(on ? [] : OUT);
+    });
+  }
+  it("advanced from the lead path (callAlreadyLogged), switch off: campaign automations skip outbound actions too", async () => {
+    d.lead.findFirst.mockResolvedValue({ id: 250, status: "new" });
+    await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "wants" }, NOW, { callAlreadyLogged: true });
+    for (const c of (runAutomations as M).mock.calls) expect(c[0].skipActionTypes).toEqual(OUT);
+  });
+});
+
+describe("findOpenLead: the one open-lead lookup", () => {
+  it("open, not converted, newest first, tenant scoped", async () => {
+    const { findOpenLead } = await import("./service");
+    d.lead.findFirst.mockResolvedValue({ id: 9, status: "new" });
+    expect(await findOpenLead(db, 1, 7)).toEqual({ id: 9, status: "new" });
+    expect(d.lead.findFirst.mock.calls[0][0]).toMatchObject({ where: { tenantId: 1, companyId: 7, outcome: "open", convertedDealId: null }, orderBy: { createdAt: "desc" } });
   });
 });

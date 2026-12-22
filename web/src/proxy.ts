@@ -35,6 +35,9 @@ export function isServiceApiPath(pathname: string): boolean {
     pathname === "/api/conversations" ||
     pathname === "/api/leads" ||
     pathname === "/api/suppressions" ||
+    pathname === "/api/companies" || // GET, scope companies:read
+    pathname === "/api/activities" ||
+    pathname === "/api/stage-proposals" ||
     pathname === "/api/outreach/unsubscribe" || // signed link, recipients have no session
     pathname === "/api/webhooks/resend" || // signed by Resend, no session
     pathname.startsWith("/api/leads/") ||
@@ -54,8 +57,10 @@ export function isServiceApiPath(pathname: string): boolean {
     pathname === "/api/outreach/drafts" ||
     pathname === "/api/cron/automations" ||
     pathname === "/api/cron/reply-intake" ||
+    pathname === "/api/cron/campaign-send" ||
     pathname === "/api/cron/content-digest" ||
     pathname === "/api/cron/weekly-report" ||
+    pathname === "/api/cron/explee-sync" ||
     pathname === "/api/reports/weekly" ||
     // Campaigns (slice 1): app keys read, create drafts, propose, load members, pause, log
     // outcomes. approve, stop and steps are NOT here: they are session routes (Áron launches).

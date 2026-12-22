@@ -12,9 +12,10 @@ import {
 } from "./offer";
 import { renderOfferPdf } from "./pdf";
 
-// Offers from a lead (raw60 D12/D13/D18). Creating an offer moves the lead to
-// offer_sent through the W2 transition table but SENDS NOTHING: the email to the
-// lead is a separate, manual button (sendLeadOffer). Acceptance is logged by hand
+// Offers from a lead (raw60 D12/D13/D18). Creating an offer is a draft: it sends
+// nothing and moves no stage. The email to the lead is a separate, manual button
+// (sendLeadOffer), and only a successful send moves the lead to offer_sent through
+// the W2 transition table. Acceptance is logged by hand
 // ("Ajánlat elfogadva") and moves the lead to ordered.
 
 type Result<T = object> = ({ success: true } & T) | { error: string };
@@ -30,11 +31,7 @@ function leadEmail(lead: { customFields: unknown; contact: { email: string | nul
   return lead.contact?.email || lead.contact?.person?.email || (typeof cf.contact_email === "string" ? cf.contact_email : null) || null;
 }
 
-/**
- * Create the offer document for a lead and move the lead to offer_sent
- * (via qualified when needed). The Quote is created first and removed again if
- * the move is refused, so a lead never has an offer it was not moved for.
- */
+/** Create the draft offer document for a lead. No stage move: that happens when the offer is sent. */
 export async function createLeadOffer(leadId: number, input: OfferInput, ctx: LeadCtx): Promise<Result<{ quoteId: number; hasPlaceholders: boolean }>> {
   const { tenantId } = ctx;
   const lead = await db.lead.findFirst({
@@ -91,27 +88,6 @@ export async function createLeadOffer(leadId: number, input: OfferInput, ctx: Le
   audit("quote", quoteId, "create", null, { leadId, template: input.template, hasPlaceholders: built.hasPlaceholders },
     { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
 
-  // Lifecycle: qualify (offer_type from the template) when needed, then offer_sent.
-  const offerType = OFFER_TYPE_BY_TEMPLATE[input.template];
-  const steps: [string, string][] = [];
-  if (QUALIFY_EVENT[status]) steps.push(["qualified", QUALIFY_EVENT[status]]);
-  if (status !== "offer_sent") steps.push(["offer_sent", "offer_sent"]);
-  for (const [to, event] of steps) {
-    const r = await changeLeadStatus(leadId, to, ctx, { event, offerType });
-    if ("error" in r) {
-      if (to === "qualified" || steps.length === 1) {
-        // Nothing moved yet: the draft offer goes too.
-        try {
-          await db.quote.deleteMany({ where: { id: quoteId, tenantId, status: "draft" } });
-        } catch (err) {
-          reportError("offers.create.rollback", err, { leadId, quoteId });
-        }
-        return { error: r.error };
-      }
-      // Qualified but not moved on: the offer stays, the lead is in qualified. Say so.
-      return { error: `Az ajánlat elkészült, de a lead a Minősítve fázisban maradt: ${r.error}` };
-    }
-  }
   return { success: true, quoteId, hasPlaceholders: built.hasPlaceholders };
 }
 
@@ -160,13 +136,13 @@ export function offerDocHasPlaceholders(doc: OfferPdfDoc): boolean {
  * The MANUAL send (Péter / Áron press it). Refuses an offer with placeholders,
  * an offer of another tenant, or a lead without an email. Marks the quote sent.
  */
-export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Result<{ to: string }>> {
+export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Result<{ to: string; warning?: string }>> {
   const { tenantId } = ctx;
   const q = await db.quote.findFirst({
     where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
     select: {
-      id: true, status: true, leadId: true, companyId: true, personId: true, validUntil: true,
-      lead: { select: { outcome: true, customFields: true, contact: { select: { email: true, person: { select: { email: true } } } } } },
+      id: true, status: true, template: true, leadId: true, companyId: true, personId: true, validUntil: true,
+      lead: { select: { status: true, outcome: true, customFields: true, contact: { select: { email: true, person: { select: { email: true } } } } } },
     },
   });
   if (!q || !q.lead) return { error: "Ajánlat nem található" };
@@ -221,6 +197,17 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Resu
   }
   await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status: "sent", sentAt: new Date() } });
   audit("quote", quoteId, "update", { status: q.status }, { status: "sent", to }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
+
+  // The mail is out: now the lead moves (qualify when needed, then offer_sent). A refused move never undoes the send.
+  const leadStatus = q.lead.status ?? "new";
+  const offerType = OFFER_TYPE_BY_TEMPLATE[q.template as keyof typeof OFFER_TYPE_BY_TEMPLATE];
+  const steps: [string, string][] = [];
+  if (QUALIFY_EVENT[leadStatus]) steps.push(["qualified", QUALIFY_EVENT[leadStatus]]);
+  if (steps.length > 0 || leadStatus === "qualified") steps.push(["offer_sent", "offer_sent"]);
+  for (const [stage, event] of steps) {
+    const r = await changeLeadStatus(q.leadId!, stage, ctx, { event, offerType });
+    if ("error" in r) return { success: true, to, warning: `Elküldve, de a lead szakasza nem változott: ${r.error}` };
+  }
   return { success: true, to };
 }
 

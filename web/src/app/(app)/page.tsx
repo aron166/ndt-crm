@@ -179,7 +179,6 @@ export default async function DashboardPage() {
         <section className={k.section}>
           <div className={h.sectionHead}>
             <h2 className={k.h2}>Hívandók</h2>
-            <Link href="/calls" className={k.link}>Hívás mód →</Link>
           </div>
           {coldCompanies.length === 0 ? (
             <div className={k.empty}>Nincs hívandó cég</div>

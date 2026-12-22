@@ -9,11 +9,12 @@ export async function GET(request: Request) {
   if ("res" in auth) return auth.res;
   const q = dealListQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!q.success) return json({ error: "Validation failed", details: q.error.flatten() }, 400);
-  const { pipeline_id, stage_id, page, page_size } = q.data;
+  const { pipeline_id, stage_id, page, page_size, updated_since } = q.data;
   const where = {
     tenantId: auth.ctx.tenantId,
     ...(pipeline_id ? { pipelineId: pipeline_id } : {}),
     ...(stage_id ? { stageId: stage_id } : {}),
+    ...(updated_since ? { updatedAt: { gte: updated_since } } : {}),
   };
   const [items, total] = await Promise.all([
     db.deal.findMany({ where, select: DEAL_API_SELECT, orderBy: { createdAt: "desc" }, skip: (page - 1) * page_size, take: page_size }),

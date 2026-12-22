@@ -16,6 +16,7 @@ export default async function DealsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
+  const proposalCount = await db.dealStageProposal.count({ where: { tenantId: TENANT_ID, status: "pending" } });
 
   const pipelines = await db.pipeline.findMany({
     where: { tenantId: TENANT_ID, isArchived: false },
@@ -108,10 +109,13 @@ export default async function DealsPage({
           ) : undefined
         }
         actions={
-          <Link href="/deals/setup" className={k.btn}>
-            <Settings style={{ width: 14, height: 14 }} />
-            Beállítás
-          </Link>
+          <>
+            <Link href="/deals/proposals" className={k.btn}>Javaslatok ({proposalCount})</Link>
+            <Link href="/deals/setup" className={k.btn}>
+              <Settings style={{ width: 14, height: 14 }} />
+              Beállítás
+            </Link>
+          </>
         }
       />
 

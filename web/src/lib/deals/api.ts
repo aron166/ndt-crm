@@ -12,6 +12,7 @@ export const dealListQuerySchema = z.object({
   stage_id: optInt,
   page: z.preprocess(emptyToUndef, z.coerce.number().int().positive().default(1)),
   page_size: z.preprocess(emptyToUndef, z.coerce.number().int().positive().max(DEAL_PAGE_SIZE_MAX).default(25)),
+  updated_since: z.preprocess(emptyToUndef, z.coerce.date().optional()),
 });
 
 export const dealPatchSchema = z

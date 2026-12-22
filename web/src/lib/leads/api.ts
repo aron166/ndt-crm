@@ -48,6 +48,8 @@ export const leadListQuerySchema = z.object({
   campaign: z.preprocess(emptyToUndef, z.string().trim().max(200).optional()),
   page: z.preprocess(emptyToUndef, z.coerce.number().int().positive().default(1)),
   page_size: z.preprocess(emptyToUndef, z.coerce.number().int().positive().max(PAGE_SIZE_MAX).default(25)),
+  /** ISO 8601; rows with updatedAt >= it (incremental sync). */
+  updated_since: z.preprocess(emptyToUndef, z.coerce.date().optional()),
 });
 
 /** The where-fragment for `q=`; pure so the matched columns are pinned by a test. */
@@ -142,7 +144,7 @@ export const LEAD_API_SELECT = {
   id: true, status: true, outcome: true, closedAt: true, lostReason: true,
   assignedToId: true, source: true, sourceApp: true, channel: true, campaign: true,
   subject: true, serviceInterest: true, message: true, estimatedValue: true,
-  customFields: true, qualification: true, tier: true, convertedDealId: true, receivedDate: true, createdAt: true,
+  customFields: true, qualification: true, tier: true, convertedDealId: true, receivedDate: true, createdAt: true, updatedAt: true,
   buyerType: true, intent: true, offerType: true, attempts: true, nextAction: true, nextDue: true,
   statusEnteredAt: true, recallReason: true, recallDate: true, lostNote: true, demoDoneAt: true, demoCreditUntil: true,
   company: { select: { id: true, name: true, city: true, vatNumber: true } },

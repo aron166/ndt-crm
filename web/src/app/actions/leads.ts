@@ -19,6 +19,12 @@ import { getLeadStatuses } from "@/lib/leads/queries";
 import { deleteCompany } from "@/app/actions/companies";
 import { deletePerson } from "@/app/actions/persons";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
+import { leadIntakeSchema, MANUAL_LEAD_SOURCES } from "@/lib/leads/schema";
+import { ingestLead } from "@/lib/leads/ingest";
+import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
+import { runAutomations } from "@/lib/automations/engine";
+import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
+import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 
 const TENANT_ID = 1;
 
@@ -73,6 +79,7 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
   const res = await changeLeadStatus(leadId, newStatus, ctx, parsed.data);
   if ("error" in res) return res;
+  await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   // Moving the card completes the lead's open callback task and creates the
@@ -81,30 +88,13 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   return { success: true };
 }
 
-export async function updateLeadStatus(leadId: number, newStatus: string, details: MoveLeadDetails = {}) {
-  const ctx = await userLeadCtx(TENANT_ID);
-  if ("error" in ctx) return ctx;
-  return moveLead(leadId, newStatus, details);
-}
-
-/** Lead → deal hand-off (the `won` door). Logic lives in lib/leads/service.ts. */
-export async function convertLeadToDeal(leadId: number) {
-  const ctx = await userLeadCtx(TENANT_ID);
-  if ("error" in ctx) return ctx;
-  const res = await setLeadOutcome(leadId, "won", ctx);
-  if ("error" in res) return res;
-  revalidatePath("/leads");
-  revalidatePath(`/leads/${leadId}`);
-  revalidatePath("/deals");
-  return { success: true, dealId: res.dealId };
-}
-
 /** open | won | lost from the card / detail dropdown. */
 export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
   const res = await setLeadOutcome(leadId, outcome, ctx, lostReason);
   if ("error" in res) return res;
+  await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   if (outcome === "won") revalidatePath("/deals");
@@ -153,6 +143,7 @@ export async function logLeadCall(leadId: number, input: {
     ctx,
   );
   if ("error" in res) return { error: res.error };
+  await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/tasks");
@@ -554,4 +545,77 @@ export async function getLeadStagePrompt(taskId: number) {
     title: [who, lead.company?.name].filter(Boolean).join(" · ") || `Lead #${lead.id}`,
     statuses: statuses.map((st) => ({ key: st.key, label: st.label, description: st.description })),
   };
+}
+
+// ── Manual entry: a user records a lead by hand (e.g. a phone call) ──
+
+const blankToUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+const optText = (max: number) => z.preprocess(blankToUndef, z.string().trim().max(max).optional());
+// PROPOSAL copy (error strings)
+const manualLeadSchema = z.object({
+  name: z.string().trim().min(1, "A név kötelező.").max(300),
+  phone: optText(100),
+  email: z.preprocess(blankToUndef, z.string().trim().email("Érvénytelen e-mail-cím.").max(300).optional()),
+  company: optText(300),
+  source: z.preprocess(blankToUndef, z.enum(MANUAL_LEAD_SOURCES).default("telefon")),
+  note: optText(2000),
+}).refine((d) => d.phone || d.email, { message: "Telefonszám vagy e-mail-cím megadása kötelező." });
+export type ManualLeadInput = z.input<typeof manualLeadSchema>;
+
+/**
+ * Same ingest as POST /api/leads (dedupe, company/person/contact linking, initial status,
+ * audit, app event), channel "manual". Internal effects only: the SLA lifecycle and the
+ * lead_created automations minus send_email/webhook_out. No auto reply, intro, form alert or
+ * ping: the user entering the lead is the one they would tell.
+ */
+export async function createLead(input: ManualLeadInput) {
+  const ctx = await userLeadCtx(TENANT_ID);
+  if ("error" in ctx) return { error: ctx.error };
+  const parsed = manualLeadSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
+  const { name, phone, email, company, source, note } = parsed.data;
+
+  // No company typed: the landing's per-person fallback, so private leads never share one company row.
+  const intake = leadIntakeSchema.safeParse({
+    company_name: company || `(érdeklődő) ${name.slice(0, 200)} (${email || phone})`,
+    contact_name: name, contact_email: email, contact_phone: phone,
+    message: note, source, channel: "manual",
+  });
+  if (!intake.success) return { error: intake.error.issues[0]?.message ?? "Érvénytelen adat" };
+
+  // Ingest makes a new lead even for a known person (it reuses the person by email), so say so.
+  // Phones compare on the last 9 digits: "+36 30 123 4567", "06 30 123 4567" and "+36301234567" are one number.
+  const phoneTail = phone ? phone.replace(/\D/g, "").slice(-9) : "";
+  const byEmail = email
+    ? await db.lead.findFirst({
+        where: { tenantId: TENANT_ID, contact: { email: { equals: email, mode: "insensitive" } } },
+        orderBy: { createdAt: "desc" }, select: { id: true },
+      })
+    : null;
+  const byPhone = !byEmail && phoneTail.length >= 6
+    ? (await db.$queryRaw<{ id: number }[]>`
+        SELECT l."id" FROM "leads" l JOIN "contacts" c ON c."id" = l."contact_id" AND c."tenant_id" = l."tenant_id"
+         WHERE l."tenant_id" = ${TENANT_ID} AND right(regexp_replace(c."phone", '\\D', '', 'g'), 9) = ${phoneTail}
+         ORDER BY l."created_at" DESC LIMIT 1`)[0] ?? null
+    : null;
+  const existing = byEmail ?? byPhone;
+
+  const result = await db.$transaction((tx) => ingestLead(intake.data, { tenantId: TENANT_ID, appSlug: "ndt-crm" }, tx));
+  // The user who took the call owns the lead, so the first-call task is theirs, not the default host's.
+  await db.lead.updateMany({ where: { id: result.leadId, tenantId: TENANT_ID }, data: { assignedToId: ctx.userId } });
+  await audit("lead", result.leadId, "update", { assignedToId: null },
+    { assignedToId: ctx.userId, enteredByUserId: ctx.userId, channel: "manual", source });
+  await startLeadLifecycle(TENANT_ID, result.leadId);
+  await runAutomations({
+    type: "lead_created", tenantId: TENANT_ID, leadId: result.leadId, companyId: result.companyId,
+    personId: result.personId, companyName: intake.data.company_name,
+    skipActionTypes: OUTBOUND_ACTION_TYPES,
+    fields: {
+      company: intake.data.company_name, source, channel: "manual", campaign: null,
+      serviceInterest: null, message: note ?? null, sourceApp: "ndt-crm", tier: result.tier,
+    },
+  });
+  revalidatePath("/leads");
+  revalidatePath("/tasks");
+  return { success: true as const, leadId: result.leadId, duplicateOf: existing?.id ?? null, personReused: result.personReused };
 }

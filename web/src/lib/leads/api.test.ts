@@ -37,3 +37,11 @@ describe("lead API schemas", () => {
     expect(callOutcomeSchema.safeParse(toCallOutcomeInput(leadInteractionWireSchema.parse({ outcome: "no_answer" }))).success).toBe(false);
   });
 });
+
+describe("updated_since in list queries", () => {
+  it("leads: parsed to a Date, empty is undefined, garbage fails", () => {
+    expect(leadListQuerySchema.parse({ updated_since: "2026-11-01T00:00:00Z" }).updated_since).toEqual(new Date("2026-11-01T00:00:00Z"));
+    expect(leadListQuerySchema.parse({ updated_since: "" }).updated_since).toBeUndefined();
+    expect(leadListQuerySchema.safeParse({ updated_since: "nope" }).success).toBe(false);
+  });
+});

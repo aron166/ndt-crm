@@ -286,6 +286,13 @@ describe("ingestLead", () => {
 });
 
 describe("leadIntakeSchema", () => {
+  it("accepts click ids as long as the landing sends them (500), so a long ad link never loses the lead", () => {
+    const lead = { company_name: "Acme", contact_email: "a@b.hu" };
+    const id = "x".repeat(500);
+    expect(leadIntakeSchema.safeParse({ ...lead, gclid: id, fbclid: id, last_touch_utm_content: id }).success).toBe(true);
+    expect(leadIntakeSchema.safeParse({ ...lead, fbclid: id + "x" }).success).toBe(false);
+  });
+
   it("rejects a payload with neither email nor phone", () => {
     const r = leadIntakeSchema.safeParse({ company_name: "Acme" });
     expect(r.success).toBe(false);
@@ -352,6 +359,14 @@ describe("ingestLead — cold-email reply intake (thread_key)", () => {
       where: { id: 5, tenantId: 1, status: "sent" },
       data: { status: "replied" },
     });
+  });
+
+  it("a reply cancels queued touches to that company in EVERY campaign, not only the answered one (C2)", async () => {
+    const { tx, draftUpdates } = makeTx({ draft: { id: 5, companyId: 42, campaign: "BirdsView Q4" } });
+    await ingestLead(reply(), ctx, tx);
+    const cancel = draftUpdates[1] as { where: Record<string, unknown>; data: unknown };
+    expect(cancel).toMatchObject({ where: { tenantId: 1, companyId: 42, status: { in: ["draft", "approved", "failed"] } }, data: { status: "cancelled" } });
+    expect(cancel.where).not.toHaveProperty("campaign");
   });
 
   it("stores the thread key on the lead so the next run can find it", async () => {
@@ -659,5 +674,37 @@ describe("ingestLead - idempotency repeat reports what the route needs to recove
     const r = await ingestLead(parse({ company_name: "V", contact_email: "k@v.hu", channel: "cold_email", thread_key: "Thread-ABC" }), { tenantId: 1, appSlug: "growth" }, tx);
     expect(r.deduped).toBe(true);
     expect(r.viaIdempotencyKey).toBeUndefined();
+  });
+});
+
+describe("ingestLead - external_id", () => {
+  const landing = { tenantId: 1, appSlug: "corvid" };
+  const form = (extra: Record<string, unknown> = {}) =>
+    parse({ company_name: "Minta Kft.", contact_email: "a@minta.hu", channel: "landing", ...extra });
+
+  it("schema trims, lowercases and caps at 190", () => {
+    expect(form({ external_id: "  ABC-1 " }).external_id).toBe("abc-1");
+    expect(form({ external_id: "  " }).external_id).toBeUndefined();
+    expect(leadIntakeSchema.safeParse({ company_name: "x", contact_email: "a@b.hu", external_id: "x".repeat(190) }).success).toBe(true);
+    expect(leadIntakeSchema.safeParse({ company_name: "x", contact_email: "a@b.hu", external_id: "x".repeat(191) }).success).toBe(false);
+  });
+  it("lands in customFields on create", async () => {
+    const { tx, lastLeadData } = makeTx({});
+    await ingestLead(form({ external_id: "ABC-1", idempotency_key: "ext~abc-1" }), landing, tx);
+    expect((lastLeadData.value as { customFields: Record<string, unknown> }).customFields.external_id).toBe("abc-1");
+  });
+  it("absent: no external_id key in customFields", async () => {
+    const { tx, lastLeadData } = makeTx({});
+    await ingestLead(form(), landing, tx);
+    expect((lastLeadData.value as { customFields: Record<string, unknown> }).customFields).not.toHaveProperty("external_id");
+  });
+  it("two app slugs with the same external_id look up different thread keys", async () => {
+    const a = makeTx({}); const b = makeTx({});
+    await ingestLead(form({ idempotency_key: "ext~abc-1" }), { tenantId: 1, appSlug: "corvid" }, a.tx);
+    await ingestLead(form({ idempotency_key: "ext~abc-1" }), { tenantId: 1, appSlug: "other" }, b.tx);
+    const ka = (a.tx.lead.findFirst as ReturnType<typeof vi.fn>).mock.calls[0][0].where.threadKey;
+    const kb = (b.tx.lead.findFirst as ReturnType<typeof vi.fn>).mock.calls[0][0].where.threadKey;
+    expect(ka).toBe("app~corvid~idem~ext~abc-1");
+    expect(kb).not.toBe(ka);
   });
 });

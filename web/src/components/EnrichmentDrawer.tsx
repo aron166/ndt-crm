@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { Check, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { applyProposal } from "@/app/actions/enrichment";
@@ -204,9 +203,6 @@ export function EnrichmentDrawer({ proposals, onClose }: Props) {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <Link href="/enrichment" style={{ fontSize: 12, color: "var(--ui-text-link)", textDecoration: "none" }}>
-              Összes futtatás →
-            </Link>
             <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Bezárás" /* PROPOSAL copy */>
               <X aria-hidden="true" />
             </Button>

@@ -907,6 +907,33 @@ the content rules run, reviews reset, and a post is rejected with `409` while
 the AI holds a claim (status `ai_working`) so a refresh can never overwrite a
 rewrite in flight.
 
+**Correcting an item you posted wrongly.** An agent that submitted an item with
+the wrong metadata — most importantly a wrong `internal` — corrects it by
+posting a new version with `"from_source": true`, NOT by re-posting to
+`POST /api/content` (that call is idempotent on `external_ref` and returns the
+existing row without updating it). `from_source` needs no claim, which matters
+because an item sitting in `in_review` cannot be claimed at all:
+`POST /api/content/:id/claim` only accepts `changes_requested` and
+`rewrite_requested`. Without it there is no API path to fix a mislabelled item,
+only a human in the UI.
+
+```bash
+curl -X POST $CRM/api/content/18/versions \
+  -H "Authorization: Bearer $APP_KEY" -H "Content-Type: application/json" \
+  -d '{"body":"<the same body>","change_note":"internal: true — belso dokumentum",
+       "based_on_version_id":18,"from_source":true,"internal":true}'
+```
+
+This works only for an item that HAS a source file (`external_ref` set, or
+`source: "import"`). An item a human authored inside the app has neither, and
+an app key is refused with `409 This item has no source file to refresh from` —
+an app may restate what it imported, never overwrite someone's own work. The
+race rule is unchanged: `based_on_version_id` must still be the current
+version, so a human edit made after the agent read the item wins with a `409`.
+Posting `internal: true` re-runs the content rules against the CORRECTED value,
+so rule checks that had wrongly fired resolve themselves and the item returns
+to `in_review`.
+
 ## Ecosystem hub
 
 ### `POST /api/events` — append an app event
@@ -1020,6 +1047,7 @@ approval pipeline: e-mail copy, call script, ad), a `daily_cap` (default 15) and
 | `GET /api/campaigns/:slug` | key or session |
 | `PATCH /api/campaigns/:slug` (name, cap, owner, dates, brief, `adopt_brief_proposal`) | **session only** |
 | `PATCH /api/campaigns/:slug` with `outbound_automations` | **session only, Áron only** |
+| `PATCH /api/campaigns/:slug` with `scheduled_sending: true` | **session only, Áron only** (turning it off: any session user) |
 | `PUT /api/campaigns/:slug/steps` | **session only** |
 | `POST /api/campaigns/:slug/lead-audience` with `dry_run: true` | key or session |
 | `POST /api/campaigns/:slug/lead-audience` with `dry_run: false`, `POST /api/campaigns/:slug/email-drafts` | **session only, role `admin` or `manager`** |
@@ -1211,6 +1239,37 @@ lead; an outbound rule that must never touch campaign leads takes the condition 
 byStep: [{ step, touched, replied, promoted }], byDay: [{ day, touches, replies, promoted }] } }`; the report route
 returns one per running campaign. Booked = the promoted lead is at `discovery_booked`, `demo_booked`, `demo_done`,
 `ordered` or won.
+
+### Scheduled sending: `GET|POST /api/cron/campaign-send`
+
+Sends the next due, already-approved `approved` e-mail draft of each campaign whose `scheduled_sending` switch is on. Auth: `Authorization: Bearer <CRON_SECRET>` (`401` otherwise, also when `CRON_SECRET` is unset); an external clock calls it every few minutes. Master switch: unless the env `SCHEDULED_SENDING=on`, it returns `200 { "ok": true, "disabled": true }` and does nothing.
+
+Per campaign (status `running`, member kind, switch on, in id order) at most ONE draft per call, through the same gated sender as the Outreach send button (template gate, footer, suppression, unsubscribe headers, idempotency key `draft-<id>`). Returns `{ ok: true, campaigns: [{ slug, sentDraftId, blocked: [] }] }`. A non-empty `blocked` means nothing was sent for that campaign:
+
+| `blocked` | Meaning |
+|---|---|
+| `outside_send_window` | not Mon-Fri 08:30-16:30 (end exclusive) Europe/Budapest |
+| `outside_campaign_dates` | outside `starts_on` .. `ends_on` |
+| `approval_changed` | `approved_hash` is empty or no longer matches members, steps, cap, audience, variants |
+| `no_footer` | `tenants.settings.outreachFooter` is empty |
+| `inbox_check_stale` | `tenants.settings.inboxCheckedAt` (ISO, written by the reply intake) is missing, older than 60 minutes, or more than 5 minutes ahead |
+| `sender_missing` | the campaign has no `sender_user_id`, or that user is not in the tenant |
+| `sender_profile_incomplete` | the sender has no `users.name` or no `users.settings.phone` |
+| `warmup_not_started` | `users.settings.warmupStartedOn` (`YYYY-MM-DD`, Budapest) is missing, invalid or in the future |
+| `bounce_stop` | `bounce` events / sent (Resend, `sent` or `replied`) of the campaign >= 3%; the campaign is also set to `paused`, a human resumes it |
+| `cap_reached` | the mailbox warm-up cap (10 a day, +2 per earlier sending day, at most 35; it counts every Resend send of the tenant today, hand-sent ones and other campaigns included, from the campaign sender's warmupStartedOn) or the campaign's `daily_cap` is used up for the Budapest day |
+| `send_failed` | the provider refused; the draft is `failed` and needs a human |
+| `send_failing` | three drafts of this campaign failed at the provider within the last hour: the campaign is PAUSED so the approved queue is not burned through; a human resumes it |
+| `error` | unexpected error, reported |
+| `export_route` | the campaign's send route is `export`: the CSV goes to a cold-mail tool, the CRM never sends it |
+| `resend_prospect` | a prospect e-mail campaign on the `resend` route (Resend's acceptable use policy forbids cold outreach); approval refuses it too |
+| `mailbox_off` | route `mailbox` but `CAMPAIGN_SMTP_HOST`, `CAMPAIGN_SMTP_USER` or `CAMPAIGN_SMTP_PASS` is unset |
+| `mailbox_spacing` | route `mailbox`: a mailbox send is in flight, or the last one was less than 60-180 s ago (pseudo-random per draft) |
+| `mailbox_auth_failed` | the mailbox refused the SMTP login: the draft is back to `approved` (nothing sent), the campaign is `paused` |
+
+**Send routes** (2026-11-18, `PATCH /api/campaigns/{slug}` session only: `{ "send_route": "resend" | "mailbox" | "export" }`, stored as `campaigns.audience.route`, absent = `resend`, part of the approval hash when not `resend`, so a change sends a running campaign back to draft). A prospect e-mail campaign (member kind, `prospect_list` audience, an e-mail step) cannot be approved on `resend` (`409` with one sentence) and its drafts cannot be hand-sent through Resend either. Route `mailbox` sends through the Workspace mailbox over SMTP (`CAMPAIGN_SMTP_HOST`, `CAMPAIGN_SMTP_PORT` default 465, `CAMPAIGN_SMTP_USER`, `CAMPAIGN_SMTP_PASS` = app password), plain text, reply-to the tenant's `outreachReplyTo` else the mailbox, the same footer and unsubscribe headers; its cap is `CAMPAIGN_SMTP_DAILY_CAP` (default 30) per Budapest day over every mailbox send of the tenant, instead of the Resend warm-up; drafts sent this way have `sent_via = "mailbox"`. Route `export` is a CSV download in the launch tab (session operators) of queued members with an address (`email, first_name, last_name, company_name, opener, segment, tender, source_url`); "mark exported" sets them to `excluded` with `last_outcome = "exported"`.
+
+Concurrent calls serialize per sender (advisory lock), so the same draft is never sent twice. A candidate draft that cannot go (member no longer queued or on another step, the company replied, suppressed, no address) keeps its status and gets `last_error`. Only `approved` drafts are considered; up to 20 per call are looked at.
 
 ### Connectors (not built)
 

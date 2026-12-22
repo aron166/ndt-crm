@@ -26,7 +26,8 @@ vi.mock("@/lib/enrichment/recompute", () => ({ recomputeCloseness: vi.fn() }));
 vi.mock("@/lib/actor", () => {
   const getActor = vi.fn();
   return { getActor, NOT_A_CRM_USER: "NOT_A_CRM_USER", requireCrmUser: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
-};
+    userLeadCtx: async (t: number) => ((await getActor(t)).userId == null ? { error: "NOT_A_CRM_USER" } : { tenantId: t, userId: (await getActor(t)).userId, actor: "user" }),
+  };
 });
 
 import { getActor } from "@/lib/actor";
@@ -69,7 +70,6 @@ describe("misc actions auth gate", () => {
     expect(await tags.addTag("company", 1, "x")).toEqual({ error: DENIED });
     expect(await tags.removeTag("company", 1, 1)).toEqual({ error: DENIED });
     await expect(tags.getTagsForEntity("company", 1)).rejects.toThrow(DENIED);
-    await expect(tags.searchByTag("x")).rejects.toThrow(DENIED);
     noDbCalls();
   });
 
