@@ -6,6 +6,7 @@ import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { reopenOnHotReply, startHeldReply, startLeadLifecycle } from "./lifecycle-sweep";
 import { HOT_INTENT, NEGATIVE_INTENTS, isHot, ownText, readExplee } from "./reply-check";
+import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { changeLeadStatus, type LeadCtx } from "./service";
 import { ingestLead, appThreadKey } from "./ingest";
 import { leadIntakeSchema } from "./schema";
@@ -48,6 +49,40 @@ function clearWords(messages: ExpleeMessage[], latest: string | null) {
   const hot = newest((i) => i === HOT_INTENT, 0);
   const no = newest((i) => NEGATIVE_INTENTS.has(i), Infinity);
   return { hot: hot.m, hotAt: hot.at, no: no.m, noAt: no.at };
+}
+
+/** Call results that mean they are interested, from the lead page and (the last two) from the company's call list. */
+const AGREED_ON_CALL = ["callback_requested", "meeting_booked", "wants_offer", "offer_accepted", "interested", "wants"];
+
+/** The last sync looked for a no and found none. Leads saved before `saidNo` existed do not say. */
+const knewNoNo = (customFields: unknown): boolean => (customFields as { explee?: { saidNo?: unknown } } | null)?.explee?.saidNo === false;
+
+/**
+ * Something newer than their no that a person agreed or decided: the lead must not be closed on that no. Trying to reach
+ * them, or a yes on the reply check, is not that. A no without a date yields to any such work.
+ */
+async function workedOnSince(tenantId: number, lead: { id: number; sourceApp: string | null; createdAt: Date }, noAt: number): Promise<boolean> {
+  const since = new Date(Number.isFinite(noAt) ? noAt : 0);
+  // They came to us some other way after the no, a form for example. A lead the sync made is only as new as the sync.
+  if (lead.sourceApp !== EXPLEE_APP && lead.createdAt > since) return true;
+  const own = { tenantId, leadId: lead.id };
+  const [moved, agreed, callback] = await Promise.all([
+    db.leadStatusHistory.findFirst({
+      where: {
+        ...own, actorUserId: { not: null }, at: { gt: since }, event: { not: "attempts_exhausted" },
+        OR: [{ toStatus: { notIn: ["new", "contacting", "lost"] } }, { event: "lead_reopened" }],
+      },
+      select: { id: true },
+    }),
+    // A lead already further on, or parked, takes these without a stage move.
+    db.interaction.findFirst({
+      where: { ...own, type: "call", userId: { not: null }, occurredAt: { gt: since }, outcome: { in: AGREED_ON_CALL } }, select: { id: true },
+    }),
+    db.task.findFirst({
+      where: { ...own, status: { in: ["created", "in_progress"] }, setMembership: { has: CALLBACK_TAG }, updatedAt: { gt: since } }, select: { id: true },
+    }),
+  ]);
+  return Boolean(moved ?? agreed ?? callback);
 }
 
 async function findPeter(tenantId: number): Promise<number | null> {
@@ -149,7 +184,7 @@ export async function syncExplee(
 
       // Match: our own earlier sync (Explee key), then any lead with this e-mail, else a new lead.
       const threadKey = appThreadKey(EXPLEE_APP, `idem~${key}`);
-      const select = { id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true, contact: { select: { personId: true } } } as const;
+      const select = { id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true, sourceApp: true, createdAt: true, contact: { select: { personId: true } } } as const;
       let lead = await db.lead.findFirst({ where: { tenantId, threadKey }, select });
       if (!lead && email) {
         lead = await db.lead.findFirst({
@@ -166,7 +201,9 @@ export async function syncExplee(
       const isNews = (m: ExpleeMessage | null, other: boolean) => (m?.id ? !saved.has(callIdOf(m.id)) : other);
 
       // On the hot list an auto-reply is only their last mail: they did answer before it. And a new no under it still closes the lead we have.
-      const newNoUnder = lead != null && words.no != null && words.noAt >= words.hotAt && isNews(words.no, false);
+      // Explee may mark a no only after we saved the mail: then it is news to a lead whose last sync knew of no no.
+      const isNewNo = (other: boolean) => isNews(words.no, other) || (lead != null && words.no != null && knewNoNo(lead.customFields));
+      const newNoUnder = lead != null && words.no != null && words.noAt >= Math.max(words.hotAt, readExplee(lead.customFields).hotAt ?? 0) && isNewNo(false);
       if (intent && NOT_A_REPLY.has(intent) && !item.hot && !newNoUnder) { res.skipped++; continue; }
 
       let leadId: number;
@@ -215,8 +252,9 @@ export async function syncExplee(
       if (hot && lead?.outcome === "lost") await reopenOnHotReply(tenantId, leadId, EXPLEE_APP, { hotAt, noAt: before.noAt ? noAt : 0, news: hotNews });
       // Only an open, unconverted lead is closed: a won customer answering a cold mail stays won. And only on a no that is
       // news: an old one, read again by a full sync, must not close what a person opened or confirmed since.
-      const newNo = saidNo && (negative || words.no != null) && isNews(words.no, !before.saidNo);
-      const closes = isNew ? negative : newNo && lead?.outcome === "open" && !lead.convertedDealId;
+      const newNo = saidNo && (negative || words.no != null) && isNewNo(!before.saidNo);
+      const closes = isNew ? negative
+        : newNo && lead?.outcome === "open" && !lead.convertedDealId && !(await workedOnSince(tenantId, lead, words.noAt));
       if (closes) {
         const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: "no_need", lostNote: null, fireAutomations: false });
         if ("error" in r) throw new Error(`explee lost close refused: ${r.error}`);

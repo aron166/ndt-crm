@@ -516,6 +516,109 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     }
   });
 
+  describe("a no older than a person's own work", () => {
+    /** A hot lead on the call list, then a no by mail that no sync has read yet. */
+    const saidNoUnread = async (key: string) => {
+      const l = await tracked(key);
+      const first = [{ intent: "hot_lead", ts: new Date(Date.now() - 2 * DAY).toISOString() }];
+      await sync(key, "hot_lead", true, first);
+      expect(await state(l.id)).toEqual(["open", 1]);
+      return { l, thread: [...first, { intent: "not_interested", ts: yesterday.toISOString() }] };
+    };
+    const call = async (id: number, outcome: string, over: object = {}) => {
+      const { logLeadCallOutcome } = await import("@/lib/leads/service");
+      expect(await logLeadCallOutcome(id, { outcome, note: "Beszéltünk", ...over }, { tenantId: 1, userId, actor: "user" })).not.toHaveProperty("error");
+    };
+    const callbackAt = new Date(Date.now() + 5 * DAY);
+
+    it.each([["the no is their latest mail", []], ["a question on top", ["question"]], ["an auto-reply on top", ["auto_reply"]]] as [string, string[]][])("%s: a lead they agreed something on since stays open with its task", async (name, onTop) => {
+      const work: [string, (id: number) => Promise<unknown>][] = [
+        ["wants_offer", (id) => call(id, "wants_offer")],
+        ["callback_requested", (id) => call(id, "callback_requested", { callbackAt })],
+        ["callback on an offer", async (id) => {
+          await db.lead.update({ where: { id }, data: { status: "qualified" } }); // qualified before the no: the call moves no stage
+          await call(id, "callback_requested", { callbackAt });
+        }],
+        ["card moved by hand", async (id) => {
+          const { changeLeadStatus } = await import("@/lib/leads/service");
+          expect(await changeLeadStatus(id, "qualified", { tenantId: 1, userId, actor: "user" }, { event: "call_qualified", nextAction: "Ajánlat", nextDue: callbackAt, offerType: "service", fireAutomations: false })).not.toHaveProperty("error");
+        }],
+        ["company call list", (id) => db.interaction.create({ data: { tenantId: 1, leadId: id, type: "call", userId, outcome: "interested", occurredAt: new Date() } })],
+        ["scheduled callback", (id) => db.task.create({ data: { tenantId: 1, leadId: id, title: `${MARK} hívás`, type: "call", status: "created", dueDate: callbackAt, setMembership: ["callback"] } })],
+        ["reopened", async (id) => { await byHand(id, "lost"); await byHand(id, "new"); }],
+      ];
+      for (const [what, doIt] of work) {
+        const key = `work${name}${what}`.replaceAll(" ", "").toLowerCase();
+        const { l, thread } = await saidNoUnread(key);
+        await doIt(l.id);
+        const before = (await openTasks(l.id)).map((t) => t.id).sort();
+        expect(before.length).toBeGreaterThan(0);
+        const full = [...thread, ...onTop.map((x) => now(x))];
+        for (let run = 0; run < 2; run++) expect(await sync(key, full.at(-1)!.intent, false, full)).toMatchObject({ errors: 0 });
+        expect([what, (await state(l.id))[0], (await openTasks(l.id)).map((t) => t.id).sort()]).toEqual([what, "open", before]);
+      }
+    });
+
+    it("a call nobody answered, spent attempts, a yes on the check, or work from before the no do not save it", async () => {
+      const { changeLeadStatus } = await import("@/lib/leads/service");
+      const history = (id: number, event: string, toStatus: string, at: Date) => db.leadStatusHistory.create({ data: { tenantId: 1, leadId: id, fromStatus: "contacting", toStatus, event, actorUserId: userId, at } });
+      const work: [string, (id: number) => Promise<unknown>][] = [
+        ["no answer", (id) => call(id, "no_answer")],
+        ["spent attempts", async (id) => { await db.lead.update({ where: { id }, data: { status: "recall" } }); await history(id, "attempts_exhausted", "recall", new Date()); }],
+        ["confirmed", (id) => history(id, "reply_confirmed", "new", new Date())],
+        ["qualified before the no", (id) => history(id, "call_qualified", "qualified", new Date(yesterday.getTime() - DAY / 2))],
+        ["moved by an app", (id) => changeLeadStatus(id, "qualified", { tenantId: 1, userId: null, actor: "agent", actorAgentId: "other-app" }, { event: "call_qualified", nextAction: "Ajánlat", nextDue: callbackAt, offerType: "service", fireAutomations: false })],
+      ];
+      for (const [what, doIt] of work) {
+        const key = `idle${what}`.replaceAll(" ", "");
+        const { l, thread } = await saidNoUnread(key);
+        await doIt(l.id);
+        expect(await sync(key, "question", false, [...thread, now("question")])).toMatchObject({ errors: 0 });
+        expect([what, (await state(l.id))[0]]).toEqual([what, "lost"]);
+      }
+    });
+
+    it("a form lead that came after the no stays open; one that came before it is closed", async () => {
+      for (const [i, createdAt] of [new Date(), new Date(Date.now() - 5 * DAY)].entries()) {
+        for (const top of [[], ["question"]]) {
+          const email = `urlap${i}${top.length}@pelda.example.test`;
+          const { contact, lead } = await withPerson({ sourceApp: "landing", source: "landing", customFields: {}, createdAt });
+          await db.contact.update({ where: { id: contact.id }, data: { email } });
+          const messages = [{ intent: "not_interested", ts: yesterday.toISOString() }, ...top.map((x) => now(x))];
+          await syncAll({ key: `urlap${i}${top.length}`, intent: messages.at(-1)!.intent, email, messages });
+          expect([i, top, (await state(lead.id))[0]]).toEqual([i, top, i === 0 ? "open" : "lost"]);
+        }
+      }
+    });
+  });
+
+  it("a lead the sync made itself is not newer than their no: a run that failed to close it does so next time", async () => {
+    const l = await tracked("rc15", { createdAt: new Date() });
+    await sync("rc15", "not_interested", false, [{ intent: "not_interested", ts: yesterday.toISOString() }]);
+    expect(await state(l.id)).toEqual(["lost", 0]);
+  });
+
+  it("a no that Explee marks only after it was saved still closes the lead, but not one a person reopened since", async () => {
+    for (const onTop of [[], ["question"], ["auto_reply"]]) {
+      for (const reopened of [false, true]) {
+        const key = `kesoi${onTop.join("")}${reopened}`;
+        const l = await tracked(key);
+        const [hot, no] = [now("hot_lead"), now("not_interested", 1)];
+        await sync(key, "question", true, [hot, { ...no, intent: null }]);
+        expect(await state(l.id)).toEqual(["open", 1]);
+        if (reopened) { await new Promise((r) => setTimeout(r, 5)); await byHand(l.id, "lost"); await byHand(l.id, "new"); }
+        const thread = [hot, no, ...onTop.map((x) => now(x, 2))];
+        for (let run = 0; run < 2; run++) await sync(key, thread.at(-1)!.intent, false, thread);
+        expect([key, ...(await state(l.id))]).toEqual([key, ...(reopened ? ["open", 1] : ["lost", 0])]);
+        if (!reopened) {
+          await byHand(l.id, "new");
+          await sync(key, thread.at(-1)!.intent, false, thread);
+          expect([key, ...(await state(l.id))]).toEqual([key, "open", 1]);
+        }
+      }
+    }
+  });
+
   it("a lead the sync closed on a no opens again on a newer hot reply, with exactly one call, however often it runs", async () => {
     for (const [key, no] of [["rc7", "not_interested"], ["rc8", "unsubscribe"]]) {
       const l = await tracked(key);
