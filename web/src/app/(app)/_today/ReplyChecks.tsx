@@ -18,7 +18,8 @@ export function ReplyChecks({ rows, more }: { rows: ReplyCheck[]; more: number }
               {r.personName && r.personName !== r.name && <span className={s.muted}>{r.personName}</span>}
             </Link>
             {r.text ? <blockquote className={s.reply}>{r.text}</blockquote> : <p className={s.muted}>A válasz szövege nem érhető el.</p>}
-            <ReplyDecision leadId={r.id} name={r.name} />
+            {r.saidNo && <p className={s.muted}>Nemet írt, de ezen a leaden már dolgozott valaki. Maradjon nyitva?</p>}
+            <ReplyDecision leadId={r.id} name={r.name} saidNo={r.saidNo} />
           </li>
         ))}
       </ul>

@@ -13,15 +13,14 @@ vi.mock("@/lib/tenant-settings", () => ({ setTenantSettings: vi.fn().mockResolve
 vi.mock("@/lib/crypto", () => ({ decrypt: (v: string) => v.replace(/^enc:/, ""), isEncrypted: (v: string) => v.startsWith("enc:") }));
 vi.mock("@/lib/db", () => ({
   db: {
-    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn({ tx: true })),
+    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn({ ...(await import("@/lib/db")).db, $queryRaw: vi.fn() })),
     integrationCredential: { findUnique: vi.fn() },
     tenant: { findUnique: vi.fn() },
     user: { findFirst: vi.fn() },
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
-    interaction: { createMany: vi.fn(), findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
+    interaction: { createMany: vi.fn(), findMany: vi.fn(async () => []) },
     suppression: { upsert: vi.fn() },
     leadStatusHistory: { findFirst: vi.fn(async () => null) },
-    task: { findFirst: vi.fn(async () => null) },
     person: { updateMany: vi.fn() },
     contact: { updateMany: vi.fn() },
   },

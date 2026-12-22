@@ -669,13 +669,15 @@ export async function dailyList(tenantId: number, slug: string, now: Date = new 
     where: { tenantId, campaignId: c.id, company: { deletedAt: null } },
     select: { id: true, state: true, stepPosition: true, nextEligibleOn: true, priority: true, city: true, lastTouchedAt: true, companyId: true },
   });
+  const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
+  // Here the open lead is what puts a company on the list, so one that waits for a check must not.
+  const held = leadsAudience ? await heldLeadIds(tenantId) : [];
   // A company that became a lead some other way leaves the list (its lead owns the follow-up).
   const open = new Set((await db.lead.findMany({
-    where: { tenantId, outcome: "open", convertedDealId: null, companyId: { in: all.map((m) => m.companyId) } },
+    where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, companyId: { in: all.map((m) => m.companyId) } },
     select: { companyId: true },
   })).map((l) => l.companyId));
   // Prospects: a company that became a lead leaves the list. Leads by stage: the reverse, a lead that closed leaves it.
-  const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
   const sel = selectDailyList(
     // Still counted for "touched today" (the cap), never listed.
     all.map((m) => ({
@@ -902,7 +904,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   } else if (input.outcome === "reply_positive" && res.linked) {
     // The company's open lead may be a reply that waits for a check: now they answered well, so its first call starts.
     // Also when the member only moved to its call step: the daily list hides a company with an open lead, so the lead must ask.
-    await startHeldReply(tenantId, res.linked.id, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? undefined : undefined }, now)
+    await startHeldReply(tenantId, res.linked.id, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? undefined : undefined, keepNo: true }, now)
       .catch((err) => reportError("campaigns.recordOutcome.startHeldReply", err, { leadId: res.leadId }));
   }
   // Per-campaign automations (item 5): rules scoped to THIS campaign; outbound actions stay skipped unless Áron's switch is on.

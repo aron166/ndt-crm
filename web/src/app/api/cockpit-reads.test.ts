@@ -77,10 +77,10 @@ describe("GET /api/bookings", () => {
 
 describe("GET /api/leads/queue", () => {
   it("scopes the hívólista to the key's tenant, leaves out replies that wait for a check, and caps the limit", async () => {
-    m.lead.findMany.mockResolvedValueOnce([{ id: 31, assignedToId: null, companyId: null, contact: null, createdAt: new Date(), statusHistory: [], customFields: { explee: { intent: "email_changed" } } }]);
+    m.lead.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 31, assignedToId: null, companyId: null, contact: null, createdAt: new Date(), statusHistory: [], customFields: { explee: { intent: "email_changed" } } }]);
     expect((await getQueue(get("/api/leads/queue?limit=10"))).status).toBe(200);
-    const [waiting, args] = m.lead.findMany.mock.calls.map((c) => c[0]);
-    expect(waiting.where).toMatchObject({ tenantId: 4 });
+    const [saidNo, waiting, args] = m.lead.findMany.mock.calls.map((c) => c[0]);
+    for (const q of [saidNo, waiting]) expect(q.where).toMatchObject({ tenantId: 4 });
     expect(args.where).toMatchObject({ id: { notIn: [31] }, tenantId: 4, outcome: "open", convertedDealId: null });
     expect(args.take).toBe(10);
     expect(args.orderBy).toEqual([{ nextDue: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }]);

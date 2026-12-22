@@ -7,7 +7,7 @@ import { confirmReply, dismissReply } from "@/app/actions/reply-check";
 import s from "./today.module.css";
 
 /** The two answers to "is this reply a lead?". All copy is PROPOSAL. */
-export function ReplyDecision({ leadId, name }: { leadId: number; name: string }) {
+export function ReplyDecision({ leadId, name, saidNo = false }: { leadId: number; name: string; saidNo?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
@@ -28,7 +28,7 @@ export function ReplyDecision({ leadId, name }: { leadId: number; name: string }
   return (
     <div className={s.results}>
       <button type="button" className={s.result} disabled={pending} aria-label={`Igen, lead: ${name}`}
-        onClick={() => decide(confirmReply, "Bekerült a hívandó leadek közé.")}>Igen, lead</button>
+        onClick={() => decide(confirmReply, saidNo ? "A lead nyitva marad, a feladatai és a találkozói nem változtak." : "Bekerült a hívandó leadek közé.")}>Igen, lead</button>
       <button type="button" className={s.result} disabled={pending} aria-label={`Nem lead: ${name}`}
         onClick={() => decide(dismissReply, "Lezárva. A lezárt leadek között megtalálod.")}>Nem lead</button>
       {error && <p className={s.resultError} role="alert">{error}</p>}

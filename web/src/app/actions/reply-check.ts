@@ -15,7 +15,7 @@ const validId = (id: unknown): id is number => Number.isInteger(id) && (id as nu
 /** The badges in the menu are drawn by the layout, so the whole tree is stale. */
 const refresh = () => revalidatePath("/", "layout");
 
-/** "Igen, lead": the reply joins the call list as a new lead. */
+/** "Igen, lead": the reply joins the call list as a new lead; one with a no on it goes back as it was. */
 export async function confirmReply(leadId: number): Promise<{ success: true } | { error: string }> {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
@@ -36,13 +36,14 @@ export async function dismissReply(leadId: number): Promise<{ success: true } | 
   const at = new Date();
   try {
     const res = await changeLeadStatus(leadId, "lost", ctx, {
-      event: "lead_lost", lostReason: dismissReason(held.intent), fireAutomations: false,
+      event: "lead_lost", lostReason: dismissReason(held.intent, held.no != null), fireAutomations: false,
       // Checked again under a lock: somebody may have said "lead" since.
       first: async (tx) => {
-        if (await lockHeldReply(tx, ctx.tenantId, leadId)) {
+        const still = await lockHeldReply(tx, ctx.tenantId, leadId);
+        if (still) {
           // Tells this close from every other one: only this one is reopened when they turn hot later (reopenOnHotReply).
           await tx.leadStatusHistory.create({
-            data: { tenantId: ctx.tenantId, leadId, fromStatus: "new", toStatus: "new", event: REPLY_DISMISSED_EVENT, actorUserId: ctx.userId, at },
+            data: { tenantId: ctx.tenantId, leadId, fromStatus: still.status, toStatus: still.status ?? "new", event: REPLY_DISMISSED_EVENT, actorUserId: ctx.userId, at },
           });
           return;
         }

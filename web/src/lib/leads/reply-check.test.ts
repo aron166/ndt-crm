@@ -8,14 +8,15 @@ import { dismissReason, findHeldReplies, notHeldCall, replyText } from "./reply-
 describe("findHeldReplies", () => {
   it("keeps every reply that was never hot, also one with an unknown or missing intent", async () => {
     const row = (id: number, customFields: unknown) => ({ id, assignedToId: 7, customFields, companyId: null, contact: null, createdAt: new Date(), statusHistory: [] });
-    const findMany = vi.fn().mockResolvedValue([
+    const findMany = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([ // first: leads with a no to decide on
       row(1, { explee: { intent: "email_changed" } }), row(2, { explee: { intent: "hot_lead" } }), row(3, { explee: { intent: null } }),
       row(4, null), row(5, { explee: { intent: "recipient_gone", hot: true } }), row(6, { explee: { intent: "new_word" } }),
       row(7, { explee: { intent: "email_changed", whyHot: "Érdekel" } }), row(8, { explee: { intent: "email_changed", whyHot: " " } }), row(9, { explee: { intent: "question", whyHot: "Érdekel", saidNo: true } }),
     ]);
     const held = await findHeldReplies({ lead: { findMany }, interaction: { findMany: async () => [] }, task: { findMany: async () => [] }, auditLog: { findMany: async () => [] } } as never, 3, 9);
     expect(held.map((h) => [h.id, h.intent])).toEqual([[1, "email_changed"], [3, null], [4, null], [6, "new_word"], [8, "email_changed"], [9, "question"]]);
-    expect(findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 3, id: 9, sourceApp: "explee" });
+    expect(findMany.mock.calls[0][0].where).toMatchObject({ tenantId: 3, id: 9, outcome: "open" });
+    expect(findMany.mock.calls[1][0].where).toMatchObject({ tenantId: 3, id: 9, sourceApp: "explee" });
   });
 });
 
@@ -37,7 +38,7 @@ describe("replyText", () => {
 });
 
 it("the closing reason follows the reply", () => {
-  expect([dismissReason("recipient_gone"), dismissReason("email_changed"), dismissReason("question"), dismissReason(null)])
-    .toEqual(["invalid_contact", "invalid_contact", "unqualified", "unqualified"]);
+  expect([dismissReason("recipient_gone"), dismissReason("email_changed"), dismissReason("question"), dismissReason(null), dismissReason("recipient_gone", true)])
+    .toEqual(["invalid_contact", "invalid_contact", "unqualified", "unqualified", "no_need"]);
 });
 it("no waiting lead: no filter", () => { expect(notHeldCall([])).toEqual({}); });

@@ -93,19 +93,30 @@ export async function lockHeldReply(tx: Prisma.TransactionClient, tenantId: numb
  * Returns null when it does not wait (any more). Leads from before the check already ran the lead_created rules and may
  * hold late call tasks: those are replaced by one and the rules do not run twice. A call still ahead is kept with its date:
  * somebody may have agreed it a moment ago (the audit row that ends the waiting is written after the save).
+ * A lead that waits because of a no (reply-check.ts) goes back just as it was, unless its first call was never set up.
+ * `keepNo`: this caller does not answer that question.
  */
 export async function startHeldReply(
-  tenantId: number, leadId: number, by: { userId: number | null; agentId?: string }, now: Date = new Date(),
-): Promise<{ due: Date } | null> {
+  tenantId: number, leadId: number, { keepNo, ...by }: { userId: number | null; agentId?: string; keepNo?: boolean }, now: Date = new Date(),
+): Promise<{ due: Date | null } | null> {
   const defaultOwner = await resolveDemoHost(tenantId, "peter");
   const due = slaDeadline(now);
   const done = await db.$transaction(async (tx) => {
-    if (!(await lockHeldReply(tx, tenantId, leadId))) return null;
+    const held = await lockHeldReply(tx, tenantId, leadId);
+    if (!held || (held.no && keepNo)) return null;
     const lead = await tx.lead.findFirst({
       where: { id: leadId, tenantId },
       select: { ...SWEEP_SELECT, source: true, sourceApp: true, channel: true, campaign: true, serviceInterest: true, message: true, tier: true },
     });
     if (!lead) return null;
+    if (held.no && (lead.status !== "new" || lead.nextDue || (await tx.leadStatusHistory.findFirst({ where: { tenantId, leadId }, select: { id: true } })))) {
+      // The sync only stops asking (it clears askNo itself); a person's yes is a decision, so it is logged.
+      if (by.userId == null) return null;
+      await tx.leadStatusHistory.create({
+        data: { tenantId, leadId, fromStatus: lead.status, toStatus: lead.status ?? "new", event: REPLY_CONFIRMED_EVENT, actorUserId: by.userId, at: now },
+      });
+      return { lead, first: false, due: null };
+    }
     const started = await tx.leadStatusHistory.count({ where: { tenantId, leadId, event: "lead_created" } });
     const open = { tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] } };
     const ahead = await tx.task.findFirst({ where: { ...open, dueDate: { gt: now } }, orderBy: { updatedAt: "desc" }, select: { id: true, dueDate: true } });
@@ -118,7 +129,7 @@ export async function startHeldReply(
   });
   if (!done) return null;
   const { lead } = done;
-  audit("lead", leadId, "update", { nextAction: lead.nextAction }, { nextAction: FIRST_CALL, event: REPLY_CONFIRMED_EVENT },
+  audit("lead", leadId, "update", { nextAction: lead.nextAction }, { nextAction: done.due ? FIRST_CALL : lead.nextAction, event: REPLY_CONFIRMED_EVENT },
     { tenantId, actor: by.userId != null ? "user" : "agent", actorAgentId: by.agentId });
   if (done.first) {
     const company = lead.company?.name ?? null;
@@ -208,7 +219,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
 
   // 1. SLA missed on new leads.
   // A new lead with no timer (intake hook failed, or pre-W2) counts from its SLA deadline.
-  // A reply that waits for a check has no call to be late with.
+  // A reply that waits for a check has no call to be late with, and is not woken from recall either.
   const held = (await findHeldReplies(db, tenantId)).map((h) => h.id);
   const late = (await db.lead.findMany({
     where: { tenantId, id: { notIn: held }, status: "new", outcome: "open", convertedDealId: null, OR: [{ nextDue: { lt: now } }, { nextDue: null }] },
@@ -243,7 +254,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
 
   // 2. Recall wake-up.
   const due = await db.lead.findMany({
-    where: { tenantId, status: "recall", outcome: "open", convertedDealId: null, recallDate: { lte: now } },
+    where: { tenantId, id: { notIn: held }, status: "recall", outcome: "open", convertedDealId: null, recallDate: { lte: now } },
     select: SWEEP_SELECT,
   });
   for (const lead of due) {

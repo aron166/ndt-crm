@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { heldReplies } from "@/lib/leads/reply-check";
 import { ReplyDecision } from "../../_today/ReplyDecision";
 import today from "../../_today/today.module.css";
 import { notFound } from "next/navigation";
@@ -44,7 +44,7 @@ export default async function LeadDetailPage({
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, heldIds] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, waiting] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -106,9 +106,9 @@ export default async function LeadDetailPage({
       take: 30,
     }),
     loadDeal(TENANT_ID, lead),
-    heldLeadIds(TENANT_ID),
+    heldReplies(TENANT_ID),
   ]);
-  const held = heldIds.includes(leadId);
+  const held = waiting.find((h) => h.id === leadId);
 
   const firstContactMin = minutesToFirstContact(
     lead.createdAt,
@@ -137,8 +137,8 @@ export default async function LeadDetailPage({
         check={held && (
           <section className={today.checkNote} aria-label="Ellenőrzésre vár">
             {/* PROPOSAL copy */}
-            <p>Ez a válasz még ellenőrzésre vár. Lead lesz belőle?</p>
-            <ReplyDecision leadId={leadId} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} />
+            <p>{held.no ? "Nemet írt, de ezen a leaden már dolgozott valaki. Maradjon nyitva?" : "Ez a válasz még ellenőrzésre vár. Lead lesz belőle?"}</p>
+            <ReplyDecision leadId={leadId} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} saidNo={held.no != null} />
           </section>
         )}
         keyFacts={keyFacts}
