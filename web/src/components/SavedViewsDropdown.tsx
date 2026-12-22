@@ -14,7 +14,7 @@ interface SavedView {
 }
 
 interface SavedViewsDropdownProps {
-  entityType: "company" | "person" | "deal" | "task";
+  entityType: "company" | "person" | "deal" | "task" | "lead";
   basePath: string;           // e.g. "/companies"
   currentParams: Record<string, string>; // current active filter params (no page/fa)
   views: SavedView[];

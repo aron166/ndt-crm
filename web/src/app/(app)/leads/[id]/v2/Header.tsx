@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { telHref } from "@/lib/phone";
 import type { Move } from "@/lib/leads/next-move";
 import { SaleTrack } from "@/components/sale-line/SaleLine";
+import type { Kind } from "@/lib/leads/kinds";
 import s from "./lead2.module.css";
 
 /** Who this is and how to reach them. The stage is said here and nowhere else on the page. */
@@ -19,8 +20,7 @@ export function Header(p: {
   town: string | null;
   phone: string | null;
   email: string | null;
-  stage: string;
-  stageLabel: string;
+  kind: Kind;
   canMove: boolean;
   canClose: boolean;
   deleting: boolean;
@@ -39,7 +39,7 @@ export function Header(p: {
   return (
     <div className={s.who}>
       <div className={s.chips}>
-        <SaleTrack stage={p.stage} label={p.stageLabel} />
+        <SaleTrack kind={p.kind} />
         <span className={s.menu}>
           <DropdownMenu>
             <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Lead műveletek" /* PROPOSAL copy: own name, the nav already has Továbbiak */>

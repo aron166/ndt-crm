@@ -1,20 +1,20 @@
 import Link from "next/link";
-import { MAIN_STAGES } from "@/lib/leads/lifecycle";
+import { KINDS, KIND_LABEL, type Kind } from "@/lib/leads/kinds";
 import s from "./sale-line.module.css";
 
 /** The CRM's one picture: a sale is a line from the first call to won. Used wherever a sale is shown. */
 
-/** Small: how far one sale is. Says the stage in words beside it. */
-export function SaleTrack({ stage, label }: { stage: string | null; label: string }) {
-  const at = MAIN_STAGES.indexOf(stage as (typeof MAIN_STAGES)[number]);
+/** Small: how far one sale is, in marks and in words. */
+export function SaleTrack({ kind }: { kind: Kind }) {
+  const at = (KINDS as readonly Kind[]).indexOf(kind);
   return (
     <span className={s.track}>
       {at >= 0 && (
         <span className={s.marks} aria-hidden>
-          {MAIN_STAGES.map((k, i) => <i key={k} data-s={i < at ? "done" : i === at ? "here" : undefined} />)}
+          {KINDS.map((k, i) => <i key={k} data-s={i < at ? "done" : i === at ? "here" : undefined} />)}
         </span>
       )}
-      <span className={s.trackLabel}>{label}</span>
+      <span className={s.trackLabel}>{KIND_LABEL[kind]}</span>
     </span>
   );
 }

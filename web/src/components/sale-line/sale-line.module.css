@@ -1,4 +1,4 @@
-/* Small track: nine marks, filled up to where the sale stands. */
+/* Small track: six marks, filled up to where the sale stands. */
 .track { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .marks { display: inline-flex; align-items: center; gap: 3px; }
 .marks i { width: 12px; height: 4px; background: currentColor; opacity: 0.22; }

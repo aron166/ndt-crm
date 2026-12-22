@@ -18,7 +18,7 @@ async function requireUser(): Promise<{ error: string } | null> {
   return userId == null ? { error: NOT_A_CRM_USER } : null;
 }
 
-export type ViewEntityType = "company" | "person" | "deal" | "task";
+export type ViewEntityType = "company" | "person" | "deal" | "task" | "lead";
 
 export async function getSavedViews(entityType: ViewEntityType) {
   if (await requireUser()) return [];

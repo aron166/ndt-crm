@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SaleTrack } from "@/components/sale-line/SaleLine";
+import { kindOf } from "@/lib/leads/kinds";
 import { CallButton } from "../leads/queue/CallButton";
 import type { TodayLead } from "./today";
 import s from "./today.module.css";
@@ -25,7 +26,7 @@ export function NextCall({ item }: { item: CallItem }) {
       </div>
       {/* PROPOSAL copy */}
       <p className={s.nextAsked}>{lead.asked ? `„${lead.asked}”` : href.startsWith("/leads/") ? "Nem írt üzenetet." : null}</p>
-      {stage && <SaleTrack stage={lead.status} label={stage} />}
+      {stage && <SaleTrack kind={kindOf({ status: lead.status })} />}
       <div className={s.nextCall}>
         <CallButton id={lead.id} name={lead.name} phone={lead.phone} primary={false} href={href} />
         <span className={s.nextNumber}>{lead.phone ?? "Nincs telefonszám"}</span>

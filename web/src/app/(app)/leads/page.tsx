@@ -16,12 +16,10 @@ import type { LeadStatusDef } from "@/lib/leads/statuses";
 import { TIERS, TIER_LABEL, isTier } from "@/lib/leads/tier";
 import { getActor } from "@/lib/actor";
 import { LeadsHeader } from "./queue/LeadsHeader";
-import { CallQueue } from "./queue/CallQueue";
-import { TripsAside } from "./queue/TripsAside";
-import { groupQueue, getQueueRows, getQueueTotal, getFooterCounts, getStageCounts, stageWhere } from "./queue/queue-data";
+import { getQueueTotal } from "./queue/queue-data";
+import { LeadTable } from "./table/LeadTable";
+import { parseQuery } from "./table/rows";
 import { ClosedList, CLOSED_WHERE } from "./closed/ClosedList";
-import { SaleLine } from "@/components/sale-line/SaleLine";
-import qcss from "./queue/queue.module.css";
 
 const TENANT_ID = 1;
 // ponytail: per-column cap (newest first) + "N / total" badge: a kanban has no
@@ -34,11 +32,12 @@ const wonSince = () => new Date(Date.now() - 30 * 86_400_000);
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; page?: string; tier?: string; owner?: string; stage?: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { view, page: rawPage, tier: rawTier, owner: rawOwner, stage: rawStage } = await searchParams;
+  const params = await searchParams;
+  const { view, page: rawPage, tier: rawTier, owner: rawOwner } = params;
+  if (opensAsList(view)) return <LeadTable tenantId={TENANT_ID} query={parseQuery(params)} />;
   const showConverted = view === "closed" || view === "converted";
-  const isQueue = opensAsList(view);
   const sideView = view === "recall" || view === "lost" ? view : null;
   const parsedPage = Number.parseInt(rawPage ?? "1", 10);
   const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
@@ -72,10 +71,9 @@ export default async function LeadsPage({
   // Owner links keep the view and, on the board, the tier and side filters.
   const ownerHref = (key: string) => {
     const q = new URLSearchParams();
-    q.set("view", isQueue ? "queue" : sideView ?? "board");
-    if (!isQueue && tier) q.set("tier", tier);
+    q.set("view", sideView ?? "board");
+    if (tier) q.set("tier", tier);
     q.set("owner", key);
-    if (isQueue && rawStage) q.set("stage", rawStage);
     return `/leads?${q.toString()}`;
   };
   // PROPOSAL copy
@@ -86,63 +84,6 @@ export default async function LeadsPage({
       <div className="mount">
         {header({ view: "closed", title: "Lezárt leadek" /* PROPOSAL copy */ })}
         <ClosedList page={page} total={convertedCount} />
-      </div>
-    );
-  }
-
-  if (isQueue) {
-    const now = new Date();
-    const [statuses, counts] = await Promise.all([getLeadStatuses(TENANT_ID), getFooterCounts()]);
-    const line = statuses.filter((x) => x.key !== "won" && (MAIN_STAGES as readonly string[]).includes(x.key));
-    const known = line.map((x) => x.key); // any other open stage is shown at the first station, so the line adds up to the list
-    const first = line.find((x) => x.isInitial)?.key ?? line[0]?.key ?? "new";
-    const stage = line.some((x) => x.key === rawStage) ? rawStage! : null;
-    const [rows, perStage] = await Promise.all([
-      getQueueRows(assignedToId, TENANT_ID, undefined, false, stage ? stageWhere(stage, first, known) : undefined),
-      getStageCounts(assignedToId, first, known),
-    ]);
-    const listHref = (key: string | null) => {
-      const q = new URLSearchParams({ view: "queue" });
-      if (explicitOwner || rawOwner === "me") q.set("owner", ownerParam);
-      if (key) q.set("stage", key);
-      return `/leads?${q.toString()}`;
-    };
-    // Heading counts come from the loaded rows (at most 200, most urgent first), so
-    // past the cap they undercount; the list footer says so.
-    const groups = groupQueue(rows, now);
-    const n = (k: string) => groups.find((g) => g.key === k)?.rows.length ?? 0;
-    const late = n("overdue");
-    const today = n("today");
-    // PROPOSAL copy
-    const due = late + today === 0 ? "Ma nincs esedékes lead." : `${late} késésben, ${today} ma esedékes.`;
-    return (
-      <div className="mount">
-        {header({
-          view: "queue", title: "Leadek", activeFilters: explicitOwner ? 1 : 0,
-          help: ownerHelp ?? (stage ? undefined : due), // the late count is about the whole list
-          owner: { current: ownerParam, users },
-          actions: <CreateLeadButton />,
-        })}
-        {openTotal > 0 && (
-          <SaleLine
-            label="Hol tart az eladás" /* PROPOSAL copy */
-            current={stage}
-            stations={line.map((x) => {
-              const count = perStage[x.key] ?? 0;
-              return { key: x.key, label: x.label, value: String(count), empty: count === 0, href: listHref(x.key === stage ? null : x.key) };
-            })}
-          />
-        )}
-        <CallbackStrip userId={actor.userId} />
-        <div className={qcss.split}>
-          <CallQueue
-            groups={groups} statuses={statuses} now={now} recall={counts.recall} lost={counts.lost}
-            stage={stage ? { label: line.find((x) => x.key === stage)!.label, allHref: listHref(null) } : null}
-            owner={ownerParam} ownerName={users.find((u) => String(u.id) === ownerParam)?.name ?? null}
-            total={stage ? perStage[stage] ?? 0 : openTotal} loaded={rows.length}
-          />
-          <TripsAside now={now} />
-        </div>
       </div>
     );
   }
