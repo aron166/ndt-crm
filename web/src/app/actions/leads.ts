@@ -10,7 +10,7 @@ import {
   changeLeadStatus, setLeadOutcome, assignLead, logLeadCallOutcome, setLeadQualification,
 } from "@/lib/leads/service";
 import type { LeadOutcome } from "@/lib/leads/outcomes";
-import { jobOffers, jobStart } from "@/lib/leads/deal";
+import { jobOffers, jobStart, offerRef } from "@/lib/leads/deal";
 import type { OfferRef } from "@/lib/leads/next-move";
 import { LOST_REASONS, LOST_NOTE_MAX, OFFER_TYPES, RECALL_REASONS } from "@/lib/leads/lifecycle";
 import { userLeadCtx } from "@/lib/actor";
@@ -97,20 +97,20 @@ export async function getWinOffer(leadId: number): Promise<{ stage: string | nul
   const lead = await db.lead.findFirst({ where: { id: leadId, tenantId: TENANT_ID }, select: { status: true } });
   if (!lead) return { error: "Lead nem található" };
   const { out } = await jobOffers(db, TENANT_ID, leadId, await jobStart(db, TENANT_ID, leadId), lead.status === "ordered");
-  return { stage: lead.status, out: out && { id: out.id, number: out.number, net: out.net } };
+  return { stage: lead.status, out: offerRef(out) };
 }
 
 /** open | won | lost from the card / detail dropdown. */
-export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null, acceptQuoteId?: number) {
+export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null, acceptQuoteId?: number | null) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
-  if (acceptQuoteId !== undefined && !Number.isInteger(acceptQuoteId)) return { error: "Ajánlat nem található" };
+  if (acceptQuoteId != null && !Number.isInteger(acceptQuoteId)) return { error: "Ajánlat nem található" };
   const res = await setLeadOutcome(leadId, outcome, ctx, lostReason, acceptQuoteId);
   if ("error" in res) return res;
   await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
-  if (outcome === "won") revalidatePath("/deals");
+  if (outcome === "won") { revalidatePath("/deals"); revalidatePath("/tasks"); }
   return { success: true as const, dealId: res.dealId, ...(res.warning ? { warning: res.warning } : {}) };
 }
 

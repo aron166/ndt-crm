@@ -9,7 +9,7 @@ export type MoveKind =
   | "booking" | "signoff" | "invoiced" | "move";
 
 /** One offer, the way a button names it. */
-export interface OfferRef { id: number; number: string; net: number }
+export interface OfferRef { id: number; number: string; net: number; accepted?: boolean }
 export const offerLabel = (o: OfferRef) => `${o.number}, nettó ${new Intl.NumberFormat("hu-HU").format(o.net)} Ft`; // PROPOSAL copy
 
 export interface Move {
@@ -35,9 +35,11 @@ export interface DealFacts {
   draft: OfferRef | null;
   /** The job has an open visit, ahead or already past. */
   visitBooked: boolean;
-  /** The site visit and the demo still ahead, as task ids: "Új időpont" replaces them. */
+  /** The open site visit and demo, as task ids: "Új időpont" replaces them. */
   visitId: number | null;
   demoId: number | null;
+  /** Open visits whose time has passed: done ones are closed by the next step, so a new time means it was missed. */
+  missed: number[];
   signed: boolean;
   invoiced: boolean;
   /** A rental or a machine sale has no site visit and no completion sheet. */
@@ -136,9 +138,12 @@ export function nextMoves(stage: string, f: MoveFacts): NextMoves {
 /** Stages where "Nyert" means they said yes to the offer that is out. From any other it may be one they refused. */
 export const winAccepts = (stage: string | null) => stage === "offer_sent" || stage === "demo_done" || stage === "ordered";
 
+/** The offer that "Nyert" is about: the question names it and the answer carries it back; null = there was none. */
+export const acceptOnWin = (stage: string | null, out: OfferRef | null) => (out && (winAccepts(stage) || out.accepted) ? out.id : null);
+
 /** What closing a lead as won asks first, on the lead page and on the board. PROPOSAL copy. */
 export function wonConfirm(stage: string | null, out: OfferRef | null): string {
-  const offer = !out ? "" : winAccepts(stage) ? ` Az elfogadott ajánlat: ${offerLabel(out)}.` : ` A kiküldött ajánlat (${offerLabel(out)}) nem lesz elfogadva.`;
+  const offer = !out ? "" : acceptOnWin(stage, out) ? ` Az elfogadott ajánlat: ${offerLabel(out)}.` : ` A kiküldött ajánlat (${offerLabel(out)}) nem lesz elfogadva.`;
   return `${stage === "ordered" ? "Kifizette, és megnyertként lezárod" : "Megnyertként lezárod"} a leadet?${offer} Ezt nem lehet visszavonni.`;
 }
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { bookingFor, callbackChoices, endsJob, nextMoves, replacedVisit, type MoveFacts, type OfferRef, wonConfirm } from "./next-move";
+import { acceptOnWin, bookingFor, callbackChoices, endsJob, nextMoves, replacedVisit, type MoveFacts, type OfferRef, wonConfirm } from "./next-move";
 import { DEFAULT_TRANSITIONS } from "./lifecycle";
 
-const facts: MoveFacts = { hasPhone: true, hasEmail: true, offers: 0, out: null, draft: null, visitBooked: false, visitId: null, demoId: null, signed: false, invoiced: false, onSite: true };
+const facts: MoveFacts = { hasPhone: true, hasEmail: true, offers: 0, out: null, draft: null, visitBooked: false, visitId: null, demoId: null, missed: [], signed: false, invoiced: false, onSite: true };
 const labels = (stage: string, f: Partial<MoveFacts> = {}) => {
   const m = nextMoves(stage, { ...facts, ...f });
   return [m.main?.label ?? null, ...m.quiet.map((q) => q.label)];
@@ -100,6 +100,17 @@ describe("what asks first", () => {
     for (const stage of ["offer_sent", "demo_done", "ordered"]) expect(text(stage)).toContain("Az elfogadott ajánlat: AJ-1, nettó 480 000 Ft.");
     expect(text("contacting")).toContain("A kiküldött ajánlat (AJ-1, nettó 480 000 Ft) nem lesz elfogadva.");
     expect(wonConfirm("contacting", null)).toBe("Megnyertként lezárod a leadet? Ezt nem lehet visszavonni.");
+  });
+  it("an offer that is accepted already is never called not accepted", () => {
+    const q = wonConfirm("recall", { ...offer, accepted: true });
+    expect(q).toContain("Az elfogadott ajánlat: AJ-1");
+    expect(q).not.toContain("nem lesz elfogadva");
+  });
+  it("what the question said is what is sent: the offer, or that there was none", () => {
+    expect(acceptOnWin("offer_sent", offer)).toBe(1);
+    expect(acceptOnWin("offer_sent", null)).toBeNull();
+    expect(acceptOnWin("recall", offer)).toBeNull();
+    expect(acceptOnWin("recall", { ...offer, accepted: true })).toBe(1);
   });
   it("leaving an order ends the job, being paid does not", () => {
     expect(["contacting", "lost", "won", "ordered"].map((to) => endsJob("ordered", to))).toEqual([true, true, false, false]);

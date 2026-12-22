@@ -19,6 +19,9 @@ const createSchema = z.object({
   months: z.coerce.number().int().positive().max(120).optional(),
   /** Only for a lead that has no company yet. */
   companyName: z.string().trim().min(2).max(200).optional(),
+  /** The company of that name the person picked, or "another one with the same name". */
+  companyId: z.number().int().positive().optional(),
+  newCompany: z.boolean().optional(),
   netHuf: z.coerce.number().positive().max(1_000_000_000).optional(),
 }).strict();
 export type CreateOfferInput = z.input<typeof createSchema>;

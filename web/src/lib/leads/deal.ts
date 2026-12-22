@@ -28,16 +28,19 @@ export interface JobOffers {
 export async function jobOffers(c: Client, tenantId: number, leadId: number, start: Date | null, ordered: boolean): Promise<JobOffers> {
   const rows = await c.quote.findMany({
     where: { tenantId, leadId, template: { not: null }, ...sinceJob(start) }, orderBy: { id: "desc" },
-    select: { id: true, quoteNumber: true, netAmount: true, status: true, template: true, sentAt: true, acceptedAt: true },
+    select: { id: true, quoteNumber: true, netAmount: true, status: true, template: true, sentAt: true, acceptedAt: true, documents: { where: { kind: "order" }, orderBy: { id: "asc" }, take: 1, select: { id: true } } },
   });
-  const offers = rows.map((r) => ({ id: r.id, number: r.quoteNumber, net: Number(r.netAmount), status: r.status, template: r.template, sentAt: (r.sentAt ?? r.acceptedAt)?.getTime() ?? 0, acceptedAt: r.acceptedAt?.getTime() ?? 0 }));
-  // "accepted" can also be set by hand on the Ajánlatok page: it decides nothing until the lead itself is ordered.
-  const accepted = ordered ? offers.filter((o) => o.status === "accepted").sort((a, b) => b.acceptedAt - a.acceptedAt || b.id - a.id) : [];
+  const offers = rows.map((r) => ({ id: r.id, number: r.quoteNumber, net: Number(r.netAmount), status: r.status, template: r.template, sentAt: (r.sentAt ?? r.acceptedAt)?.getTime() ?? 0, acceptedAt: r.acceptedAt?.getTime() ?? 0, orderId: r.documents[0]?.id ?? Number.MAX_SAFE_INTEGER }));
+  // "accepted" can also be set by hand on the Ajánlatok page: it decides nothing until the lead itself is ordered,
+  // and then the offer the order document was made from stays the job's, whatever is marked later.
+  const accepted = ordered ? offers.filter((o) => o.status === "accepted").sort((a, b) => a.orderId - b.orderId || b.acceptedAt - a.acceptedAt || b.id - a.id) : [];
   const wentOut = offers.filter((o) => o.status === "sent" || o.status === "accepted").sort((a, b) => b.sentAt - a.sentAt || b.id - a.id);
   const out = accepted[0] ?? wentOut[0] ?? null;
   const draft = accepted.length > 0 ? null : offers.find((o) => o.status === "draft" && o.id > (out?.id ?? 0)) ?? null;
   return { count: offers.length, out, draft };
 }
+
+export const offerRef = (o: JobOffer | null): OfferRef | null => o && { id: o.id, number: o.number, net: o.net, accepted: o.status === "accepted" };
 
 /** Where the deal stands beyond its stage: what picks the one main button (next-move.ts). */
 export async function loadDeal(tenantId: number, lead: {
@@ -56,18 +59,17 @@ export async function loadDeal(tenantId: number, lead: {
       select: { id: true, startsAt: true, bookingKind: true }, orderBy: { startsAt: "desc" },
     }),
   ]);
-  const ref = (o: JobOffer | null): OfferRef | null => o && { id: o.id, number: o.number, net: o.net };
   const type = offerTypeOf(lead);
   // An ordered job: a visit from before the order is not its visit, and a demo never is.
   const entered = lead.status === "ordered" ? lead.statusEnteredAt : null;
   const jobVisits = meetings.filter((t) => t.bookingKind === "job" && (!entered || t.startsAt! > entered));
   const now = new Date();
   return {
-    offers: offers.count, out: ref(offers.out), draft: ref(offers.draft),
+    offers: offers.count, out: offerRef(offers.out), draft: offerRef(offers.draft),
     visitBooked: jobVisits.length > 0,
-    // Only what is still ahead can be moved: one that took place stays what it was.
-    visitId: jobVisits.find((t) => t.startsAt! > now)?.id ?? null,
-    demoId: meetings.find((t) => t.bookingKind !== "job" && t.startsAt! > now)?.id ?? null,
+    visitId: jobVisits[0]?.id ?? null,
+    demoId: meetings.find((t) => t.bookingKind !== "job")?.id ?? null,
+    missed: meetings.filter((t) => t.startsAt! <= now).map((t) => t.id),
     signed: sheet != null,
     invoiced: invoiceEvent != null || invoiceTask != null,
     onSite: type === "service",

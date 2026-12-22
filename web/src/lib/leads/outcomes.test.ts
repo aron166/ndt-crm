@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { callOutcomeSchema, callResultsFor, outcomesFor, planCallOutcome, callbackTone, daysSince, bookingIssue } from "./outcomes";
+import { CALL_OUTCOMES, callEndsJob, callOutcomeSchema, closesLead, callResultsFor, outcomesFor, planCallOutcome, callbackTone, daysSince, bookingIssue } from "./outcomes";
 import { DEFAULT_TRANSITIONS, type LifecycleLead } from "./lifecycle";
 
 const parse = (v: unknown) => callOutcomeSchema.safeParse(v);
@@ -80,7 +80,16 @@ describe("planCallOutcome", () => {
   it.each([6, 7, 8])("no_answer from new with %s attempts still starts the calls: nothing is exhausted yet", (attempts) => {
     const plan = p("no_answer", lead("new", { attempts }));
     expect(plan.transition).toMatchObject({ to: "contacting" });
-    expect(plan.input).toMatchObject({ attempts: 7, nextAction: expect.any(String), nextDue: expect.any(Date) });
+    expect(plan.input).toMatchObject({ attempts: 6, nextAction: "7. hívás, más napszakban", nextDue: expect.any(Date), tasks: [{ type: "call" }] });
+  });
+
+  it("the shared list of closing results is what the server really closes on, and only an order asks", () => {
+    for (const { key } of CALL_OUTCOMES) {
+      const closes = p(key, lead("ordered"), { lostReason: "Nem kell", callbackAt: "2026-12-30T09:00:00Z", demoWith: "peter" }).transition?.to === "lost";
+      expect(closesLead(key), key).toBe(closes);
+      expect(callEndsJob("ordered", key), key).toBe(closes);
+      expect(callEndsJob("offer_sent", key), key).toBe(false);
+    }
   });
 
   it("a lost lead is offered only what can be logged on it", () => {
