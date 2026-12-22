@@ -17,7 +17,7 @@ import { bounceStopped, inboxFresh, inSendWindow, warmupCap } from "./schedule-g
 
 const MAILBOX_LOCK = 72120512; // pg_advisory_xact_lock(key1, tenantId): every campaign of the one sending mailbox serializes
 const SMTP_LOCK = 72120513; // the same for the Workspace mailbox route (2026-11-18): its cap and spacing are counted under it
-const MAX_CANDIDATES = 5; // few: prepareDraftSend reads on its own connection while the lock is held (pool max 3, Vanda #200-5)
+const MAX_CANDIDATES = 5; // few: prepareDraftSend reads on its own connection while the lock is held (pool max 3, Vanda PR 200, note 5)
 const SCHEDULER = { userId: null, appSlug: "scheduler" } as const;
 
 type Result = { slug: string; sentDraftId: number | null; blocked: string[] };

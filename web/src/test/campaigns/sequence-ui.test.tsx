@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SequenceEditor } from "@/app/(app)/campaigns/[slug]/SequenceEditor";
@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 let last: SeqRow[] = [];
 function Harness({ start, emailFirst = true }: { start: SeqRow[]; emailFirst?: boolean }) {
   const [rows, setRows] = useState(start);
-  last = rows;
+  useEffect(() => { last = rows; }, [rows]);
   return <SequenceEditor rows={rows} onChange={setRows} touchKinds={["email", "call"]} emailFirst={emailFirst}
     assets={[{ id: 5, title: "Első levél", status: "live", version: 2 }]} />;
 }
