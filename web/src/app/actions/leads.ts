@@ -1,5 +1,6 @@
 "use server";
 
+import { ensureOrderDocument } from "@/lib/documents/service";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -79,6 +80,7 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
   const res = await changeLeadStatus(leadId, newStatus, ctx, parsed.data);
   if ("error" in res) return res;
+  if (newStatus === "ordered") await ensureOrderDocument(leadId, ctx);
   await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
@@ -143,6 +145,7 @@ export async function logLeadCall(leadId: number, input: {
     ctx,
   );
   if ("error" in res) return { error: res.error };
+  if (input.outcome === "offer_accepted") await ensureOrderDocument(leadId, ctx);
   await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);

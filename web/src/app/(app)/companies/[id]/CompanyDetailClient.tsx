@@ -455,7 +455,7 @@ export function CompanyDetailClient({
                   </select>
                 </div>
                 <div>
-                  <div className={k.muted}>Pipeline státusz</div>
+                  <div className={k.muted}>Állapot</div>
                   <select
                     className={s.formInput}
                     value={form.pipelineStatus}

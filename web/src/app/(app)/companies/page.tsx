@@ -15,6 +15,7 @@ import {
   parseCompanyFilters, serializeCompanyFilters, type CompanyFilters,
 } from "@/lib/companies/filters";
 import { resolveCompanyWhere } from "@/lib/companies/resolve";
+import { ClientTabs } from "@/components/ClientTabs";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./companies.module.css";
@@ -163,7 +164,8 @@ export default async function CompaniesPage({
       <CompanyActiveFilters chips={activeChips} />
 
       <PageHeader
-        title="Cégek"
+        title="Ügyfelek"
+        views={<ClientTabs current="companies" />}
         eyebrow={
           `${total.toLocaleString("hu-HU")} cég` // PROPOSAL copy
         }
@@ -193,7 +195,7 @@ export default async function CompaniesPage({
         <table className={`mount mount-1 ${k.table} ${s.listTable}`}>
           <thead>
             <tr>
-              {["", "Cég", "Pipeline", "Területe"].map((h, i) => (
+              {["", "Cég", "Állapot", "Területe"].map((h, i) => (
                 <th key={i}>{h}</th>
               ))}
             </tr>

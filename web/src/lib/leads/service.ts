@@ -10,7 +10,7 @@ import {
   RECALL_STATUS, bookingIssue, type LeadOutcome,
 } from "./outcomes";
 import {
-  isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
+  addWorkdays, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
   type LeadTransition, type TransitionInput, type TransitionPlan,
 } from "./lifecycle";
 import {
@@ -19,6 +19,7 @@ import {
 import { computeTier } from "./tier";
 import { isMachineSale, machinePipelineIdFrom } from "./machine-sales";
 import { reportError } from "@/lib/report-error";
+import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
 import { DEFAULT_BOOKING_MINUTES, conflictsFor } from "@/lib/booking/conflicts";
 import { loadBookings, resolveDemoHost } from "@/lib/booking/queries";
@@ -87,11 +88,34 @@ export async function completeOpenLeadCallTasks(
     where: {
       tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] },
       // A stage move retires lifecycle follow-ups as CANCELLED (writeLeadTransition), not done.
-      ...(opts.keepLifecycle ? { NOT: { setMembership: { has: LIFECYCLE_TASK_TAG } } } : {}),
+      // set_membership is NULL on tasks made without tags, and NOT (NULL has x) would skip exactly those.
+      ...(opts.keepLifecycle ? { OR: [{ setMembership: { equals: null } }, { NOT: { setMembership: { has: LIFECYCLE_TASK_TAG } } }] } : {}),
     },
     data: { status: "done", completedAt: now },
   });
   return count;
+}
+
+/** An open lead must never leave a call without a date: undated, it is on nobody's list for today or later. */
+export async function keepLeadDated(leadId: number, tenantId: number, now: Date): Promise<void> {
+  const lead = await db.lead.findFirst({
+    where: { id: leadId, tenantId, outcome: "open", convertedDealId: null, nextDue: null }, select: { nextAction: true, recallDate: true },
+  });
+  if (!lead) return;
+  const nextDue = lead.recallDate && lead.recallDate > now ? lead.recallDate : addWorkdays(now, 1);
+  await db.lead.updateMany({
+    where: { id: leadId, tenantId, nextDue: null },
+    data: { nextDue, nextAction: lead.nextAction ?? "Következő lépés megadása" }, // PROPOSAL copy
+  });
+}
+
+/** An on-site visit of an ordered job has a date: that visit is the next step, and the call to arrange it is done. */
+export async function visitBooked(leadId: number, tenantId: number, startsAt: Date, now: Date = new Date()): Promise<void> {
+  const { count } = await db.lead.updateMany({
+    where: { id: leadId, tenantId, status: "ordered", outcome: "open" },
+    data: { nextAction: "Helyszíni munka", nextDue: startsAt }, // PROPOSAL copy
+  });
+  if (count > 0) await completeOpenLeadCallTasks(db, leadId, tenantId, now);
 }
 
 /** Tag on every task the lifecycle creates, so a later stage move can retire them. */
@@ -133,6 +157,7 @@ export async function writeLeadTransition(
       actorUserId: args.actorUserId, actorAgentId: args.actorAgentId ?? null, at: now,
     },
   });
+  if (!plan.self) await moveOfferWithLead(tx, tenantId, leadId, plan.data.status, now);
   const ids: number[] = [];
   for (const t of plan.tasks) {
     const task = await tx.task.create({
@@ -149,6 +174,21 @@ export async function writeLeadTransition(
   return ids;
 }
 
+/**
+ * The stage and the offer say the same thing, whichever way the lead moved: in "offer_sent" an offer is out, in
+ * "ordered" it is accepted. Only the newest one moves, and only when none is in that state yet.
+ */
+async function moveOfferWithLead(tx: Tx, tenantId: number, leadId: number, stage: string, now: Date): Promise<void> {
+  const step = stage === "offer_sent" ? { from: "draft", data: { status: "sent", sentAt: now } }
+    : stage === "ordered" ? { from: "sent", data: { status: "accepted", acceptedAt: now } } : null;
+  if (!step) return;
+  const offers = await tx.quote.findMany({
+    where: { tenantId, leadId, template: { not: null } }, select: { id: true, status: true }, orderBy: { id: "desc" },
+  });
+  const next = offers.some((o) => o.status === step.data.status) ? null : offers.find((o) => o.status === step.from);
+  if (next) await tx.quote.updateMany({ where: { id: next.id, tenantId, status: step.from }, data: step.data });
+}
+
 function leadWho(lead: LeadRow, leadId: number): string {
   const p = lead.contact?.person;
   return p ? `${p.lastName} ${p.firstName}`.trim() : lead.company?.name ?? `Lead #${leadId}`;
@@ -161,6 +201,8 @@ export interface ChangeLeadStatusOpts extends Omit<TransitionInput, "tasks" | "a
   skipAutomationActions?: readonly string[];
   /** Which table event this is; omitted = the first row from the current stage to the target. */
   event?: string;
+  /** "Eredmény: Nyert" on a lead before "ordered": allowed, and logged as order_won. */
+  wonByHand?: boolean;
 }
 
 /**
@@ -186,7 +228,9 @@ export async function changeLeadStatus(
   const table = await getLeadTransitions(ctx.tenantId);
   const transition = opts.event
     ? findTransition(table, from, opts.event)
-    : transitionsBetween(table, from, newStatus)[0] ?? null;
+    : transitionsBetween(table, from, newStatus)[0]
+      // Closed by hand as won before "ordered": still a real, logged move, or the lead stays in its old stage for good.
+      ?? (opts.wonByHand && newStatus === "won" && from !== "lost" ? { from, event: "order_won", to: "won", action: null } : null);
   if (!transition || transition.to !== newStatus) {
     return { error: `Nem engedélyezett lépés: ${leadStatusLabel(before.status, statuses)} → ${leadStatusLabel(newStatus, statuses)}` };
   }
@@ -410,13 +454,10 @@ export async function setLeadOutcome(
   }
 
   if (outcome === "won" && before.status !== "won") {
-    const table = await getLeadTransitions(ctx.tenantId);
-    if (transitionsBetween(table, before.status ?? "new", "won").length > 0) {
-      const r = await changeLeadStatus(leadId, "won", ctx);
-      if ("error" in r) return r;
-      const after = await db.lead.findFirst({ where: { id: leadId, tenantId: ctx.tenantId }, select: { convertedDealId: true } });
-      return { success: true, dealId: after?.convertedDealId ?? undefined };
-    }
+    const r = await changeLeadStatus(leadId, "won", ctx, { wonByHand: true });
+    if ("error" in r) return r;
+    const after = await db.lead.findFirst({ where: { id: leadId, tenantId: ctx.tenantId }, select: { convertedDealId: true } });
+    return { success: true, dealId: after?.convertedDealId ?? undefined };
   }
 
   let dealId: number | undefined;
@@ -688,7 +729,8 @@ export async function logLeadCallOutcome(
     // The call happened → any earlier open callback task for this lead is done.
     // Runs BEFORE the create below, inside the same transaction, so a lead can
     // never end up with two open callback tasks.
-    await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now);
+    // Nobody was reached and nothing replaces the call: the booked one still stands.
+    if (transitionPlan || !leavesCallOpen(input.outcome)) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now);
     const task = plan.callbackAt
       ? await tx.task.create({
           data: {
@@ -733,6 +775,7 @@ export async function logLeadCallOutcome(
     throw e;
   }
   const { interaction, task, bookingTask } = txResult;
+  if (!logOnly) await keepLeadDated(leadId, ctx.tenantId, now);
   await recomputeCloseness({ tenantId: ctx.tenantId, companyId: lead.companyId, personId });
 
   // Conflict check on the WRITE (finding 5): a hand-typed date is the case that

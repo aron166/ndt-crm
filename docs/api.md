@@ -398,6 +398,8 @@ interaction row, so re-wording or deleting a script never rewrites history.
 |---|---|
 | `no_answer` | stage advances `new → call_1 → call_2 → call_3 → call_3_plus` |
 | `wrong_number` | logged only |
+| `wants_offer` | the lead moves to `qualified` (from `new`, `contacting`, `discovery_booked` or `recall`); `offer_type` becomes `service` when it had none; later stages keep their stage |
+| `offer_accepted` | `offer_sent` or `demo_done` → `ordered`; the newest sent offer is marked accepted |
 | `not_interested`, `disqualified` | **requires `lost_reason`**; lead `outcome = lost`, `lost_reason` = that free text (the outcome key stays on the interaction row); leaves the board |
 | `callback_requested` | creates a `call` task due at `callback_at` (assigned to `assigned_to_id`), moves to `recall` |
 | `meeting_booked` | moves to `demo_aron` / `demo_peter` per `demo_with` (`aron|peter`); optional `booking_at` + `booking_kind` schedule the demo — see below |

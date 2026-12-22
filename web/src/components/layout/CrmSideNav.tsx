@@ -2,7 +2,7 @@
 // Hungarian copy is PROPOSAL until Áron approves.
 
 import { usePathname, useRouter } from "next/navigation";
-import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
+import { SideNav, SideNavHeading, SideNavItem } from "@astryxdesign/core/SideNav";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -10,30 +10,11 @@ import { Avatar } from "@astryxdesign/core/Avatar";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { Kbd } from "@astryxdesign/core/Kbd";
-import {
-  Inbox, ClipboardList, LayoutDashboard, Building2, Users, KanbanSquare, FileText, Receipt,
-  Megaphone, Settings, MoreHorizontal, BarChart3, CalendarDays, ScrollText, Wallet, Upload,
-  Search, Plus, LogOut, PhoneCall,
-} from "lucide-react";
+import { MoreHorizontal, Search, Plus, LogOut } from "lucide-react";
+import { DAILY, MORE, isOn } from "./nav-items";
 import { createClient } from "@/lib/supabase/client";
 
 type Counts = { overdueTasks: number; overdueLeads: number; marketingReview: number };
-
-// Grouped by the work of the day (direction A), not by database table. Every
-// route the old sidebar had is still here; the admin screens sit under Továbbiak.
-const MORE = [
-  { href: "/overview", label: "Áttekintés", icon: LayoutDashboard },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/reports/weekly", label: "Heti riport", icon: CalendarDays },
-  { href: "/patchnotes", label: "Patchnotes", icon: ScrollText },
-  { href: "/rate-card", label: "Díjszabás", icon: Wallet },
-  { href: "/import", label: "Importálás", icon: Upload },
-];
-
-export function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
 
 export function CrmSideNav({
   email, counts, onSearch, onNewTask, onNewDeal,
@@ -46,14 +27,19 @@ export function CrmSideNav({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const on = (href: string) => isActive(pathname, href);
-  const moreOpen = MORE.some((m) => on(m.href));
+  const moreOpen = MORE.some((m) => isOn(pathname, m));
 
   async function signOut() {
     await createClient().auth.signOut();
     router.push("/login");
     router.refresh();
   }
+
+  const late = (href: string) => {
+    if (href === "/leads" && counts.overdueLeads > 0) return <Badge variant="error" label={`${counts.overdueLeads} késik`} />;
+    if (href === "/tasks" && counts.overdueTasks > 0) return <Badge variant="warning" label={`${counts.overdueTasks} lejárt`} />;
+    return undefined;
+  };
 
   return (
     <SideNav
@@ -67,7 +53,7 @@ export function CrmSideNav({
           </button>
           <HStack gap={2}>
             <Button label="Feladat" aria-label="Új feladat" size="sm" variant="primary" icon={<Plus size={14} />} onClick={onNewTask} />
-            <Button label="Deal" aria-label="Új deal" size="sm" icon={<Plus size={14} />} onClick={onNewDeal} />
+            <Button label="Munka" aria-label="Új munka" size="sm" icon={<Plus size={14} />} onClick={onNewDeal} />
           </HStack>
         </div>
       }
@@ -79,39 +65,20 @@ export function CrmSideNav({
         </HStack>
       }
     >
-      <SideNavSection title="Mai munka">
-        <SideNavItem label="Ma" href="/" icon={PhoneCall} isSelected={on("/")} />
-        <SideNavItem
-          label="Leadek" href="/leads" icon={Inbox} isSelected={on("/leads")}
-          endContent={counts.overdueLeads > 0 ? <Badge variant="error" label={`${counts.overdueLeads} késik`} /> : undefined}
-        />
-        <SideNavItem
-          label="Feladatok" href="/tasks" icon={ClipboardList} isSelected={on("/tasks")}
-          endContent={counts.overdueTasks > 0 ? <Badge variant="warning" label={`${counts.overdueTasks} lejárt`} /> : undefined}
-        />
-      </SideNavSection>
-      <SideNavSection title="Ügyfelek">
-        <SideNavItem label="Cégek" href="/companies" icon={Building2} isSelected={on("/companies")} />
-        <SideNavItem label="Személyek" href="/persons" icon={Users} isSelected={on("/persons")} />
-        <SideNavItem label="Pipeline" href="/deals" icon={KanbanSquare} isSelected={on("/deals")} />
-        <SideNavItem label="Árajánlatok" href="/quotes" icon={FileText} isSelected={on("/quotes")} />
-        <SideNavItem label="Számlák" href="/invoices" icon={Receipt} isSelected={on("/invoices")} />
-      </SideNavSection>
-      <SideNavSection title="Rendszer">
-        <SideNavItem
-          label="Marketing" href="/marketing" icon={Megaphone} isSelected={on("/marketing") || on("/campaigns")}
-          endContent={counts.marketingReview > 0 ? <Badge variant="info" label={String(counts.marketingReview)} /> : undefined}
-        />
-        <SideNavItem
-          label="Továbbiak" icon={MoreHorizontal} collapsible={{ defaultIsCollapsed: !moreOpen }}
-          endContent={<Text type="supporting">{MORE.length}</Text>}
-        >
-          {MORE.map((m) => (
-            <SideNavItem key={m.href} label={m.label} href={m.href} icon={m.icon} isSelected={on(m.href)} />
-          ))}
-        </SideNavItem>
-        <SideNavItem label="Beállítások" href="/settings" icon={Settings} isSelected={on("/settings")} />
-      </SideNavSection>
+      {DAILY.map((d) => (
+        <SideNavItem key={d.href} label={d.label} href={d.href} icon={d.icon} isSelected={isOn(pathname, d)} endContent={late(d.href)} />
+      ))}
+      <SideNavItem
+        label="Továbbiak" icon={MoreHorizontal} collapsible={{ defaultIsCollapsed: !moreOpen }}
+        endContent={counts.marketingReview > 0 ? <Badge variant="info" label={String(counts.marketingReview)} /> : undefined}
+      >
+        {MORE.map((m) => (
+          <SideNavItem
+            key={m.href} label={m.label} href={m.href} icon={m.icon} isSelected={isOn(pathname, m)}
+            endContent={m.href === "/marketing" && counts.marketingReview > 0 ? <Badge variant="info" label={String(counts.marketingReview)} /> : undefined}
+          />
+        ))}
+      </SideNavItem>
     </SideNav>
   );
 }

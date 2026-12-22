@@ -5,8 +5,8 @@ export type LeadsViewName = "queue" | "board" | "closed";
 
 // PROPOSAL copy
 const VIEWS: { key: LeadsViewName; label: string; href: string }[] = [
-  { key: "board", label: "Tábla", href: "/leads" },
-  { key: "queue", label: "Hívólista", href: "/leads?view=queue" },
+  { key: "board", label: "Tábla", href: "/leads?view=board" },
+  { key: "queue", label: "Lista", href: "/leads?view=queue" },
   { key: "closed", label: "Lezárt", href: "/leads?view=closed" },
 ];
 

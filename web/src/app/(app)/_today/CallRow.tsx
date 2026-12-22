@@ -4,7 +4,7 @@ import type { TodayLead } from "./today";
 import s from "./today.module.css";
 
 /** One person to call: who, what they asked, what is due, one button. */
-export function CallRow({ lead, due, step, primary, href = `/leads/${lead.id}` }: {
+export function CallRow({ lead, due, step, primary, href = `/leads/${lead.id}?from=ma` }: {
   lead: TodayLead; href?: string; due: { text: string; late: boolean } | null; step: string | null; primary: boolean;
 }) {
   const sub = [lead.personName !== lead.name ? lead.personName : null, lead.town].filter(Boolean).join(", ");

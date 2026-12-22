@@ -1,0 +1,125 @@
+import { DEFAULT_TRANSITIONS, findTransition } from "./lifecycle";
+import type { BookingKind } from "@/lib/booking/priority";
+
+// The lead page's one answer to "what do I do now". Pure: the stage and the facts of the deal pick one main
+// move and at most two quiet ones; the stage rules (DEFAULT_TRANSITIONS) give the target stage of an event.
+
+export type MoveKind =
+  | "call" | "email" | "contact" | "schedule" | "offer" | "offer_sent" | "offer_email" | "accept"
+  | "booking" | "signoff" | "invoiced" | "move";
+
+export interface Move {
+  key: string;
+  label: string;
+  kind: MoveKind;
+  /** Stage event to run now, or after the booking succeeds. */
+  event?: string;
+  /** Target stage of the event, from the transition table. */
+  to?: string;
+  bookingKind?: BookingKind;
+}
+
+export interface MoveFacts {
+  hasPhone: boolean;
+  hasEmail: boolean;
+  /** Status of the newest offer, null when there is none. */
+  offer: string | null;
+  /** Ordered jobs: is there a visit in the calendar, is the completion sheet signed, is the invoice out. */
+  visitBooked: boolean;
+  signed: boolean;
+  invoiced: boolean;
+  /** A rental or a machine sale has no site visit and no completion sheet. */
+  onSite: boolean;
+}
+
+export interface NextMoves { main: Move | null; quiet: Move[] }
+
+export const PAYMENT_STEP = "Fizetés ellenőrzése"; // PROPOSAL copy
+export const INVOICE_TASK = "Számla kiállítása";
+
+// PROPOSAL copy: every label
+const CALL: Move = { key: "call", label: "Hívás", kind: "call" };
+const SCHEDULE: Move = { key: "schedule", label: "Hívás ütemezése", kind: "schedule" };
+const OFFER: Move = { key: "offer", label: "Ajánlat készítése", kind: "offer" };
+const EMAIL: Move = { key: "email", label: "E-mail írása", kind: "email" };
+const SIGN: Move = { key: "signoff", label: "Munka kész, aláíratás", kind: "signoff" };
+
+export function nextMoves(stage: string, f: MoveFacts): NextMoves {
+  const move = (key: string, label: string, event: string): Move[] => {
+    const t = findTransition(DEFAULT_TRANSITIONS, stage, event);
+    return t ? [{ key, label, kind: "move", event, to: t.to }] : [];
+  };
+  const book = (label: string, bookingKind: BookingKind, event?: string): Move => ({
+    key: "booking", label, kind: "booking", bookingKind,
+    ...(event ? { event, to: findTransition(DEFAULT_TRANSITIONS, stage, event)?.to } : {}),
+  });
+  // Without a number the way to reach them comes first.
+  const reach: Move = f.hasPhone ? CALL : f.hasEmail ? EMAIL : { key: "contact", label: "Telefonszám megadása", kind: "contact" };
+  const pick = (main: Move | undefined, ...quiet: Move[]): NextMoves => ({ main: main ?? null, quiet: quiet.slice(0, 2) });
+
+  const send = (): NextMoves => pick({ key: "offer-sent", label: "Elküldtem", kind: "offer_sent" },
+    ...(f.hasEmail ? [{ key: "offer-email", label: "Küldés e-mailben", kind: "offer_email" } as Move] : []), { ...OFFER, label: "Új ajánlat" });
+  // An offer that is made but not out yet is the next thing to do, whatever the stage says.
+  if (f.offer === "draft" && ["new", "contacting", "discovery_booked", "qualified"].includes(stage)) return send();
+
+  switch (stage) {
+    case "new":
+    case "contacting":
+      return pick(reach, OFFER, SCHEDULE);
+    case "recall":
+      return pick(reach, SCHEDULE);
+    case "discovery_booked":
+      return pick(reach, ...move("meeting-fit", "Megvolt, ajánlatot kér", "meeting_done_fit"), ...move("meeting-no-show", "Nem jelent meg", "meeting_no_show"));
+    case "qualified":
+      return pick(OFFER, reach, book("Demó foglalása", "single_machine_demo"));
+    case "offer_sent":
+      return pick(reach, { key: "accept", label: "Elfogadta", kind: "accept", event: "offer_accepted", to: "ordered" }, book("Demó foglalása", "single_machine_demo", "demo_booked"));
+    case "demo_booked":
+      return pick(move("demo-done", "Demó megvolt", "demo_delivered")[0], reach, book("Új időpont", "single_machine_demo"));
+    case "demo_done":
+      return pick(reach, ...move("ordered", "Megrendelte", "order_placed"), OFFER);
+    case "ordered": {
+      const paid = move("won", "Kifizette, lezárás", "order_won");
+      if (f.invoiced) return pick(paid[0], reach);
+      if (f.signed || !f.onSite) return pick({ key: "invoiced", label: "Számla kiküldve", kind: "invoiced" }, reach, ...paid);
+      return f.visitBooked
+        ? pick(SIGN, reach, book("Új időpont", "job"))
+        : pick(book("Időpont foglalása", "job"), reach, SIGN);
+    }
+    case "lost":
+      return pick(move("reopen", "Újranyitás", "lead_reopened")[0], ...(f.hasPhone ? [CALL] : []));
+    default:
+      return pick(undefined);
+  }
+}
+
+/** What "Időpontot kér" on a call books in this stage: a demo once an offer is out, else the first visit. */
+export function bookingFor(stage: string): { kind: BookingKind; event?: string; to?: string } {
+  const event = stage === "offer_sent" ? "demo_booked" : "call_meeting_booked";
+  const t = findTransition(DEFAULT_TRANSITIONS, stage, event);
+  const kind: BookingKind = ["qualified", "offer_sent", "demo_booked"].includes(stage) ? "single_machine_demo" : "job";
+  return t ? { kind, event, to: t.to } : { kind };
+}
+
+/** Quick answers to "when should I call": the next working moments, never a night or a weekend. */
+export function callbackChoices(now: Date): { label: string; day: string; time: string }[] {
+  const wall = (d: Date) => {
+    const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    return { day: p, weekday: new Date(`${p}T00:00:00Z`).getUTCDay() };
+  };
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", hourCycle: "h23" }).format(now));
+  const ahead = (days: number) => {
+    let at = new Date(now.getTime() + days * 86_400_000);
+    while ([0, 6].includes(wall(at).weekday)) at = new Date(at.getTime() + 86_400_000);
+    return wall(at).day;
+  };
+  const today = wall(now);
+  const list: { label: string; day: string; time: string }[] = [];
+  // PROPOSAL copy
+  if (hour < 14 && ![0, 6].includes(today.weekday)) list.push({ label: "Ma 15:00", day: today.day, time: "15:00" });
+  const next = ahead(1);
+  const tomorrow = wall(new Date(now.getTime() + 86_400_000)).day === next;
+  list.push({ label: tomorrow ? "Holnap 9:00" : "Hétfő 9:00", day: next, time: "09:00" });
+  list.push({ label: "Egy hét múlva", day: ahead(7), time: "09:00" }, { label: "Egy hónap múlva", day: ahead(30), time: "09:00" });
+  return list;
+}

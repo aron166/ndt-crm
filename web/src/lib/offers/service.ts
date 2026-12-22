@@ -198,17 +198,54 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Resu
   await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status: "sent", sentAt: new Date() } });
   audit("quote", quoteId, "update", { status: q.status }, { status: "sent", to }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
 
-  // The mail is out: now the lead moves (qualify when needed, then offer_sent). A refused move never undoes the send.
-  const leadStatus = q.lead.status ?? "new";
-  const offerType = OFFER_TYPE_BY_TEMPLATE[q.template as keyof typeof OFFER_TYPE_BY_TEMPLATE];
-  const steps: [string, string][] = [];
-  if (QUALIFY_EVENT[leadStatus]) steps.push(["qualified", QUALIFY_EVENT[leadStatus]]);
-  if (steps.length > 0 || leadStatus === "qualified") steps.push(["offer_sent", "offer_sent"]);
-  for (const [stage, event] of steps) {
-    const r = await changeLeadStatus(q.leadId!, stage, ctx, { event, offerType });
-    if ("error" in r) return { success: true, to, warning: `Elküldve, de a lead szakasza nem változott: ${r.error}` };
-  }
+  // The mail is out: now the lead moves. A refused move never undoes the send.
+  const moved = await moveLeadToOfferSent(q.leadId!, q.lead.status, q.template, ctx);
+  if ("error" in moved) return { success: true, to, warning: `Elküldve, de a lead szakasza nem változott: ${moved.error}` };
   return { success: true, to };
+}
+
+/** The lead follows an offer that went out: qualified when it was not yet, then offer_sent. Later stages stay. */
+async function moveLeadToOfferSent(leadId: number, status: string | null, template: string | null, ctx: LeadCtx): Promise<Result> {
+  const from = status ?? "new";
+  const offerType = OFFER_TYPE_BY_TEMPLATE[template as keyof typeof OFFER_TYPE_BY_TEMPLATE];
+  const steps: [string, string][] = [];
+  if (QUALIFY_EVENT[from]) steps.push(["qualified", QUALIFY_EVENT[from]]);
+  if (steps.length > 0 || from === "qualified") steps.push(["offer_sent", "offer_sent"]);
+  for (const [stage, event] of steps) {
+    const r = await changeLeadStatus(leadId, stage, ctx, { event, offerType });
+    if ("error" in r) return r;
+  }
+  return { success: true };
+}
+
+/**
+ * "Elküldtem": the person handed the PDF over themselves (own mail, Viber, on paper). Sends nothing. Same rules as
+ * the e-mail button: an offer with a missing price or issuer fact, or an expired one, never counts as sent.
+ */
+export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<Result> {
+  const { tenantId } = ctx;
+  const q = await db.quote.findFirst({
+    where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
+    select: { status: true, template: true, leadId: true, validUntil: true, lead: { select: { status: true, outcome: true } } },
+  });
+  if (!q?.lead) return { error: "Ajánlat nem található" };
+  if (q.status === "sent") return { success: true };
+  if (q.status !== "draft") return { error: "Ez az ajánlat már nem jelölhető elküldöttnek" };
+  if (q.lead.outcome !== "open") return { error: "A lead már lezárt" };
+  if (q.validUntil && q.validUntil.getTime() < Date.now()) return { error: "Az ajánlat lejárt: készíts újat" };
+  const doc = await loadOfferPdfDoc(quoteId, tenantId);
+  if (!doc) return { error: "Ajánlat nem található" };
+  if (offerDocHasPlaceholders(doc)) return { error: "Hiányzik az ár vagy a cégadat: készíts új ajánlatot árral" };
+  const claim = await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "draft" }, data: { status: "sent", sentAt: new Date() } });
+  if (claim.count === 0) return { error: "Az ajánlat időközben változott, frissítsd az oldalt" };
+  const moved = await moveLeadToOfferSent(q.leadId!, q.lead.status, q.template, ctx);
+  if ("error" in moved) {
+    // Nothing left the building, so the mark is taken back: the offer and the stage must not disagree.
+    await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "draft", sentAt: null } });
+    return moved;
+  }
+  audit("quote", quoteId, "update", { status: "draft" }, { status: "sent", by: "hand" }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
+  return { success: true };
 }
 
 /**
@@ -226,13 +263,16 @@ export async function acceptLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Re
   if (q.status === "accepted") return { success: true };
   // Only a sent offer can be accepted (the acceptance is the reply to it).
   if (q.status !== "sent") return { error: "Csak kiküldött ajánlat fogadható el" };
-  // A retry after a failed quote update finds the lead already ordered: just finish the quote.
+  // First the quote, so the stage move finds THIS one accepted and takes no other with it; undone when the move is refused.
+  await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: new Date() } });
   if (q.lead.status !== "ordered") {
     const event = q.lead.status === "demo_done" ? "order_placed" : "offer_accepted";
     const r = await changeLeadStatus(q.leadId, "ordered", ctx, { event });
-    if ("error" in r) return r;
+    if ("error" in r) {
+      await db.quote.updateMany({ where: { id: quoteId, tenantId, status: "accepted" }, data: { status: "sent", acceptedAt: null } });
+      return r;
+    }
   }
-  await db.quote.updateMany({ where: { id: quoteId, tenantId }, data: { status: "accepted", acceptedAt: new Date() } });
   audit("quote", quoteId, "update", { status: q.status }, { status: "accepted" }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
   return { success: true };
 }

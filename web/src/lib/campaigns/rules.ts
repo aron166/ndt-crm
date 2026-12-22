@@ -149,6 +149,7 @@ export type CallOutcomeKey = (typeof CALL_OUTCOME_KEYS)[number];
 export const LEAD_CALL_TO_CAMPAIGN_OUTCOME: Record<LeadCallOutcomeKey, CallOutcomeKey> = {
   no_answer: "no_answer", wrong_number: "bad_number", not_interested: "not_interested",
   disqualified: "not_interested", callback_requested: "interested", meeting_booked: "wants",
+  wants_offer: "wants", offer_accepted: "wants",
 };
 export const EMAIL_EVENTS = ["email_sent", "reply_positive", "reply_negative", "unsubscribe", "bounce"] as const;
 export type EmailEvent = (typeof EMAIL_EVENTS)[number];

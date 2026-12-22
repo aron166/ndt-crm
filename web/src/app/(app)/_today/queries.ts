@@ -84,7 +84,7 @@ export async function getToday(userId: number | null, now: Date) {
 function toCall(t: CallTask) {
   const booked = t.setMembership?.includes(CALLBACK_TAG) ?? false;
   const base = { taskId: t.id, due: t.dueDate!, title: t.title, leadId: t.leadId, booked };
-  if (t.lead) return { ...base, lead: { ...toQueueRow(t.lead), asked: askedText(t.lead) }, href: `/leads/${t.lead.id}` };
+  if (t.lead) return { ...base, lead: { ...toQueueRow(t.lead), asked: askedText(t.lead) }, href: `/leads/${t.lead.id}?from=ma` };
   // A call with no lead: the person on the task, else the company's first contact with a number.
   const contact = t.company?.contacts.find((c) => firstPhone(c.phone, c.person.phone));
   const p = t.person ?? contact?.person;

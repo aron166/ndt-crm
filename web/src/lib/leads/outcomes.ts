@@ -26,9 +26,30 @@ export const CALL_OUTCOMES = [
   { key: "not_interested",     label: "Nem érdekli" },
   { key: "disqualified",       label: "Diszkvalifikált" },
   { key: "callback_requested", label: "Visszahívást kért" },
-  { key: "meeting_booked",     label: "Foglalt meeting" },
+  { key: "meeting_booked",     label: "Időpontot foglaltunk" },
+  { key: "wants_offer",        label: "Ajánlatot kér" },
+  { key: "offer_accepted",     label: "Elfogadta az ajánlatot" },
 ] as const;
 export type CallOutcomeKey = (typeof CALL_OUTCOMES)[number]["key"];
+
+/**
+ * The results the lead page offers after a call, by stage: only the ones that can be true there. `disqualified` is a
+ * reason of "Nem kéri", so it has no button. PROPOSAL copy.
+ */
+export interface CallResult { key: CallOutcomeKey; label: string }
+export function callResultsFor(stage: string): CallResult[] {
+  const offerOut = stage === "offer_sent" || stage === "demo_done";
+  const done = stage === "ordered";
+  return [
+    { key: "no_answer", label: "Nem vette fel" },
+    ...(offerOut ? [{ key: "offer_accepted", label: "Elfogadta" } as const] : []),
+    ...(!offerOut && !done ? [{ key: "wants_offer", label: "Ajánlatot kér" } as const] : []),
+    { key: "callback_requested", label: "Később hívjam" },
+    { key: "meeting_booked", label: "Időpontot kér" },
+    { key: "not_interested", label: "Nem kéri" },
+    { key: "wrong_number", label: "Rossz szám" },
+  ];
+}
 
 /**
  * Call LABELS (raw60 D20, Péter): what kind of call it was, deliberately NOT a
@@ -265,7 +286,11 @@ export function planCallOutcome(
       ti.lostNote = input.lostReason ?? null;
       break;
   }
+  // The same answer has another event name in these stages; a parked lead has no row of its own to come back on a call.
+  if (input.outcome === "wants_offer" && from === "discovery_booked") event = "meeting_done_fit";
+  if (input.outcome === "offer_accepted" && from === "demo_done") event = "order_placed";
   plan.transition = event ? findTransition(table, from, event) : null;
+  if (input.outcome === "wants_offer" && from === "recall") plan.transition = { from, event, to: "qualified", action: null };
   // A lost outcome past the call stages (qualified, offer_sent, demo_*, recall)
   // still closes the lead: the manual-close row exists from every open stage.
   if (!plan.transition && ti.lostReason) plan.transition = findTransition(table, from, "lead_lost");

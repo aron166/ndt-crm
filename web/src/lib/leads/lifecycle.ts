@@ -494,7 +494,7 @@ export const LOST_NOTE_MAX = 500;
 /**
  * Rules 2-4 of the spec, pure: the transition must come from the table (caller
  * looked it up), lost needs a code (+ note for other / competitor), recall gets
- * a reason + date, qualified needs offer_type, and an OPEN lead must leave the
+ * a reason + date, qualified gets an offer_type, and an OPEN lead must leave the
  * move with an owner, a next action and a due date.
  */
 export function planTransition(
@@ -540,9 +540,8 @@ export function planTransition(
   }
 
   if (t.to === "qualified" && !self) {
-    const offerType = input.offerType ?? lead.offerType;
-    if (!offerType) return { error: "Minősítéshez válaszd ki az ajánlat típusát (szolgáltatás, bérlés vagy vásárlás)" };
-    data.offerType = offerType;
+    // A survey is what nearly every lead asks for; the offer itself sets the type again when it is a rental or a sale.
+    data.offerType = input.offerType ?? lead.offerType ?? "service";
   } else if (input.offerType) {
     data.offerType = input.offerType;
   }
@@ -581,6 +580,8 @@ export const CALL_OUTCOME_EVENT: Record<string, string> = {
   disqualified: "call_no_fit",
   callback_requested: "call_not_now",
   meeting_booked: "call_meeting_booked",
+  wants_offer: "call_qualified",
+  offer_accepted: "offer_accepted",
 };
 export const CALL_OUTCOME_LOST_REASON: Record<string, LostReason> = {
   wrong_number: "invalid_contact",

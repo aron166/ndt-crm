@@ -47,7 +47,7 @@ export function QuotesClient({ quotes }: { quotes: QuoteListItem[] }) {
   return (
     <div>
       <PageHeader
-        title="Árajánlatok"
+        title="Ajánlatok"
         help="NDT árajánlatok a költségkódok és a díjszabás alapján: küldhető PDF-ként."
         actions={<NewQuoteDialog />}
         filters={filters}

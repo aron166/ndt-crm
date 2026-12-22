@@ -35,7 +35,7 @@ export default async function DealsPage({
           Hozz létre egy pipeline-t a deals kezeléséhez.
         </p>
         <Link href="/deals/setup" className={`${k.btn} ${k.btnPrimary}`}>
-          Pipeline létrehozása
+          Folyamat létrehozása
         </Link>
       </div>
     );
@@ -88,7 +88,7 @@ export default async function DealsPage({
   return (
     <div className="mount">
       <PageHeader
-        title="Pipeline"
+        title="Munkák"
         eyebrow={
           <>
             {openDeals} aktív
@@ -102,7 +102,7 @@ export default async function DealsPage({
         views={
           pipelines.length > 1 ? (
             <Seg
-              label="Pipeline"
+              label="Folyamat"
               current={String(activePipeline.id)}
               items={pipelines.map((p) => ({ key: String(p.id), label: p.name, href: `/deals?pipeline=${p.id}` }))}
             />

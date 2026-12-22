@@ -12,6 +12,8 @@ import { addDays, addWorkingDays, atLocal, localDay } from "./time";
 import { straightLineSource, type DriveTimeSource, type Place } from "./travel";
 import { resolveDemoHost } from "./queries";
 import { sendBookingConfirmation } from "./confirmation";
+import { reportError } from "@/lib/report-error";
+import { visitBooked } from "@/lib/leads/service";
 import type { BundleHint, Flag, Machine, PlacementResult, RankedSlot, RouteStop } from "./route-types";
 
 /**
@@ -438,6 +440,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
     title, startsAt: input.startsAt.toISOString(), bookingKind: input.kind, leadId: lead.id,
     siteSettlementId: input.settlementId, equipmentId: machineId, overrideReason: overridden ? input.overrideReason : null,
   }, auditOpts);
+  try { await visitBooked(lead.id, ctx.tenantId, input.startsAt); } catch (err) { reportError("booking.visitBooked", err, { leadId: lead.id }); }
   // Off unless the tenant switched it on; the booking is already written, so a failure here changes nothing.
   try { await sendBookingConfirmation(ctx.tenantId, task.id); } catch { /* never fails the booking */ }
   return { success: true, taskId: task.id, machineId, overridden, check };

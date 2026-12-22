@@ -28,7 +28,7 @@ const GROUPS: { key: keyof CompanyFacets; param: string; label: string }[] = [
   { key: "warmth", param: "warmth", label: "Hőfok" },
   { key: "accountType", param: "accountType", label: "Kategória" },
   { key: "status", param: "status", label: "Státusz" },
-  { key: "pipelineStatus", param: "pipeline_status", label: "Pipeline" },
+  { key: "pipelineStatus", param: "pipeline_status", label: "Állapot" },
 ];
 
 const ALL_PARAMS = GROUPS.map((g) => g.param);

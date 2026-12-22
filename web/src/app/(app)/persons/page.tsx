@@ -6,6 +6,7 @@ import { TagFilter } from "@/components/tags/TagFilter";
 import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
 import { getSavedViews } from "@/app/actions/saved-views";
 import { employerState } from "@/lib/persons/employer";
+import { ClientTabs } from "@/components/ClientTabs";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./persons.module.css";
@@ -87,7 +88,8 @@ export default async function PersonsPage({
   return (
     <div>
       <PageHeader
-        title="Személyek"
+        title="Ügyfelek"
+        views={<ClientTabs current="persons" />}
         eyebrow={`${total.toLocaleString("hu-HU")} személy`} /* PROPOSAL copy */
         actions={<CreatePersonButton />}
         filters={

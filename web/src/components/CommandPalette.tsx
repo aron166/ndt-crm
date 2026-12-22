@@ -49,7 +49,7 @@ function flattenResults(r: SearchResults): ResultItem[] {
 }
 
 const GROUP_LABELS: Record<ResultItem["kind"], string> = {
-  company: "Cégek", person: "Személyek", deal: "Dealek", task: "Feladatok", tag: "Tagek",
+  company: "Cégek", person: "Személyek", deal: "Munkák", task: "Feladatok", tag: "Tagek",
 };
 
 interface CommandPaletteProps {

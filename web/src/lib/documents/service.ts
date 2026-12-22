@@ -1,3 +1,4 @@
+import { INVOICE_TASK, PAYMENT_STEP } from "@/lib/leads/next-move";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -75,6 +76,46 @@ export async function createOrderDocument(quoteId: number, ctx: LeadCtx): Promis
   });
   audit("lead", q.leadId, "update", null, { document: doc.number, kind: "order", quoteId }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
   return { success: true, documentId: doc.id, number: doc.number };
+}
+
+/**
+ * The lead is ordered, whichever button did it: make the Megrendelő of its accepted offer. Never throws and never
+ * undoes the order; returns the reason when there is no document.
+ */
+export async function ensureOrderDocument(leadId: number, ctx: LeadCtx): Promise<string | null> {
+  try {
+    const q = await db.quote.findFirst({
+      where: { tenantId: ctx.tenantId, leadId, status: "accepted", template: { not: null }, lead: { status: "ordered" } },
+      orderBy: { id: "desc" }, select: { id: true },
+    });
+    if (!q) return null;
+    const doc = await createOrderDocument(q.id, ctx);
+    return "error" in doc ? doc.error : null;
+  } catch (err) {
+    reportError("documents.ensureOrder", err, { leadId });
+    return "váratlan hiba";
+  }
+}
+
+const PAYMENT_DAYS = 8;
+
+/** "Számla kiküldve": the invoice was issued outside the CRM. Closes the invoice task; the next step is the payment. */
+export async function markLeadInvoiced(leadId: number, ctx: LeadCtx): Promise<Result> {
+  const { tenantId } = ctx;
+  const lead = await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { status: true, outcome: true, nextAction: true } });
+  if (!lead) return { error: "Lead nem található" };
+  if (lead.status !== "ordered" || lead.outcome !== "open") return { error: "Számla csak megrendelt, nyitott munkához jelölhető" };
+  const now = new Date();
+  const nextAction = PAYMENT_STEP;
+  await db.$transaction([
+    db.task.updateMany({
+      where: { tenantId, leadId, status: { in: ["created", "in_progress"] }, title: { startsWith: INVOICE_TASK } },
+      data: { status: "done", completedAt: now },
+    }),
+    db.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction, nextDue: new Date(now.getTime() + PAYMENT_DAYS * 86_400_000) } }),
+  ]);
+  audit("lead", leadId, "update", { nextAction: lead.nextAction }, { nextAction, invoiced: true }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
+  return { success: true };
 }
 
 export interface SignOffInput {
@@ -172,7 +213,7 @@ async function finishSignOff(
       return { error: `A teljesítésigazolás elkészült (${number}), de a lead állapota nem frissült: ${moved.error}` };
     }
   }
-  const title = `Számla kiállítása (${number}${scopeChanged ? ", módosított ár" : ""})`;
+  const title = `${INVOICE_TASK} (${number}${scopeChanged ? ", módosított ár" : ""})`;
   try {
     const exists = await db.task.findFirst({ where: { tenantId, leadId, title }, select: { id: true } });
     if (!exists) {
