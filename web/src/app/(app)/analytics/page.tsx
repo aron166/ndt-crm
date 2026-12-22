@@ -162,7 +162,7 @@ export default async function AnalyticsPage({
   return (
     <div className={`mount ${s.page}`}>
       <PageHeader
-        title={<>Analytics<span className={k.muted}> · Controllabor Kft.</span></>}
+        title={<>Kimutatások<span className={k.muted}> · Controllabor Kft.</span></>}
         help="Valós adatok az adatbázisból. Minden szám kattintható."
         views={
           <Seg
@@ -220,7 +220,7 @@ export default async function AnalyticsPage({
       {/* Pipeline coverage strip */}
       <section className={`${k.section} mount mount-2`}>
         <div className={s.head}>
-          <h2 className={k.h2}>Pipeline státusz megoszlás</h2>
+          <h2 className={k.h2}>Cégek állapot szerint</h2>
           <span className={k.muted}>
             {totalCompanies.toLocaleString("hu-HU")} cég
           </span>

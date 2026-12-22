@@ -30,13 +30,13 @@ export function DeleteCardDialog({ open, kind, label, company, person, onConfirm
     if (open) { setDelCompany(false); setDelPerson(false); }
   }, [open]);
 
-  const cardWord = kind === "lead" ? "lead-kártyát" : "deal-t";
+  const cardWord = kind === "lead" ? "lead-kártyát" : "munkát";
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{kind === "lead" ? "Lead-kártya törlése" : "Deal törlése"}</DialogTitle>
+          <DialogTitle>{kind === "lead" ? "Lead-kártya törlése" : "Munka törlése"}</DialogTitle>
         </DialogHeader>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <p style={{ margin: 0, fontSize: 14, color: "var(--ui-text-muted)" }}>

@@ -100,7 +100,7 @@ export default async function DashboardPage() {
 
   const stats = [
     { label: "Aktív cég",        value: statCompanies.toLocaleString("hu-HU"),    href: "/companies", color: "var(--ui-text)" },
-    { label: "Nyitott deal",     value: statOpenDeals.toLocaleString("hu-HU"),     href: "/deals",     color: "var(--ui-text)" },
+    { label: "Nyitott munka",     value: statOpenDeals.toLocaleString("hu-HU"),     href: "/deals",     color: "var(--ui-text)" },
     { label: "Nyitott feladat",  value: statOpenTasks.toLocaleString("hu-HU"),     href: "/tasks",     color: overdueTasks.length > 0 ? "var(--ui-danger-text)" : "var(--ui-text)" },
     { label: "Interakció / hét", value: statInteractionsWeek.toLocaleString("hu-HU"), href: "/companies", color: "var(--ui-text)" },
     { label: UI.inboxTitle,      value: contentPending.toLocaleString("hu-HU"),    href: "/marketing", color: contentPending > 0 ? "var(--ui-danger-text)" : "var(--ui-text)", sub: UI.mine },
@@ -244,7 +244,7 @@ export default async function DashboardPage() {
         {pipeline.length > 0 && (
           <section className={`${k.section} ${h.pipeline}`}>
             <div className={h.sectionHead}>
-              <h2 className={k.h2}>Pipeline · {pipelineTotal} nyitott deal</h2>
+              <h2 className={k.h2}>Munkák · {pipelineTotal} nyitott</h2>
               <Link href="/deals" className={k.link}>Kanban →</Link>
             </div>
             <div className={h.bar}>

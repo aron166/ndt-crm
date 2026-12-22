@@ -882,6 +882,13 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
 
 @media (max-width: 767px) { :root { --statusbar-h: 0px; } }
 
+/* The phone menu bar (BottomNav): anything fixed to the bottom of the screen sits on top of it. */
+/* --bottom-nav-h already holds the notch space, so --safe-bottom is 0 where the bar is. */
+:root { --bottom-nav-bar: 0px; --bottom-nav-h: 0px; --safe-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-width: 1023px) {
+  :root { --bottom-nav-bar: 60px; --bottom-nav-h: calc(60px + env(safe-area-inset-bottom, 0px)); --safe-bottom: 0px; }
+}
+
 /* ndt-crm "moved": the next-step strip text slides in once on a stage change. */
 @keyframes strip-moved {
   from { transform: translateX(16px); opacity: 0; }

@@ -512,7 +512,7 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
 
       {/* New pipeline */}
       <div className={s.panel}>
-        <div className={s.panelHead}><div className={s.panelTitle}>Új pipeline</div></div>
+        <div className={s.panelHead}><div className={s.panelTitle}>Új folyamat</div></div>
         <div className={s.panelPad}>
           <form onSubmit={handleNewPipeline} className="flex gap-3">
             <Input

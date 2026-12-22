@@ -22,10 +22,10 @@ export default async function PipelineSetupPage() {
     <div className="mount" style={{ maxWidth: 720 }}>
       <Link href="/deals" className={k.back}>
         <ArrowLeft style={{ width: 14, height: 14 }} />
-        Vissza a pipeline-hoz
+        Vissza a munkákhoz
       </Link>
 
-      <PageHeader title="Pipeline beállítás" help="Pipelines, fázisok, valószínűség konfigurálása." />
+      <PageHeader title="Munkafolyamat beállítása" help="Folyamatok, fázisok és valószínűségek." />
 
       <PipelineSetupClient pipelines={serializeDates(pipelines)} />
     </div>

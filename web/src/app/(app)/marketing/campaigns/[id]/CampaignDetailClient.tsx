@@ -229,7 +229,7 @@ export function CampaignDetailClient({
                 <table className={k.table}>
                   <thead>
                     <tr>
-                      {["Cég", "Adószám", "Város", "Pipeline"].map((h) => (
+                      {["Cég", "Adószám", "Város", "Állapot"].map((h) => (
                         <th key={h}>{h}</th>
                       ))}
                     </tr>

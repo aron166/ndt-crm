@@ -41,7 +41,7 @@ export default async function LeadStatusSetupPage() {
 
       <PageHeader
         title="Lead státuszok"
-        help="A lead pipeline oszlopai. Húzd át az átrendezéshez; jelöld ki a kezdő oszlopot, ahová a beérkező leadek kerülnek."
+        help="A leadek táblájának oszlopai. Húzd át az átrendezéshez; jelöld ki a kezdő oszlopot, ahová a beérkező leadek kerülnek."
       />
 
       <LeadStatusSetupClient statuses={statuses} />

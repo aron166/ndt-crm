@@ -430,12 +430,12 @@
     position: fixed;
     left: 0; /* phones: no rail and no status bar (AppShell) */
     right: 0;
-    bottom: 0;
+    bottom: var(--bottom-nav-h);
     top: auto;
     z-index: 40;
     background: var(--ui-surface-muted);
     border-top: 1px solid var(--ui-border);
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    padding: 8px 10px 8px;
     margin: 0;
   }
   .review-actionbar-wrap .review-actionbar { margin-bottom: 0; border: none; padding: 0; background: none; }

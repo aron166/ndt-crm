@@ -16,8 +16,8 @@ const TRIGGERS = [
   { v: "lead_created", l: "Új lead érkezett" },
   { v: "lead_status_changed", l: "Lead státusz változott" },
   { v: "lead_idle", l: "Lead X napja nem volt megkeresve (időzített)" },
-  { v: "deal_stage_changed", l: "Deal fázis változott" },
-  { v: "deal_idle_in_stage", l: "Deal X napja egy fázisban (időzített)" },
+  { v: "deal_stage_changed", l: "Munka fázisa változott" },
+  { v: "deal_idle_in_stage", l: "Munka X napja egy fázisban (időzített)" },
 ] as const;
 
 const OPS = [
@@ -58,7 +58,7 @@ const LEAD_FIELDS = [
   { key: "idleDays", label: "Tétlen napok (lead_idle)" },
   // Company attributes (auto-merged by the engine for richer targeting):
   { key: "company_warmth", label: "Cég: hőfok" },
-  { key: "company_pipeline", label: "Cég: pipeline státusz" },
+  { key: "company_pipeline", label: "Cég: állapot" },
   { key: "company_county", label: "Cég: megye" },
   { key: "company_city", label: "Cég: város" },
   { key: "company_industry", label: "Cég: iparág (TEÁOR betű)" },
@@ -585,7 +585,7 @@ function RuleForm({
               <div>
                 <label className={s.label}>Webhook URL</label>
                 <input className={s.field} value={form.webhookUrl} onChange={(e) => set("webhookUrl", e.target.value)} placeholder="https://n8n.example.com/webhook/…" />
-                <p className={`${k.muted} ${s.hint}`}>POST JSON: esemény, lead/deal/cég/személy azonosítók, mezők. 5 mp időkorlát. Csak <strong>https://</strong>: nincs auth fejléc, a titkot az URL-be tedd.</p>
+                <p className={`${k.muted} ${s.hint}`}>POST JSON: esemény, lead/munka/cég/személy azonosítók, mezők. 5 mp időkorlát. Csak <strong>https://</strong>: nincs auth fejléc, a titkot az URL-be tedd.</p>
               </div>
             )}
 
