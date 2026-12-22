@@ -53,7 +53,7 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!parsed.success) return json({ error: "Validation failed", details: parsed.error.flatten() }, 400);
   const body = parsed.data;
 
-  const exists = await db.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { customFields: true, outcome: true } });
+  const exists = await db.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { outcome: true } });
   if (!exists) return json({ error: "Not found" }, 404);
 
   let warning: string | undefined;
@@ -67,12 +67,18 @@ export async function PATCH(request: Request, { params }: Params) {
       if ("error" in r) return json({ error: r.error }, 400);
     }
     if (body.custom_fields) {
-      const before = (exists.customFields ?? {}) as Record<string, unknown>;
-      const merged: Record<string, unknown> = { ...before };
-      for (const [k, v] of Object.entries(body.custom_fields)) {
-        if (v === null) delete merged[k]; else merged[k] = v;
-      }
-      await asActor({ userId: null, agentId: ctx.actorAgentId }, (tx) => tx.lead.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { customFields: merged as Prisma.InputJsonValue } }));
+      const patch = body.custom_fields;
+      // Read again under the lock: the Explee sync writes here too, and neither may lose the other's part.
+      const { before, merged } = await asActor({ userId: null, agentId: ctx.actorAgentId }, async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${id} AND "tenant_id" = ${ctx.tenantId} FOR UPDATE`;
+        const before = ((await tx.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { customFields: true } }))?.customFields ?? {}) as Record<string, unknown>;
+        const merged: Record<string, unknown> = { ...before };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) delete merged[k]; else merged[k] = v;
+        }
+        await tx.lead.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { customFields: merged as Prisma.InputJsonValue } });
+        return { before, merged };
+      });
       audit("lead", id, "update", { customFields: before }, { customFields: merged },
         { tenantId: ctx.tenantId, actor: "agent", actorAgentId: ctx.actorAgentId });
     }

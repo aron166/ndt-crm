@@ -381,7 +381,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     expect(await openTasks(l.id)).toHaveLength(1);
   });
 
-  it("a hot reply leaves alone a lead closed for another reason, a no, and a converted lead", async () => {
+  it("a hot reply does not reopen a lead closed for another reason or converted, its owner gets one call; a no starts nothing", async () => {
     const { changeLeadStatus } = await import("@/lib/leads/service");
     const other = await tracked("rc2");
     await changeLeadStatus(other.id, "lost", { tenantId: 1, userId, actor: "user" }, { event: "lead_lost", lostReason: "unqualified", fireAutomations: false });
@@ -395,9 +395,9 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     const deal = await db.deal.create({ data: { tenantId: 1, companyId: company.id, title: MARK } });
     await db.lead.update({ where: { id: converted.id }, data: { convertedDealId: deal.id } });
     await sync("rc4", "hot_lead");
-    for (const l of [other, no, converted]) {
+    for (const [l, calls] of [[other, 1], [no, 0], [converted, 1]] as const) {
       expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", status: "lost" });
-      expect(await openTasks(l.id)).toEqual([]);
+      expect(await openTasks(l.id)).toHaveLength(calls);
     }
   });
 

@@ -21,7 +21,7 @@ import {
 // Time-based parts run from the daily cron (Vercel Hobby: once a day, 08:00
 // Budapest in winter), so an SLA miss is noticed at the next morning sweep.
 
-const SWEEP_SELECT = {
+export const SWEEP_SELECT = {
   id: true, status: true, attempts: true, assignedToId: true, offerType: true,
   nextAction: true, nextDue: true, statusEnteredAt: true, recallReason: true, recallDate: true,
   companyId: true, createdAt: true,
@@ -35,7 +35,7 @@ type SweepLead = {
   contact: { personId: number | null; person: { firstName: string; lastName: string } | null } | null;
 };
 
-function who(l: SweepLead): string {
+export function who(l: SweepLead): string {
   const p = l.contact?.person;
   return p ? `${p.lastName} ${p.firstName}`.trim() : l.company?.name ?? `Lead #${l.id}`;
 }
@@ -139,22 +139,37 @@ export async function startHeldReply(
   return { due: done.due };
 }
 
-/** Closed by "Nem lead", or by the sync itself (before 2026-12-22 it could), and nothing happened to it since: the only closes a hot reply may undo. */
-async function closedAsNoLead(client: Pick<Prisma.TransactionClient, "lead" | "leadStatusHistory">, tenantId: number, leadId: number) {
+type Reader = Pick<Prisma.TransactionClient, "lead" | "leadStatusHistory" | "auditLog" | "interaction">;
+/** When they wrote it (ms, 0 = not known): the hot reply, and the no before it. */
+interface HotAfterNo { hotAt: number; noAt: number }
+
+/**
+ * The only two closes a new hot reply may undo: "Nem lead", and the sync's own (before 2026-12-22 it could close) when the
+ * reply is newer than that no. Not when a person changed the lead or called about it since.
+ */
+async function reopenable(client: Reader, tenantId: number, leadId: number, agentId: string, h: HotAfterNo) {
   const lead = await client.lead.findFirst({ where: { id: leadId, tenantId, status: "lost", outcome: "lost", convertedDealId: null }, select: { assignedToId: true } });
   if (!lead) return null;
-  const last = await client.leadStatusHistory.findMany({ where: { tenantId, leadId }, orderBy: { id: "desc" }, take: 2, select: { event: true, actorUserId: true, actorAgentId: true } });
-  if (last[0]?.event !== "lead_lost") return null;
-  if (last[0].actorAgentId === "explee") return { ...lead, closedBy: null };
-  return last[1]?.event === REPLY_DISMISSED_EVENT ? { ...lead, closedBy: last[1].actorUserId } : null;
+  const [close, before] = await client.leadStatusHistory.findMany({
+    where: { tenantId, leadId }, orderBy: { id: "desc" }, take: 2, select: { event: true, actorUserId: true, actorAgentId: true, at: true },
+  });
+  if (close?.event !== "lead_lost") return null;
+  const called = await client.interaction.findFirst({ where: { tenantId, leadId, type: "call", userId: { not: null }, createdAt: { gte: close.at } }, select: { id: true } });
+  if (called) return null;
+  if (before?.event === REPLY_DISMISSED_EVENT) return { ...lead, closedBy: before.actorUserId };
+  if (close.actorUserId != null || close.actorAgentId !== agentId || h.hotAt <= h.noAt) return null;
+  const changed = await client.auditLog.findFirst({
+    where: { tenantId, entityType: "lead", entityId: leadId, actorUserId: { not: null }, occurredAt: { gte: close.at } }, select: { id: true },
+  });
+  return changed ? null : { ...lead, closedBy: null };
 }
 
 /**
- * Somebody said "Nem lead", and later the same person turned hot: open again, with the one call task the reopen makes.
- * The caller must know the hot signal is new (the sync: it was not hot at the last run). False when it is not such a lead.
+ * They turned hot after a no: open again, with the one call task the reopen makes. The caller must know the hot reply is new.
+ * False when this close must stand.
  */
-export async function reopenDismissedReply(tenantId: number, leadId: number, agentId: string): Promise<boolean> {
-  const lead = await closedAsNoLead(db, tenantId, leadId);
+export async function reopenOnHotReply(tenantId: number, leadId: number, agentId: string, h: HotAfterNo): Promise<boolean> {
+  const lead = await reopenable(db, tenantId, leadId, agentId, h);
   if (!lead) return false;
   let gone = false;
   try {
@@ -163,14 +178,14 @@ export async function reopenDismissedReply(tenantId: number, leadId: number, age
       ...(lead.assignedToId == null ? { ownerId: (await resolveDemoHost(tenantId, "peter")) ?? lead.closedBy ?? undefined } : {}),
       first: async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
-        if (await closedAsNoLead(tx, tenantId, leadId)) return;
+        if (await reopenable(tx, tenantId, leadId, agentId, h)) return;
         gone = true;
-        throw new Error("no longer closed as no lead");
+        throw new Error("this close must stand");
       },
     });
     if (!("error" in r)) return true;
     // Another run may have reopened it between the two reads; anything else must not pass silently.
-    if (!(await closedAsNoLead(db, tenantId, leadId))) return false;
+    if (!(await reopenable(db, tenantId, leadId, agentId, h))) return false;
     throw new Error(`reopen refused: ${r.error}`);
   } catch (err) {
     if (gone) return false;
@@ -234,7 +249,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
 
   // 2. Recall wake-up.
   const due = await db.lead.findMany({
-    where: { tenantId, status: "recall", outcome: "open", convertedDealId: null, recallDate: { lte: now } },
+    where: { tenantId, id: { notIn: held }, status: "recall", outcome: "open", convertedDealId: null, recallDate: { lte: now } },
     select: SWEEP_SELECT,
   });
   for (const lead of due) {

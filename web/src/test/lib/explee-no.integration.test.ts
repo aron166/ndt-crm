@@ -36,9 +36,9 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
   let person = "";
 
   /** Explee as it answers when these replies are in the thread; the last one is the latest. */
-  const explee = (replies: Msg[], o: { hot?: boolean; email?: string } = {}) => (async (input: URL | string) => {
+  const explee = (replies: Msg[], o: { hot?: boolean; email?: string | null; minutesAgo?: number } = {}) => (async (input: URL | string) => {
     const p = new URL(String(input)).pathname.replace("/public/api/v1", "");
-    const profile = { name: "Teszt Elek", email: o.email ?? MAIL, company_name: `${MARK} Kft.` };
+    const profile = { name: "Teszt Elek", email: o.email === undefined ? MAIL : o.email, company_name: `${MARK} Kft.` };
     const latest = replies.at(-1)![1];
     const body = p === "/autogtm/campaigns" ? { campaigns: [{ id: 5, name: "Kivitelezők december" }] }
       : p === "/autogtm/hot-leads" ? { leads: o.hot ? [{ ...profile, person_id: person, campaign_id: 5, why_hot: "Érdekli" }] : [] }
@@ -47,7 +47,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
         latest_intent: latest, lead: profile,
         messages: [
           { id: `${person}-ki`, type: "sent", subject: "Ajánlat", body_text: "Kimenő", ts: "2026-12-10T08:00:00Z" },
-          ...replies.map(([id, intent, text], i) => ({ id: `${person}-${id}`, type: "reply", subject: "Re: Ajánlat", body_text: text, intent, ts: new Date(Date.now() - 3_600_000 + i * 60_000).toISOString() /* before any sync of this test */ })),
+          ...replies.map(([id, intent, text], i) => ({ id: `${person}-${id}`, type: "reply", subject: "Re: Ajánlat", body_text: text, intent, ts: new Date(Date.now() - (o.minutesAgo ?? 60) * 60_000 + i * 60_000).toISOString() /* before any sync of this test */ })),
         ],
       };
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -158,6 +158,61 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     const today = await getToday(userId, new Date());
     expect(today.checks).toMatchObject([{ id: lead.id, text: "És mennyibe kerül?", proposalId: null }]);
     expect(today.leads.map((l) => l.id)).not.toContain(lead.id);
+  });
+
+  it("a no holds every open lead of the person, however the address was typed; a yes frees them all and one is called", async () => {
+    const a = await worked(), b = await worked({ nextDue: null });
+    await db.contact.updateMany({ where: { leads: { some: { id: b } } }, data: { email: `Teszt Elek <${MAIL.toUpperCase().replace("@", "+ajanlat@")}>; masik@pelda.example.test` } });
+    await db.task.deleteMany({ where: { leadId: b } });
+    await run([NO]);
+    expect(await Promise.all([a, b].map(async (id) => (await prop.pendingProposal(1, id))?.note))).toEqual([NO[2], NO[2]]);
+    await run([NO, YES]);
+    expect(await Promise.all([a, b].map((id) => prop.pendingProposal(1, id)))).toEqual([null, null]);
+    expect(await db.task.count({ where: { leadId: { in: [a, b] }, type: "call", status: "created" } })).toBe(1);
+  });
+
+  it("two campaigns: what they wrote last counts, whichever we read first", async () => {
+    const id = await worked();
+    await run([YES], { minutesAgo: 30 });
+    person += "b";
+    await run([NO], { minutesAgo: 120 }); // older than the yes
+    expect(await prop.pendingProposal(1, id)).toBeNull();
+    person += "c";
+    await run([NO], { minutesAgo: 10 });
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+    person += "d";
+    await run([YES], { minutesAgo: 20 }); // older than that no
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+    person += "e";
+    await run([YES], { minutesAgo: 5 });
+    expect(await prop.pendingProposal(1, id)).toBeNull();
+  });
+
+  it("a no a person already answered is not asked again by a full sync, a new one is", async () => {
+    const id = await worked();
+    await run([NO]);
+    const q = (await prop.pendingProposal(1, id))!;
+    await prop.decideProposal(q.id, false, { tenantId: 1, userId, actor: "user" });
+    await run([NO]);
+    expect(await prop.pendingProposal(1, id)).toBeNull();
+    await run([NO, ["nem2", "not_interested", "Mondtam, hogy nem."]]);
+    expect(await prop.pendingProposal(1, id)).toMatchObject({ note: "Mondtam, hogy nem." });
+  });
+
+  it("an opt-out in a thread without an address suppresses the one we have for them", async () => {
+    await worked();
+    await run([NO]);
+    await run([NO, STOP], { email: null });
+    expect(await suppressed()).toBe(1);
+  });
+
+  it("a customer who writes again that they are interested: the deal stands, the owner gets one call with their words", async () => {
+    const id = await worked({ status: "won", outcome: "won" });
+    await db.task.deleteMany({ where: { leadId: id } });
+    await run([YES]);
+    await run([YES]);
+    expect(await db.lead.findUnique({ where: { id } })).toMatchObject({ outcome: "won", status: "won" });
+    expect(await db.task.findMany({ where: { leadId: id } })).toMatchObject([{ type: "call", assignedToId: userId, description: YES[2] }]);
   });
 
   it("a lead closed another way and reopened does not ask the old question", async () => {
