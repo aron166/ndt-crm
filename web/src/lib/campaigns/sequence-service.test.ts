@@ -20,7 +20,7 @@ vi.mock("@/lib/db", () => {
     campaignStep: { deleteMany: m(), createMany: m(), findMany: m() },
     campaignMember: { findFirst: m(), findMany: m(), updateMany: m(), createMany: m() },
     campaignEvent: { findFirst: m(), create: m() },
-    contact: { findFirst: m(), findMany: m() }, lead: { findFirst: m(), findMany: m(), create: m() }, interaction: { create: m(), updateMany: m() },
+    contact: { findFirst: m(), findMany: m() }, lead: { findFirst: m(), findMany: m(), create: m() }, interaction: { create: m(), updateMany: m(), findMany: m() },
     contentItem: { findMany: m() }, contentReview: { findMany: m() }, tenant: { findUnique: m() }, emailDraft: { findMany: m(), createMany: m(), count: m(), updateMany: m(), deleteMany: m() }, user: { findFirst: m() }, task: { findMany: m(), updateMany: m() },
     suppression: { upsert: m() }, company: { updateMany: m() }, leadStatusHistory: { create: m() },
     $queryRaw: vi.fn().mockResolvedValue([]), $executeRaw: vi.fn().mockResolvedValue(1), $transaction: vi.fn(),
@@ -102,9 +102,11 @@ describe("leads by stage (retargeting, nurture)", () => {
   it("loads open leads in the chosen stages as members on the first step; a dry run writes nothing", async () => {
     d.campaign.findFirst.mockResolvedValue({ id: 3, status: "draft", kind: "sequence", audience: { source: "leads_by_stage", stages: ["contacting"] },
       steps: [{ position: 1, channel: "call", waitDays: 0, audienceRule: "all" }] });
+    d.interaction.findMany.mockResolvedValue([]);
+    d.task.findMany.mockResolvedValue([]);
     d.lead.findMany.mockResolvedValue([
-      { id: 30, companyId: 7, contact: { personId: 8, phone: "+361", email: null, person: { phone: null, email: null } }, company: { city: "Budapest" } },
-      { id: 31, companyId: 9, contact: null, company: { city: null } },
+      { id: 30, createdAt: new Date(), statusHistory: [], companyId: 7, contact: { personId: 8, phone: "+361", email: null, person: { phone: null, email: null } }, company: { city: "Budapest" } },
+      { id: 31, createdAt: new Date(), statusHistory: [], companyId: 9, contact: null, company: { city: null } },
     ]);
     d.campaignMember.findMany.mockResolvedValue([{ companyId: 9 }]);
     const dry = await loadLeadAudience(SESSION, "bp", { dry_run: true, batch: "lb1" });

@@ -1,6 +1,7 @@
 import { interactionTypeLabel, interactionDirectionLabel } from "@/lib/interactions";
 import { callOutcomeLabel } from "./outcomes";
 import { INVOICE_SENT_EVENT } from "./next-move";
+import { REPLY_CONFIRMED_EVENT, REPLY_DISMISSED_EVENT } from "./lifecycle";
 import { DOCUMENT_TITLE, type DocumentKind } from "@/lib/documents/document";
 
 // One history for the lead page: pure merge of everything dated, newest first.
@@ -59,7 +60,7 @@ export function buildTimeline(input: TimelineInput): TimelineItem[] {
   }
 
   for (const h of input.statusHistory) {
-    items.push({ id: `h-${h.id}`, at: iso(h.at), kind: "stage", title: h.event === INVOICE_SENT_EVENT ? "Számla kiküldve" : stageTitle(h.fromStatus, h.toStatus, labels), meta: h.actorUser?.name });
+    items.push({ id: `h-${h.id}`, at: iso(h.at), kind: "stage", title: h.event === INVOICE_SENT_EVENT ? "Számla kiküldve" : h.event === REPLY_CONFIRMED_EVENT ? "Ellenőrizve: lead" : h.event === REPLY_DISMISSED_EVENT ? "Ellenőrizve: nem lead" : stageTitle(h.fromStatus, h.toStatus, labels), meta: h.actorUser?.name });
   }
   for (const a of input.auditEntries) {
     const st = auditStage(a.changes);

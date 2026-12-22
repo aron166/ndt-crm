@@ -16,6 +16,11 @@ describe("groupQueue", () => {
     expect(g.map((x) => x.rows.map((y) => y.id))).toEqual([[1, 2], [3], [4], [5], [6]]);
   });
 
+  it("a reply waiting for a check is its own last group, however late its old date is", () => {
+    const g = groupQueue([{ ...r(1, "2026-11-01T09:00:00Z"), held: true as const }, r(2, "2026-11-09T09:00:00Z"), r(3, null)], now);
+    expect(g.map((x) => [x.key, x.rows.map((y) => y.id)])).toEqual([["overdue", [2]], ["none", [3]], ["check", [1]]]);
+  });
+
   it("omits empty groups", () => {
     expect(groupQueue([r(1, null)], now).map((x) => x.key)).toEqual(["none"]);
   });

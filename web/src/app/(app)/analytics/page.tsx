@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
 import Link from "next/link";
 import { AreaChart } from "@/components/viz/AreaChart";
 import { Sparkline } from "@/components/viz/Sparkline";
@@ -54,6 +55,8 @@ export default async function AnalyticsPage({
     range === "quarter" ? new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1) :
     new Date(now.getFullYear(), 0, 1); // YTD
 
+  // The call of a reply that waits for a check is not owed yet.
+  const held = await heldLeadIds(TENANT_ID);
   // ── KPI queries ────────────────────────────────────────────
   const [
     totalCompanies,
@@ -82,6 +85,7 @@ export default async function AnalyticsPage({
         tenantId: TENANT_ID,
         status: { in: ["created", "in_progress"] },
         parentTaskId: null,
+        AND: [notHeldCall(held)],
       },
     }),
     db.deal.count({

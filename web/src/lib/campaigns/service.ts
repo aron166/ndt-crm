@@ -22,7 +22,8 @@ import { normalizeEmail } from "@/lib/email";
 import { loadSuppressionSet } from "@/lib/suppression";
 import { isSuppressed } from "@/lib/suppression/match";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
-import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
+import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
+import { heldLeadIds } from "@/lib/leads/reply-check";
 import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
@@ -898,6 +899,11 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
       tenantId, userId: ctx.userId, actor: ctx.userId != null ? "user" : "agent", actorAgentId: ctx.appSlug,
     }, { nextAction: plan.promote.nextAction, skipAutomationActions: outboundSkip, ...(followup ? { nextDue: followup } : {}) });
     moved = "error" in r ? { ok: false, error: r.error } : { ok: true };
+  } else if (input.outcome === "reply_positive" && res.linked) {
+    // The company's open lead may be a reply that waits for a check: now they answered well, so its first call starts.
+    // Also when the member only moved to its call step: the daily list hides a company with an open lead, so the lead must ask.
+    await startHeldReply(tenantId, res.linked.id, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? undefined : undefined }, now)
+      .catch((err) => reportError("campaigns.recordOutcome.startHeldReply", err, { leadId: res.leadId }));
   }
   // Per-campaign automations (item 5): rules scoped to THIS campaign; outbound actions stay skipped unless Áron's switch is on.
   for (const type of campaignAutomationEvents(input.outcome, {
@@ -985,9 +991,10 @@ export async function loadLeadAudience(ctx: CampaignCtx, slug: string, input: { 
     if (s) return s;
   }
   const tenantId = ctx.tenantId;
+  const held = await heldLeadIds(tenantId); // not checked yet: nobody is to call or write to them
   const [leads, existing] = await Promise.all([
     db.lead.findMany({
-      where: { tenantId, outcome: "open", convertedDealId: null, status: { in: aud.stages }, companyId: { not: null }, company: { deletedAt: null } },
+      where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, status: { in: aud.stages }, companyId: { not: null }, company: { deletedAt: null } },
       orderBy: { createdAt: "asc" },
       select: { id: true, companyId: true, contact: { select: { personId: true, phone: true, email: true, person: { select: { phone: true, email: true } } } }, company: { select: { city: true } } },
     }),

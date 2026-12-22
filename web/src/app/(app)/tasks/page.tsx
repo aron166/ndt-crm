@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import { TasksClient } from "./TasksClient";
 import { TasksKanban } from "./TasksKanban";
@@ -47,10 +48,12 @@ export default async function TasksPage({
           ? { status: "done" }
           : {};
 
+  // The call of a reply that waits for a check is not owed yet.
+  const calls = { AND: [notHeldCall(await heldLeadIds(TENANT_ID))] };
   const tasks = await db.task.findMany({
     where: {
       tenantId: TENANT_ID,
-      parentTaskId: null,
+      parentTaskId: null, ...calls,
       ...statusWhere,
       ...(view === "list" ? dueWhere : {}),
     },
@@ -68,7 +71,7 @@ export default async function TasksPage({
     where: {
       tenantId: TENANT_ID,
       status: { in: ["created", "not_started", "in_progress"] },
-      parentTaskId: null,
+      parentTaskId: null, ...calls,
     },
   });
 
@@ -77,7 +80,7 @@ export default async function TasksPage({
       tenantId: TENANT_ID,
       status: { in: ["created", "not_started", "in_progress"] },
       dueDate: { lt: todayStart },
-      parentTaskId: null,
+      parentTaskId: null, ...calls,
     },
   });
 

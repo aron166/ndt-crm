@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn().mockResolvedValue(null), reopenDismissedReply: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn().mockResolvedValue({ success: true, changed: true }) }));
 vi.mock("@/lib/leads/intake-notify", () => ({ sendAutoReply: vi.fn(), sendLeadPing: vi.fn() }));
 vi.mock("@/lib/leads/ingest", async (orig) => ({ ...(await orig<object>()), ingestLead: vi.fn() }));
@@ -27,13 +27,14 @@ vi.mock("@/lib/db", () => ({
 
 import { db } from "@/lib/db";
 import { runAutomations } from "@/lib/automations/engine";
-import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
+import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { changeLeadStatus } from "@/lib/leads/service";
 import { sendAutoReply, sendLeadPing } from "@/lib/leads/intake-notify";
 import { ingestLead } from "@/lib/leads/ingest";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { expleeClient, getExpleeCreds } from "@/lib/integrations/explee";
+import { isHot, readExplee } from "./reply-check";
 import { syncExplee, EXPLEE_FIRST_SINCE, phoneFromReplies } from "./explee-sync";
 
 type M = ReturnType<typeof vi.fn>;
@@ -48,7 +49,7 @@ const PROFILE = {
   company_domain: "pelda.example.test", linkedin_url: "https://linkedin.example.test/in/teszt", country: "HU", phone: "+36 1 000 0000",
 };
 
-function thread(intent: string) {
+function thread(intent: string | null) {
   return {
     latest_intent: intent,
     can_reply: true,
@@ -61,7 +62,7 @@ function thread(intent: string) {
 }
 
 /** A fake Explee API: one project, one campaign, one replied contact. Records every request. */
-function fakeExplee(intent = "hot_lead") {
+function fakeExplee(intent: string | null = "hot_lead", onHotList = intent === "hot_lead", edit = (t: ReturnType<typeof thread>): object => t) {
   const calls: { url: string; method: string; key: string | null }[] = [];
   const fetchImpl = vi.fn(async (input: URL | string, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -69,13 +70,13 @@ function fakeExplee(intent = "hot_lead") {
     const p = url.pathname.replace("/public/api/v1", "");
     let body: unknown = {};
     if (p === "/autogtm/campaigns") body = { campaigns: [{ id: 5, project_id: 71, name: "Kivitelezők december" }], total: 1 };
-    else if (p === "/autogtm/hot-leads") body = intent === "hot_lead"
+    else if (p === "/autogtm/hot-leads") body = onHotList
       ? { leads: [{ ...PROFILE, person_id: "p1", campaign_id: 5, why_hot: "Érdekel, hívjanak", became_hot_at: "2026-12-02T09:31:00Z" }], has_more: false }
       : { leads: [], has_more: false };
     else if (p === "/autogtm/projects/71/inbox") body = url.searchParams.get("tab") === "need_reply"
       ? { contacts: [{ person_id: "p1", campaign_id: 5, email: PROFILE.email, latest_intent: intent, reply_count: 1, latest_reply_at: "2026-12-02T09:30:00Z" }], has_more: false }
       : { contacts: [], has_more: false };
-    else if (p === "/autogtm/campaigns/5/inbox/p1") body = thread(intent);
+    else if (p === "/autogtm/campaigns/5/inbox/p1") body = edit(thread(intent));
     else return new Response("not found", { status: 404 });
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   });
@@ -227,6 +228,86 @@ describe("syncExplee", () => {
   });
 });
 
+describe("syncExplee: only a hot reply starts the call flow", () => {
+  const savedMeta = () => d.lead.updateMany.mock.calls.map((c) => c[0].data.customFields).find(Boolean).explee;
+  const existing = (explee: object) =>
+    d.lead.findFirst.mockResolvedValueOnce({ id: 501, companyId: 11, contact: { personId: 12 }, customFields: { explee }, outcome: "open", convertedDealId: null });
+
+  it.each(["email_changed", "recipient_gone", "question", "something_explee_adds_later"])("new reply with intent %s: saved with its thread, no call task, no automations, not closed", async (intent) => {
+    const res = await syncExplee(1, fakeExplee(intent).fetchImpl);
+    expect(res).toMatchObject({ created: 1, errors: 0 });
+    expect(d.interaction.createMany).toHaveBeenCalled();
+    expect(savedMeta()).toMatchObject({ intent, hot: false });
+    expect(startLeadLifecycle).not.toHaveBeenCalled();
+    expect(runAutomations).not.toHaveBeenCalled();
+    expect(changeLeadStatus).not.toHaveBeenCalled();
+  });
+
+  it.each(["out_of_office", "auto_reply", "bounce", "bounced"])("%s is still no lead at all", async (intent) => {
+    expect(await syncExplee(1, fakeExplee(intent).fetchImpl)).toMatchObject({ created: 0, skipped: 1 });
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it.each(["email_changed", "question", "out_of_office", "auto_reply"])("on the hot list, and %s was only their last mail: still a hot lead", async (intent) => {
+    expect(await syncExplee(1, fakeExplee(intent, true).fetchImpl)).toMatchObject({ created: 1, skipped: 0, errors: 0 });
+    expect(startLeadLifecycle).toHaveBeenCalledWith(1, 501);
+    expect(runAutomations).toHaveBeenCalledTimes(1);
+    expect(savedMeta()).toMatchObject({ intent, hot: true, whyHot: "Érdekel, hívjanak" });
+  });
+
+  it("on the hot list but their last word is no: closed, not called", async () => {
+    await syncExplee(1, fakeExplee("not_interested", true).fetchImpl);
+    expect(startLeadLifecycle).not.toHaveBeenCalled();
+    expect(changeLeadStatus).toHaveBeenCalledWith(501, "lost", expect.anything(), expect.anything());
+  });
+
+  it("why they were hot is not wiped by a later run that no longer lists them", async () => {
+    existing({ personId: "p1", intent: "email_changed", whyHot: "Érdekel" });
+    await syncExplee(1, fakeExplee("email_changed").fetchImpl);
+    expect(savedMeta()).toMatchObject({ hot: true, whyHot: "Érdekel" });
+  });
+
+  it.each([
+    { intent: "not_interested", whyHot: "Érdekel" }, { intent: "unsubscribe", hot: true }, { intent: "question", saidNo: true, whyHot: "Érdekel" },
+  ])("after a no (%o) a neutral mail does not make them hot, on the hot list or not", async (before) => {
+    for (const onHotList of [true, false]) {
+      existing(before);
+      await syncExplee(1, fakeExplee("question", onHotList).fetchImpl);
+      expect(d.lead.updateMany.mock.calls.at(-1)![0].data.customFields.explee).toMatchObject({ hot: false, saidNo: true });
+    }
+    // No intent at all from the thread: the old hot-list entry alone is no news.
+    existing(before);
+    await syncExplee(1, fakeExplee(null, true).fetchImpl);
+    expect(startHeldReply).not.toHaveBeenCalled();
+    expect(isHot(readExplee(d.lead.updateMany.mock.calls.at(-1)![0].data.customFields))).toBe(false); // nor at the next run
+    existing(before);
+    await syncExplee(1, fakeExplee("hot_lead").fetchImpl);
+    expect(d.lead.updateMany.mock.calls.at(-1)![0].data.customFields.explee).toMatchObject({ hot: true, saidNo: false });
+  });
+
+  it("a no we only see in the thread, under a later auto-reply, starts no call either", async () => {
+    const noFirst = (t: ReturnType<typeof thread>) => ({ ...t, messages: [{ id: "m0", type: "reply", subject: "Re", body_text: "Nem kérjük.", intent: "unsubscribe", ts: "2026-12-02T08:00:00Z" }, ...t.messages.slice(1)] });
+    await syncExplee(1, fakeExplee("auto_reply", true, noFirst).fetchImpl);
+    expect(startLeadLifecycle).not.toHaveBeenCalled();
+    expect(savedMeta()).toMatchObject({ hot: false, saidNo: true });
+  });
+
+  it("a waiting lead that turns hot: its call starts, before the stored intent changes", async () => {
+    existing({ personId: "p1", intent: "email_changed" });
+    await syncExplee(1, fakeExplee("hot_lead").fetchImpl);
+    expect(startHeldReply).toHaveBeenCalledWith(1, 501, { userId: null, agentId: "explee" });
+    expect(vi.mocked(startHeldReply).mock.invocationCallOrder[0]).toBeLessThan(d.lead.updateMany.mock.invocationCallOrder[0]);
+    expect(savedMeta()).toMatchObject({ intent: "hot_lead", hot: true });
+  });
+
+  it.each([{ intent: "hot_lead" }, { intent: "question", hot: true }])("a lead that was hot once stays hot when the next reply is something else (%o)", async (before) => {
+    existing(before);
+    await syncExplee(1, fakeExplee("email_changed").fetchImpl);
+    expect(savedMeta()).toMatchObject({ intent: "email_changed", hot: true });
+    expect(startHeldReply).not.toHaveBeenCalled();
+  });
+});
+
 describe("expleeClient", () => {
   it("exposes only get, and get only sends GET", async () => {
     const client = expleeClient("k", fakeExplee().fetchImpl);
@@ -261,5 +342,9 @@ describe("phoneFromReplies", () => {
     expect(phoneFromReplies([msg("sent", "Hívjon: +36 30 111 1111"), msg("reply", "Januárban hívjon.\nÜdv, Teszt Elek\n06 20/222-2222")])).toBe("06 20/222-2222");
     expect(phoneFromReplies([msg("reply", "Rendben.\n\n2026. dec. 15. írta:\n> Hívjon: +36 30 111 1111")])).toBeNull();
     expect(phoneFromReplies([msg("sent", "+36 30 111 1111")])).toBeNull();
+  });
+  it("'ezt írta' in a sentence is not the head of a quoted mail", () => {
+    expect(phoneFromReplies([msg("reply", "A kollégám ezt írta nekem tegnap, hívja őt.\n06 20/222-2222")])).toBe("06 20/222-2222");
+    expect(phoneFromReplies([msg("reply", "Rendben.\nPéter <a@example.test> ezt írta (időpont: 2026. dec. 1., K,\n9:00):\nHívjon: +36 30 111 1111")])).toBeNull();
   });
 });

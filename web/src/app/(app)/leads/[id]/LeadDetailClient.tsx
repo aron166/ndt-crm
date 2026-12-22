@@ -109,7 +109,7 @@ function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () 
 
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal,
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check,
 }: {
   lead: Lead;
   firstContactMin: number | null;
@@ -132,6 +132,8 @@ export function LeadDetailClient({
   keyFacts: Fact[];
   leadOpen: boolean;
   deal: DealFacts;
+  /** The question on top while the reply waits for a check. */
+  check?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -416,6 +418,8 @@ export function LeadDetailClient({
   return (
     <div className={s.page}>
       <Link href={back.href} className={s.back}><ArrowLeft size={14} aria-hidden />{back.label}</Link>
+
+      {check}
 
       {/* The one block that is always open: who, what they want, what is next, one main button. */}
       <section className={s.top} aria-label="A lead és a következő lépés">

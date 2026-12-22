@@ -273,7 +273,7 @@ on the contact or the person, and subject), `page` (1-based), `page_size` (≤10
 ### `GET /api/leads/queue?limit=&assigned_to=` (2026-11-11)
 
 The hívólista in the CRM's own order (the `/leads` call-list view): open, unconverted leads
-outside the side stages, `next_due` ascending (no due date last), then oldest first.
+outside the side stages and without replies that still wait for a check, `next_due` ascending (no due date last), then oldest first.
 `limit` 1 to 200 (default 50). Each item: `id, name, personName, role, town, phone, tier,
 attempts, nextAction, nextDue, status, group` where `group` is
 `overdue | today | tomorrow | later | none` (Budapest calendar days).

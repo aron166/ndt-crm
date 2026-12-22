@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
 import { CallRow } from "./_today/CallRow";
+import { ReplyChecks } from "./_today/ReplyChecks";
 import { getToday } from "./_today/queries";
 import { dueLabel } from "./_today/today";
 import s from "./_today/today.module.css";
@@ -15,7 +16,7 @@ const TASKS_SHOWN = 10;
 export default async function TodayPage() {
   const now = new Date();
   const { userId } = await getActor(TENANT_ID);
-  const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls } = await getToday(userId, now);
+  const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls, checks, moreChecks } = await getToday(userId, now);
 
   const date = new Intl.DateTimeFormat("hu-HU", {
     timeZone: "Europe/Budapest", year: "numeric", month: "long", day: "numeric", weekday: "long",
@@ -66,6 +67,8 @@ export default async function TodayPage() {
         )}
         {moreCalls > 0 && <Link href="/tasks" className={s.link}>További {moreCalls} késő hívás a feladatok között</Link>}
       </section>
+
+      <ReplyChecks rows={checks} more={moreChecks} />
 
       <section className={s.section} aria-labelledby="ma-tasks">
         <h2 id="ma-tasks" className={s.h2}>Feladatok{taskTotal > 0 && <span className={s.count}>{taskTotal}</span>}</h2>

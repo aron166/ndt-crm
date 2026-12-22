@@ -46,6 +46,7 @@ interface Lead {
   nextDue: string | null;
   owner?: string | null;
   recallDate: string | null;
+  held?: boolean;
   company: { id: number; name: string } | null;
   contact: {
     id: number;
@@ -138,6 +139,12 @@ function LeadCard({
         <Trash2 style={{ width: 12, height: 12 }} />
       </Button>
 
+      {lead.held && (
+        <div style={{ width: "fit-content", fontSize: 12, fontWeight: 600, padding: "2px 7px", borderRadius: 4, marginBottom: 4, color: "var(--ui-text)", background: "var(--ui-surface-muted)", border: "1px solid var(--ui-border-strong)" }}>
+          {/* PROPOSAL copy */}
+          Ellenőrzésre vár
+        </div>
+      )}
       {/* Tier badge */}
       {isTier(lead.tier) && (
         <span

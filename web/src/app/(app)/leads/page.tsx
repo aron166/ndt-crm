@@ -9,6 +9,7 @@ import { CreateLeadButton } from "./CreateLeadButton";
 import { CallbackStrip } from "./CallbackStrip";
 import { Settings2 } from "lucide-react";
 import { getLeadExtras } from "@/lib/leads/board";
+import { heldLeadIds } from "@/lib/leads/reply-check";
 import { firstContactByLead } from "@/lib/leads/first-contact-query";
 import { minutesToFirstContact, tierAFlag } from "@/lib/leads/first-contact";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
@@ -188,9 +189,10 @@ export default async function LeadsPage({
   const leads = perColumn.flatMap((c) => c.rows);
   const columnTotals = Object.fromEntries(perColumn.map((c) => [c.key, c.total]));
   const leadRefs = leads.map((l) => ({ id: l.id, companyId: l.companyId, personId: l.contact?.person?.id ?? null, createdAt: l.createdAt }));
-  const [extras, firstContacts] = await Promise.all([
+  const [extras, firstContacts, held] = await Promise.all([
     getLeadExtras(TENANT_ID, leadRefs),
     firstContactByLead(TENANT_ID, leadRefs),
+    heldLeadIds(TENANT_ID),
   ]);
   const now = new Date();
 
@@ -206,6 +208,8 @@ export default async function LeadsPage({
     customFields: (l.customFields ?? null) as Record<string, unknown> | null,
     lastContactAt: extras.get(l.id)?.lastContactAt ?? null,
     callbackDueAt: extras.get(l.id)?.callbackDueAt ?? null,
+    // The reply waits for a check: the card says so, and shows no call to be late with.
+    ...(held.includes(l.id) ? { held: true, tierFlag: null, nextAction: null, nextDue: null, callbackDueAt: null } : {}),
   }));
 
   const tierPill = (href: string, active: boolean, label: string) => (

@@ -7,6 +7,7 @@ import { serializeDates } from "@/lib/serialize";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { countPendingForReviewer } from "@/lib/content/queries";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
+import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
 
 export default async function AppLayout({
   children,
@@ -28,6 +29,8 @@ export default async function AppLayout({
     );
   }
 
+  // Replies waiting for a check are nobody's late call.
+  const held = await heldLeadIds(1);
   const [overdueCount, overdueLeadCount, defaultPipeline, marketingReviewCount] = await Promise.all([
     db.task.count({
       where: {
@@ -35,12 +38,13 @@ export default async function AppLayout({
         status: { in: ["created", "not_started", "in_progress"] },
         dueDate: { lt: new Date(new Date().toDateString()) },
         parentTaskId: null,
+        AND: [notHeldCall(held)],
       },
     }),
     db.lead.count({
-      // Same set as the Mai hívólista queue, which opens on "my leads": open, not converted, not parked in recall.
+      // Same calls as the Mai hívólista queue, which opens on "my leads": open, not converted, not parked in recall.
       where: {
-        tenantId: 1, assignedToId: userId, outcome: "open", convertedDealId: null, nextDue: { lt: new Date() },
+        tenantId: 1, id: { notIn: held }, assignedToId: userId, outcome: "open", convertedDealId: null, nextDue: { lt: new Date() },
         OR: [{ status: null }, { status: { notIn: [...SIDE_STAGES] } }],
       },
     }),
