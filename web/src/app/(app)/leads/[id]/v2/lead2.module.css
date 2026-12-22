@@ -23,10 +23,10 @@
 .quiet { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .move {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 6px 12px; text-align: center; line-height: 1.2;
-  border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); background: var(--ui-surface); color: var(--ui-text);
+  border: 1px solid transparent; border-radius: var(--ui-radius-control); background: var(--ui-fill); color: var(--ui-text);
   font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background-color var(--ui-dur-fast) ease-out, transform var(--ui-dur-fast) ease-out;
 }
-.move:hover:not(:disabled) { background: var(--ui-surface-muted); }
+.move:hover:not(:disabled) { background: var(--ui-border-strong); }
 .move:active:not(:disabled) { transform: scale(0.985); }
 .move:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .move:disabled { cursor: progress; opacity: 0.6; }
@@ -73,6 +73,7 @@
 .link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--ui-text-link); }
 
 .callMode { display: flex; flex-direction: column; gap: 12px; }
+.callMode .field textarea { border-color: transparent; background: var(--ui-fill); }
 
 .sheet { display: flex; flex-direction: column; gap: 16px; }
 

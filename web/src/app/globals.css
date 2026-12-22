@@ -11,11 +11,11 @@
 @import "@astryxdesign/theme-neutral/theme.css";
 @import "../styles/tokens.css";
 
-/* Astryx type: Figtree (theme-neutral's face) loaded by next/font, not the
+/* Astryx type: Inter loaded by next/font, not the
    theme's render-blocking Google @import. */
 [data-astryx-theme="neutral"] {
-  --font-family-body: var(--font-sans), -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-family-heading: var(--font-sans), -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-family-body: -apple-system, var(--font-sans), "Segoe UI", Roboto, sans-serif;
+  --font-family-heading: -apple-system, var(--font-sans), "Segoe UI", Roboto, sans-serif;
   --font-family-code: var(--font-geist-mono), ui-monospace, monospace;
 }
 
@@ -456,7 +456,7 @@
     font-size: 16px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
-    font-family: var(--font-sans);
+    font-family: var(--font-family-body);
     font-feature-settings: 'cv11', 'ss01';
     letter-spacing: -0.005em;
   }
@@ -901,7 +901,7 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
 
 /* ── Astryx shell (CrmSideNav) ───────────────────────────────── */
 .crm-new-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.crm-new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-element); background: var(--color-background-card); color: var(--color-text-primary); font-size: 14px; font-weight: 600; cursor: pointer; }
+.crm-new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 0; border-radius: var(--radius-element); background: var(--color-background-card); color: var(--color-text-primary); font-size: 14px; font-weight: 600; cursor: pointer; }
 .crm-new:hover { background: var(--color-background-muted); }
 .crm-new:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .crm-nav-top { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 8px; }
@@ -925,4 +925,5 @@ html, body { overflow-x: hidden; }
 .astryx-side-nav-item { min-height: 48px; font-size: 17px; font-weight: 600; }
 .astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; font-weight: 500; }
 .astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background-color: var(--color-background-muted); }
+.astryx-side-nav-item[aria-current="page"] svg { color: var(--color-accent); }
 .astryx-layout-content { min-width: 0; overflow-x: auto; }

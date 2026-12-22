@@ -1,18 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Insights } from "@/components/Insights";
 
-const figtree = Figtree({
+// Apple devices use their own San Francisco (globals.css puts -apple-system first); Inter is its nearest match elsewhere.
+const inter = Inter({
   variable: "--font-sans",
   subsets: ["latin", "latin-ext"], // ő and ű live in latin-ext
-  display: "swap",
-});
-
-// Headings and big numbers.
-const display = Schibsted_Grotesk({
-  variable: "--font-display",
-  subsets: ["latin", "latin-ext"],
   display: "swap",
 });
 
@@ -46,7 +40,7 @@ export default function RootLayout({
       // Light only for now (Kai, 2026-11-10, Astryx redesign). users.settings.theme
       // is kept but not read until the dark theme is designed again.
       data-theme="light"
-      className={`${figtree.variable} ${display.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="h-full">
         {children}

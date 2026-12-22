@@ -10,7 +10,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-[var(--ui-accent)] text-[var(--ui-on-accent)] hover:bg-[color-mix(in_srgb,var(--ui-accent)_85%,white)]",
         outline:
-          "border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-hover)] aria-expanded:bg-[var(--ui-hover)]",
+          "bg-[var(--ui-fill)] text-[var(--ui-text)] hover:bg-[var(--ui-border-strong)] aria-expanded:bg-[var(--ui-border-strong)]",
         secondary:
           "bg-[var(--ui-surface-muted)] text-[var(--ui-text)] hover:bg-[var(--ui-hover)] aria-expanded:bg-[var(--ui-hover)]",
         ghost:
