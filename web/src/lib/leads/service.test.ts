@@ -86,6 +86,7 @@ beforeEach(() => {
   mockDb.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       $executeRaw: vi.fn(async () => 1),
+      $queryRaw: vi.fn(async () => []),
       interaction: { create: vi.fn().mockResolvedValue({ id: 55 }) },
       task: { updateMany: txTaskUpdateMany, create: txTaskCreate },
       lead: { updateMany: txLeadUpdateMany },

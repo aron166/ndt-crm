@@ -136,7 +136,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
 
     const held = await (await import("@/lib/leads/do-not-call")).doNotCallIds(1);
     const mine = { assignedToId: userId, tenantId: 1 };
-    expect(await db.task.count({ where: { ...mine, AND: [rc.notHeldCall(held)] } })).toBe(0);
+    expect(await db.task.count({ where: { ...mine, AND: [rc.notHeldContact(held)] } })).toBe(0);
     expect((await queue.getQueueRows(userId, 1)).map((r) => [r.id, r.held ?? false]).sort()).toEqual([[old.id, true], [hot.id, false]].sort());
     expect((await queue.getQueueRows(userId, 1, 50, true)).map((r) => r.id)).toEqual([hot.id]);
     const drive = (await getDriveQueue(1, 1000)).map((l) => l.id);
@@ -449,7 +449,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     const { changeLeadStatus, logLeadCallOutcome } = await import("@/lib/leads/service");
     const by = { tenantId: 1, userId, actor: "user" as const };
     for (const act of [
-      (id: number) => changeLeadStatus(id, "contacting", by, { event: "attempt_1", nextAction: "Hívás", nextDue: new Date(), fireAutomations: false }),
+      (id: number) => changeLeadStatus(id, "contacting", by, { event: "call_logged", nextAction: "Hívás", nextDue: new Date(), fireAutomations: false }),
       (id: number) => logLeadCallOutcome(id, { outcome: "wants_offer", note: "Kér ajánlatot" }, by),
     ]) {
       const l = await tracked(`zar${Math.random()}`);
@@ -461,7 +461,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
         await new Promise((r) => setTimeout(r, 500));
         await tx.task.updateMany({ where: { leadId: l.id }, data: { description: "közben" } });
       });
-      expect(await running).not.toHaveProperty("error");
+      expect(await running).toMatchObject({ success: true });
     }
   });
 

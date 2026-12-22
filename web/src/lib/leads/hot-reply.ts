@@ -7,14 +7,14 @@ import { asActor } from "./actor-stamp";
 import { findTransition, planTransition, slaDeadline } from "./lifecycle";
 import { SWEEP_SELECT, reopenOnHotReply, startHeldReply, who } from "./lifecycle-sweep";
 import { getLeadTransitions } from "./queries";
-import { findHeldReplies } from "./reply-check";
+import { findHeldReplies, readExplee } from "./reply-check";
 import { LIFECYCLE_TASK_TAG, writeLeadTransition } from "./service";
 
 // A clear reply is about the person, not about one row: it counts for every open lead with their address. After a yes
 // exactly one of those leads gets a call, so nobody is called twice and nobody who asked for a call is forgotten.
 
 export const REPLY_LEAD = {
-  id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true,
+  id: true, companyId: true, customFields: true, outcome: true, convertedDealId: true, sourceApp: true, createdAt: true, closedAt: true, statusEnteredAt: true,
   contact: { select: { personId: true, email: true, person: { select: { email: true } } } },
 } satisfies Prisma.LeadSelect;
 export type ReplyLead = Prisma.LeadGetPayload<{ select: typeof REPLY_LEAD }>;
@@ -55,7 +55,7 @@ export interface HotReply { hotAt: number; noAt: number; words: string | null }
 /**
  * They want to be called. Of their open leads the one that is called: one that has such a call already, the thread's own, the
  * one a person worked on last, and one still waiting for its first check only when there is no other. None open: the lead the
- * sync itself (or a "Nem lead") closed opens again. Closed by a person, or a customer: that stands, its owner gets the call.
+ * sync itself (or a "Nem lead") closed opens again. Closed by a person, or a customer: that stands, and the owner gets the call if the reply came after it.
  */
 export async function callOnHotReply(
   tenantId: number, open: ReplyLead[], closed: ReplyLead[], ownId: number | null, agentId: string, reply: HotReply, now: Date = new Date(),
@@ -74,8 +74,14 @@ export async function callOnHotReply(
     if (waits.has(id)) await startHeldReply(tenantId, id, { userId: null, agentId }, now);
     if (await callNow(tenantId, id, agentId, reply.words, now, true)) return id;
   }
-  for (const l of closed) if (await reopenOnHotReply(tenantId, l.id, agentId, reply)) return l.id;
-  if (closed.length > 0) await callNow(tenantId, closed[0].id, agentId, reply.words, now, false);
+  for (const l of closed) {
+    const no = readExplee(l.customFields).noAt;
+    if (await reopenOnHotReply(tenantId, l.id, agentId, { hotAt: reply.hotAt, noAt: no ? Math.max(no, reply.noAt) : 0 })) return l.id;
+  }
+  // Whoever closed it after this reply had it in front of them. Not when it was closed while we were reading (`open`).
+  const closedAt = (l: ReplyLead) => Math.max(l.closedAt?.getTime() ?? 0, l.statusEnteredAt?.getTime() ?? 0);
+  const tell = open[0] ?? closed.find((l) => reply.hotAt > closedAt(l));
+  if (tell) await callNow(tenantId, tell.id, agentId, reply.words, now, false);
   return null;
 }
 

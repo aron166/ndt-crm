@@ -3,7 +3,8 @@ import Link from "next/link";
 import { opensAsList } from "./view";
 import { serializeDates } from "@/lib/serialize";
 import { getLeadStatuses, getScriptVariants } from "@/lib/leads/queries";
-import { LeadsKanban } from "./LeadsKanban";
+import type { LeadsKanban } from "./LeadsKanban";
+import { LazyKanban } from "./LazyKanban";
 import { CreateLeadButton } from "./CreateLeadButton";
 import { CallbackStrip } from "./CallbackStrip";
 import { Settings2 } from "lucide-react";
@@ -241,7 +242,7 @@ export default async function LeadsPage({
       })}
       <CallbackStrip userId={actor.userId} />
 
-      <LeadsKanban
+      <LazyKanban
         statuses={boardStatuses}
         sideView={sideView}
         leads={serializeDates(leadsForClient) as Parameters<typeof LeadsKanban>[0]["leads"]}

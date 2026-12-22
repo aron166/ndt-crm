@@ -25,7 +25,7 @@ export function ReplyChecks({ rows, more }: { rows: ReplyCheck[]; more: number }
           </li>
         ))}
       </ul>
-      {more > 0 && <Link href="/leads?view=queue" className={s.link}>További {more} válasz a leadek között</Link>}
+      {more > 0 && <Link href="/?checks=all#ma-check" className={s.link}>További {more} válasz</Link>}
     </section>
   );
 }

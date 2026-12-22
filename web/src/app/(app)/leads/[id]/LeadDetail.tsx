@@ -10,8 +10,7 @@ import { answersFrom, answerSourcesFrom } from "@/lib/leads/qualification";
 import { firstContactByLead } from "@/lib/leads/first-contact-query";
 import { minutesToFirstContact } from "@/lib/leads/first-contact";
 import { INTENT_LABEL, callWindowLabel } from "@/lib/leads/intake-notify";
-import { LeadOffersPanel } from "./LeadOffersPanel";
-import { LeadDetailClient } from "./LeadDetailClient";
+import { LazyLeadDetailClient, LazyLeadOffersPanel } from "./LazyLead";
 import { loadDeal } from "@/lib/leads/deal";
 import { offerTypeOf } from "@/lib/leads/lifecycle";
 import { getActor } from "@/lib/actor";
@@ -133,7 +132,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
 
   return (
     <div className="mount">
-      <LeadDetailClient
+      <LazyLeadDetailClient
         key={leadId}
         closeHref={closeHref}
         caller={users.find((u) => u.id === actor.userId)?.name ?? null}
@@ -179,7 +178,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         documents={serializeDates(documents)}
         // The booking API refuses a lead that is not open (409), so a closed lead gets the note, not the search.
         leadOpen={lead.outcome === "open" && lead.convertedDealId == null}
-        offersPanel={<LeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} />}
+        offersPanel={<LazyLeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} />}
       />
     </div>
   );

@@ -14,10 +14,10 @@ const TENANT_ID = 1;
 const TASKS_SHOWN = 10;
 
 /** Ma: one call at a time. The next one is large, the rest wait beside it. All copy is PROPOSAL. */
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const now = new Date();
   const { userId } = await getActor(TENANT_ID);
-  const [today, statuses] = await Promise.all([getToday(userId, now), getLeadStatuses(TENANT_ID)]);
+  const [today, statuses] = await Promise.all([getToday(userId, now, (await searchParams).checks === "all"), getLeadStatuses(TENANT_ID)]);
   const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls, checks, moreChecks } = today;
 
   const date = new Intl.DateTimeFormat("hu-HU", {

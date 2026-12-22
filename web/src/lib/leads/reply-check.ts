@@ -36,12 +36,16 @@ export function readExplee(customFields: unknown): ExpleeState {
   const e = (customFields as { explee?: { [k in keyof ExpleeState]?: unknown } } | null)?.explee;
   const intent = typeof e?.intent === "string" ? e.intent : null;
   const ms = (v: unknown) => (typeof v === "number" ? v : 0);
+  const saidNo = e?.saidNo === true || NEGATIVE_INTENTS.has(intent ?? "");
+  // Saved before we kept the time of a no: it was there at that sync, so it is not newer than that.
+  const syncedAt = (e as { syncedAt?: unknown } | undefined)?.syncedAt;
+  const noBy = saidNo && typeof syncedAt === "string" ? Date.parse(syncedAt) || 0 : 0;
   return {
     intent,
     hot: e?.hot === true,
     whyHot: typeof e?.whyHot === "string" ? e.whyHot : null,
-    saidNo: e?.saidNo === true || NEGATIVE_INTENTS.has(intent ?? ""),
-    hotAt: ms(e?.hotAt), noAt: ms(e?.noAt), elsewhere: e?.elsewhere === true,
+    saidNo,
+    hotAt: ms(e?.hotAt), noAt: ms(e?.noAt) || noBy, elsewhere: e?.elsewhere === true,
   };
 }
 
@@ -109,10 +113,10 @@ async function workedOn(client: Client, tenantId: number, leads: Waiting[]): Pro
 /** One read per page render, however many lists on it ask. */
 export const heldReplies = cache((tenantId: number) => findHeldReplies(db, tenantId));
 
-/** Every task except the calls of leads that wait for a check. Use inside AND: it is an OR. */
-export function notHeldCall(held: number[]): Prisma.TaskWhereInput {
+/** Every task except the calls and e-mails of leads that wait for a check; meetings stay. Use inside AND: it is an OR. */
+export function notHeldContact(held: number[]): Prisma.TaskWhereInput {
   // Spelled out for NULLs: NOT IN alone drops tasks with no lead or no type.
-  return held.length === 0 ? {} : { OR: [{ leadId: null }, { leadId: { notIn: held } }, { type: null }, { type: { not: "call" } }] };
+  return held.length === 0 ? {} : { OR: [{ leadId: null }, { leadId: { notIn: held } }, { type: null }, { type: { notIn: ["call", "email"] } }] };
 }
 
 /** "It is not a lead": the closing reason that fits what they wrote. */

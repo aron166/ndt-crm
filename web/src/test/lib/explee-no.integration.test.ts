@@ -72,7 +72,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     const l = await db.lead.create({
       data: {
         tenantId: 1, companyId: c.id, contactId: contact.id, assignedToId: userId, subject: MARK, status: "contacting", source: "corvid", sourceApp: "corvid", channel: "cold_email",
-        nextAction: "Hívás", nextDue: yesterday, receivedDate: yesterday, ...over,
+        nextAction: "Hívás", nextDue: yesterday, receivedDate: yesterday, createdAt: yesterday, ...over,
       },
     });
     await db.task.create({ data: { tenantId: 1, leadId: l.id, companyId: c.id, assignedToId: userId, title: `${MARK} hívás`, type: "call", status: "created", dueDate: yesterday } });
@@ -201,7 +201,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
 
   it("somebody who said no to a cold mail and later asks for a quote is called; a new no after that asks", async () => {
     await run([NO], { minutesAgo: 3 * 1440 });
-    const id = await worked({ source: "web_form", sourceApp: "landing" }); // came in today
+    const id = await worked({ source: "web_form", sourceApp: "landing", createdAt: new Date() }); // came in today
     await run([NO], { minutesAgo: 3 * 1440 });
     expect(await prop.pendingProposal(1, id)).toBeNull();
     person += "b"; // the same old no in a campaign we never read
@@ -217,7 +217,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     const { startHeldReply } = await import("@/lib/leads/lifecycle-sweep");
     const id = await worked({ status: "new", nextDue: null, sourceApp: "explee", customFields: { explee: { intent: "question" } } });
     await prop.proposeLost({ tenantId: 1, leadId: id, reason: "no_need", by: "explee", signalId: "m1" });
-    expect(await startHeldReply(1, id, { userId, keepNo: true } as never)).toBeNull();
+    expect(await startHeldReply(1, id, { userId, keepNo: true })).toBeNull();
     expect(await prop.pendingProposal(1, id)).not.toBeNull();
   });
 

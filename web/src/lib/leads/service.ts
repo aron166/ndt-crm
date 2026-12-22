@@ -155,6 +155,9 @@ class Refused extends Error {}
 const NO_OFFER_OUT = "Nincs kiküldött ajánlat, amit elfogadhatna. Előbb küldd el az ajánlatot."; // PROPOSAL copy
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+/** The lead before its tasks, everywhere: the sync and the checks on Ma lock in this order too, or two of us wait for each other. */
+const lockLead = (tx: Tx, tenantId: number, leadId: number) =>
+  tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
 const UNREACHED_EVENTS = ["call_no_answer", "attempts_exhausted"];
 
 /**
@@ -327,6 +330,7 @@ export async function changeLeadStatus(
 
   const escalationUserId = plan.tasks.some((t) => t.escalate) ? await resolveDemoHost(ctx.tenantId, "aron") : null;
   const move = async (tx: Tx) => {
+    await lockLead(tx, ctx.tenantId, leadId);
     await opts.first?.(tx);
     await closeHeldVisit(tx, ctx.tenantId, leadId, transition.event, before.statusEnteredAt, now, opts.visitTaskId);
     // Moving the card is acting on the lead: its open callback task is done.
@@ -817,6 +821,7 @@ export async function logLeadCallOutcome(
   let txResult;
   try { txResult = await db.$transaction(async (tx) => {
     await stampActor(tx, whoIs(ctx));
+    await lockLead(tx, ctx.tenantId, leadId);
     const interaction = await tx.interaction.create({
       data: {
         tenantId: ctx.tenantId, leadId, companyId: lead.companyId, personId, userId: ctx.userId,

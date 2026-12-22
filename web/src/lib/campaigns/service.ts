@@ -901,7 +901,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   } else if (input.outcome === "reply_positive" && res.linked) {
     // The company's open lead may be a reply that waits for a check: now they answered well, so its first call starts.
     // Also when the member only moved to its call step: the daily list hides a company with an open lead, so the lead must ask.
-    await startHeldReply(tenantId, res.linked.id, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? undefined : undefined }, now)
+    await startHeldReply(tenantId, res.linked.id, { userId: ctx.userId, agentId: ctx.userId == null ? ctx.appSlug ?? undefined : undefined, keepNo: true }, now)
       .catch((err) => reportError("campaigns.recordOutcome.startHeldReply", err, { leadId: res.leadId }));
   }
   // Per-campaign automations (item 5): rules scoped to THIS campaign; outbound actions stay skipped unless Áron's switch is on.

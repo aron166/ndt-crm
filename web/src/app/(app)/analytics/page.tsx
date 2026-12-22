@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
-import { notHeldCall } from "@/lib/leads/reply-check";
+import { notHeldContact } from "@/lib/leads/reply-check";
 import Link from "next/link";
 import { AreaChart } from "@/components/viz/AreaChart";
 import { Sparkline } from "@/components/viz/Sparkline";
@@ -86,7 +86,7 @@ export default async function AnalyticsPage({
         tenantId: TENANT_ID,
         status: { in: ["created", "in_progress"] },
         parentTaskId: null,
-        AND: [notHeldCall(held)],
+        AND: [notHeldContact(held)],
       },
     }),
     db.deal.count({

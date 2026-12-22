@@ -4,7 +4,7 @@ import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { firstPhone } from "@/lib/phone";
 import { budapestMidnight } from "@/lib/reports/weekly";
 import { openChecks, type OpenCheck } from "@/lib/leads/do-not-call";
-import { notHeldCall, replyText } from "@/lib/leads/reply-check";
+import { notHeldContact, replyText } from "@/lib/leads/reply-check";
 import { fullName } from "@/lib/utils";
 import { getQueueTotal, toQueueRow, QUEUE_SELECT } from "../leads/queue/queue-data";
 import { askedText, buildToday, type TodayLead } from "./today";
@@ -29,7 +29,7 @@ const CALL_SELECT = {
 } satisfies Prisma.TaskSelect;
 type CallTask = Prisma.TaskGetPayload<{ select: typeof CALL_SELECT }>;
 
-/** Shown on Ma at once; the rest are on the lead list. */
+/** Shown on Ma at once; the rest behind a link there, whatever stage their lead is in. */
 const CHECK_LIMIT = 5;
 export interface ReplyCheck { id: number; name: string; personName: string | null; text: string | null; proposalId: number | null }
 
@@ -55,7 +55,7 @@ async function getReplyChecks(open: OpenCheck[]): Promise<ReplyCheck[]> {
 }
 
 /** Everything the Ma page shows for one user. Read only. */
-export async function getToday(userId: number | null, now: Date) {
+export async function getToday(userId: number | null, now: Date, allChecks = false) {
   const midnight = budapestMidnight(now);
   // 36 hours past midnight is always tomorrow, also on the 23 and 25 hour days.
   const tomorrow = budapestMidnight(new Date(midnight.getTime() + 36 * 3_600_000));
@@ -74,9 +74,9 @@ export async function getToday(userId: number | null, now: Date) {
   const taskWhere: Prisma.TaskWhereInput = {
     tenantId: TENANT_ID, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null, ...mine,
   };
-  const callWhere: Prisma.TaskWhereInput = { ...taskWhere, type: "call", AND: [notHeldCall(held)] };
+  const callWhere: Prisma.TaskWhereInput = { ...taskWhere, type: "call", AND: [notHeldContact(held)] };
   // NOT (type = 'call') would drop rows with no type at all.
-  const otherWhere: Prisma.TaskWhereInput = { AND: [taskWhere, { OR: [{ type: null }, { type: { not: "call" } }] }] };
+  const otherWhere: Prisma.TaskWhereInput = { AND: [taskWhere, notHeldContact(held), { OR: [{ type: null }, { type: { not: "call" } }] }] };
 
   // A parked (recall) lead is due on its recall date: its nextDue is only the day it was parked.
   type Range = { lt: Date; gte?: Date };
@@ -113,7 +113,7 @@ export async function getToday(userId: number | null, now: Date) {
   const calls = [...lateCalls, ...todayCalls];
   const built = buildToday({ leads, callbacks: calls.map(toCall) }, now);
   return {
-    ...built, checks: checks.slice(0, CHECK_LIMIT), moreChecks: Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked, taskTotal,
+    ...built, checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked, taskTotal,
     tasks: tasks.map((t) => ({
       id: t.id, title: t.title, type: t.type, due: t.dueDate!, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : null),
     })),

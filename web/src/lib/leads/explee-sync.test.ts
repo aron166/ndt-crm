@@ -6,6 +6,7 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn(), reopenOnHotReply: vi.fn() }));
+vi.mock("@/lib/leads/reply-check", async (orig) => ({ ...(await orig<object>()), findHeldReplies: vi.fn().mockResolvedValue([]) }));
 // Which lead is called has its own real-database table (reply-outcomes.integration).
 vi.mock("@/lib/leads/hot-reply", async (orig) => ({ ...(await orig<object>()), callOnHotReply: vi.fn(async (_t: number, open: { id: number }[]) => open[0]?.id ?? null) }));
 vi.mock("@/lib/leads/proposals", () => ({ mailCallId: (id: string) => `explee:${id}`, proposeLost: vi.fn().mockResolvedValue(true), withdrawAnswered: vi.fn().mockResolvedValue(undefined) }));
@@ -91,7 +92,7 @@ function fakeExplee(intent: string | null = "hot_lead", onHotList = intent === "
 
 /** The one lead in the fake database, found by its Explee key or by its address. */
 const stored = (by: "key" | "address", lead: object) => {
-  const row = { id: 9, companyId: 3, contact: { personId: 4, email: PROFILE.email, person: null }, customFields: {}, outcome: "open", convertedDealId: null, ...lead };
+  const row = { id: 9, companyId: 3, contact: { personId: 4, email: PROFILE.email, person: null }, customFields: {}, outcome: "open", convertedDealId: null, sourceApp: "explee", createdAt: new Date("2026-12-01"), closedAt: null, statusEnteredAt: null, ...lead };
   d.lead.findFirst.mockImplementation(async (q: { where: { id?: number } }) => (by === "key" || q.where.id != null ? row : null));
   d.lead.findMany.mockImplementation(async (q: { where: { outcome?: string } }) => (q.where.outcome == null || q.where.outcome === row.outcome ? [row] : []));
 };

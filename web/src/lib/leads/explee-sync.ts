@@ -5,7 +5,7 @@ import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { splitAddresses } from "@/lib/suppression/match";
-import { REPLY_LEAD, addressesOf, callOnHotReply, closedLeadsWithAddress, isOpen, openLeadsWithAddress } from "./hot-reply";
+import { type ReplyLead, REPLY_LEAD, addressesOf, callOnHotReply, closedLeadsWithAddress, isOpen, openLeadsWithAddress } from "./hot-reply";
 import { startLeadLifecycle } from "./lifecycle-sweep";
 import { HOT_INTENT, NEGATIVE_INTENTS, findHeldReplies, isHot, ownText, readExplee } from "./reply-check";
 import { asActor } from "./actor-stamp";
@@ -105,7 +105,7 @@ async function rememberOnLead(tenantId: number, id: number, state: object): Prom
 
 /**
  * Their newest hot reply and newest no in one thread, with when they wrote it (ms, 0 = none). Explee's latest intent speaks
- * for the newest reply. A no without a date counts as written now, unless they are hot today: better one call too few.
+ * for the newest reply. Without a date a no is the newest word and a yes the oldest: better one call too few.
  */
 function clearWords(messages: ExpleeMessage[], latest: string | null) {
   const replies = messages.filter((m) => m.type === "reply" && !m.erased);
@@ -115,9 +115,8 @@ function clearWords(messages: ExpleeMessage[], latest: string | null) {
       .reduce<ExpleeMessage | null>((a, b) => (a && at(a) > at(b) ? a : b), null);
     return { m, at: m ? at(m) : match(latest ?? "") ? Date.now() : 0 }; // its mail is not in the thread: they said it all the same
   };
-  const yes = latest === HOT_INTENT;
-  const hot = newest((i) => i === HOT_INTENT, yes ? Date.now() : 0);
-  const no = newest((i) => NEGATIVE_INTENTS.has(i), yes ? 1 : Date.now());
+  const hot = newest((i) => i === HOT_INTENT, 1);
+  const no = newest((i) => NEGATIVE_INTENTS.has(i), Date.now());
   return { hot: hot.m, hotAt: hot.at, no: no.m, noAt: no.at };
 }
 
@@ -245,8 +244,11 @@ export async function syncExplee(
       // neither does the hot list by itself after a no: it keeps its old entries.
       const before = readExplee(lead?.customFields);
       const news = (m: ExpleeMessage | null, other: boolean) => (m?.id ? !saved.has(mailCallId(m.id)) : other);
-      // Hot now and not at the last run is news too: Explee may mark a mail we already have.
-      const hotNews = (words.hot != null && news(words.hot, false)) || (!isHot(before) && !before.elsewhere && (words.hotAt > 0 || !before.saidNo));
+      // Explee may mark a mail we already have as hot later. That is news only to a lead nobody has looked at: any other one was
+      // worked on or closed with that mail in front of them.
+      const waits = words.hot != null && lead != null && (await findHeldReplies(db, tenantId, lead.id)).length > 0;
+      const hotNews = (words.hot != null && news(words.hot, false))
+        || (!isHot(before) && !before.elsewhere && (words.hot != null ? waits : words.hotAt > 0 || !before.saidNo));
       const hotAt = Math.max(words.hotAt, before.hotAt ?? 0);
       const noAt = Math.max(words.noAt, before.noAt ?? 0);
       const saidNo = noAt > 0 ? hotAt <= noAt : before.saidNo && !(words.hotAt > 0 && hotNews);
@@ -260,12 +262,16 @@ export async function syncExplee(
 
       // Everything that acts comes before the mails are saved: a run that fails here sees the same news again.
       if (saidNo && words.noAt > 0) {
-        // A no is asked about once. An old one, read again, must not undo what a person decided since; one Explee marked late is news.
+        // A no is asked about once. An old one, read again, must not undo what a person decided since; one Explee marked late is
+        // news to the lead that mail is on. And a lead that came in by another door after the no is their newer word.
         const fresh = news(words.no, !before.saidNo);
+        const late = !before.saidNo && words.no?.id != null && saved.get(mailCallId(words.no.id)) === leadId;
+        const cameLater = (l: ReplyLead | null | undefined) => l != null && l.sourceApp !== EXPLEE_APP && l.createdAt.getTime() > words.noAt;
         const asks = isNew ? [{ id: leadId, own: true }] : targets.map((l) => ({ id: l.id, own: l.id === leadId }));
         for (const l of asks) {
-          const was = l.own ? before : readExplee(others.find((o) => o.id === l.id)?.customFields);
-          if (!(fresh || (l.own && !before.saidNo)) || (was.hotAt ?? 0) > words.noAt) continue;
+          const row = l.own ? lead : others.find((o) => o.id === l.id);
+          const was = readExplee(row?.customFields);
+          if (!(fresh || (l.own && late)) || cameLater(row) || (was.hotAt ?? 0) > words.noAt) continue;
           await proposeLost({
             tenantId, leadId: l.id, reason: "no_need", by: EXPLEE_APP, signalId: words.no?.id ? String(words.no.id) : `${key}~${intent}`,
             note: words.no?.body_text ? ownText(words.no.body_text) || words.no.body_text : null,
