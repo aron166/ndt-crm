@@ -4,7 +4,7 @@
 // can only dry-run). A batch nobody has touched can be undone, after its own dry run.
 // Hungarian copy is PROPOSAL until Áron approves it.
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import k from "@/components/astryx/page.module.css";
 import { uiBatchId } from "@/lib/campaigns/labels";
@@ -34,15 +34,18 @@ export interface BatchRow { batch: string; members: number; touched: number; cre
 
 /** Above Next's 1 MB server-action body limit the action would fail; refuse it in the browser. */
 const MAX_FILE_BYTES = 900_000;
+const neverChanges = () => () => {};
 
 export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug: string; status: string; canOperate: boolean; closed: boolean; batches: BatchRow[] }) {
   const live = status === "running" || status === "paused";
   const router = useRouter();
   const [fileText, setFileText] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
-  // Filled on mount: a random id in the initializer would differ between server and browser (hydration).
-  const [batch, setBatch] = useState("");
-  useEffect(() => setBatch(uiBatchId(new Date())), []);
+  // The generated id shows only in the browser: a random id in the server HTML would not match (hydration).
+  const inBrowser = useSyncExternalStore(neverChanges, () => true, () => false);
+  const [firstBatch] = useState(() => uiBatchId(new Date()));
+  const [typedBatch, setBatch] = useState<string | null>(null);
+  const batch = typedBatch ?? (inBrowser ? firstBatch : "");
   const [dry, setDry] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);

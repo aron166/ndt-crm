@@ -27,6 +27,7 @@ interface Lead {
   outcome: string;
   source: string | null;
   sourceApp: string | null;
+  channel: string | null;
   subject: string | null;
   serviceInterest: string | null;
   message: string | null;
@@ -161,6 +162,9 @@ function LeadCard({
         >
           {lead.tierFlag === "overdue" ? "Hívás késésben" : "Hívás 1 órán belül"}
         </div>
+      )}
+      {lead.channel === "manual" && lead.source && (
+        <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginBottom: 3 }}>Forrás: {lead.source}</div>
       )}
       {lead.firstContactMin != null && (
         <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginBottom: 3 }}>

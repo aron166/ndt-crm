@@ -46,13 +46,13 @@ export default async function CampaignsHubPage({ searchParams }: { searchParams:
         active="campaigns"
         title="Kampányok"
         help="Marketing és értékesítés egy helyen. Indítani csak Áron tud."
-        actions={<>{type === "outreach" && <Link href="/outreach" className={k.btn}>Outreach piszkozatok</Link>}<Link href="/campaigns/new" className={`${k.btn} ${k.btnPrimary}`}>Új kampány</Link></>}
+        actions={<><Link href="/campaigns/new" className={`${k.btn} ${k.btnPrimary}`}>Új kampány</Link></>}
         filters={<Seg label="Típus" current={type} items={TABS.map((t) => ({ key: t.key, label: typeTabLabel(t.key, t.label, count(t.key)), href: t.key === "all" ? "/campaigns" : `/campaigns?type=${t.key}` }))} />}
       />
       <div className={s.strip} aria-label="Összesítő">
         <span className={s.stripItem}><b>{summary.running}</b> fut</span>
         <span className={s.stripItem}><b>{summary.awaiting}</b> jóváhagyásra vár</span>
-        <Link href="/calls" className={s.stripItem}><b>{summary.callsToday}</b> hívás ma</Link>
+        <span className={s.stripItem}><b>{summary.callsToday}</b> hívás ma</span>
         <span className={s.stripItem}><b>{summary.leadsThisWeek}</b> lead lett ezen a héten</span>
         <Link href="/marketing" className={s.stripItem}><b>{summary.assetsInReview}</b> anyag vár jóváhagyásra</Link>
       </div>

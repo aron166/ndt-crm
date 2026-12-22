@@ -121,3 +121,6 @@ export const leadIntakeSchema = z
   });
 
 export type LeadIntake = z.infer<typeof leadIntakeSchema>;
+
+/** Sources a user can pick when entering a lead by hand (stored as lead.source, shown raw). PROPOSAL copy. */
+export const MANUAL_LEAD_SOURCES = ["telefon", "e-mail", "személyes", "egyéb"] as const;

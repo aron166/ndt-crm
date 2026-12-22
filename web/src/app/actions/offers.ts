@@ -9,7 +9,7 @@ import { acceptLeadOffer, createLeadOffer, sendLeadOffer } from "@/lib/offers/se
 import { createOrderDocument } from "@/lib/documents/service";
 import { reportError } from "@/lib/report-error";
 
-// Lead offers (raw60): create (moves to offer_sent, sends nothing), the MANUAL
+// Lead offers (raw60): create (a draft, moves no stage, sends nothing), the MANUAL
 // send button, and the manual "Ajánlat elfogadva". Every export is gated.
 
 const TENANT_ID = 1;

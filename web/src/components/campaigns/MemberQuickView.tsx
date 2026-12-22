@@ -144,7 +144,7 @@ export function MemberQuickView({ slug, memberId, onClose }: { slug: string; mem
   return (
     <dialog ref={ref} className={s.sheet} aria-labelledby="qv-title" aria-describedby={v ? "qv-sub" : undefined} onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) ref.current?.close(); }}>
-      {/* Fills the sheet, so only a click on the backdrop has the dialog itself as its target (Vanda #195-7). */}
+      {/* Fills the sheet, so only a click on the backdrop has the dialog itself as its target (Vanda PR 195, note 7). */}
       <div className={s.sheetInner}>
       <div className={s.sheetHead}>
         <div>

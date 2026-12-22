@@ -11,8 +11,8 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import {
-  Inbox, Headset, ClipboardList, LayoutDashboard, Building2, Users, KanbanSquare, FileText, Receipt, Mail,
-  Megaphone, Settings, MoreHorizontal, Zap, BarChart3, CalendarDays, ScrollText, Sparkles, Wallet, Upload,
+  Inbox, ClipboardList, LayoutDashboard, Building2, Users, KanbanSquare, FileText, Receipt,
+  Megaphone, Settings, MoreHorizontal, BarChart3, CalendarDays, ScrollText, Wallet, Upload,
   Search, Plus, LogOut,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -22,11 +22,9 @@ type Counts = { overdueTasks: number; overdueLeads: number; marketingReview: num
 // Grouped by the work of the day (direction A), not by database table. Every
 // route the old sidebar had is still here; the admin screens sit under Továbbiak.
 const MORE = [
-  { href: "/automations", label: "Automatizálás", icon: Zap },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/reports/weekly", label: "Heti riport", icon: CalendarDays },
   { href: "/patchnotes", label: "Patchnotes", icon: ScrollText },
-  { href: "/enrichment", label: "Enrichment", icon: Sparkles },
   { href: "/rate-card", label: "Díjszabás", icon: Wallet },
   { href: "/import", label: "Importálás", icon: Upload },
 ];
@@ -85,7 +83,6 @@ export function CrmSideNav({
           label="Leadek" href="/leads" icon={Inbox} isSelected={on("/leads")}
           endContent={counts.overdueLeads > 0 ? <Badge variant="error" label={`${counts.overdueLeads} késik`} /> : undefined}
         />
-        <SideNavItem label="Hívás mód" href="/calls" icon={Headset} isSelected={on("/calls")} />
         <SideNavItem
           label="Feladatok" href="/tasks" icon={ClipboardList} isSelected={on("/tasks")}
           endContent={counts.overdueTasks > 0 ? <Badge variant="warning" label={`${counts.overdueTasks} lejárt`} /> : undefined}
@@ -98,7 +95,6 @@ export function CrmSideNav({
         <SideNavItem label="Pipeline" href="/deals" icon={KanbanSquare} isSelected={on("/deals")} />
         <SideNavItem label="Árajánlatok" href="/quotes" icon={FileText} isSelected={on("/quotes")} />
         <SideNavItem label="Számlák" href="/invoices" icon={Receipt} isSelected={on("/invoices")} />
-        <SideNavItem label="Outreach" href="/outreach" icon={Mail} isSelected={on("/outreach")} />
       </SideNavSection>
       <SideNavSection title="Rendszer">
         <SideNavItem

@@ -11,10 +11,14 @@ import {
   View,
   StyleSheet,
   Font,
+  Image,
   renderToBuffer,
 } from "@react-pdf/renderer";
 import type { QuoteDTO } from "@/app/actions/quotes";
+import type { OfferConfig } from "@/lib/offers/offer";
 import { costCodeLabel } from "@/lib/tasks/costing";
+import { quoteDocModel } from "./document";
+import { BETONRADAR_LOGO_JPG } from "./logo";
 
 // Pinned version (not @latest) so font metrics/glyph coverage can't shift under
 // us and a CDN-side change can't break PDF rendering at runtime.
@@ -37,8 +41,9 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24 },
   title: { fontSize: 22, fontWeight: 700, color: "#111827" },
   quoteNo: { fontSize: 11, color: "#6b7280", marginTop: 2 },
-  issuer: { textAlign: "right", maxWidth: 240 },
-  issuerName: { fontSize: 12, fontWeight: 700 },
+  issuer: { flexDirection: "row", alignItems: "center", gap: 8 },
+  logo: { width: 40, height: 40 },
+  issuerName: { fontSize: 16, fontWeight: 700, color: "#0e1a2b" },
   partiesRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 18 },
   partyBlock: { maxWidth: 240 },
   label: { fontSize: 7.5, color: "#9ca3af", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 3 },
@@ -62,8 +67,11 @@ const styles = StyleSheet.create({
   footer: { position: "absolute", bottom: 24, left: 44, right: 44, textAlign: "center", fontSize: 7.5, color: "#9ca3af", borderTopWidth: 1, borderColor: "#f3f4f6", paddingTop: 6 },
 });
 
-function QuoteDocument({ quote, issuerName }: { quote: QuoteDTO; issuerName: string }) {
+type Issuer = OfferConfig["issuer"];
+
+function QuoteDocument({ quote, issuer }: { quote: QuoteDTO; issuer: Issuer }) {
   const c = quote.currency;
+  const m = quoteDocModel(quote, issuer);
   return (
     <Document title={`${quote.quoteNumber}: ${quote.title}`}>
       <Page size="A4" style={styles.page}>
@@ -73,14 +81,18 @@ function QuoteDocument({ quote, issuerName }: { quote: QuoteDTO; issuerName: str
             <Text style={styles.quoteNo}>{quote.quoteNumber}</Text>
           </View>
           <View style={styles.issuer}>
-            <Text style={styles.issuerName}>{issuerName}</Text>
+            {/* shortcut: the mark is always BetonRadar's; a per-tenant logo needs a settings upload. */}
+            {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt */}
+            <Image style={styles.logo} src={BETONRADAR_LOGO_JPG} />
+            <Text style={styles.issuerName}>{m.issuerName}</Text>
           </View>
         </View>
 
         <View style={styles.partiesRow}>
           <View style={styles.partyBlock}>
             <Text style={styles.label}>Ajánlattevő</Text>
-            <Text style={styles.strong}>{issuerName}</Text>
+            <Text style={styles.strong}>{m.issuerName}</Text>
+            {m.issuerLines.map((l, i) => <Text key={i}>{l}</Text>)}
           </View>
           <View style={styles.partyBlock}>
             <Text style={styles.label}>Ajánlat címzettje</Text>
@@ -113,12 +125,12 @@ function QuoteDocument({ quote, issuerName }: { quote: QuoteDTO; issuerName: str
             <Text style={[styles.cNum, styles.thText]}>Egységár</Text>
             <Text style={[styles.cAmt, styles.thText]}>Összeg</Text>
           </View>
-          {quote.items.map((it, i) => (
+          {m.rows.map((it, i) => (
             <View style={styles.tr} key={i} wrap={false}>
-              <Text style={styles.cCode}>{it.costCode ?? ""}</Text>
+              <Text style={styles.cCode}>{it.code}</Text>
               <Text style={styles.cDesc}>{it.description}</Text>
               <Text style={styles.cNum}>{fmtQty(it.quantity)}</Text>
-              <Text style={styles.cUnit}>{it.unit ?? ""}</Text>
+              <Text style={styles.cUnit}>{it.unit}</Text>
               <Text style={styles.cNum}>{it.unitRate != null ? HUF.format(it.unitRate) : ""}</Text>
               <Text style={styles.cAmt}>{fmtMoney(it.amount, c)}</Text>
             </View>
@@ -126,17 +138,29 @@ function QuoteDocument({ quote, issuerName }: { quote: QuoteDTO; issuerName: str
         </View>
 
         <View style={styles.totals}>
+          {m.discountRow ? (
+            <>
+              <View style={styles.totalRow}>
+                <Text>Részösszeg</Text>
+                <Text>{fmtMoney(m.subtotal, c)}</Text>
+              </View>
+              <View style={styles.totalRow}>
+                <Text>{m.discountRow.label}</Text>
+                <Text>{fmtMoney(m.discountRow.amount, c)}</Text>
+              </View>
+            </>
+          ) : null}
           <View style={styles.totalRow}>
             <Text>Nettó összesen</Text>
-            <Text>{fmtMoney(quote.netAmount, c)}</Text>
+            <Text>{fmtMoney(m.net, c)}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text>ÁFA ({HUF.format(quote.vatRate)}%)</Text>
-            <Text>{fmtMoney(quote.vatAmount, c)}</Text>
+            <Text>ÁFA ({HUF.format(m.vatRate)}%)</Text>
+            <Text>{fmtMoney(m.vat, c)}</Text>
           </View>
           <View style={styles.grossRow}>
             <Text style={styles.grossText}>Bruttó összesen</Text>
-            <Text style={styles.grossText}>{fmtMoney(quote.grossAmount, c)}</Text>
+            <Text style={styles.grossText}>{fmtMoney(m.gross, c)}</Text>
           </View>
         </View>
 
@@ -148,16 +172,16 @@ function QuoteDocument({ quote, issuerName }: { quote: QuoteDTO; issuerName: str
         ) : null}
 
         <Text style={styles.footer} fixed>
-          {issuerName} · {quote.quoteNumber} · Az árajánlat tájékoztató jellegű; az elfogadás nem minősül megrendelésnek.
+          {m.footer}
         </Text>
       </Page>
     </Document>
   );
 }
 
-/** Render a quote to a PDF buffer. `issuerName` is the seller (tenant) name. */
-export async function renderQuotePdf(quote: QuoteDTO, issuerName: string): Promise<Buffer> {
-  return renderToBuffer(<QuoteDocument quote={quote} issuerName={issuerName} />);
+/** Render a quote to a PDF buffer. `issuer` = tenants.settings.offers.issuer over the BetonRadar defaults. */
+export async function renderQuotePdf(quote: QuoteDTO, issuer: Issuer): Promise<Buffer> {
+  return renderToBuffer(<QuoteDocument quote={quote} issuer={issuer} />);
 }
 
 // Re-exported so callers needn't import from costing just for the label.

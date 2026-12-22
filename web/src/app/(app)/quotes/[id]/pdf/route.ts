@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { getQuote } from "@/app/actions/quotes";
 import { renderQuotePdf } from "@/lib/quotes/pdf";
+import { offerConfigFromSettings } from "@/lib/offers/offer";
 import { reportError } from "@/lib/report-error";
 
 const TENANT_ID = 1;
@@ -21,11 +22,11 @@ export async function GET(
 
   const tenant = await db.tenant.findUnique({
     where: { id: TENANT_ID },
-    select: { name: true },
+    select: { settings: true },
   });
 
   try {
-    const pdf = await renderQuotePdf(quote, tenant?.name ?? "");
+    const pdf = await renderQuotePdf(quote, offerConfigFromSettings(tenant?.settings).issuer);
     return new Response(new Uint8Array(pdf), {
       status: 200,
       headers: {

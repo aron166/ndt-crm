@@ -6,6 +6,8 @@ import { sendResendTest } from "@/app/actions/email";
 import { createAppApiKey, revokeAppApiKey, updateAppApiKeyScopes, type AppKeyRow, type AppKeyAuditLine } from "@/app/actions/app-keys";
 import { SCOPE_INFO, SCOPE_ORDER, CORVID_PRESET } from "@/lib/app-key-scopes";
 import type { AppKeyScope } from "@/lib/app-key-auth";
+import { disconnectMyCalendar } from "@/app/actions/callbacks";
+import { testExpleeConnection, runExpleeSync } from "@/app/actions/explee";
 import { CheckCircle, Circle, ExternalLink, Zap, KeyRound, Copy, Check, Trash2, Plus, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { formatRelativeTime } from "@/lib/utils";
@@ -22,6 +24,8 @@ interface Integration {
   docsUrl?: string;
   available: boolean;
   testable?: boolean;
+  /** Shows the "Explee szinkron" button (admin-only on the server). */
+  syncable?: boolean;
 }
 
 const INTEGRATIONS: Integration[] = [
@@ -37,10 +41,14 @@ const INTEGRATIONS: Integration[] = [
   {
     slug: "google_calendar",
     name: "Google Calendar",
-    description: "Feladatok és deal határidők szinkronizálása Naptárba.",
+    description: "Az ütemezett hívások eseményként bekerülnek a felelős Google Naptárába, emlékeztetővel. Ha a felelős még nem kapcsolta össze a naptárát, annak a naptárába kerül, aki a hívást beütemezte.",
     category: "Naptár",
-    available: false,
-    fields: [],
+    available: true,
+    docsUrl: "https://console.cloud.google.com/apis/credentials",
+    fields: [
+      { key: "clientId", label: "Client ID", placeholder: "...apps.googleusercontent.com" },
+      { key: "clientSecret", label: "Client secret", placeholder: "GOCSPX-...", type: "password" },
+    ],
   },
   {
     slug: "resend",
@@ -54,6 +62,19 @@ const INTEGRATIONS: Integration[] = [
       { key: "apiKey", label: "API kulcs", placeholder: "re_...", type: "password" },
       { key: "fromEmail", label: "Feladó email", placeholder: "peter.z.nagy@controllabor.hu" },
       { key: "fromName", label: "Feladó név", placeholder: "Nagy Péter" },
+    ],
+  },
+  {
+    slug: "explee",
+    name: "Explee",
+    description: "A hidegmegkeresések válaszai: aki válaszolt, leadként kerül a CRM-be a teljes levélváltással, felelőse Péter. Az Explee-be semmit nem ír, csak olvas.",
+    category: "Lead források",
+    available: true,
+    testable: true,
+    syncable: true,
+    docsUrl: "https://api.explee.com/public/api/llms.txt",
+    fields: [
+      { key: "apiKey", label: "API kulcs", placeholder: "Explee API kulcs", type: "password" },
     ],
   },
   {
@@ -82,20 +103,84 @@ const INTEGRATIONS: Integration[] = [
   },
 ];
 
+export interface CalendarSetup { redirectUri: string; scope: string; userConnected: boolean; result: string | null }
+
 interface SettingsClientProps {
   tenant: { id: number; name: string; slug: string } | null;
   connectedIntegrations: string[];
   appKeys: AppKeyRow[];
   canManageKeys: boolean;
   keyAudit: AppKeyAuditLine[];
+  calendar: CalendarSetup;
+}
+
+// PROPOSAL copy (guide and messages)
+const GCAL_RESULT: Record<string, { ok: boolean; text: string }> = {
+  ok: { ok: true, text: "A naptárad össze van kapcsolva." },
+  bad_state: { ok: false, text: "Az összekapcsolás lejárt vagy érvénytelen volt, próbáld újra." },
+  denied: { ok: false, text: "A Google nem adott hozzáférést." },
+  missing_scope: { ok: false, text: "A Google-nál a naptár-hozzáférést is engedélyezni kell, próbáld újra." },
+  not_configured: { ok: false, text: "Előbb mentsd el a Client ID-t és a Client secretet." },
+};
+
+function CopyLine({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className={s.intro}>
+      <code className={s.code}>{value}</code>
+      <button type="button" className={`${k.btn} ${k.btnIcon}`} aria-label="Másolás"
+        onClick={() => { navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+        {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+      </button>
+    </span>
+  );
+}
+
+function CalendarSection({ calendar, connected }: { calendar: CalendarSetup; connected: boolean }) {
+  const [isPending, startTransition] = useTransition();
+  const result = calendar.result ? GCAL_RESULT[calendar.result] ?? { ok: false, text: "Az összekapcsolás nem sikerült." } : null;
+  return (
+    <div className={s.expand}>
+      {result && (
+        <p role="status" aria-live="polite" className={`${s.msg} ${result.ok ? s.ok : s.bad}`}>
+          {result.ok ? <Check size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />} {result.text}
+        </p>
+      )}
+      {connected && (
+        <div className={s.footer}>
+          {calendar.userConnected ? (
+            <button className={k.btn} disabled={isPending} onClick={() => startTransition(async () => { await disconnectMyCalendar(); })}>
+              Saját naptár leválasztása
+            </button>
+          ) : (
+            <a className={`${k.btn} ${k.btnPrimary}`} href="/api/google-calendar/connect">Naptár összekapcsolása</a>
+          )}
+        </div>
+      )}
+      <details open={!connected}>
+        <summary className={s.label}>Beállítási útmutató (egyszer kell, a Google Cloudban)</summary>
+        <ol className={k.muted}>
+          <li>Nyisd meg a Google Cloud Console-t, és hozz létre egy projektet (vagy válassz egy meglévőt).</li>
+          <li>APIs &amp; Services, Library: keresd meg a Google Calendar API-t, és kapcsold be (Enable).</li>
+          <li>OAuth consent screen: típusa External (Workspace-fióknál Internal is lehet), add meg az alkalmazás nevét és a támogatási e-mail-címet. A Scopes részhez vedd fel ezt: <CopyLine value={calendar.scope} /> Amíg az alkalmazás tesztüzemben van, a Test users közé vedd fel a naptárat használó fiókokat.</li>
+          <li>Credentials, Create credentials, OAuth client ID: az alkalmazás típusa Web application.</li>
+          <li>Az Authorized redirect URIs mezőbe pontosan ezt a címet másold be: <CopyLine value={calendar.redirectUri} /></li>
+          <li>A kapott Client ID-t és Client secretet a Csatlakozás gombbal mentsd el itt.</li>
+          <li>Ezután mindenki a saját fiókjával kattintson a Naptár összekapcsolása gombra.</li>
+        </ol>
+      </details>
+    </div>
+  );
 }
 
 function IntegrationCard({
   integration,
   connected,
+  calendar,
 }: {
   integration: Integration;
   connected: boolean;
+  calendar?: CalendarSetup;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -105,10 +190,23 @@ function IntegrationCard({
   function handleTest() {
     setTestMsg(null);
     startTransition(async () => {
+      if (integration.slug === "explee") {
+        const res = await testExpleeConnection().catch(() => ({ error: "A teszt nem sikerült.", text: undefined }));
+        setTestMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: res.text ?? "" });
+        return;
+      }
       const res = await sendResendTest().catch(() => ({ error: "Nem sikerült elküldeni a teszt emailt." }));
       setTestMsg(res && "error" in res && res.error
         ? { ok: false, text: res.error }
         : { ok: true, text: "Teszt email elküldve a feladó címre: nézd meg a postafiókod." });
+    });
+  }
+
+  function handleSync() {
+    setTestMsg(null);
+    startTransition(async () => {
+      const res = await runExpleeSync().catch(() => ({ error: "A szinkron nem sikerült.", text: undefined }));
+      setTestMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: res.text ?? "" });
     });
   }
 
@@ -166,7 +264,12 @@ function IntegrationCard({
               <>
                 {integration.testable && (
                   <button onClick={handleTest} disabled={isPending} className={k.btn}>
-                    {isPending ? "Küldés..." : "Teszt küldése"}
+                    {isPending ? "Folyamatban..." : integration.slug === "explee" ? "Teszt" : "Teszt küldése"}
+                  </button>
+                )}
+                {integration.syncable && (
+                  <button onClick={handleSync} disabled={isPending} className={k.btn}>
+                    Explee szinkron
                   </button>
                 )}
                 <button onClick={handleDisconnect} disabled={isPending} className={k.btn}>
@@ -187,6 +290,8 @@ function IntegrationCard({
           {testMsg.ok ? <Check size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />} {testMsg.text}
         </p>
       )}
+
+      {calendar && <CalendarSection calendar={calendar} connected={connected} />}
 
       {expanded && integration.fields.length > 0 && (
         <div className={s.expand}>
@@ -433,7 +538,7 @@ function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyR
   );
 }
 
-export function SettingsClient({ tenant, connectedIntegrations, appKeys, canManageKeys, keyAudit }: SettingsClientProps) {
+export function SettingsClient({ tenant, connectedIntegrations, appKeys, canManageKeys, keyAudit, calendar }: SettingsClientProps) {
   const [tab, setTab] = useState<"general" | "integrations" | "apikeys">("general");
 
   const categories = Array.from(new Set(INTEGRATIONS.map((i) => i.category)));
@@ -463,7 +568,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
       <PageHeader
         title="Beállítások"
         views={tabs}
-        actions={<><Link href="/settings/profile" className={k.btn}>Feladó profil</Link><Link href="/settings/suppressions" className={k.btn}>Tiltólista</Link></>}
+        actions={<><Link href="/settings/profile" className={k.btn}>Feladó profil</Link><Link href="/settings/issuer" className={k.btn}>Ajánlattevő adatai</Link><Link href="/settings/suppressions" className={k.btn}>Tiltólista</Link></>}
       />
 
       {tab === "general" && (
@@ -504,6 +609,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
                     key={integration.slug}
                     integration={integration}
                     connected={connectedIntegrations.includes(integration.slug)}
+                    calendar={integration.slug === "google_calendar" ? calendar : undefined}
                   />
                 ))}
               </div>

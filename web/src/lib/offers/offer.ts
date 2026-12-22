@@ -59,12 +59,13 @@ export const DEMO_CREDIT_RULE_TEXT =
 /**
  * Defaults when a tenant has no `offers` settings. The issuer's legal facts are
  * NEVER defaulted in code: they live in tenants.settings.offers (seeded for
- * tenant 1 from COMPANY.md), so a missing value shows as a placeholder.
+ * tenant 1 from COMPANY.md, editable at /settings/issuer), so a missing value shows
+ * as a placeholder. Only the public brand, site and inbox default (Áron 2026-12-14).
  */
 export const DEFAULT_OFFER_CONFIG: OfferConfig = {
   issuer: {
-    legalName: null, brand: null, website: null,
-    address: null, taxNumber: null, companyRegNo: null, email: null, phone: null, bankAccount: null,
+    legalName: null, brand: "BetonRadar", website: "betonradar.hu",
+    address: null, taxNumber: null, companyRegNo: null, email: "info@betonradar.hu", phone: null, bankAccount: null,
   },
   vatRate: 27,
   validityDays: 30,
@@ -91,7 +92,7 @@ export function offerConfigFromSettings(settings: unknown): OfferConfig {
       brand: str(iss.brand) ?? d.issuer.brand,
       website: str(iss.website) ?? d.issuer.website,
       address: str(iss.address), taxNumber: str(iss.taxNumber), companyRegNo: str(iss.companyRegNo),
-      email: str(iss.email), phone: str(iss.phone), bankAccount: str(iss.bankAccount),
+      email: str(iss.email) ?? d.issuer.email, phone: str(iss.phone), bankAccount: str(iss.bankAccount),
     },
     vatRate: pick(num((raw as Record<string, unknown>).vatRate), d.vatRate),
     validityDays: pick(num((raw as Record<string, unknown>).validityDays), d.validityDays),

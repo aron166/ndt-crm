@@ -4,7 +4,8 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
-import { quoteTotals, lineAmount } from "@/lib/quotes/calc";
+import { quoteTotals, lineAmount, netTotal, discountError, templateQuoteEditError, type QuoteDiscount } from "@/lib/quotes/calc";
+import { readQuoteMeta } from "@/lib/quotes/document";
 import { nextQuoteNumber } from "@/lib/quotes/number";
 import { QUOTE_STATUSES, type QuoteStatus } from "@/lib/quotes/status";
 import { requireCrmUser } from "@/lib/actor";
@@ -22,6 +23,8 @@ export interface QuoteLineDTO {
   unit: string | null;
   unitRate: number | null;
   amount: number;
+  /** false = unchecked: kept on the quote, not printed, not counted (quotes.meta.excluded). */
+  included: boolean;
 }
 
 export interface QuoteDTO {
@@ -46,6 +49,8 @@ export interface QuoteDTO {
   acceptedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /** quotes.meta.discount; null = none. */
+  discount: QuoteDiscount | null;
   items: QuoteLineDTO[];
 }
 
@@ -71,12 +76,14 @@ export interface QuoteInput {
   vatRate: number;
   validUntil?: string | null; // ISO date (yyyy-mm-dd) or null
   notes?: string | null;
+  discount?: QuoteDiscount | null;
   lines: Array<{
     costCode: string | null;
     description: string;
     quantity: number | null;
     unit: string | null;
     unitRate: number | null;
+    included?: boolean;
   }>;
 }
 
@@ -100,14 +107,27 @@ function prepareLines(lines: QuoteInput["lines"]) {
       unit: l.unit?.trim() || null,
       unitRate: l.unitRate ?? null,
       amount: lineAmount(l),
+      included: l.included !== false,
     }));
+}
+
+// Lines as DB rows (no `included` column) + the meta keys for discount and unchecked positions.
+// Other meta keys (offer template facts from lib/offers) are kept.
+function splitLines(lines: ReturnType<typeof prepareLines>, discount: QuoteDiscount | null | undefined, prevMeta: unknown) {
+  const rows = lines.map(({ included: _included, ...row }) => row);
+  const excluded = lines.filter((l) => !l.included).map((l) => l.position);
+  const prev = prevMeta && typeof prevMeta === "object" ? (prevMeta as Record<string, unknown>) : {};
+  const meta = { ...prev, discount: discount ?? null, excluded } as Prisma.InputJsonObject;
+  return { rows, meta };
 }
 
 function validateInput(input: QuoteInput): string | null {
   if (!input.companyId) return "Cég kötelező";
   if (!input.title?.trim()) return "Cím kötelező";
   if (!Number.isFinite(input.vatRate) || input.vatRate < 0) return "Érvénytelen ÁFA-kulcs";
-  return null;
+  const d = input.discount;
+  if (d && ((d.type !== "percent" && d.type !== "amount") || (d.label != null && typeof d.label !== "string"))) return "Érvénytelen kedvezmény";
+  return discountError(d, netTotal(prepareLines(input.lines ?? [])));
 }
 
 const quoteInclude = {
@@ -121,10 +141,11 @@ function toDTO(q: {
   personId: number | null; person: { firstName: string; lastName: string } | null;
   leadId: number | null; dealId: number | null; quoteNumber: string; title: string;
   status: string; currency: string; vatRate: unknown; netAmount: unknown;
-  vatAmount: unknown; grossAmount: unknown; validUntil: Date | null; notes: string | null;
+  vatAmount: unknown; grossAmount: unknown; validUntil: Date | null; notes: string | null; meta: unknown;
   sentAt: Date | null; acceptedAt: Date | null; createdAt: Date; updatedAt: Date;
   items: Array<{ costCode: string | null; description: string; quantity: unknown; unit: string | null; unitRate: unknown; amount: unknown }>;
 }): QuoteDTO {
+  const qm = readQuoteMeta(q.meta);
   return {
     id: q.id,
     companyId: q.companyId,
@@ -147,13 +168,15 @@ function toDTO(q: {
     acceptedAt: q.acceptedAt,
     createdAt: q.createdAt,
     updatedAt: q.updatedAt,
-    items: q.items.map((i) => ({
+    discount: qm.discount,
+    items: q.items.map((i, idx) => ({
       costCode: i.costCode,
       description: i.description,
       quantity: i.quantity != null ? num(i.quantity) : null,
       unit: i.unit,
       unitRate: i.unitRate != null ? num(i.unitRate) : null,
       amount: num(i.amount),
+      included: !qm.excluded.includes(idx),
     })),
   };
 }
@@ -217,7 +240,8 @@ export async function createQuote(
 
   const year = new Date().getFullYear();
   const lines = prepareLines(input.lines);
-  const totals = quoteTotals(lines, input.vatRate);
+  const totals = quoteTotals(lines, input.vatRate, input.discount);
+  const { rows, meta } = splitLines(lines, input.discount, null);
 
   // Number is computed as max-for-year + 1, guarded by a unique (tenant, number)
   // index. Two concurrent creates can derive the same number → the loser hits a
@@ -246,7 +270,8 @@ export async function createQuote(
           grossAmount: totals.gross,
           validUntil: input.validUntil ? new Date(input.validUntil) : null,
           notes: input.notes?.trim() || null,
-          items: { create: lines.map((l) => ({ ...l, tenantId: TENANT_ID })) },
+          meta,
+          items: { create: rows.map((l) => ({ ...l, tenantId: TENANT_ID })) },
         },
       });
 
@@ -272,14 +297,17 @@ export async function updateQuote(
 
   const existing = await db.quote.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { id: true, grossAmount: true },
+    select: { id: true, grossAmount: true, meta: true, template: true },
   });
   if (!existing) return { error: "Árajánlat nem található" };
+  const tplErr = templateQuoteEditError(existing.template, input);
+  if (tplErr) return { error: tplErr };
   const linkErr = await linkedIdError(input);
   if (linkErr) return { error: linkErr };
 
   const lines = prepareLines(input.lines);
-  const totals = quoteTotals(lines, input.vatRate);
+  const totals = quoteTotals(lines, input.vatRate, input.discount);
+  const { rows, meta } = splitLines(lines, input.discount, existing.meta);
 
   // Replace line items wholesale inside a transaction — the items relation is the
   // source of truth and the totals are recomputed from it.
@@ -298,7 +326,8 @@ export async function updateQuote(
         grossAmount: totals.gross,
         validUntil: input.validUntil ? new Date(input.validUntil) : null,
         notes: input.notes?.trim() || null,
-        items: { create: lines.map((l) => ({ ...l, tenantId: TENANT_ID })) },
+        meta,
+        items: { create: rows.map((l) => ({ ...l, tenantId: TENANT_ID })) },
       },
     }),
   ]);
