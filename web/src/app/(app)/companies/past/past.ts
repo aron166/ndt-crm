@@ -55,7 +55,7 @@ export function isResting(call: LastCall | null, now: Date): boolean {
 export function lastCallLabel(outcome: string | null): string {
   if (outcome === "no_answer") return "nem vette fel";
   if (outcome === "bad_number" || outcome === "wrong_number") return "rossz szám";
-  if (outcome === "wants") return "van munka";
+  if (outcome === "wants" || outcome === "wants_offer" || outcome === "offer_accepted") return "van munka";
   return "elértük";
 }
 

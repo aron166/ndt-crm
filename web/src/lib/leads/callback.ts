@@ -85,7 +85,7 @@ export async function scheduleCallback(
   // The asked-for date replaces the automatic first-call deadline (Áron 12-15: a lead who wrote
   // "call me in January" still showed "Első hívás (SLA)"): cancel that task, point the lead at the date.
   await db.task.updateMany({
-    where: { tenantId, leadId, status: { in: OPEN }, setMembership: { has: LIFECYCLE_TASK_TAG } },
+    where: { tenantId, leadId, type: "call", status: { in: OPEN }, setMembership: { has: LIFECYCLE_TASK_TAG } }, // calls only: an offer or an invoice is still owed
     data: { status: "cancelled" },
   });
   await db.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: "Ütemezett hívás", nextDue: due } });

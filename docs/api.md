@@ -317,7 +317,7 @@ curl -X PATCH $CRM/api/leads/12 \
 
 | field | effect |
 |---|---|
-| `status` | move to a column (must exist for the tenant) — fires `lead_status_changed`. `offer_sent` is a `400` until an offer of the lead is marked sent ("Elküldtem" or "Küldés e-mailben" on the lead page) |
+| `status` | move to a column (must exist for the tenant) — fires `lead_status_changed`. `offer_sent` is a `400` until an offer of the lead is marked sent ("Elküldtem" or "Küldés e-mailben" on the lead page). `ordered` is a `400` while the current job has offers but none went out. `ordered` and `won` accept the offer that went out last and make the order document; the answer carries `warning` when the document could not be made |
 | `outcome` | `won` → converts to a deal (returns `converted_deal_id`) · `lost` — **`lost_reason` required** (3–500 chars free text) · `open` re-opens a lost lead |
 | `lost_reason` | only valid together with `outcome: "lost"`, and mandatory with it |
 | `assigned_to_id` | user id or `null` |
@@ -399,7 +399,7 @@ interaction row, so re-wording or deleting a script never rewrites history.
 | `no_answer` | stage advances `new → call_1 → call_2 → call_3 → call_3_plus` |
 | `wrong_number` | logged only |
 | `wants_offer` | the lead moves to `qualified` (from `new`, `contacting`, `discovery_booked` or `recall`); `offer_type` becomes `service` when it had none; later stages keep their stage |
-| `offer_accepted` | `offer_sent` or `demo_done` → `ordered`; the newest sent offer is marked accepted |
+| `offer_accepted` | `offer_sent` or `demo_done` → `ordered`; the offer that went out last is marked accepted (`acceptQuoteId` names one: refused when another went out since) and the order document is made. Refused while the job has offers but none went out |
 | `not_interested`, `disqualified` | **requires `lost_reason`**; lead `outcome = lost`, `lost_reason` = that free text (the outcome key stays on the interaction row); leaves the board |
 | `callback_requested` | creates a `call` task due at `callback_at` (assigned to `assigned_to_id`), moves to `recall` |
 | `meeting_booked` | moves to `demo_aron` / `demo_peter` per `demo_with` (`aron|peter`); optional `booking_at` + `booking_kind` schedule the demo — see below |
@@ -1467,7 +1467,7 @@ Request: the same fields as `slots` (without `wanted`, `urgent`, `days`, `count`
 
 Request:
 - `leadId` (int > 0), `settlementId` (int > 0), `siteSource` (as above), `startsAt` (ISO), `kind` (required, as above)
-- `siteAddress?` (max 500), `minutes?` (15..600), `machineId?` (default: the check's best machine), `demoWith?` (`aron`|`peter`, sets the assignee), `overrideReason?` (5..500 chars)
+- `siteAddress?` (max 500), `minutes?` (15..600), `machineId?` (default: the check's best machine), `demoWith?` (`aron`|`peter`, sets the assignee), `overrideReason?` (5..500 chars), `replaceTaskId?` (an open visit of the same lead: cancelled in the same transaction, and it does not block the new time; 409 when it is no longer open)
 
 The route check runs again on the write. -> 201 `{ success: true, taskId, machineId, overridden, check: CheckResult }`; `overridden` is true when the machine could not make the time and `overrideReason` was given (stored on the task, otherwise null).
 

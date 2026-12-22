@@ -32,7 +32,8 @@ export const CALL_OUTCOMES = [
 ] as const;
 export type CallOutcomeKey = (typeof CALL_OUTCOMES)[number]["key"];
 
-const offerIsOut = (stage: string | null) => stage === "offer_sent" || stage === "demo_done";
+/** Stages where the customer has an offer in hand to say yes to. */
+export const offerIsOut = (stage: string | null) => stage === "offer_sent" || stage === "demo_done";
 
 /** The full list for the board and the drive screen; "accepted" only where an offer is out (null = stage not known). */
 export const outcomesFor = (stage: string | null) => CALL_OUTCOMES.filter((o) => o.key !== "offer_accepted" || offerIsOut(stage));
@@ -48,7 +49,7 @@ export function callResultsFor(stage: string): CallResult[] {
   return [
     { key: "no_answer", label: "Nem vette fel" },
     ...(offerOut ? [{ key: "offer_accepted", label: "Elfogadta" } as const] : []),
-    ...(!offerOut && !done ? [{ key: "wants_offer", label: "Ajánlatot kér" } as const] : []),
+    ...(!done ? [{ key: "wants_offer", label: offerOut ? "Új ajánlatot kér" : "Ajánlatot kér" } as const] : []),
     { key: "callback_requested", label: "Később hívjam" },
     { key: "meeting_booked", label: "Időpontot kér" },
     { key: "not_interested", label: "Nem kéri" },
@@ -158,6 +159,8 @@ export const callOutcomeSchema = z
     supersedesInteractionId: z.number().int().positive().optional(),
     /** The meeting task the lead page's booking drawer already created: log the call against it, create no second one. */
     existingBookingTaskId: z.number().int().positive().optional(),
+    /** offer_accepted: the offer named on the button; without it the one that went out last. */
+    acceptQuoteId: z.number().int().positive().optional(),
     /**
      * When the CALL happened, if that is not now. A parse of yesterday's queued
      * transcript belongs on the timeline at the time of the call, not of the
@@ -254,7 +257,7 @@ export function planCallOutcome(
 
   switch (input.outcome) {
     case "no_answer": {
-      const n = (from === "contacting" ? lead.attempts : 0) + 1;
+      const n = lead.attempts + 1; // calls logged on the company count too
       if (n >= MAX_ATTEMPTS) {
         event = "attempts_exhausted";
         ti.attempts = MAX_ATTEMPTS;

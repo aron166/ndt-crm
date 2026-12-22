@@ -44,6 +44,7 @@ export function LeadMoveDialog({
     startTransition(async () => {
       const res = await moveLead(leadId, target, d as MoveLeadDetails);
       if (res && "error" in res) { setError(res.error); return; }
+      if (res.warning) alert(res.warning);
       onMoved();
     });
   }

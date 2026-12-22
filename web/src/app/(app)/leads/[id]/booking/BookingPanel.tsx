@@ -28,7 +28,7 @@ import css from "./booking.module.css";
 const keyOf = (s: { machineId: number; startsAt: string }) => `${s.machineId}@${s.startsAt}`;
 const MAX_PROBES = 7;
 
-export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, embedded = false }: { embedded?: boolean; leadId: number; leadOpen: boolean; initialKind?: BookingKind; onBooked?: (kind: BookingKind, taskId: number) => void }) {
+export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, replaceFor, embedded = false }: { embedded?: boolean; replaceFor?: (kind: BookingKind) => number | null; leadId: number; leadOpen: boolean; initialKind?: BookingKind; onBooked?: (kind: BookingKind, taskId: number) => void }) {
   const router = useRouter();
   const [siteLoaded, setSiteLoaded] = useState(false);
   const [siteError, setSiteError] = useState<string | null>(null);
@@ -38,6 +38,8 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
   const [changing, setChanging] = useState(false);
   const [kind, setKind] = useState<BookingKind>(initialKind);
   const [days, setDays] = useState(21);
+  // The visit being moved must not block its own new time.
+  const replaceTaskId = replaceFor?.(kind) ?? null;
 
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -76,6 +78,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
   useEffect(() => {
     if (!leadOpen || !settlement) return;
     const id = ++run.current;
+    const moving = replaceTaskId != null ? { excludeTaskId: replaceTaskId } : {};
     // Reset in a microtask: the lint rule forbids synchronous setState in an effect body.
     queueMicrotask(() => {
       if (id !== run.current) return;
@@ -89,7 +92,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       setCards([]);
       setSelectedKey(null);
     });
-    postSlots({ settlementId: settlement.id, kind, siteSource, count: 3, days }).then(async (r) => {
+    postSlots({ settlementId: settlement.id, kind, siteSource, count: 3, days, ...moving }).then(async (r) => {
       if (id !== run.current) return;
       setLoading(false);
       if (!r.ok) {
@@ -107,12 +110,12 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       setProbes(Object.fromEntries(probeDays.map((d) => [d.key, "loading" as const])));
       await Promise.all(
         probeDays.map(async (d) => {
-          const c = await postCheck({ settlementId: settlement.id, kind, siteSource, startsAt: budapestIso(d.key, "09:00") });
+          const c = await postCheck({ settlementId: settlement.id, kind, siteSource, startsAt: budapestIso(d.key, "09:00"), ...moving });
           if (id === run.current) setProbes((p) => ({ ...p, [d.key]: c.ok ? c.data : "error" }));
         }),
       );
     });
-  }, [leadOpen, settlement, kind, siteSource, days]);
+  }, [leadOpen, settlement, kind, siteSource, days, replaceTaskId]);
 
   const allCards = extra ? [extra, ...cards.filter((c) => keyOf(c) !== keyOf(extra))] : cards;
   const selected = allCards.find((c) => keyOf(c) === selectedKey) ?? null;
@@ -140,6 +143,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         kind,
         ...(a.machineId ? { machineId: a.machineId } : {}),
         ...(a.overrideReason ? { overrideReason: a.overrideReason } : {}),
+        ...(replaceTaskId != null ? { replaceTaskId } : {}),
       });
       setPending(false);
       if (r.ok) {
@@ -153,12 +157,12 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         setSelectedKey(r.check.alternatives[0] ? keyOf(r.check.alternatives[0]) : null);
       } else setBookError({ from, msg: r.error });
     },
-    [leadId, settlement, siteSource, address, kind, router, onBooked],
+    [leadId, settlement, siteSource, address, kind, router, onBooked, replaceTaskId],
   );
 
   async function pickBundle(b: BundleHintDto) {
     if (!settlement || !b.suggestedStart) return;
-    const r = await postCheck({ settlementId: settlement.id, kind, siteSource, startsAt: b.suggestedStart, ...(b.suggestedMachineId ? { machineId: b.suggestedMachineId } : {}) });
+    const r = await postCheck({ settlementId: settlement.id, kind, siteSource, startsAt: b.suggestedStart, ...(replaceTaskId != null ? { excludeTaskId: replaceTaskId } : {}), ...(b.suggestedMachineId ? { machineId: b.suggestedMachineId } : {}) });
     if (!r.ok) return setBookError({ from: "main", msg: r.error });
     const m = r.data.machines.find((x) => x.machineId === r.data.bestMachineId);
     if (!r.data.feasible || !m) return setBookError({ from: "main", msg: "Erre a javasolt időpontra már nem lehet foglalni." }); // PROPOSAL copy
@@ -213,6 +217,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       )}
 
       {/* PROPOSAL copy. One control: a segmented row on wide screens, a stack of large rows under 640px (CSS only). */}
+      {replaceTaskId != null && <span className={css.muted} role="status">Az új időpont a mostani helyére kerül.</span>}
       <div className={css.field}>
         <span id="booking-kind-label">Foglalás típusa</span>
         <div className={css.kinds} role="group" aria-labelledby="booking-kind-label">
@@ -291,7 +296,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
         <ManualTimeCheck
           // Remount on a new site or kind: drops a result checked for the old one, and any check still in flight.
           key={`${settlement.id}:${kind}:${siteSource}`}
-          search={{ settlementId: settlement.id, kind, siteSource }}
+          search={{ settlementId: settlement.id, kind, siteSource, ...(replaceTaskId != null ? { excludeTaskId: replaceTaskId } : {}) }}
           machines={machines}
           onBook={(a) => book(a, "manual")}
           pending={pending}

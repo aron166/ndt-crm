@@ -5,6 +5,7 @@ import { Mail, MoreHorizontal, Phone } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { telHref } from "@/lib/phone";
+import type { Move } from "@/lib/leads/next-move";
 import s from "./lead2.module.css";
 
 /** Who this is and how to reach them. The stage is said here and nowhere else on the page. */
@@ -21,6 +22,9 @@ export function Header(p: {
   canMove: boolean;
   canClose: boolean;
   deleting: boolean;
+  /** What else can be done now, beyond the buttons of the block. */
+  more: Move[];
+  onRun: (m: Move) => void;
   onEdit: () => void;
   onOwner: () => void;
   onStage: () => void;
@@ -41,6 +45,8 @@ export function Header(p: {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {/* PROPOSAL copy: menu items */}
+              {p.more.map((m) => <DropdownMenuItem key={m.key} onClick={() => p.onRun(m)}>{m.hint ? `${m.label}: ${m.hint}` : m.label}</DropdownMenuItem>)}
+              {p.more.length > 0 && <DropdownMenuSeparator />}
               <DropdownMenuItem onClick={p.onEdit}>Szerkesztés</DropdownMenuItem>
               <DropdownMenuItem onClick={p.onOwner}>Felelős módosítása</DropdownMenuItem>
               {p.canMove && <DropdownMenuItem onClick={p.onStage}>Szakasz váltása</DropdownMenuItem>}

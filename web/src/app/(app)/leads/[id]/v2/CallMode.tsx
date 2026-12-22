@@ -15,11 +15,13 @@ import s from "./lead2.module.css";
 const REASONS: LostReason[] = ["no_need", "price", "chose_competitor", "did_in_house", "project_cancelled", "not_our_service", "unqualified"];
 const SHORT: Partial<Record<LostReason, string>> = { price: "Drága", unqualified: "Nem nekünk való" }; // PROPOSAL copy
 
-export interface CallAnswer { outcome: CallOutcomeKey; callbackAt?: string; lostReason?: string }
+export interface CallAnswer { outcome: CallOutcomeKey; callbackAt?: string; lostCode?: LostReason; lostReason?: string }
 
 /** During and after the call: one note, one set of results. Every result is one tap; two of them ask one more thing. */
-export function CallMode({ stage, note, pending, onNote, onAnswer, onCancel }: {
+export function CallMode({ stage, accepts, note, pending, onNote, onAnswer, onCancel }: {
   stage: string;
+  /** The offer "Elfogadta" is about; true = one made outside the CRM, false = nothing went out, so nothing to accept. */
+  accepts: string | boolean;
   note: string;
   pending: boolean;
   onNote: (v: string) => void;
@@ -38,12 +40,13 @@ export function CallMode({ stage, note, pending, onNote, onAnswer, onCancel }: {
       </label>
       <h2 className={s.h2}>Mi lett a hívás vége?</h2>
       <div className={pad.pad} role="group" aria-label="A hívás eredménye">
-        {callResultsFor(stage).map((r) => (
+        {callResultsFor(stage).filter((r) => r.key !== "offer_accepted" || accepts).map((r) => (
           <button
             key={r.key} type="button" disabled={pending} aria-expanded={asks(r.key) ? asking === r.key : undefined}
             onClick={() => { if (asks(r.key)) setAsking(asking === r.key ? null : r.key); else onAnswer({ outcome: r.key }); }}
           >
             {r.label}
+            {r.key === "offer_accepted" && typeof accepts === "string" && <small className={s.hint}>{accepts}</small>}
           </button>
         ))}
       </div>
@@ -69,7 +72,7 @@ export function CallMode({ stage, note, pending, onNote, onAnswer, onCancel }: {
           <h3 className={s.h3}>Miért nem?</h3>
           <div className={pad.pad}>
             {REASONS.map((r) => (
-              <button key={r} type="button" disabled={pending} onClick={() => onAnswer({ outcome: r === "unqualified" ? "disqualified" : "not_interested", lostReason: LOST_REASON_LABEL[r] })}>
+              <button key={r} type="button" disabled={pending} onClick={() => onAnswer({ outcome: r === "unqualified" ? "disqualified" : "not_interested", lostCode: r, lostReason: LOST_REASON_LABEL[r] })}>
                 {SHORT[r] ?? LOST_REASON_LABEL[r]}
               </button>
             ))}

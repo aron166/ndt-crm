@@ -96,6 +96,7 @@ export function CallOutcomeModal({
         ? await correctCallOutcome(correctsInteractionId, leadId, payload)
         : await logLeadCall(leadId, payload);
       if ("error" in res) { setError(res.error); return; }
+      if (res.warning) alert(res.warning);
       if (res.bookingConflicts?.length > 0) { setSavedConflicts(res.bookingConflicts); return; }
       reset(); onClose(); onLogged?.();
     });

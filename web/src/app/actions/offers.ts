@@ -6,7 +6,6 @@ import { db } from "@/lib/db";
 import { userLeadCtx } from "@/lib/actor";
 import { OFFER_TEMPLATES } from "@/lib/offers/offer";
 import { acceptLeadOffer, createLeadOffer, markLeadOfferSent, sendLeadOffer } from "@/lib/offers/service";
-import { ensureOrderDocument } from "@/lib/documents/service";
 
 // Lead offers (raw60): create (a draft, moves no stage, sends nothing), the MANUAL
 // send button, and the manual "Ajánlat elfogadva". Every export is gated.
@@ -68,8 +67,6 @@ export async function acceptLeadOfferAction(quoteId: number) {
   if ("error" in ctx) return ctx;
   const r = await acceptLeadOffer(quoteId, ctx);
   const leadId = await leadOfQuote(quoteId);
-  // Acceptance makes an order (raw60 D13). A failure here never undoes the acceptance.
-  const orderError = "success" in r && leadId ? await ensureOrderDocument(leadId, ctx) : null;
   if (leadId) revalidateLead(leadId);
-  return orderError ? { success: true as const, warning: `Elfogadva, de a megrendelő nem készült el: ${orderError}` } : r;
+  return r;
 }

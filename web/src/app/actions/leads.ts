@@ -1,6 +1,5 @@
 "use server";
 
-import { ensureOrderDocument } from "@/lib/documents/service";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -80,14 +79,13 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
   const res = await changeLeadStatus(leadId, newStatus, ctx, parsed.data);
   if ("error" in res) return res;
-  if (newStatus === "ordered") await ensureOrderDocument(leadId, ctx);
   await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   // Moving the card completes the lead's open callback task and creates the
   // stage's tasks, so the task surfaces are stale too.
   revalidatePath("/tasks");
-  return { success: true };
+  return { success: true as const, ...(res.warning ? { warning: res.warning } : {}) };
 }
 
 /** open | won | lost from the card / detail dropdown. */
@@ -100,7 +98,7 @@ export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome,
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   if (outcome === "won") revalidatePath("/deals");
-  return { success: true, dealId: res.dealId };
+  return { success: true as const, dealId: res.dealId, ...(res.warning ? { warning: res.warning } : {}) };
 }
 
 export async function assignLeadAction(leadId: number, assignedToId: number | null) {
@@ -122,6 +120,10 @@ export async function logLeadCall(leadId: number, input: {
   bookingAt?: string | null; bookingKind?: string | null;
   lostReason?: string | null; scriptVariant?: string | null; technologyWord?: string | null;
   callType?: string | null;
+  /** Why it was lost, as a code; lostReason stays the words. */
+  lostCode?: string | null;
+  /** offer_accepted: the offer named on the button. */
+  acceptQuoteId?: number | null;
   /** The meeting task the booking drawer created (call mode): log against it, no second task. */
   existingBookingTaskId?: number | null;
 }) {
@@ -140,12 +142,13 @@ export async function logLeadCall(leadId: number, input: {
       ...(input.scriptVariant ? { scriptVariant: input.scriptVariant } : {}),
       ...(input.technologyWord ? { technologyWord: input.technologyWord } : {}),
       ...(input.callType ? { callType: input.callType } : {}),
+      ...(input.lostCode ? { lostCode: input.lostCode } : {}),
+      ...(input.acceptQuoteId ? { acceptQuoteId: input.acceptQuoteId } : {}),
       ...(input.existingBookingTaskId ? { existingBookingTaskId: input.existingBookingTaskId } : {}),
     },
     ctx,
   );
   if ("error" in res) return { error: res.error };
-  if (input.outcome === "offer_accepted") await ensureOrderDocument(leadId, ctx);
   await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);

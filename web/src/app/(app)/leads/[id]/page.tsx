@@ -8,8 +8,9 @@ import { firstContactByLead } from "@/lib/leads/first-contact-query";
 import { minutesToFirstContact } from "@/lib/leads/first-contact";
 import { INTENT_LABEL, callWindowLabel } from "@/lib/leads/intake-notify";
 import { LeadOffersPanel } from "./LeadOffersPanel";
-import { LeadDetailClient, type DealFacts } from "./LeadDetailClient";
-import { INVOICE_TASK, PAYMENT_STEP } from "@/lib/leads/next-move";
+import { LeadDetailClient } from "./LeadDetailClient";
+import { loadDeal } from "@/lib/leads/deal";
+import { offerTypeOf } from "@/lib/leads/lifecycle";
 
 const TENANT_ID = 1;
 
@@ -40,7 +41,7 @@ export default async function LeadDetailPage({
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -101,6 +102,7 @@ export default async function LeadDetailPage({
       orderBy: { dueDate: "desc" },
       take: 30,
     }),
+    loadDeal(TENANT_ID, lead),
   ]);
 
   const firstContactMin = minutesToFirstContact(
@@ -121,16 +123,6 @@ export default async function LeadDetailPage({
     town ? { label: "Település", value: town } : null,
   ].filter((f): f is { label: string; value: string } => f !== null);
 
-  // Where the deal stands beyond its stage: what picks the one main button (lib/leads/next-move.ts).
-  const signed = documents.some((d) => d.kind === "completion");
-  const deal: DealFacts = {
-    offer: offers[0]?.status ?? null,
-    offerId: offers[0]?.id ?? null,
-    visitBooked: openTasks.some((t) => t.type === "meeting" && t.startsAt != null && (lead.statusEnteredAt == null || t.startsAt > lead.statusEnteredAt)),
-    signed,
-    invoiced: lead.nextAction === PAYMENT_STEP || (signed && !openTasks.some((t) => t.title.startsWith(INVOICE_TASK))),
-    onSite: lead.offerType !== "rental" && lead.offerType !== "purchase",
-  };
   const papers = offers.map((o) => ({ ...o, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
 
   return (
@@ -141,6 +133,7 @@ export default async function LeadDetailPage({
         firstContactMin={firstContactMin}
         lead={serializeDates({
           ...lead,
+          offerType: offerTypeOf(lead),
           estimatedValue: lead.estimatedValue != null ? Number(lead.estimatedValue) : null,
           customFields: (lead.customFields ?? null) as Record<string, unknown> | null,
         })}

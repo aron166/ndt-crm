@@ -84,7 +84,7 @@ export interface BookingCreatedDto { success: true; taskId: number; machineId: n
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string; check?: CheckResultDto };
 
-export interface SearchBody { settlementId: number; kind: BookingKind; siteSource: SiteSource }
+export interface SearchBody { settlementId: number; kind: BookingKind; siteSource: SiteSource; excludeTaskId?: number }
 export interface SlotsBody extends SearchBody { count: number; days: number }
 export interface CheckBody extends SearchBody { startsAt: string; machineId?: number }
 export interface BookingBody extends SearchBody {
@@ -93,6 +93,7 @@ export interface BookingBody extends SearchBody {
   machineId?: number;
   siteAddress?: string;
   overrideReason?: string;
+  replaceTaskId?: number;
 }
 
 async function call<T>(url: string, body?: unknown): Promise<ApiResult<T>> {

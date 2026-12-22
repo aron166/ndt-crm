@@ -338,6 +338,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
     startTransition(async () => {
       const res = await setLeadOutcomeAction(id, outcome);
       if (res && "error" in res) { setLeads(snapshot); setError(res.error); return; }
+      if (res.warning) setError(res.warning);
       router.refresh();
     });
   }

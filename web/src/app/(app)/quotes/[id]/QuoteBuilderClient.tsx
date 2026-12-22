@@ -9,7 +9,7 @@ import { updateQuote, setQuoteStatus, deleteQuote } from "@/app/actions/quotes";
 import type { CostRateEntry } from "@/app/actions/cost-rates";
 import { COST_CODES, costCodeUnitHint } from "@/lib/tasks/costing";
 import { quoteTotals, lineAmount, discountError, discountLabel, type QuoteDiscount } from "@/lib/quotes/calc";
-import { QUOTE_STATUS_META, type QuoteStatus } from "@/lib/quotes/status";
+import { QUOTE_STATUS_META, quoteStatusMeta, type QuoteStatus } from "@/lib/quotes/status";
 import { formatHUF, formatDate } from "@/lib/utils";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
@@ -176,7 +176,7 @@ export function QuoteBuilderClient({
     });
   }
 
-  const meta = QUOTE_STATUS_META[quote.status];
+  const meta = quoteStatusMeta(quote.status);
 
   const labelStyle: React.CSSProperties = { fontSize: 12, color: "var(--ui-text-muted)" };
   const boxCls = `${q.box} mb-4`;
@@ -206,7 +206,7 @@ export function QuoteBuilderClient({
             <a href={`/quotes/${quote.id}/pdf`} target="_blank" rel="noopener noreferrer" className={k.btn}>
               <FileText className="size-3.5" /> PDF
             </a>
-            {NEXT_ACTIONS[quote.status].map((next) => (
+            {(NEXT_ACTIONS[quote.status] ?? []).map((next) => (
               <button key={next} className={k.btn} disabled={pending} onClick={() => handleStatus(next)}>
                 {next === "sent" ? "Elküldve" : QUOTE_STATUS_META[next].label}
               </button>

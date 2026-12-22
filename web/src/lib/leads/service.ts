@@ -19,6 +19,8 @@ import {
 import { computeTier } from "./tier";
 import { isMachineSale, machinePipelineIdFrom } from "./machine-sales";
 import { reportError } from "@/lib/report-error";
+import { jobOffers, jobStart, sinceJob } from "./deal";
+import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
 import { DEFAULT_BOOKING_MINUTES, conflictsFor } from "@/lib/booking/conflicts";
@@ -47,7 +49,7 @@ const LEAD_EVENT_SELECT = {
   status: true, outcome: true, companyId: true, source: true, serviceInterest: true,
   estimatedValue: true, convertedDealId: true, assignedToId: true, lostReason: true, lostNote: true,
   channel: true, campaign: true,
-  attempts: true, offerType: true, nextAction: true, nextDue: true, statusEnteredAt: true,
+  attempts: true, offerType: true, intent: true, nextAction: true, nextDue: true, statusEnteredAt: true,
   company: { select: { name: true } },
   contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } },
 } satisfies Prisma.LeadSelect;
@@ -109,13 +111,17 @@ export async function keepLeadDated(leadId: number, tenantId: number, now: Date)
   });
 }
 
-/** An on-site visit of an ordered job has a date: that visit is the next step, and the call to arrange it is done. */
-export async function visitBooked(leadId: number, tenantId: number, startsAt: Date, now: Date = new Date()): Promise<void> {
-  const { count } = await db.lead.updateMany({
-    where: { id: leadId, tenantId, status: "ordered", outcome: "open" },
-    data: { nextAction: "Helyszíni munka", nextDue: startsAt }, // PROPOSAL copy
-  });
-  if (count > 0) await completeOpenLeadCallTasks(db, leadId, tenantId, now);
+/** A visit got its date: in a stage that waits for that visit it is the next step, and an ordered job's call to arrange it is done. */
+export async function visitBooked(leadId: number, tenantId: number, startsAt: Date, kind: string, now: Date = new Date()): Promise<void> {
+  // PROPOSAL copy
+  const steps: [string, string][] = kind === "job"
+    ? [["ordered", "Helyszíni munka"], ["discovery_booked", "Egyeztetés"]] : [["demo_booked", "Demó"], ["discovery_booked", "Egyeztetés"]];
+  let ordered = 0;
+  for (const [status, nextAction] of steps) {
+    const { count } = await db.lead.updateMany({ where: { id: leadId, tenantId, status, outcome: "open" }, data: { nextAction, nextDue: startsAt } });
+    if (status === "ordered") ordered = count;
+  }
+  if (ordered > 0) await completeOpenLeadCallTasks(db, leadId, tenantId, now);
 }
 
 /** Tag on every task the lifecycle creates, so a later stage move can retire them. */
@@ -123,6 +129,9 @@ export const LIFECYCLE_TASK_TAG = "w2_lifecycle";
 const LEAD_CHANGED = "LEAD_CHANGED";
 const LEAD_CHANGED_MSG = "A lead időközben változott, frissítsd az oldalt";
 const isLeadChanged = (e: unknown) => e instanceof Error && e.message === LEAD_CHANGED;
+/** Refuses a move from inside its transaction: everything rolls back and the person reads the message. */
+class Refused extends Error {}
+const NO_OFFER_OUT = "Nincs kiküldött ajánlat, amit elfogadhatna. Előbb küldd el az ajánlatot."; // PROPOSAL copy
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
@@ -138,6 +147,8 @@ export async function writeLeadTransition(
     leadId: number; tenantId: number; fromStatus: string | null; transition: LeadTransition; plan: TransitionPlan;
     companyId: number | null; personId: number | null; who: string;
     actorUserId: number | null; actorAgentId?: string | null; escalationUserId?: number | null; now: Date;
+    /** Entering "ordered": the offer the person accepted by name. */
+    acceptQuoteId?: number;
   },
 ): Promise<number[]> {
   const { leadId, tenantId, plan, now } = args;
@@ -157,7 +168,7 @@ export async function writeLeadTransition(
       actorUserId: args.actorUserId, actorAgentId: args.actorAgentId ?? null, at: now,
     },
   });
-  if (!plan.self) await acceptOfferWithLead(tx, tenantId, leadId, plan.data.status, now);
+  if (!plan.self) await acceptOfferWithLead(tx, tenantId, leadId, plan.data.status, now, args.acceptQuoteId);
   const ids: number[] = [];
   for (const t of plan.tasks) {
     const task = await tx.task.create({
@@ -174,14 +185,42 @@ export async function writeLeadTransition(
   return ids;
 }
 
-/** The lead is ordered, whichever button did it: its newest sent offer is the accepted one, unless one is already. */
-async function acceptOfferWithLead(tx: Tx, tenantId: number, leadId: number, stage: string, now: Date): Promise<void> {
-  if (stage !== "ordered") return;
-  const offers = await tx.quote.findMany({
-    where: { tenantId, leadId, template: { not: null }, status: { in: ["sent", "accepted"] } }, select: { id: true, status: true }, orderBy: { id: "desc" },
-  });
-  if (offers.length === 0 || offers.some((o) => o.status === "accepted")) return;
-  await tx.quote.updateMany({ where: { id: offers[0].id, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: now } });
+/**
+ * The ONE place a lead's offer is accepted, in the transaction that orders or wins the lead: both happen or neither, so two
+ * clicks at once cannot leave one without the other. A job is not ordered on an offer nobody was given.
+ */
+async function acceptOfferWithLead(tx: Tx, tenantId: number, leadId: number, stage: string, now: Date, quoteId?: number): Promise<void> {
+  if (stage !== "ordered" && stage !== "won") return;
+  const { count, out } = await jobOffers(tx, tenantId, leadId, await jobStart(tx, tenantId, leadId));
+  // Another offer went out, or was accepted, since the button was drawn.
+  if (quoteId != null && out && out.id !== quoteId) throw new Error(LEAD_CHANGED);
+  if (!out) {
+    // No offer in the CRM at all (made elsewhere, before this rule) is let through; settleOrder says so.
+    if (stage === "ordered" && (count > 0 || quoteId != null)) throw new Refused(NO_OFFER_OUT);
+    return;
+  }
+  if (out.status === "sent") {
+    const { count: claimed } = await tx.quote.updateMany({ where: { id: out.id, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: now } });
+    if (claimed === 0) throw new Error(LEAD_CHANGED);
+  }
+  // What they said yes to is what they buy: it picks the visit or no visit, and the deal's pipeline.
+  const offerType = OFFER_TYPE_BY_TEMPLATE[out.template as OfferTemplate];
+  if (offerType) await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { offerType } });
+}
+
+/** After an order is committed, whichever path made it: its Megrendelő. Never throws; returns what to tell the person. */
+export async function settleOrder(leadId: number, stage: string, ctx: LeadCtx): Promise<string | null> {
+  if (stage !== "ordered" && stage !== "won") return null;
+  let problem: string | null;
+  try {
+    // Dynamic: documents/service imports this module.
+    const { ensureOrderDocument } = await import("@/lib/documents/service");
+    problem = await ensureOrderDocument(leadId, stage, ctx);
+  } catch (err) {
+    reportError("leads.settleOrder", err, { leadId });
+    problem = "váratlan hiba";
+  }
+  return problem ? `Mentve, de a megrendelő nem készült el: ${problem}` : null; // PROPOSAL copy
 }
 
 function leadWho(lead: LeadRow, leadId: number): string {
@@ -196,6 +235,8 @@ export interface ChangeLeadStatusOpts extends Omit<TransitionInput, "tasks" | "a
   skipAutomationActions?: readonly string[];
   /** Which table event this is; omitted = the first row from the current stage to the target. */
   event?: string;
+  /** Entering "ordered": the offer the person accepted by name; without it the one that went out last. */
+  acceptQuoteId?: number;
   /** "Eredmény: Nyert" on a lead before "ordered": allowed, and logged as order_won. */
   wonByHand?: boolean;
 }
@@ -211,7 +252,7 @@ export async function changeLeadStatus(
   newStatus: string,
   ctx: LeadCtx,
   opts: ChangeLeadStatusOpts = {},
-): Promise<Result<{ changed: boolean }>> {
+): Promise<Result<{ changed: boolean; warning?: string }>> {
   const statuses = await getLeadStatuses(ctx.tenantId);
   if (!statuses.some((s) => s.key === newStatus)) return { error: "Ismeretlen státusz" };
 
@@ -231,7 +272,9 @@ export async function changeLeadStatus(
   }
   // "Ajánlat kiküldve" means one really went out: only "Elküldtem" and "Küldés e-mailben" get here, and both mark the offer first.
   if (newStatus === "offer_sent" && from !== "offer_sent"
-    && !(await db.quote.findFirst({ where: { tenantId: ctx.tenantId, leadId, status: { in: ["sent", "accepted"] } }, select: { id: true } }))) {
+    && !(await db.quote.findFirst({
+      where: { tenantId: ctx.tenantId, leadId, status: { in: ["sent", "accepted"] }, ...sinceJob(await jobStart(db, ctx.tenantId, leadId)) }, select: { id: true },
+    }))) {
     return { error: "Előbb küldd el az ajánlatot: a lead lapján „Elküldtem” vagy „Küldés e-mailben”." }; // PROPOSAL copy
   }
   if (opts.ownerId != null) {
@@ -255,7 +298,7 @@ export async function changeLeadStatus(
     await writeLeadTransition(tx, {
       leadId, tenantId: ctx.tenantId, fromStatus: before.status, transition, plan,
       companyId: before.companyId, personId: before.contact?.personId ?? null, who: leadWho(before, leadId),
-      actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now,
+      actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now, acceptQuoteId: opts.acceptQuoteId,
     });
   };
   try {
@@ -275,6 +318,7 @@ export async function changeLeadStatus(
       if (now2?.status === "won" && now2.convertedDealId) return { success: true, changed: false };
     }
     if (isLeadChanged(e)) return { error: LEAD_CHANGED_MSG };
+    if (e instanceof Refused) return { error: e.message };
     throw e;
   }
   audit("lead", leadId, "update",
@@ -282,6 +326,7 @@ export async function changeLeadStatus(
     { status: newStatus, statusLabel: leadStatusLabel(newStatus, statuses), event: transition.event, nextAction: plan.data.nextAction },
     auditOpts(ctx));
 
+  const warning = plan.self ? null : await settleOrder(leadId, newStatus, ctx);
   if (opts.fireAutomations !== false && !plan.self) {
     await runAutomations({
       type: "lead_status_changed",
@@ -295,7 +340,7 @@ export async function changeLeadStatus(
       skipActionTypes: opts.skipAutomationActions,
     });
   }
-  return { success: true, changed: true };
+  return { success: true, changed: true, ...(warning ? { warning } : {}) };
 }
 
 /** Set the lead's responsible user (null = unassigned). */
@@ -411,7 +456,7 @@ export async function setLeadOutcome(
   outcome: LeadOutcome,
   ctx: LeadCtx,
   lostReason?: string | null,
-): Promise<Result<{ dealId?: number }>> {
+): Promise<Result<{ dealId?: number; warning?: string }>> {
   if (!LEAD_OUTCOMES.includes(outcome)) return { error: "Ismeretlen kimenetel" };
   const before = await loadLead(leadId, ctx.tenantId);
   if (!before) return { error: "Lead nem található" };
@@ -457,7 +502,7 @@ export async function setLeadOutcome(
     const r = await changeLeadStatus(leadId, "won", ctx, { wonByHand: true });
     if ("error" in r) return r;
     const after = await db.lead.findFirst({ where: { id: leadId, tenantId: ctx.tenantId }, select: { convertedDealId: true } });
-    return { success: true, dealId: after?.convertedDealId ?? undefined };
+    return { success: true, dealId: after?.convertedDealId ?? undefined, ...(r.warning ? { warning: r.warning } : {}) };
   }
 
   let dealId: number | undefined;
@@ -578,6 +623,8 @@ export interface LogCallResult {
    * `movable` names the lower-priority side.
    */
   bookingConflicts: BookingConflictInfo[];
+  /** Saved, but something the person should know (an order without its document). */
+  warning?: string;
 }
 
 export interface BookingConflictInfo {
@@ -758,7 +805,7 @@ export async function logLeadCallOutcome(
       await writeLeadTransition(tx, {
         leadId, tenantId: ctx.tenantId, fromStatus: lead.status, transition: callPlan.transition, plan: transitionPlan,
         companyId: lead.companyId, personId, who, actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId,
-        escalationUserId, now,
+        escalationUserId, now, acceptQuoteId: input.acceptQuoteId,
       });
     } else if (plan.callbackAt) {
       await tx.lead.updateMany({
@@ -772,10 +819,12 @@ export async function logLeadCallOutcome(
     return { interaction, task, bookingTask };
   }); } catch (e) {
     if (isLeadChanged(e)) return { error: LEAD_CHANGED_MSG, issues: {} };
+    if (e instanceof Refused) return { error: e.message, issues: {} };
     throw e;
   }
   const { interaction, task, bookingTask } = txResult;
   if (!logOnly) await keepLeadDated(leadId, ctx.tenantId, now);
+  const warning = plan.status ? await settleOrder(leadId, plan.status, ctx) : null;
   await recomputeCloseness({ tenantId: ctx.tenantId, companyId: lead.companyId, personId });
 
   // Conflict check on the WRITE (finding 5): a hand-typed date is the case that
@@ -853,5 +902,6 @@ export async function logLeadCallOutcome(
     taskId: task?.id ?? null,
     bookingTaskId: bookingTask?.id ?? null,
     bookingConflicts,
+    ...(warning ? { warning } : {}),
   };
 }

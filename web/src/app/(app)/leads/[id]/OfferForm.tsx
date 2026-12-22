@@ -48,7 +48,7 @@ export function OfferForm({ leadId, offerType, onDone, onCancel }: {
         </select>
       </label>
       <label className={s.field}>
-        {listPrice ? "Nettó ár, Ft (üresen a listaár)" : "Nettó ár, Ft"}
+        {listPrice ? "Nettó ár, Ft (üresen a listaár)" : template === "rental" ? "Nettó ár a teljes időszakra, Ft" : "Nettó ár, Ft"}
         <Input
           inputMode="numeric" autoComplete="off" required={!listPrice} className={s.price} value={price} autoFocus
           onChange={(e) => { const n = e.target.value.replace(/\D/g, "").slice(0, 10); setPrice(n ? new Intl.NumberFormat("hu-HU", { useGrouping: "always" } as Intl.NumberFormatOptions).format(Number(n)) : ""); }}
@@ -58,11 +58,11 @@ export function OfferForm({ leadId, offerType, onDone, onCancel }: {
         <label className={s.field}>Terület, m² (nem kötelező)<Input type="number" inputMode="decimal" min={0} step="any" value={areaM2} onChange={(e) => setAreaM2(e.target.value)} /></label>
       )}
       {template === "rental" && (
-        <label className={s.field}>Hány hónapra?<Input type="number" inputMode="numeric" min={1} step={1} value={months} onChange={(e) => setMonths(e.target.value)} /></label>
+        <label className={s.field}>Hány hónapra?<Input type="number" inputMode="numeric" required min={1} max={120} step={1} value={months} onChange={(e) => setMonths(e.target.value)} /></label>
       )}
       {error && <p className={s.error} role="alert">{error}</p>}
       <div className={s.formEnd}>
-        <Button type="submit" size="lg" className={s.grow} disabled={pending || (!listPrice && net <= 0)}>{pending ? "Készül…" : "Ajánlat elkészítése"}</Button>
+        <Button type="submit" size="lg" className={s.grow} disabled={pending || (!listPrice && net <= 0) || (template === "rental" && !(Number(months) >= 1))}>{pending ? "Készül…" : "Ajánlat elkészítése"}</Button>
         <Button type="button" size="lg" variant="outline" disabled={pending} onClick={onCancel}>Mégse</Button>
       </div>
     </form>

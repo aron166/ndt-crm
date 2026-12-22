@@ -77,6 +77,10 @@ describe("planCallOutcome", () => {
     expect(plan.input.tasks?.[1].dueDate.getTime()).toBe(now.getTime() + 3.5 * 3_600_000);
     expect(plan.input.nextDue).toEqual(plan.input.tasks?.[1].dueDate);
   });
+  it("no_answer from new counts on from the calls already logged on the company", () => {
+    expect(p("no_answer", lead("new", { attempts: 2 })).input.attempts).toBe(3);
+  });
+
   it("no_answer from contacting at 3 attempts: self transition, attempt 4, next = cadence step 5 at entered + 7 d", () => {
     const plan = p("no_answer", lead("contacting", { attempts: 3 }));
     expect(plan.transition).toMatchObject({ from: "contacting", to: "contacting", event: "call_no_answer" });

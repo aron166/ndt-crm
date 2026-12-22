@@ -205,7 +205,8 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
       break;
     }
     case "rental": {
-      const months = input.months && input.months > 0 ? input.months : 1;
+      const months = input.months ?? 0;
+      if (!(months > 0)) return { error: "Add meg, hány hónapra szól a bérlés" }; // PROPOSAL copy
       title = "Eszközbérlési ajánlat";
       lines = [typed != null
         ? line(`Betonvizsgáló eszköz bérlése, ${months} hónap`, 1, "alkalom", typed) // PROPOSAL copy

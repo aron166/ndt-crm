@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { bookingFor, callbackChoices, nextMoves, type MoveFacts } from "./next-move";
+import { bookingFor, callbackChoices, nextMoves, replacedVisit, type MoveFacts, type OfferRef } from "./next-move";
 import { DEFAULT_TRANSITIONS } from "./lifecycle";
 
-const facts: MoveFacts = { hasPhone: true, hasEmail: true, offer: null, visitBooked: false, signed: false, invoiced: false, onSite: true };
+const facts: MoveFacts = { hasPhone: true, hasEmail: true, offers: 0, out: null, draft: null, visitId: null, demoId: null, signed: false, invoiced: false, onSite: true };
 const labels = (stage: string, f: Partial<MoveFacts> = {}) => {
   const m = nextMoves(stage, { ...facts, ...f });
   return [m.main?.label ?? null, ...m.quiet.map((q) => q.label)];
 };
+const V1: OfferRef = { id: 1, number: "AJ-1", net: 480_000 }, V2: OfferRef = { id: 2, number: "AJ-2", net: 390_000 };
+const DRAFT = { offers: 1, draft: V1 }, SENT = { offers: 1, out: V1 }, REVISED = { offers: 2, out: V1, draft: V2 };
+const all = (stage: string, f: Partial<MoveFacts> = {}) => { const m = nextMoves(stage, { ...facts, ...f }); return [...(m.main ? [m.main] : []), ...m.quiet, ...m.more]; };
 const STAGES = ["new", "contacting", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "ordered", "recall", "lost"];
 
 describe("nextMoves", () => {
@@ -15,15 +18,21 @@ describe("nextMoves", () => {
     ["contacting", {}, "Hívás"],
     ["recall", {}, "Hívás"],
     ["qualified", {}, "Ajánlat készítése"],
-    ["qualified", { offer: "draft" }, "Elküldtem"],
-    ["contacting", { offer: "draft" }, "Elküldtem"],
-    ["qualified", { offer: "expired" }, "Ajánlat készítése"],
-    ["offer_sent", { offer: "sent" }, "Hívás"],
+    ["qualified", DRAFT, "Elküldtem"],
+    ["contacting", DRAFT, "Elküldtem"],
+    ["qualified", { offers: 1 }, "Ajánlat készítése"],
+    ["offer_sent", SENT, "Hívás"],
+    ["offer_sent", REVISED, "Elküldtem"],
+    ["demo_booked", REVISED, "Elküldtem"],
+    ["demo_done", DRAFT, "Elküldtem"],
+    ["contacting", SENT, "Az ajánlat már kiment"],
+    ["qualified", SENT, "Az ajánlat már kiment"],
+    ["sajat_szakasz", {}, "Hívás"],
     ["demo_booked", {}, "Demó megvolt"],
     ["demo_done", {}, "Hívás"],
     ["ordered", {}, "Időpont foglalása"],
-    ["ordered", { visitBooked: true }, "Munka kész, aláíratás"],
-    ["ordered", { visitBooked: true, signed: true }, "Számla kiküldve"],
+    ["ordered", { visitId: 5 }, "Munka kész, aláíratás"],
+    ["ordered", { visitId: 5, signed: true }, "Számla kiküldve"],
     ["ordered", { signed: true, invoiced: true }, "Kifizette, lezárás"],
     ["ordered", { onSite: false }, "Számla kiküldve"],
     ["lost", {}, "Újranyitás"],
@@ -39,6 +48,24 @@ describe("nextMoves", () => {
     expect(labels("won")).toEqual([null]);
   });
 
+  it("a draft never hides the call, and an offer that is out can be revised at every stage that waits for the answer", () => {
+    for (const stage of ["new", "contacting", "qualified", "offer_sent", "demo_booked", "demo_done"]) expect(labels(stage, DRAFT), stage).toContain("Hívás");
+    for (const stage of ["offer_sent", "demo_booked", "demo_done"]) expect(all(stage, SENT).map((m) => m.label), stage).toContain("Új ajánlat");
+  });
+
+  it("'Elfogadta' names the offer that is out, never the draft, and is missing while nothing went out", () => {
+    for (const stage of ["offer_sent", "demo_done"]) {
+      for (const f of [SENT, REVISED]) expect(all(stage, f).find((m) => m.kind === "accept")?.hint?.replace(/\s/g, " "), stage).toBe("AJ-1, nettó 480 000 Ft");
+      expect(all(stage, DRAFT).some((m) => m.kind === "accept"), stage).toBe(false);
+    }
+  });
+
+  it("writing a mail and planning a call are reachable at every open stage", () => {
+    for (const stage of STAGES.filter((s) => s !== "lost")) for (const f of [{}, DRAFT, SENT, REVISED, { signed: true }, { invoiced: true }]) {
+      expect(all(stage, f).map((m) => m.kind), stage).toEqual(expect.arrayContaining(["email", "schedule"]));
+    }
+  });
+
   it("without a phone number it never offers a call, and asks for the number when there is no e-mail either", () => {
     for (const stage of STAGES) expect(labels(stage, { hasPhone: false })).not.toContain("Hívás");
     expect(labels("new", { hasPhone: false })[0]).toBe("E-mail írása");
@@ -47,13 +74,22 @@ describe("nextMoves", () => {
 
   it("every event exists in the stage rules, with the right target", () => {
     for (const stage of STAGES) {
-      for (const offer of [null, "draft", "sent"]) {
-        const m = nextMoves(stage, { ...facts, offer });
-        for (const x of [m.main!, ...m.quiet]) {
+      for (const f of [{}, DRAFT, SENT, REVISED]) {
+        for (const x of all(stage, f)) {
           if (x.event) expect(DEFAULT_TRANSITIONS.find((t) => t.from === stage && t.event === x.event)?.to, `${stage}/${x.event}`).toBe(x.to);
         }
       }
     }
+  });
+});
+
+describe("replacedVisit", () => {
+  const f = { visitId: 5, demoId: 6 };
+  it("a new time takes the place of the visit the stage waits for, and of nothing else", () => {
+    expect(replacedVisit("ordered", "job", f)).toBe(5);
+    expect(replacedVisit("ordered", "single_machine_demo", f)).toBeNull();
+    expect(replacedVisit("demo_booked", "single_machine_demo", f)).toBe(6);
+    expect(replacedVisit("offer_sent", "single_machine_demo", f)).toBeNull();
   });
 });
 

@@ -5,13 +5,19 @@ import type { BookingKind } from "@/lib/booking/priority";
 // move and at most two quiet ones; the stage rules (DEFAULT_TRANSITIONS) give the target stage of an event.
 
 export type MoveKind =
-  | "call" | "email" | "contact" | "schedule" | "offer" | "offer_sent" | "offer_email" | "accept"
+  | "call" | "email" | "contact" | "schedule" | "offer" | "offer_sent" | "offer_settle" | "offer_email" | "accept"
   | "booking" | "signoff" | "invoiced" | "move";
+
+/** One offer, the way a button names it. */
+export interface OfferRef { id: number; number: string; net: number }
+export const offerLabel = (o: OfferRef) => `${o.number}, nettó ${new Intl.NumberFormat("hu-HU").format(o.net)} Ft`; // PROPOSAL copy
 
 export interface Move {
   key: string;
   label: string;
   kind: MoveKind;
+  /** Second line of the button: which offer it is about. */
+  hint?: string;
   /** Stage event to run now, or after the booking succeeds. */
   event?: string;
   /** Target stage of the event, from the transition table. */
@@ -19,30 +25,40 @@ export interface Move {
   bookingKind?: BookingKind;
 }
 
-export interface MoveFacts {
-  hasPhone: boolean;
-  hasEmail: boolean;
-  /** Status of the newest offer, null when there is none. */
-  offer: string | null;
-  /** Ordered jobs: is there a visit in the calendar, is the completion sheet signed, is the invoice out. */
-  visitBooked: boolean;
+/** What the current job's papers and visits say (lib/leads/deal.ts reads them). */
+export interface DealFacts {
+  /** Offers made for this job, in any state. */
+  offers: number;
+  /** The offer in the customer's hand: accepted, else the one that went out last. */
+  out: OfferRef | null;
+  /** Made after that one and not handed over yet. */
+  draft: OfferRef | null;
+  /** The open site visit and the open demo, as task ids: "Új időpont" replaces them. */
+  visitId: number | null;
+  demoId: number | null;
   signed: boolean;
   invoiced: boolean;
   /** A rental or a machine sale has no site visit and no completion sheet. */
   onSite: boolean;
 }
+export type MoveFacts = DealFacts & { hasPhone: boolean; hasEmail: boolean };
 
-export interface NextMoves { main: Move | null; quiet: Move[] }
+/** One main button, at most two quiet ones; the rest of what can be done waits in the "..." menu. */
+export interface NextMoves { main: Move | null; quiet: Move[]; more: Move[] }
 
 export const PAYMENT_STEP = "Fizetés ellenőrzése"; // PROPOSAL copy
 export const INVOICE_TASK = "Számla kiállítása";
+/** lead_status_history event: the invoice of the current job went out. */
+export const INVOICE_SENT_EVENT = "invoice_sent";
 
 // PROPOSAL copy: every label
 const CALL: Move = { key: "call", label: "Hívás", kind: "call" };
 const SCHEDULE: Move = { key: "schedule", label: "Hívás ütemezése", kind: "schedule" };
-const OFFER: Move = { key: "offer", label: "Ajánlat készítése", kind: "offer" };
 const EMAIL: Move = { key: "email", label: "E-mail írása", kind: "email" };
 const SIGN: Move = { key: "signoff", label: "Munka kész, aláíratás", kind: "signoff" };
+
+const BEFORE_OFFER = ["new", "contacting", "discovery_booked", "qualified"];
+const CAN_SEND = [...BEFORE_OFFER, "offer_sent", "demo_booked", "demo_done"];
 
 export function nextMoves(stage: string, f: MoveFacts): NextMoves {
   const move = (key: string, label: string, event: string): Move[] => {
@@ -55,42 +71,70 @@ export function nextMoves(stage: string, f: MoveFacts): NextMoves {
   });
   // Without a number the way to reach them comes first.
   const reach: Move = f.hasPhone ? CALL : f.hasEmail ? EMAIL : { key: "contact", label: "Telefonszám megadása", kind: "contact" };
-  const pick = (main: Move | undefined, ...quiet: Move[]): NextMoves => ({ main: main ?? null, quiet: quiet.slice(0, 2) });
+  const pick = (main: Move, ...rest: Move[]): NextMoves => {
+    const seen = new Set([main.key]);
+    const others = [...rest, ...(f.hasEmail ? [EMAIL] : []), SCHEDULE].filter((m) => !seen.has(m.key) && seen.add(m.key));
+    // Writing a mail and planning a call are always possible, so they never push out a step of this stage.
+    const quiet = others.filter((m) => rest.some((r) => r.key === m.key)).slice(0, 2);
+    return { main, quiet, more: others.filter((m) => !quiet.includes(m)) };
+  };
 
-  const send = (): NextMoves => pick({ key: "offer-sent", label: "Elküldtem", kind: "offer_sent" },
-    ...(f.hasEmail ? [{ key: "offer-email", label: "Küldés e-mailben", kind: "offer_email" } as Move] : []), { ...OFFER, label: "Új ajánlat" });
+  const offer: Move = { key: "offer", label: f.out || f.draft ? "Új ajánlat" : "Ajánlat készítése", kind: "offer" };
+  const yes = stage === "demo_done" ? "order_placed" : "offer_accepted";
+  // Said yes to a named offer. One made before offers were kept here has no name; one that never went out cannot be accepted.
+  const accept: Move[] = (stage === "offer_sent" || stage === "demo_done") && (f.out || f.offers === 0)
+    ? [{ key: "accept", label: "Elfogadta", kind: "accept", event: yes, to: findTransition(DEFAULT_TRANSITIONS, stage, yes)?.to, ...(f.out ? { hint: offerLabel(f.out) } : {}) }] : [];
+  const demoDone = move("demo-done", "Demó megvolt", "demo_delivered");
+  const demo = book("Demó foglalása", "single_machine_demo", stage === "offer_sent" ? "demo_booked" : undefined);
+
   // An offer that is made but not out yet is the next thing to do, whatever the stage says.
-  if (f.offer === "draft" && ["new", "contacting", "discovery_booked", "qualified"].includes(stage)) return send();
+  if (f.draft && CAN_SEND.includes(stage)) {
+    return pick({ key: "offer-sent", label: "Elküldtem", kind: "offer_sent", hint: offerLabel(f.draft) }, reach, ...demoDone,
+      ...(f.hasEmail ? [{ key: "offer-email", label: "Küldés e-mailben", kind: "offer_email" } as Move] : []), ...accept, offer);
+  }
+  // The offer is out but the stage did not follow (marked on the Ajánlatok page, or the move failed after the mail).
+  if (f.out && BEFORE_OFFER.includes(stage)) {
+    return pick({ key: "offer-settle", label: "Az ajánlat már kiment", kind: "offer_settle", hint: offerLabel(f.out) }, reach, offer);
+  }
 
   switch (stage) {
     case "new":
     case "contacting":
-      return pick(reach, OFFER, SCHEDULE);
+      return pick(reach, offer, SCHEDULE);
     case "recall":
       return pick(reach, SCHEDULE);
     case "discovery_booked":
-      return pick(reach, ...move("meeting-fit", "Megvolt, ajánlatot kér", "meeting_done_fit"), ...move("meeting-no-show", "Nem jelent meg", "meeting_no_show"));
+      return pick(reach, ...move("meeting-fit", "Megvolt, ajánlatot kér", "meeting_done_fit"), ...move("meeting-no-show", "Nem jelent meg", "meeting_no_show"), book("Új időpont", "job"));
     case "qualified":
-      return pick(OFFER, reach, book("Demó foglalása", "single_machine_demo"));
+      return pick(offer, reach, demo);
     case "offer_sent":
-      return pick(reach, { key: "accept", label: "Elfogadta", kind: "accept", event: "offer_accepted", to: "ordered" }, book("Demó foglalása", "single_machine_demo", "demo_booked"));
+      return pick(reach, ...accept, offer, demo);
     case "demo_booked":
-      return pick(move("demo-done", "Demó megvolt", "demo_delivered")[0], reach, book("Új időpont", "single_machine_demo"));
+      return pick(demoDone[0], reach, book("Új időpont", "single_machine_demo"), offer);
     case "demo_done":
-      return pick(reach, ...move("ordered", "Megrendelte", "order_placed"), OFFER);
+      return pick(reach, ...accept, offer);
     case "ordered": {
       const paid = move("won", "Kifizette, lezárás", "order_won");
       if (f.invoiced) return pick(paid[0], reach);
       if (f.signed || !f.onSite) return pick({ key: "invoiced", label: "Számla kiküldve", kind: "invoiced" }, reach, ...paid);
-      return f.visitBooked
+      return f.visitId != null
         ? pick(SIGN, reach, book("Új időpont", "job"))
         : pick(book("Időpont foglalása", "job"), reach, SIGN);
     }
     case "lost":
-      return pick(move("reopen", "Újranyitás", "lead_reopened")[0], ...(f.hasPhone ? [CALL] : []));
+      return { main: move("reopen", "Újranyitás", "lead_reopened")[0], quiet: f.hasPhone ? [CALL] : [], more: [] };
+    case "won":
+      return { main: null, quiet: [], more: [] };
+    // A stage the tenant added: no rules of its own, but the lead is still open.
     default:
-      return pick(undefined);
+      return pick(reach, SCHEDULE);
   }
+}
+
+/** The open visit a new booking takes the place of: in these stages the lead waits for exactly one. */
+export function replacedVisit(stage: string, kind: BookingKind, f: Pick<DealFacts, "visitId" | "demoId">): number | null {
+  if (!["ordered", "demo_booked", "discovery_booked"].includes(stage)) return null;
+  return kind === "job" ? f.visitId : stage === "ordered" ? null : f.demoId;
 }
 
 /** What "Időpontot kér" on a call books in this stage: a demo once an offer is out, else the first visit. */

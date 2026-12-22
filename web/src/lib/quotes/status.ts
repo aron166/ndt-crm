@@ -15,6 +15,12 @@ export const QUOTE_STATUS_META: Record<QuoteStatus, { label: string; color: stri
   expired:  { label: "Lejárt",    color: "var(--ui-warning-text)", bg: "var(--ui-surface-muted)" },
 };
 
+/** The database also holds states outside the list ("sending"): shown plainly, never a crash. */
+export function quoteStatusMeta(status: string): { label: string; color: string; bg: string } {
+  return QUOTE_STATUS_META[status as QuoteStatus]
+    ?? { ...QUOTE_STATUS_META.draft, label: status === "sending" ? "Küldés alatt" : status }; // PROPOSAL copy
+}
+
 export function quoteStatusLabel(status: string): string {
-  return QUOTE_STATUS_META[status as QuoteStatus]?.label ?? status;
+  return quoteStatusMeta(status).label;
 }

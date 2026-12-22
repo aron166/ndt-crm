@@ -24,7 +24,7 @@ import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/le
 import type { ScriptVariant } from "@/lib/leads/scripts";
 import { callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
 import type { BookingKind } from "@/lib/booking/priority";
-import { bookingFor, nextMoves, type Move, type MoveFacts } from "@/lib/leads/next-move";
+import { bookingFor, nextMoves, offerLabel, replacedVisit, type DealFacts, type Move } from "@/lib/leads/next-move";
 import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
 import { markLeadInvoicedAction } from "@/app/actions/documents";
 import { buildTimeline } from "@/lib/leads/timeline";
@@ -97,10 +97,9 @@ interface Lead {
   } | null;
 }
 
-/** The deal's facts the server knows; phone and e-mail are added here. */
-export type DealFacts = Omit<MoveFacts, "hasPhone" | "hasEmail"> & { offerId: number | null };
-
 type BookingCtx = { kind: BookingKind; event?: string; to?: string };
+
+const WON_CONFIRM = "Kifizette, és lezárod a leadet megnyertként? Ezt nem lehet visszavonni."; // PROPOSAL copy
 
 /** "Rögzítve: …" with an undo button. Returns the function that closes it. */
 function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () => void): () => void {
@@ -221,22 +220,7 @@ export function LeadDetailClient({
     }, 60);
   }
 
-  function runMove(to: string, event?: string) {
-    if (moveLock.current) return;
-    moveLock.current = true;
-    setActionError(null);
-    startMove(async () => {
-      try {
-        const res = await moveLead(lead.id, to, event ? { event } : {});
-        if (res && "error" in res) setActionError(res.error);
-        router.refresh();
-      } catch (e) {
-        setActionError(e instanceof Error ? e.message : "Nem sikerült a szakaszváltás."); // PROPOSAL copy
-      } finally {
-        moveLock.current = false;
-      }
-    });
-  }
+  const runMove = (to: string, event?: string) => run(() => moveLead(lead.id, to, event ? { event } : {}));
 
   /** Run a write of the main block: one at a time, its error or note shown right there. */
   function run(write: () => Promise<{ error: string } | { success: true; warning?: string } | { success: boolean }>) {
@@ -265,16 +249,19 @@ export function LeadDetailClient({
       case "contact": return router.push(person ? `/persons/${person.id}` : lead.company ? `/companies/${lead.company.id}` : `/leads/${lead.id}?tab=overview`);
       case "schedule": return setScheduling(true);
       case "offer": return setOffering(true);
-      case "offer_sent": return deal.offerId != null ? run(() => markLeadOfferSentAction(deal.offerId!)) : undefined;
+      case "offer_sent": return deal.draft ? run(() => markLeadOfferSentAction(deal.draft!.id)) : undefined;
+      case "offer_settle": return deal.out ? run(() => markLeadOfferSentAction(deal.out!.id)) : undefined;
       case "offer_email":
         // PROPOSAL copy
-        if (deal.offerId == null || !confirm(`Elküldöd az ajánlatot e-mailben ide: ${email}?`)) return;
-        return run(() => sendLeadOfferAction(deal.offerId!));
-      case "accept": return deal.offer === "sent" && deal.offerId != null ? run(() => acceptLeadOfferAction(deal.offerId!)) : runMove(m.to!, m.event);
+        if (!deal.draft || !confirm(`Elküldöd az ajánlatot (${offerLabel(deal.draft)}) e-mailben ide: ${email}?`)) return;
+        return run(() => sendLeadOfferAction(deal.draft!.id));
+      case "accept": return deal.out ? run(() => acceptLeadOfferAction(deal.out!.id)) : runMove(m.to!, m.event);
       case "booking": return setBooking({ kind: m.bookingKind ?? "single_machine_demo", event: m.event, to: m.to });
       case "signoff": return router.push(`/leads/${lead.id}/signoff`);
       case "invoiced": return run(() => markLeadInvoicedAction(lead.id));
-      case "move": return runMove(m.to!, m.event);
+      case "move":
+        if (m.to === "won" && !confirm(WON_CONFIRM)) return;
+        return runMove(m.to!, m.event);
     }
   }
 
@@ -349,11 +336,11 @@ export function LeadDetailClient({
     if (k === "meeting_booked") { setBooking(bookingFor(status)); return; }
     startCall(async () => {
       try {
-        const res = await logLeadCall(lead.id, { ...a, note: callNote.trim() || answerLabel(k) });
+        const res = await logLeadCall(lead.id, { ...a, note: callNote.trim() || answerLabel(k), ...(k === "offer_accepted" && deal.out ? { acceptQuoteId: deal.out.id } : {}) });
         if ("error" in res) { setActionError(res.error); return; }
         noteLogged();
         setMode(false);
-        if (k === "wants_offer") setOffering(true); else setActionNote(`Rögzítve: ${answerLabel(k)}.`); // PROPOSAL copy
+        if (k === "wants_offer") setOffering(true); else setActionNote(res.warning ?? `Rögzítve: ${answerLabel(k)}.`); // PROPOSAL copy
         router.refresh();
       } catch {
         setActionError("Nem sikerült menteni a hívást. A jegyzet megmaradt, próbáld újra."); // PROPOSAL copy
@@ -408,10 +395,12 @@ export function LeadDetailClient({
   function handleOutcome(next: LeadOutcome) {
     // Lost opens the move dialog so the user picks a Hungarian reason; cancel leaves the select as is.
     if (next === "lost") { setMoveTarget("lost"); return; }
-    setActionError(null);
+    if (next === "won" && !confirm(WON_CONFIRM)) return;
+    setActionError(null); setActionNote(null);
     startOutcome(async () => {
       const res = await setLeadOutcomeAction(lead.id, next);
       if ("error" in res) setActionError(res.error);
+      else if (res.warning) setActionNote(res.warning);
       router.refresh();
     });
   }
@@ -452,6 +441,8 @@ export function LeadDetailClient({
           onStage={() => setPicking(true)}
           canClose={status !== "lost" && !closed}
           deleting={deleting}
+          more={calling || offering ? [] : moves.more}
+          onRun={runNext}
           onEdit={() => setEditing(true)}
           onOwner={() => openDetails("lead-owner")}
           onClose={() => setMoveTarget("lost")}
@@ -461,14 +452,14 @@ export function LeadDetailClient({
         {actionError && <p className={s.error} role="alert">{actionError}</p>}
         {actionNote && <p className={s.note} role="status">{actionNote}</p>}
         {calling && !closed ? (
-          <CallMode stage={status} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
+          <CallMode stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
         ) : offering && !closed ? (
           <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} onCancel={() => setOffering(false)} onDone={() => { setOffering(false); router.refresh(); }} />
         ) : (
           <>
             {!closed && status !== "lost" && <NextStepStrip status={status} nextAction={lead.nextAction} nextDue={lead.nextDue} attempts={lead.attempts} />}
-            {deal.offer === "draft" && deal.offerId != null && !closed && (
-              <a className={s.link} href={`/leads/${lead.id}/offers/${deal.offerId}/pdf`} target="_blank" rel="noreferrer">Kész az ajánlat, megnyitás (PDF)</a>
+            {deal.draft && !closed && (
+              <a className={s.link} href={`/leads/${lead.id}/offers/${deal.draft.id}/pdf`} target="_blank" rel="noreferrer">Kész az ajánlat, megnyitás (PDF)</a>
             )}
             <Moves moves={moves} phone={phone} pending={movePending} onRun={runNext} />
           </>
@@ -544,6 +535,7 @@ export function LeadDetailClient({
         kind={booking?.kind ?? "single_machine_demo"}
         leadId={lead.id}
         leadOpen={leadOpen}
+        replaceFor={(kind) => replacedVisit(status, kind, deal)}
         onClose={() => setBooking(null)}
         onBooked={handleBooked}
       />

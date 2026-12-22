@@ -39,7 +39,7 @@ export async function getPastCustomers(now: Date) {
     }),
     // "Do not call" stands until the customer wants something again, whatever was logged in between.
     db.interaction.findMany({
-      where: { ...spoken, outcome: { in: ["not_interested", "interested", "wants", "callback_requested", "meeting_booked"] } }, ...latest,
+      where: { ...spoken, outcome: { in: ["not_interested", "interested", "wants", "wants_offer", "offer_accepted", "callback_requested", "meeting_booked"] } }, ...latest,
       select: { companyId: true, outcome: true },
     }),
   ]);

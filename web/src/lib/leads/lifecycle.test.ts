@@ -217,3 +217,18 @@ describe("w2FieldsFromAnswers", () => {
     expect(w2FieldsFromAnswers({ intent: "valami", buyer_type: "ceg" })).toEqual({});
   });
 });
+
+describe("the offer type of a lead that has none", () => {
+  const qualify = (intent: string | null, offerType: string | null = null) => {
+    const r = planTransition({ status: "contacting", attempts: 1, assignedToId: 3, offerType, intent, nextAction: null, nextDue: null, statusEnteredAt: null },
+      { from: "contacting", event: "call_qualified", to: "qualified", action: null }, {}, new Date("2026-11-10T09:00:00Z"));
+    return "error" in r ? r : r.data.offerType;
+  };
+  it("follows what they said they want, then falls back to a survey", () => {
+    expect(qualify("purchase")).toBe("purchase");
+    expect(qualify("rental")).toBe("rental");
+    expect(qualify("service")).toBe("service");
+    expect(qualify(null)).toBe("service");
+    expect(qualify("purchase", "rental")).toBe("rental");
+  });
+});

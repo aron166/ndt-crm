@@ -11,7 +11,7 @@ export function Moves({ moves, phone, pending, onRun }: { moves: NextMoves; phon
   const tel = telHref(phone);
   const button = (m: Move, main: boolean) => {
     const cls = `${s.move} ${main ? s.moveMain : ""}`;
-    if (m.kind !== "call" || !tel) return <button key={m.key} type="button" className={cls} disabled={pending} onClick={() => onRun(m)}>{m.label}</button>;
+    if (m.kind !== "call" || !tel) return <button key={m.key} type="button" className={cls} disabled={pending} onClick={() => onRun(m)}><span>{m.label}{m.hint && <small className={s.hint}>{m.hint}</small>}</span></button>;
     return (
       <a
         key={m.key} href={tel} className={cls}
