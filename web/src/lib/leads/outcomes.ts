@@ -2,6 +2,7 @@ import { z } from "zod";
 import { SCRIPT_KEY_MAX } from "./scripts";
 import { BOOKING_KINDS } from "@/lib/booking/priority";
 import {
+import { CALL_OUTCOMES as COMPANY_CALL_OUTCOMES } from "@/lib/outreach/queue";
   CALL_OUTCOME_EVENT, CALL_OUTCOME_LOST_REASON, LOST_REASONS, MAX_ATTEMPTS, addWorkdays, cadenceTask, findTransition,
   type LeadTransition, type LifecycleLead, type TransitionInput,
 } from "./lifecycle";
@@ -72,7 +73,9 @@ export const TECHNOLOGY_WORD_MAX = 120;
 const CALL_OUTCOME_KEYS = CALL_OUTCOMES.map((o) => o.key) as [CallOutcomeKey, ...CallOutcomeKey[]];
 
 export function callOutcomeLabel(key: string | null): string {
-  return CALL_OUTCOMES.find((o) => o.key === key)?.label ?? key ?? "-";
+  // A call logged from /calls or Régi ügyfelek carries that list's own keys ("wants", "note").
+  return CALL_OUTCOMES.find((o) => o.key === key)?.label
+    ?? COMPANY_CALL_OUTCOMES.find((o) => o.interactionOutcome === key)?.label ?? key ?? "-";
 }
 
 /** Stage a lead lands in when it asks for a callback. */

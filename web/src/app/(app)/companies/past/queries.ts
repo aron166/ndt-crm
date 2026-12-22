@@ -17,7 +17,7 @@ export async function getPastCustomers(now: Date) {
     orderBy: { _count: { companyId: "desc" } }, take: COMPANY_CAP,
   });
   const byId = new Map(stats.map((r) => [r.companyId!, { count: r._count._all, lastYear: r._max.year }]));
-  const [companies, suppressed] = await Promise.all([
+  const [companies, suppressed, calls] = await Promise.all([
     db.company.findMany({
       // Same default as the company list: no deleted rows, nobody under liquidation.
       where: { tenantId: TENANT_ID, id: { in: [...byId.keys()] }, deletedAt: null, AND: [NOT_FA] },
@@ -27,12 +27,18 @@ export async function getPastCustomers(now: Date) {
           where: { tenantId: TENANT_ID },
           select: {
             id: true, phone: true, email: true, isPrimary: true, endedAt: true,
-            person: { select: { firstName: true, lastName: true, phone: true, email: true, deletedAt: true } },
+            person: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, deletedAt: true } },
           },
         },
       },
     }),
     loadSuppressionSet(TENANT_ID),
+    db.interaction.findMany({
+      where: { tenantId: TENANT_ID, type: "call", companyId: { in: [...byId.keys()] } },
+      distinct: ["companyId"], orderBy: [{ companyId: "asc" }, { occurredAt: "desc" }, { id: "desc" }],
+      select: { companyId: true, outcome: true, occurredAt: true },
+    }),
   ]);
-  return pastCustomers(companies, byId, suppressed, now);
+  const lastCalls = new Map(calls.map((i) => [i.companyId!, { outcome: i.outcome, at: i.occurredAt }]));
+  return pastCustomers(companies, byId, suppressed, now, lastCalls);
 }

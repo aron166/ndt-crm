@@ -233,6 +233,8 @@ export interface RecordCallInput {
   notes?: string;
   followupDate?: string | null; // yyyy-mm-dd → schedules a follow-up call task
   durationSec?: number | null; // call length, appended to the interaction note
+  /** Log the call but leave the company's status alone (a wrong number does not junk a paying customer). */
+  keepStatus?: boolean;
 }
 
 export interface RecordCallResult {
@@ -281,7 +283,7 @@ export async function recordCall(
   }
 
   const meta = outcomeMeta(input.outcome)!;
-  const newStatus = nextStatusFor(input.outcome, company.pipelineStatus);
+  const newStatus = input.keepStatus ? null : nextStatusFor(input.outcome, company.pipelineStatus);
   const personId = input.personId ?? null;
   const now = new Date();
   const campaignCtx = { tenantId: TENANT_ID, userId: ctx.userId };

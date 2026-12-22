@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { pastCustomers, pastGroup, type PastCompany, type PastContact } from "./past";
+import { isResting, pastCustomers, pastGroup, type PastCompany, type PastContact } from "./past";
 
 const now = new Date("2026-11-10T11:00:00Z");
 const none = { emails: new Set<string>(), domains: new Set<string>() };
 let nextId = 1;
 const contact = (o: Partial<Omit<PastContact, "person">> = {}, person: Partial<PastContact["person"]> = {}): PastContact => ({
   id: nextId++, phone: null, email: null, isPrimary: false, endedAt: null, ...o,
-  person: { firstName: "Anna", lastName: "Minta", phone: null, email: null, deletedAt: null, ...person },
+  person: { id: nextId++, firstName: "Anna", lastName: "Minta", phone: null, email: null, deletedAt: null, ...person },
 });
 const company = (id: number, contacts: PastContact[] = [], website: string | null = null): PastCompany =>
   ({ id, name: `Minta ${id} Kft.`, city: "Győr", website, industryCode: null, teaorCode: null, contacts });
@@ -73,4 +73,24 @@ describe("pastGroup", () => {
     ["F", "4120", "builders"], ["M", "7112", "builders"], ["C", "7120", "builders"], ["Építőipar", "2511", "builders"],
     ["C", "2511", "industry"], ["M", "7219", "other"], ["G", null, "other"], [null, null, "other"],
   ])("%s / %s -> %s", (industry, teaor, group) => expect(pastGroup(industry, teaor)).toBe(group));
+});
+
+describe("pastCustomers after a call", () => {
+  const ago = (days: number) => new Date(now.getTime() - days * 86_400_000);
+  const run = (calls: [number, string | null, number][]) =>
+    pastCustomers([1, 2, 3].map((id) => company(id)), stats([1, 9, 2023], [2, 5, 2023], [3, 1, 2023]), none, now,
+      new Map(calls.map(([id, outcome, d]) => [id, { outcome, at: ago(d) }])));
+  it("puts a company called lately at the end and keeps the rest in order", () => {
+    expect(ids(run([[1, "note", 0]]))).toEqual([2, 3, 1]);
+  });
+  it("leaves off a company whose latest call ended in not interested", () => {
+    expect(ids(run([[2, "not_interested", 400]]))).toEqual([1, 3]);
+  });
+  it("brings an unanswered call back after 3 days, any other result after 90", () => {
+    expect(isResting({ outcome: "no_answer", at: ago(2) }, now)).toBe(true);
+    expect(isResting({ outcome: "no_answer", at: ago(4) }, now)).toBe(false);
+    expect(isResting({ outcome: "bad_number", at: ago(4) }, now)).toBe(true);
+    expect(isResting({ outcome: "note", at: ago(91) }, now)).toBe(false);
+    expect(isResting(null, now)).toBe(false);
+  });
 });
