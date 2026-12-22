@@ -54,7 +54,7 @@ describe("buildOffer big_service", () => {
 describe("rental and purchase", () => {
   it("never invent a price by default", () => {
     for (const template of ["rental", "purchase"] as const) {
-      const o = ok(buildOffer({ template }, DEFAULT_OFFER_CONFIG));
+      const o = ok(buildOffer({ template, months: 1 }, DEFAULT_OFFER_CONFIG));
       expect(o.lines[0].unitRate).toBeNull();
       expect(o.lines[0].amount).toBeNull();
       expect(o.hasPlaceholders).toBe(true);
@@ -121,4 +121,8 @@ describe("demo price wording (Áron 2026-11-09)", () => {
     const cfg: OfferConfig = { ...DEFAULT_OFFER_CONFIG, demo: { ...DEFAULT_OFFER_CONFIG.demo, netHuf: null } };
     expect(demo(cfg).meta.intro.join(" ")).toContain("[egyeztetés alatt]");
   });
+});
+
+it.each([undefined, 0])("a rental without months (%s) is refused, not priced for one month", (months) => {
+  expect(buildOffer({ template: "rental", netHuf: 900_000, months }, DEFAULT_OFFER_CONFIG)).toHaveProperty("error");
 });

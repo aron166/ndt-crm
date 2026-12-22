@@ -9,8 +9,8 @@ const { db, audit, getActor } = vi.hoisted(() => ({
     huSettlement: { findMany: vi.fn(), findUnique: vi.fn() },
     equipment: { findMany: vi.fn() },
     tenant: { findUnique: vi.fn() },
-    task: { findMany: vi.fn(), create: vi.fn() },
-    lead: { findFirst: vi.fn() },
+    task: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+    lead: { findFirst: vi.fn(), updateMany: vi.fn() },
     user: { findFirst: vi.fn() },
   },
   audit: vi.fn(),
@@ -25,6 +25,8 @@ vi.mock("@/lib/audit", () => ({ audit }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const sendConfirmation = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/booking/confirmation", () => ({ sendBookingConfirmation: sendConfirmation }));
+const syncCalendar = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/integrations/google-calendar", async (orig) => ({ ...(await orig<object>()), syncLeadCallbackEvents: syncCalendar }));
 vi.mock("@/lib/actor", () => ({ getActor, NOT_A_CRM_USER: "NOT_A_CRM_USER" }));
 
 import { GET as settlementsGET } from "@/app/api/booking/settlements/route";
@@ -68,6 +70,8 @@ beforeEach(() => {
   db.task.findMany.mockResolvedValue([]);
   db.task.create.mockResolvedValue({ id: 900 });
   db.lead.findFirst.mockResolvedValue(lead);
+  db.lead.updateMany.mockResolvedValue({ count: 0 });
+  syncCalendar.mockReset();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -136,6 +140,35 @@ describe("bookings", () => {
     const res = await bookingsPOST(req("bookings", { ...impossible, settlementId: 1184, startsAt: "2026-11-26T10:00:00+01:00" }));
     expect(res.status).toBe(201);
     expect(db.task.create.mock.calls[0][0].data.overrideReason).toBeNull();
+  });
+
+  it.each([["job", "Munka: "], ["single_machine_demo", "Demó: "]])("a %s visit is named %s", async (kind, name) => {
+    db.task.findMany.mockResolvedValue([]);
+    const res = await bookingsPOST(req("bookings", { ...impossible, settlementId: 1184, startsAt: "2026-11-26T10:00:00+01:00", kind, overrideReason: "customer asked for it" }));
+    expect(res.status).toBe(201);
+    expect(db.task.create.mock.calls[0][0].data.title).toMatch(new RegExp(`^${name}`));
+  });
+
+  it("a booking syncs the lead's calendar: the call to arrange it is done", async () => {
+    await bookingsPOST(req("bookings", { ...impossible, overrideReason: "customer comes to us" }));
+    expect(syncCalendar).toHaveBeenCalledWith(1, 5);
+  });
+
+  it("'Új időpont' cancels the visit it replaces, which does not block its own new time", async () => {
+    // The machine is in Debrecen from 14:00 to 15:30: without the replacement 14:00 in Zalaegerszeg clashes with it.
+    db.task.findFirst.mockResolvedValue({ id: 50 });
+    const res = await bookingsPOST(req("bookings", { ...impossible, startsAt: "2026-11-25T14:00:00+01:00", replaceTaskId: 50 }));
+    expect(await res.json()).toMatchObject({ success: true, overridden: false });
+    expect(db.task.findFirst.mock.calls[0][0].where).toMatchObject({ id: 50, tenantId: 1, leadId: 5, type: "meeting" });
+    expect(db.task.updateMany).toHaveBeenCalledWith({ where: { id: 50, tenantId: 1 }, data: { status: "cancelled" } });
+  });
+
+  it("a visit that is not this lead's open one cannot be replaced: nothing is written", async () => {
+    db.task.findFirst.mockResolvedValue(null);
+    const res = await bookingsPOST(req("bookings", { ...impossible, replaceTaskId: 50 }));
+    expect(res.status).toBe(409);
+    expect(db.task.create).not.toHaveBeenCalled();
+    expect(db.task.updateMany).not.toHaveBeenCalled();
   });
 
   it("confirmation: asked for after the write; a failing confirmation never fails the booking", async () => {

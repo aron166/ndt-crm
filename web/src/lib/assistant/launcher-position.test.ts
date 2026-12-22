@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { clampPosition, loadPosition, savePosition, snapToEdge } from "./launcher-position";
+import { clampPosition, launcherInsets, loadPosition, savePosition, snapToEdge } from "./launcher-position";
 
 const vp = { w: 400, h: 800 };
 const size = { w: 100, h: 40 };
 const ins = { top: 60, right: 8, bottom: 26, left: 8 };
+
+describe("launcherInsets", () => {
+  it("a dragged launcher stays above the phone menu bar, and the desktop has none", () => {
+    const low = { x: 100, y: 9999 };
+    const box = { w: 44, h: 44 };
+    expect(clampPosition(low, { w: 800, h: 844 }, box, launcherInsets(false, 60, 12)).y + box.h).toBeLessThanOrEqual(844 - 60);
+    expect(clampPosition(low, { w: 390, h: 844 }, box, launcherInsets(true, 94, 12)).y + box.h).toBe(844 - 94 - 80);
+    expect(clampPosition(low, { w: 1360, h: 844 }, box, launcherInsets(false, 0, 12)).y + box.h).toBe(844 - 38);
+  });
+});
 
 describe("clampPosition", () => {
   it("pulls off-screen positions back inside the insets", () => {

@@ -1,14 +1,16 @@
 "use client";
 
+import { writeCallNote } from "@/lib/leads/call-note";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Building2, Phone, Clock, CalendarClock, Trash2, PhoneCall } from "lucide-react";
-import { moveLead, deleteLead, setLeadOutcomeAction } from "@/app/actions/leads";
+import { deleteLead, getWinOffer, setLeadOutcomeAction } from "@/app/actions/leads";
 import { DeleteCardDialog, type DeleteCascade } from "@/components/DeleteCardDialog";
 import { CallOutcomeModal } from "./CallOutcomeModal";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
+import { winAccepts, wonConfirm } from "@/lib/leads/next-move";
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
@@ -331,12 +333,16 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
     if (outcome === "open") return;
     // Lost opens the move dialog (Hungarian reason picker) instead of a prompt.
     if (outcome === "lost") { setMoving({ id, target: "lost" }); return; }
-    // Won/lost leave the active board — optimistic remove; a failure puts it back.
     const snapshot = leads;
-    setLeads((prev) => prev.filter((l) => l.id !== id));
     startTransition(async () => {
-      const res = await setLeadOutcomeAction(id, outcome);
+      const win = await getWinOffer(id);
+      if ("error" in win) { setError(win.error); return; }
+      if (!confirm(wonConfirm(win.stage, win.out))) return;
+      // Won leaves the active board: optimistic remove, a failure puts it back.
+      setLeads((prev) => prev.filter((l) => l.id !== id));
+      const res = await setLeadOutcomeAction(id, outcome, null, winAccepts(win.stage) ? win.out?.id : undefined);
       if (res && "error" in res) { setLeads(snapshot); setError(res.error); return; }
+      if (res.warning) setError(res.warning);
       router.refresh();
     });
   }
@@ -351,6 +357,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
     {moving && (
       <LeadMoveDialog
         leadId={moving.id}
+        from={leads.find((l) => l.id === moving.id)?.status ?? null}
         target={moving.target}
         targetLabel={statuses.find((s) => s.key === moving.target)?.label ?? moving.target}
         onClose={() => setMoving(null)}
@@ -370,9 +377,10 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
       open={callingId !== null}
       onClose={() => setCallingId(null)}
       leadId={callingId ?? 0}
+      stage={calling?.status ?? null}
       title={calling ? [personNameOf(calling), calling.company?.name].filter(Boolean).join(" · ") : null}
       stageDescription={statuses.find((s) => s.key === calling?.status)?.description ?? null}
-      onLogged={() => router.refresh()}
+      onLogged={() => { if (callingId !== null) writeCallNote(callingId, ""); router.refresh(); }} // a note left on the lead page is spent
       scriptVariants={scriptVariants}
     />
     {error && (

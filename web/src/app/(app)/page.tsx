@@ -50,7 +50,7 @@ export default async function TodayPage() {
         {moreLeads > 0 && <Link href="/leads?view=queue" className={s.link}>További {moreLeads} lead a listában</Link>}
         {undated > 0 && <Link href="/leads?view=queue" className={s.link}>{undated} leadnél nincs határidő</Link>}
         {/* PROPOSAL copy */}
-        {undatedParked > 0 && <Link href={`/leads?view=recall${everyone ? "&owner=all" : ""}`} className={s.link}>{undatedParked} félretett leadnél nincs dátum</Link>}
+        {undatedParked > 0 && <Link href="/leads?view=recall&owner=all" className={s.link}>{undatedParked} félretett leadnél nincs dátum</Link>}
       </section>
 
       <section className={s.section} aria-labelledby="ma-callbacks">

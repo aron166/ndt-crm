@@ -56,7 +56,7 @@ describe("buildWeeklyReportEmail", () => {
     expect(text.split("\n")[1]).toBe("Időszak: 2026-10-05 - 2026-10-11");
     expect(text).toContain("Új leadek: 7");
     expect(text).toContain("Medián: 1 ó 35 p");
-    expect(text).toContain("Foglalt meeting: 3");
+    expect(text).toContain("Időpontot foglaltunk: 3");
     expect(text).toContain("Uj lead -> Elso hivas: 6");
     expect(text).toContain("Acme Kft: 8");
     expect(text).toContain("Foglalt demó: 3");

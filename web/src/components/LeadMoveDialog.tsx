@@ -5,17 +5,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { moveLead, type MoveLeadDetails } from "@/app/actions/leads";
+import { getWinOffer, moveLead, type MoveLeadDetails } from "@/app/actions/leads";
 import {
   LOST_REASONS, LOST_REASON_LABEL, RECALL_REASONS, RECALL_REASON_LABEL, OFFER_TYPES, OFFER_TYPE_LABEL,
 } from "@/lib/leads/lifecycle";
 
+import { END_JOB_CONFIRM, endsJob, wonConfirm } from "@/lib/leads/next-move";
 
 /** Stage-move dialog: collects the optional details, the server decides if the move is allowed. */
 export function LeadMoveDialog({
-  leadId, target, targetLabel, onClose, onMoved,
+  leadId, from, target, targetLabel, onClose, onMoved,
 }: {
   leadId: number;
+  /** The stage it leaves: leaving an order asks first. */
+  from: string | null;
   target: string;
   targetLabel: string;
   onClose: () => void;
@@ -32,6 +35,7 @@ export function LeadMoveDialog({
   const [pending, startTransition] = useTransition();
 
   function submit() {
+    if (endsJob(from, target) && !confirm(END_JOB_CONFIRM)) return;
     const d: Record<string, string> = {};
     const put = (k: string, v: string) => { if (v.trim()) d[k] = v.trim(); };
     const iso = (v: string) => (v ? new Date(v).toISOString() : "");
@@ -42,8 +46,14 @@ export function LeadMoveDialog({
     if (target === "recall") { put("recallReason", recallReason); put("recallDate", iso(recallDate)); }
     setError(null);
     startTransition(async () => {
+      if (target === "won") {
+        const win = await getWinOffer(leadId);
+        if ("error" in win) { setError(win.error); return; }
+        if (!confirm(wonConfirm(win.stage, win.out))) return;
+      }
       const res = await moveLead(leadId, target, d as MoveLeadDetails);
       if (res && "error" in res) { setError(res.error); return; }
+      if (res.warning) alert(res.warning);
       onMoved();
     });
   }

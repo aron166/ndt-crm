@@ -119,6 +119,8 @@ export const leadInteractionWireSchema = z.object({
   booking_kind: z.preprocess(emptyToUndef, z.string().optional()),
   lost_reason: z.preprocess(emptyToUndef, z.string().optional()),
   assigned_to_id: optInt,
+  /** offer_accepted: which offer they said yes to. */
+  accept_quote_id: optInt,
   script_variant: z.preprocess(emptyToUndef, z.string().optional()),
   call_type: z.preprocess(emptyToUndef, z.enum(CALL_TYPE_KEYS).optional()),
   /** Idempotency key, unique per tenant: a repeated POST with the same call_id writes nothing (409). */
@@ -134,6 +136,7 @@ export function toCallOutcomeInput(w: z.infer<typeof leadInteractionWireSchema>)
     ...(w.booking_kind ? { bookingKind: w.booking_kind } : {}),
     ...(w.lost_reason ? { lostReason: w.lost_reason } : {}),
     ...(w.assigned_to_id ? { assignedToId: w.assigned_to_id } : {}),
+    ...(w.accept_quote_id ? { acceptQuoteId: w.accept_quote_id } : {}),
     ...(w.script_variant ? { scriptVariant: w.script_variant } : {}),
     ...(w.call_type ? { callType: w.call_type } : {}),
     ...(w.call_id ? { callId: w.call_id } : {}),

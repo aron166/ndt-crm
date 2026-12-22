@@ -16,7 +16,8 @@ import { answersRecordSchema } from "@/lib/leads/qualification";
 //   - the parse records its own confidence, stored with the interaction, so
 //     the agreement rate between parsed and corrected outcomes is measurable.
 
-const CALL_OUTCOME_KEYS = CALL_OUTCOMES.map((o) => o.key) as [CallOutcomeKey, ...CallOutcomeKey[]];
+// A machine parse never decides that they want an offer or accepted one: both move the sale, so a person taps them.
+const CALL_OUTCOME_KEYS = CALL_OUTCOMES.map((o) => o.key).filter((k) => k !== "wants_offer" && k !== "offer_accepted") as [CallOutcomeKey, ...CallOutcomeKey[]];
 
 /**
  * Below this, NOTHING is applied: the result lands as a "confirm outcome" task

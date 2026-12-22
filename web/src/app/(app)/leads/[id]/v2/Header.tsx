@@ -4,34 +4,11 @@ import Link from "next/link";
 import { Mail, MoreHorizontal, Phone } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { TIER_LABEL, isTier } from "@/lib/leads/tier";
-import { telHref as telOf } from "@/lib/phone";
+import { telHref } from "@/lib/phone";
+import type { Move } from "@/lib/leads/next-move";
 import s from "./lead2.module.css";
 
-// tel: dials on a phone; a desktop browser only switches to calling mode.
-function CallLink({ tel, onCall, outline }: { tel: string | null; onCall: () => void; outline: boolean }) {
-  const cls = `${s.callBtn} ${outline ? s.callOutline : ""}`;
-  const inner = <><Phone size={20} />{/* PROPOSAL copy */}Hívás</>;
-  if (!tel) return <button type="button" className={cls} onClick={onCall}>{inner}</button>;
-  return (
-    <a
-      href={tel}
-      className={cls}
-      onClick={(e) => {
-        if (!window.matchMedia("(pointer: coarse)").matches) e.preventDefault();
-        onCall();
-      }}
-    >
-      {inner}
-    </a>
-  );
-}
-
-/** Phone only: sticky full-width call bar, rendered last in the page so sticky bottom holds. */
-export function CallBar({ phone, onCall, outline }: { phone: string | null; onCall: () => void; outline: boolean }) {
-  return <div className={s.callBar}><CallLink tel={telOf(phone)} onCall={onCall} outline={outline} /></div>;
-}
-
+/** Who this is and how to reach them. The stage is said here and nowhere else on the page. */
 export function Header(p: {
   name: string;
   companyId: number | null;
@@ -42,60 +19,54 @@ export function Header(p: {
   phone: string | null;
   email: string | null;
   stageLabel: string;
-  tier: string | null;
-  ownerName: string | null;
-  calling: boolean;
-  callOutline: boolean;
   canMove: boolean;
   canClose: boolean;
   deleting: boolean;
-  onCall: () => void;
+  /** What else can be done now, beyond the buttons of the block. */
+  more: Move[];
+  onRun: (m: Move) => void;
   onEdit: () => void;
   onOwner: () => void;
   onStage: () => void;
   onClose: () => void;
   onDelete: () => void;
 }) {
-  const contact = p.contactName && p.personHref ? <Link href={p.personHref}>{p.contactName}</Link> : p.contactName;
+  const contact = p.contactName && p.contactName !== p.name ? (p.personHref ? <Link href={p.personHref}>{p.contactName}</Link> : p.contactName) : null;
   const subParts = [contact, p.role, p.town].filter(Boolean);
-  const tel = telOf(p.phone);
+  const tel = telHref(p.phone);
   return (
-    <div className={s.head}>
-      <div className={s.who}>
-        <div className={s.chips}>
-          <span className={s.chip}>{p.stageLabel}</span>
-          {isTier(p.tier) && <span className={s.chip}>{`${p.tier} · ${TIER_LABEL[p.tier]}`}</span>}
-          {/* PROPOSAL copy */}
-          <span className={s.chip}>{`Felelős: ${p.ownerName ?? "nincs"}`}</span>
-          <span className={s.menu}>
-      <DropdownMenu>
-        <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Lead műveletek" /* PROPOSAL copy: own name, the nav already has Továbbiak */>
-          <MoreHorizontal size={18} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {/* PROPOSAL copy: menu items */}
-          <DropdownMenuItem onClick={p.onEdit}>Szerkesztés</DropdownMenuItem>
-          <DropdownMenuItem onClick={p.onOwner}>Felelős módosítása</DropdownMenuItem>
-          {p.canMove && <DropdownMenuItem onClick={p.onStage}>Szakasz váltása</DropdownMenuItem>}
-          {p.canClose && <DropdownMenuItem onClick={p.onClose}>Lezárás</DropdownMenuItem>}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Törlés…" : "Törlés"}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-          </span>
-        </div>
-        <h1 className={s.name}>{p.companyId ? <Link href={`/companies/${p.companyId}`}>{p.name}</Link> : p.name}</h1>
-        {subParts.length > 0 && (
-          <p className={s.sub}>{subParts.map((x, i) => <span key={i}>{i > 0 && ", "}{x}</span>)}</p>
-        )}
+    <div className={s.who}>
+      <div className={s.chips}>
+        <span className={s.chip}>{p.stageLabel}</span>
+        <span className={s.menu}>
+          <DropdownMenu>
+            <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Lead műveletek" /* PROPOSAL copy: own name, the nav already has Továbbiak */>
+              <MoreHorizontal size={18} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
+              {/* PROPOSAL copy: menu items */}
+              {p.more.map((m) => <DropdownMenuItem key={m.key} onClick={() => p.onRun(m)}>{m.hint ? `${m.label}: ${m.hint}` : m.label}</DropdownMenuItem>)}
+              {p.more.length > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem onClick={p.onEdit}>Szerkesztés</DropdownMenuItem>
+              <DropdownMenuItem onClick={p.onOwner}>Felelős módosítása</DropdownMenuItem>
+              {p.canMove && <DropdownMenuItem onClick={p.onStage}>Szakasz váltása</DropdownMenuItem>}
+              {p.canClose && <DropdownMenuItem onClick={p.onClose}>Lezárás</DropdownMenuItem>}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Törlés…" : "Törlés"}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
+      </div>
+      <h1 className={s.name}>{p.companyId ? <Link href={`/companies/${p.companyId}`}>{p.name}</Link> : p.name}</h1>
+      {subParts.length > 0 && (
+        <p className={s.sub}>{subParts.map((x, i) => <span key={i}>{i > 0 && ", "}{x}</span>)}</p>
+      )}
+      {(tel || p.email) && (
         <div className={s.reach}>
-          {tel && <a href={tel} className={s.phone}><Phone size={16} />{p.phone}</a>}
-          {p.email && <a href={`mailto:${p.email}`}><Mail size={16} />{p.email}</a>}
+          {tel && <a href={tel} className={s.phone}><Phone size={16} aria-hidden />{p.phone}</a>}
+          {p.email && <a href={`mailto:${p.email}`}><Mail size={16} aria-hidden />{p.email}</a>}
         </div>
-      </div>
-      <div className={s.act}>
-        {!p.calling && <CallLink tel={tel} onCall={p.onCall} outline={p.callOutline} />}
-      </div>
+      )}
     </div>
   );
 }

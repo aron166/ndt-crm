@@ -102,6 +102,11 @@ export const OFFER_TYPE_LABEL: Record<(typeof OFFER_TYPES)[number], string> = {
   service: "Szolgáltatás (vizsgálat)", rental: "Eszközbérlés", purchase: "Eszközvásárlás",
 };
 export type OfferType = (typeof OFFER_TYPES)[number];
+/** What the lead buys: what was set, else what they said they want, else a survey (what nearly every lead asks for). */
+export function offerTypeOf(lead: { offerType?: string | null; intent?: string | null }): OfferType {
+  if ((OFFER_TYPES as readonly unknown[]).includes(lead.offerType)) return lead.offerType as OfferType;
+  return lead.intent === "rental" || lead.intent === "purchase" ? lead.intent : "service";
+}
 
 /**
  * Demo credit (Áron 2026-11-09, replaces the W2 spec's 30 days): the demo fee is
@@ -446,6 +451,8 @@ export interface LifecycleLead {
   attempts: number;
   assignedToId: number | null;
   offerType: string | null;
+  /** What the form said they want; the default of offerType. */
+  intent?: string | null;
   nextAction: string | null;
   nextDue: Date | null;
   statusEnteredAt: Date | null;
@@ -494,7 +501,7 @@ export const LOST_NOTE_MAX = 500;
 /**
  * Rules 2-4 of the spec, pure: the transition must come from the table (caller
  * looked it up), lost needs a code (+ note for other / competitor), recall gets
- * a reason + date, qualified needs offer_type, and an OPEN lead must leave the
+ * a reason + date, qualified gets an offer_type, and an OPEN lead must leave the
  * move with an owner, a next action and a due date.
  */
 export function planTransition(
@@ -513,8 +520,8 @@ export function planTransition(
   };
   if (!self) data.statusEnteredAt = now;
   if (input.attempts != null) data.attempts = input.attempts;
-  else if (t.event === "call_logged") data.attempts = Math.min(MAX_ATTEMPTS, (t.from === "contacting" ? lead.attempts : 0) + 1);
-  else if (!self && t.to === "contacting") data.attempts = 0;
+  else if (t.event === "call_logged") data.attempts = Math.min(MAX_ATTEMPTS, lead.attempts + 1);
+  else if (!self && (t.to === "contacting" || t.to === "new")) data.attempts = 0;
   if (data.attempts != null && (data.attempts < 0 || data.attempts > MAX_ATTEMPTS)) return { error: "Érvénytelen próbálkozásszám" };
 
   if (t.to === "lost") {
@@ -540,9 +547,8 @@ export function planTransition(
   }
 
   if (t.to === "qualified" && !self) {
-    const offerType = input.offerType ?? lead.offerType;
-    if (!offerType) return { error: "Minősítéshez válaszd ki az ajánlat típusát (szolgáltatás, bérlés vagy vásárlás)" };
-    data.offerType = offerType;
+    // The offer itself sets the type again.
+    data.offerType = input.offerType ?? offerTypeOf(lead);
   } else if (input.offerType) {
     data.offerType = input.offerType;
   }
@@ -581,6 +587,8 @@ export const CALL_OUTCOME_EVENT: Record<string, string> = {
   disqualified: "call_no_fit",
   callback_requested: "call_not_now",
   meeting_booked: "call_meeting_booked",
+  wants_offer: "call_qualified",
+  offer_accepted: "offer_accepted",
 };
 export const CALL_OUTCOME_LOST_REASON: Record<string, LostReason> = {
   wrong_number: "invalid_contact",

@@ -6,11 +6,13 @@ import { BookingPanel } from "../booking/BookingPanel";
 import s from "./lead2.module.css";
 
 // The one place a time is booked. Full screen on the phone (Drawer option), a right sheet on desktop.
-export function BookingDrawer({ open, kind, leadId, leadOpen, onClose, onBooked }: {
+export function BookingDrawer({ open, kind, leadId, leadOpen, replaceFor, onClose, onBooked }: {
   open: boolean;
   kind: BookingKind;
   leadId: number;
   leadOpen: boolean;
+  /** The open visit that a booking of this kind takes the place of. */
+  replaceFor: (kind: BookingKind) => number | null;
   onClose: () => void;
   onBooked: (kind: BookingKind, taskId: number) => void;
 }) {
@@ -18,7 +20,7 @@ export function BookingDrawer({ open, kind, leadId, leadOpen, onClose, onBooked 
     <Drawer isOpen={open} onOpenChange={(o) => !o && onClose()} label="Időpont foglalása" width={720} experimental={{ isFullWidthOnMobile: true }}>
       <DrawerHeader title={/* PROPOSAL copy */ "Időpont foglalása"} onOpenChange={(o) => !o && onClose()} />
       <div className={s.sheet}>
-        {open && <BookingPanel embedded key={kind} leadId={leadId} leadOpen={leadOpen} initialKind={kind} onBooked={onBooked} />}
+        {open && <BookingPanel embedded key={kind} leadId={leadId} leadOpen={leadOpen} replaceFor={replaceFor} initialKind={kind} onBooked={onBooked} />}
       </div>
     </Drawer>
   );

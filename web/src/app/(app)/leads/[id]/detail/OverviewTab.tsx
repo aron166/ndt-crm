@@ -15,7 +15,7 @@ export interface OpenTask {
 export function OpenTasks({ openTasks }: { openTasks: OpenTask[] }) {
   if (openTasks.length === 0) {
     // PROPOSAL copy
-    return <p className={s.closedNote}>Nincs nyitott feladat.</p>;
+    return <p className={s.muted}>Nincs nyitott feladat.</p>;
   }
   return (
     <div className={s.list}>

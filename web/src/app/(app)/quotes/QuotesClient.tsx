@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { QuoteListItem } from "@/app/actions/quotes";
-import { QUOTE_STATUS_META } from "@/lib/quotes/status";
+import { quoteStatusMeta } from "@/lib/quotes/status";
 import { NewQuoteDialog } from "./NewQuoteDialog";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
@@ -11,8 +11,7 @@ import q from "./quotes.module.css";
 import { formatHUF, formatDate } from "@/lib/utils";
 
 function StatusBadge({ status }: { status: string }) {
-  // The database also holds states without a label ("sending"): show those plainly, never crash the list.
-  const m = QUOTE_STATUS_META[status as keyof typeof QUOTE_STATUS_META] ?? { ...QUOTE_STATUS_META.draft, label: status === "sending" ? "Küldés alatt" : status }; // PROPOSAL copy
+  const m = quoteStatusMeta(status);
   return (
     <span className={q.badge} style={{ color: m.color, background: m.bg }}>
       {m.label}

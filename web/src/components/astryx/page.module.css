@@ -16,6 +16,7 @@
 .moreFilters[open] { flex-basis: 100%; }
 .moreFilters[open] > summary { background: var(--ui-surface-muted); }
 .moreFiltersBody { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding-block-start: 12px; }
+@media (max-width: 639px) { .moreFiltersBody { flex-direction: column; align-items: flex-start; } }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--ui-surface-muted); border-radius: var(--ui-radius-control); }
 .segItem { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: var(--ui-radius-control); color: var(--ui-text-muted); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
 .segItem:hover { color: var(--ui-text); }

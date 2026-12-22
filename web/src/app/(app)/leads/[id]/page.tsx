@@ -1,7 +1,5 @@
 import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { serializeDates } from "@/lib/serialize";
 import { getEntityHistory } from "@/app/actions/audit";
 import { getLeadStatuses, getQuestionModel, getScriptVariants } from "@/lib/leads/queries";
@@ -11,7 +9,8 @@ import { minutesToFirstContact } from "@/lib/leads/first-contact";
 import { INTENT_LABEL, callWindowLabel } from "@/lib/leads/intake-notify";
 import { LeadOffersPanel } from "./LeadOffersPanel";
 import { LeadDetailClient } from "./LeadDetailClient";
-import s from "./v2/lead2.module.css";
+import { loadDeal } from "@/lib/leads/deal";
+import { offerTypeOf } from "@/lib/leads/lifecycle";
 
 const TENANT_ID = 1;
 
@@ -42,7 +41,7 @@ export default async function LeadDetailPage({
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -69,7 +68,7 @@ export default async function LeadDetailPage({
     db.user.findMany({ where: { tenantId: TENANT_ID, OR: [{ email: { not: { endsWith: "@system" } } }, { assignedLeads: { some: { id: leadId, tenantId: TENANT_ID } } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.task.findMany({
       where: { tenantId: TENANT_ID, leadId, status: { in: ["created", "in_progress"] } },
-      select: { id: true, title: true, dueDate: true, type: true, assignedTo: { select: { name: true } } },
+      select: { id: true, title: true, dueDate: true, startsAt: true, type: true, assignedTo: { select: { name: true } } },
       orderBy: { dueDate: "asc" },
       take: 20,
     }),
@@ -82,8 +81,8 @@ export default async function LeadDetailPage({
     }),
     db.quote.findMany({
       where: { tenantId: TENANT_ID, leadId, template: { not: null } },
-      select: { id: true, quoteNumber: true, template: true, status: true, createdAt: true, sentAt: true, acceptedAt: true },
-      orderBy: { createdAt: "desc" },
+      select: { id: true, quoteNumber: true, template: true, status: true, netAmount: true, createdAt: true, sentAt: true, acceptedAt: true },
+      orderBy: { id: "desc" },
     }),
     db.leadDocument.findMany({
       where: { tenantId: TENANT_ID, leadId },
@@ -103,6 +102,7 @@ export default async function LeadDetailPage({
       orderBy: { dueDate: "desc" },
       take: 30,
     }),
+    loadDeal(TENANT_ID, lead),
   ]);
 
   const firstContactMin = minutesToFirstContact(
@@ -123,20 +123,17 @@ export default async function LeadDetailPage({
     town ? { label: "Település", value: town } : null,
   ].filter((f): f is { label: string; value: string } => f !== null);
 
+  const papers = offers.map((o) => ({ ...o, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
+
   return (
     <div className="mount">
-      <Link href="/leads" className={s.back}>
-        <ArrowLeft size={14} />
-        {/* PROPOSAL copy */}
-        Vissza a leadekhez
-      </Link>
-
       <LeadDetailClient
         key={leadId}
         keyFacts={keyFacts}
         firstContactMin={firstContactMin}
         lead={serializeDates({
           ...lead,
+          offerType: offerTypeOf(lead),
           estimatedValue: lead.estimatedValue != null ? Number(lead.estimatedValue) : null,
           customFields: (lead.customFields ?? null) as Record<string, unknown> | null,
         })}
@@ -153,11 +150,12 @@ export default async function LeadDetailPage({
         callTypeCounts={callTypeGroups.map((g) => ({ callType: g.callType, count: g._count._all }))}
         statusHistory={serializeDates(statusHistory)}
         datedTasks={serializeDates(datedTasks)}
-        offers={serializeDates(offers)}
+        offers={serializeDates(papers)}
+        deal={deal}
         documents={serializeDates(documents)}
         // The booking API refuses a lead that is not open (409), so a closed lead gets the note, not the search.
         leadOpen={lead.outcome === "open" && lead.convertedDealId == null}
-        offersPanel={<LeadOffersPanel leadId={leadId} offers={serializeDates(offers)} documents={serializeDates(documents)} status={lead.status} />}
+        offersPanel={<LeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} />}
       />
     </div>
   );

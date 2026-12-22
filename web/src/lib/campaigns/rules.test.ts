@@ -250,6 +250,7 @@ describe("LEAD_CALL_TO_CAMPAIGN_OUTCOME: a lead-page call advances a campaign me
     expect(LEAD_CALL_TO_CAMPAIGN_OUTCOME).toEqual({
       no_answer: "no_answer", wrong_number: "bad_number", not_interested: "not_interested",
       disqualified: "not_interested", callback_requested: "interested", meeting_booked: "wants",
+      wants_offer: "wants", offer_accepted: "wants",
     });
     for (const o of CALL_OUTCOMES) expect(CALL_OUTCOME_KEYS).toContain(LEAD_CALL_TO_CAMPAIGN_OUTCOME[o.key]);
   });

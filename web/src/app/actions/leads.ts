@@ -10,6 +10,8 @@ import {
   changeLeadStatus, setLeadOutcome, assignLead, logLeadCallOutcome, setLeadQualification,
 } from "@/lib/leads/service";
 import type { LeadOutcome } from "@/lib/leads/outcomes";
+import { jobOffers, jobStart } from "@/lib/leads/deal";
+import type { OfferRef } from "@/lib/leads/next-move";
 import { LOST_REASONS, LOST_NOTE_MAX, OFFER_TYPES, RECALL_REASONS } from "@/lib/leads/lifecycle";
 import { userLeadCtx } from "@/lib/actor";
 import { setTenantSettings } from "@/lib/tenant-settings";
@@ -85,20 +87,31 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   // Moving the card completes the lead's open callback task and creates the
   // stage's tasks, so the task surfaces are stale too.
   revalidatePath("/tasks");
-  return { success: true };
+  return { success: true as const, ...(res.warning ? { warning: res.warning } : {}) };
+}
+
+/** The offer that closing this lead as won is about: the board names it before it asks. Read only. */
+export async function getWinOffer(leadId: number): Promise<{ stage: string | null; out: OfferRef | null } | { error: string }> {
+  const ctx = await userLeadCtx(TENANT_ID);
+  if ("error" in ctx) return ctx;
+  const lead = await db.lead.findFirst({ where: { id: leadId, tenantId: TENANT_ID }, select: { status: true } });
+  if (!lead) return { error: "Lead nem található" };
+  const { out } = await jobOffers(db, TENANT_ID, leadId, await jobStart(db, TENANT_ID, leadId), lead.status === "ordered");
+  return { stage: lead.status, out: out && { id: out.id, number: out.number, net: out.net } };
 }
 
 /** open | won | lost from the card / detail dropdown. */
-export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null) {
+export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null, acceptQuoteId?: number) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
-  const res = await setLeadOutcome(leadId, outcome, ctx, lostReason);
+  if (acceptQuoteId !== undefined && !Number.isInteger(acceptQuoteId)) return { error: "Ajánlat nem található" };
+  const res = await setLeadOutcome(leadId, outcome, ctx, lostReason, acceptQuoteId);
   if ("error" in res) return res;
   await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   if (outcome === "won") revalidatePath("/deals");
-  return { success: true, dealId: res.dealId };
+  return { success: true as const, dealId: res.dealId, ...(res.warning ? { warning: res.warning } : {}) };
 }
 
 export async function assignLeadAction(leadId: number, assignedToId: number | null) {
@@ -120,6 +133,10 @@ export async function logLeadCall(leadId: number, input: {
   bookingAt?: string | null; bookingKind?: string | null;
   lostReason?: string | null; scriptVariant?: string | null; technologyWord?: string | null;
   callType?: string | null;
+  /** Why it was lost, as a code; lostReason stays the words. */
+  lostCode?: string | null;
+  /** offer_accepted: the offer named on the button. */
+  acceptQuoteId?: number | null;
   /** The meeting task the booking drawer created (call mode): log against it, no second task. */
   existingBookingTaskId?: number | null;
 }) {
@@ -138,6 +155,8 @@ export async function logLeadCall(leadId: number, input: {
       ...(input.scriptVariant ? { scriptVariant: input.scriptVariant } : {}),
       ...(input.technologyWord ? { technologyWord: input.technologyWord } : {}),
       ...(input.callType ? { callType: input.callType } : {}),
+      ...(input.lostCode ? { lostCode: input.lostCode } : {}),
+      ...(input.acceptQuoteId ? { acceptQuoteId: input.acceptQuoteId } : {}),
       ...(input.existingBookingTaskId ? { existingBookingTaskId: input.existingBookingTaskId } : {}),
     },
     ctx,

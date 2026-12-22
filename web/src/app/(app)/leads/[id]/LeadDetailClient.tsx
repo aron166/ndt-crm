@@ -3,6 +3,7 @@
 import { useCallNote } from "./useCallNote";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,28 +15,34 @@ import { DEFAULT_TRANSITIONS } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
 import { moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
 import { LeadEditModal } from "./LeadEditModal";
-import { CallbackButton } from "./CallbackButton";
+import { ScheduleCallDialog } from "./ScheduleCallDialog";
+import { OfferForm } from "./OfferForm";
 import { LeadQualificationPanel } from "./LeadQualificationPanel";
 import { CallOutcomeModal } from "../CallOutcomeModal";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/leads/qualification";
 import type { ScriptVariant } from "@/lib/leads/scripts";
-import { CALL_OUTCOMES, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
+import { callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
 import type { BookingKind } from "@/lib/booking/priority";
-import { suggestNextSteps, type Suggestion } from "@/lib/leads/suggestions";
+import { bookingFor, END_JOB_CONFIRM, endsJob, nextMoves, offerLabel, replacedVisit, winAccepts, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
+import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
+import { markLeadInvoicedAction } from "@/app/actions/documents";
 import { buildTimeline } from "@/lib/leads/timeline";
 import { isAutoOutcome } from "@/lib/calls/auto-outcome";
 import { formatRelativeTime, fullName } from "@/lib/utils";
 import { formatMinutes } from "@/lib/leads/first-contact";
 import { OpenTasks, type OpenTask } from "./detail/OverviewTab";
-import { Header, CallBar } from "./v2/Header";
-import { Situation } from "./v2/Situation";
-import { Suggestions } from "./v2/Suggestions";
+import { Header } from "./v2/Header";
+import { Moves } from "./v2/Moves";
+import { NextStepStrip } from "./detail/NextStepStrip";
+import { Fold } from "./v2/Fold";
 import { Timeline } from "./v2/Timeline";
 import { Details, sourceRows, type Fact } from "./v2/Details";
-import { CallMode } from "./v2/CallMode";
+import { CallMode, type CallAnswer } from "./v2/CallMode";
+import { Asked } from "./v2/Asked";
 import { BookingDrawer } from "./v2/BookingDrawer";
 import s from "./v2/lead2.module.css";
+import { TIER_LABEL, isTier } from "@/lib/leads/tier";
 import { isMachineSale } from "@/lib/leads/machine-sales";
 
 export interface Interaction {
@@ -92,9 +99,17 @@ interface Lead {
 
 type BookingCtx = { kind: BookingKind; event?: string; to?: string };
 
+/** "Rögzítve: …" with an undo button. Returns the function that closes it. */
+function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () => void): () => void {
+  let close = () => {};
+  const endContent = <AButton variant="ghost" size="sm" label="Visszavonás" onClick={() => { onUndo(); close(); }} />; // PROPOSAL copy
+  close = toast({ body, autoHideDuration: DEFER_MS, endContent });
+  return close;
+}
+
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen,
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal,
 }: {
   lead: Lead;
   firstContactMin: number | null;
@@ -116,6 +131,7 @@ export function LeadDetailClient({
   offersPanel: React.ReactNode;
   keyFacts: Fact[];
   leadOpen: boolean;
+  deal: DealFacts;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -124,36 +140,35 @@ export function LeadDetailClient({
   const tab = params.get("tab");
   const status = lead.status ?? "new";
   const [moveTarget, setMoveTarget] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<string>(lead.outcome);
   const [assignedTo, setAssignedTo] = useState(String(lead.assignedToId ?? ""));
-  const [converted, setConverted] = useState<number | null>(lead.convertedDealId ?? null);
   const [editing, setEditing] = useState(false);
   const [emailing, setEmailing] = useState(false);
-  const [logging, setLogging] = useState(false);
   const { note: callNote, type: setCallNote, logged: noteLogged } = useCallNote(lead.id);
-  const [padOutcome, setPadOutcome] = useState<CallOutcomeKey | undefined>(undefined);
   // Non-null while the modal is open to correct THAT auto-derived interaction.
   const [correcting, setCorrecting] = useState<number | null>(null);
-  // ?book=1 (from the board / drive "Foglalt meeting" outcome) opens the drawer on arrival.
+  // ?book=1 (from the board / drive "Időpontot foglaltunk" outcome) opens the drawer on arrival.
   // Same kind / event / stage the outcome pad uses, so the stage move still happens.
   const [booking, setBooking] = useState<BookingCtx | null>(() => {
     if (params.get("book") !== "1") return null;
-    const sg = suggestNextSteps(lead.status ?? "new").find((x) => x.kind === "booking");
-    return { kind: sg?.bookingKind ?? "single_machine_demo", event: sg?.event, to: sg?.to };
+    return bookingFor(lead.status ?? "new");
   });
   // Old ?tab=overview / ?tab=offers deep links land with the details open.
-  const [detailsOpen, setDetailsOpen] = useState(tab === "overview" || tab === "offers");
+  const [detailsOpen, setDetailsOpen] = useState(tab === "overview");
   const [actionError, setActionError] = useState<string | null>(null);
   // An outcome note, not an error: booked, but the stage stays (the kind did not match the suggestion).
   const [actionNote, setActionNote] = useState<string | null>(null);
+  const [offering, setOffering] = useState(tab === "offers");
+  const [scheduling, setScheduling] = useState(false);
   const [picking, setPicking] = useState(false);
   const moveLock = useRef(false);
   const bookedLock = useRef(false);
   const [outcomePending, startOutcome] = useTransition();
   const [assignPending, startAssign] = useTransition();
   const [movePending, startMove] = useTransition();
+  const [callPending, startCall] = useTransition();
   const [deleting, startDelete] = useTransition();
   // A lost lead stays workable: call log allowed, it can be reopened.
+  const { outcome, convertedDealId: converted } = lead;
   const closed = outcome === "won" || converted !== null;
 
   const person = lead.contact?.person;
@@ -168,20 +183,12 @@ export function LeadDetailClient({
 
   const stageLabels = Object.fromEntries(statuses.map((x) => [x.key, x.label]));
   const timeline = buildTimeline({ interactions, auditEntries, statusHistory, tasks: datedTasks, offers, documents, lead, stageLabels });
-  const now = new Date();
-  const last = timeline.find((i) => new Date(i.at) <= now) ?? null;
   const autoPct: Record<string, number> = {};
   for (const r of interactions) if (r.leadId === lead.id && isAutoOutcome(r)) autoPct[`i-${r.id}`] = Math.round((r.autoConfidence ?? 0) * 100);
 
-  const suggestions = closed ? [] : suggestNextSteps(status, { hasPhone: !!phone, hasEmail: !!email });
-  // Every stage the rules allow from here; the dialog collects a reason where one is needed.
-  const stageTargets = [...new Set(DEFAULT_TRANSITIONS.filter((x) => x.from === status && x.to !== status).map((x) => x.to))];
-  const headerCall = !calling;
-  const firstIsCall = suggestions[0]?.kind === "call";
-  const firstPrimary = !(headerCall && firstIsCall);
-  const callOutline = headerCall && suggestions.length > 0 && !firstIsCall;
-  const bookingSuggestion = suggestNextSteps(status).find((x) => x.kind === "booking");
-
+  const moves = nextMoves(closed ? "won" : status, { ...deal, hasPhone: !!phone, hasEmail: !!email });
+  // Every stage the rules allow from here, except "offer_sent": only sending the offer leads there; the dialog collects a reason where one is needed.
+  const stageTargets = [...new Set(DEFAULT_TRANSITIONS.filter((x) => x.from === status && x.to !== status && x.to !== "offer_sent").map((x) => x.to))];
   // A form slug ("service_concrete") is already a label in the key facts; only free text belongs here.
   const rawSubject = lead.serviceInterest || lead.subject;
   const subject = rawSubject && !/^[a-z0-9]+(_[a-z0-9]+)+$/.test(rawSubject) ? rawSubject : null;
@@ -190,7 +197,11 @@ export function LeadDetailClient({
     { label: "Első kontakt", value: firstContactMin != null ? `${formatMinutes(firstContactMin)} a beérkezés után` : "Még nincs kontakt" },
     ...keyFacts,
   ].slice(0, 5);
-  const allFacts: Fact[] = [...(subject ? [{ label: "Tárgy", value: subject }] : []), ...fiveFacts, ...keyFacts.slice(3)];
+  const asked = lead.message?.trim() || subject;
+  const allFacts: Fact[] = [
+    { label: "Felelős", value: ownerName ?? "nincs" },
+    ...(isTier(lead.tier) ? [{ label: "Besorolás", value: `${lead.tier} · ${TIER_LABEL[lead.tier]}` }] : []),
+    ...(subject ? [{ label: "Tárgy", value: subject }] : []), ...fiveFacts, ...keyFacts.slice(3)];
 
   function setMode(call: boolean) {
     const q = new URLSearchParams(params.toString());
@@ -207,32 +218,49 @@ export function LeadDetailClient({
     }, 60);
   }
 
-  function runMove(to: string, event?: string) {
+  const runMove = (to: string, event?: string) => run(() => moveLead(lead.id, to, event ? { event } : {}));
+
+  /** Run a write of the main block: one at a time, its error or note shown right there. */
+  function run(write: () => Promise<{ error: string } | { success: true; warning?: string } | { success: boolean }>) {
     if (moveLock.current) return;
     moveLock.current = true;
-    setActionError(null);
+    setActionError(null); setActionNote(null);
     startMove(async () => {
       try {
-        const res = await moveLead(lead.id, to, event ? { event } : {});
-        if (res && "error" in res) setActionError(res.error);
+        const res = await write();
+        if ("error" in res) setActionError(res.error);
+        else if ("warning" in res && res.warning) setActionNote(res.warning);
         router.refresh();
-      } catch (e) {
-        setActionError(e instanceof Error ? e.message : "Nem sikerült a szakaszváltás."); // PROPOSAL copy
+      } catch {
+        setActionError("Nem sikerült menteni. Próbáld újra."); // PROPOSAL copy
       } finally {
         moveLock.current = false;
       }
     });
   }
 
-  function runSuggestion(x: Suggestion) {
-    setActionError(null);
-    if (x.kind === "call") setMode(true);
-    else if (x.kind === "booking") setBooking({ kind: x.bookingKind ?? "single_machine_demo", event: x.event, to: x.to });
-    else if (x.kind === "offer") document.getElementById("offers")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    else if (x.kind === "email") setEmailing(true);
-    else if (x.kind === "signoff") router.push(`/leads/${lead.id}/signoff`);
-    else if (x.to === "lost" || x.to === "recall") setMoveTarget(x.to); // needs a reason: the dialog asks for it
-    else if (x.to) runMove(x.to, x.event);
+  function runNext(m: Move) {
+    setActionError(null); setActionNote(null);
+    switch (m.kind) {
+      case "call": return setMode(true);
+      case "email": return setEmailing(true);
+      case "contact": return router.push(person ? `/persons/${person.id}` : lead.company ? `/companies/${lead.company.id}` : `/leads/${lead.id}?tab=overview`);
+      case "schedule": return setScheduling(true);
+      case "offer": return setOffering(true);
+      case "offer_sent": return deal.draft ? run(() => markLeadOfferSentAction(deal.draft!.id)) : undefined;
+      case "offer_settle": return deal.out ? run(() => markLeadOfferSentAction(deal.out!.id)) : undefined;
+      case "offer_email":
+        // PROPOSAL copy
+        if (!deal.draft || !confirm(`Elküldöd az ajánlatot (${offerLabel(deal.draft)}) e-mailben ide: ${email}?`)) return;
+        return run(() => sendLeadOfferAction(deal.draft!.id));
+      case "accept": return deal.out ? run(() => acceptLeadOfferAction(deal.out!.id)) : runMove(m.to!, m.event);
+      case "booking": return setBooking({ kind: m.bookingKind ?? "single_machine_demo", event: m.event, to: m.to });
+      case "signoff": return router.push(`/leads/${lead.id}/signoff`);
+      case "invoiced": return run(() => markLeadInvoicedAction(lead.id));
+      case "move":
+        if (m.to === "won" && !confirm(wonConfirm(status, deal.out))) return;
+        return runMove(m.to!, m.event);
+    }
   }
 
   // One click logs these two; the write is deferred so Undo can cancel it (interactions are append-only).
@@ -245,8 +273,8 @@ export function LeadDetailClient({
       if (raw && (JSON.parse(raw) as { outcome: string }).outcome === outcome) sessionStorage.removeItem(pendingKey);
     } catch { /* storage blocked or unreadable */ }
   };
-  // Global toast: still shown if the page was left before the write finished.
-  const failed = (msg: string, outcome: string) => { clearPending(outcome); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
+  // Global toast: still shown if the page was left before the write finished. On the page the "Rögzítve" line must go too.
+  const failed = (msg: string, outcome: string) => { clearPending(outcome); setActionNote(null); setActionError(`A hívás nem mentődött el: ${msg}`); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
   const quickCall = useDeferredCall<{ outcome: CallOutcomeKey; note: string }>((item) => {
     logLeadCall(lead.id, item).then((res) => {
       if ("error" in res) { failed(res.error, item.outcome); return; }
@@ -264,7 +292,7 @@ export function LeadDetailClient({
       const p = JSON.parse(raw) as { outcome: string; at: number };
       if (Date.now() - p.at > 10_000) {
         sessionStorage.removeItem(pendingKey);
-        const label = CALL_OUTCOMES.find((o) => o.key === p.outcome)?.label ?? p.outcome;
+        const label = callOutcomeLabel(p.outcome);
         toast({ body: `Előfordulhat, hogy a hívás nem mentődött el: ${label}. Ellenőrizni kell a történetben.`, type: "error", autoHideDuration: 15000 }); // PROPOSAL copy
       }
     } catch { /* unreadable: ignore */ }
@@ -283,27 +311,40 @@ export function LeadDetailClient({
 
   function quickLog(k: "no_answer" | "wrong_number") {
     setActionError(null);
-    const label = CALL_OUTCOMES.find((o) => o.key === k)?.label ?? k;
+    const label = answerLabel(k);
     const item = { outcome: k, note: callNote.trim() || label };
     if (!quickCall.schedule(k, item)) return;
     try { sessionStorage.setItem(pendingKey, JSON.stringify({ outcome: k, at: Date.now() })); } catch { /* storage blocked */ }
-    // PROPOSAL copy
-    const dismiss = toast({
-      body: `Rögzítve: ${label}`, autoHideDuration: DEFER_MS,
-      endContent: <AButton variant="ghost" size="sm" label="Visszavonás" onClick={() => {
-        if (quickCall.cancel(k)) clearPending(k); else toast({ body: "Már elmentve", autoHideDuration: 3000 });
-        dismiss();
-      }} />,
+    const dismiss = undoToast(toast, `Rögzítve: ${label}`, () => {
+      if (quickCall.cancel(k)) { clearPending(k); setActionNote(null); } else toast({ body: "Már elmentve", autoHideDuration: 3000 });
     });
     quickCall.bindDismiss(k, dismiss);
+    setMode(false);
+    setActionNote(`Rögzítve: ${label}.`); // PROPOSAL copy
   }
 
-  function pickOutcome(k: CallOutcomeKey) {
+  const answerLabel = (k: CallOutcomeKey) => callResultsFor(status).find((o) => o.key === k)?.label ?? callOutcomeLabel(k);
+
+  /** One tap on a call result. Whatever it was, the page is back on the next step afterwards. */
+  function answer(a: CallAnswer) {
+    const k = a.outcome;
+    if ((k === "wrong_number" || k === "not_interested") && endsJob(status, "lost") && !confirm(END_JOB_CONFIRM)) return;
+    setActionError(null); setActionNote(null);
     if (k === "no_answer" || k === "wrong_number") { quickLog(k); return; }
-    // IF never books on its own: it opens the drawer.
-    if (k === "meeting_booked") { setBooking({ kind: bookingSuggestion?.bookingKind ?? "single_machine_demo", event: bookingSuggestion?.event, to: bookingSuggestion?.to }); return; }
-    setPadOutcome(k);
-    setLogging(true);
+    // Never booked by the tap itself: the drawer finds the time, then the call is logged against it.
+    if (k === "meeting_booked") { setBooking(bookingFor(status)); return; }
+    startCall(async () => {
+      try {
+        const res = await logLeadCall(lead.id, { ...a, note: callNote.trim() || answerLabel(k), ...(k === "offer_accepted" && deal.out ? { acceptQuoteId: deal.out.id } : {}) });
+        if ("error" in res) { setActionError(res.error); return; }
+        noteLogged();
+        setMode(false);
+        if (k === "wants_offer") setOffering(true); else setActionNote(res.warning ?? `Rögzítve: ${answerLabel(k)}.`); // PROPOSAL copy
+        router.refresh();
+      } catch {
+        setActionError("Nem sikerült menteni a hívást. A jegyzet megmaradt, próbáld újra."); // PROPOSAL copy
+      }
+    });
   }
 
   // The drawer already booked: a failed log is retried with the same task id, never re-booked.
@@ -315,6 +356,7 @@ export function LeadDetailClient({
     logLeadCall(lead.id, { outcome: "meeting_booked", note, existingBookingTaskId: taskId }).then((res) => {
       if ("error" in res) { fail(); return; }
       noteLogged();
+      setMode(false);
       router.refresh();
     }).catch(fail);
   }
@@ -328,7 +370,7 @@ export function LeadDetailClient({
       setBooking(null);
       // Call mode: the call log (against the meeting the drawer just created) moves the stage itself.
       if (calling) {
-        const retry = { taskId, note: callNote.trim() || "Foglalt meeting" };
+        const retry = { taskId, note: callNote.trim() || "Időpontot foglaltunk" };
         logBookedCall(retry.taskId, retry.note);
       } else if (b?.event && b.to) {
         if (kind === b.kind) runMove(b.to, b.event);
@@ -352,13 +394,12 @@ export function LeadDetailClient({
   function handleOutcome(next: LeadOutcome) {
     // Lost opens the move dialog so the user picks a Hungarian reason; cancel leaves the select as is.
     if (next === "lost") { setMoveTarget("lost"); return; }
-    const prev = outcome;
-    setOutcome(next);
-    setActionError(null);
+    if (next === "won" && !confirm(wonConfirm(status, deal.out))) return;
+    setActionError(null); setActionNote(null);
     startOutcome(async () => {
-      const res = await setLeadOutcomeAction(lead.id, next);
-      if ("error" in res) { setOutcome(prev); setActionError(res.error); router.refresh(); return; }
-      if (res.dealId) setConverted(res.dealId);
+      const res = await setLeadOutcomeAction(lead.id, next, null, next === "won" && winAccepts(status) ? deal.out?.id : undefined);
+      if ("error" in res) setActionError(res.error);
+      else if (res.warning) setActionNote(res.warning);
       router.refresh();
     });
   }
@@ -374,114 +415,94 @@ export function LeadDetailClient({
     });
   }
 
+  const from = params.get("from");
+  // PROPOSAL copy
+  const back = from === "drive" ? { href: "/drive", label: "Vissza a hívólistához" }
+    : from === "ma" ? { href: "/", label: "Vissza a mai listához" } : { href: "/leads", label: "Vissza a leadekhez" };
+
   return (
     <div className={s.page}>
-      {params.get("from") === "drive" && <Link href="/drive" className={s.back}>Vissza a hívólistához</Link>}
-      <Header
-        name={displayName}
-        companyId={lead.company?.id ?? null}
-        contactName={contactName}
-        personHref={person ? `/persons/${person.id}` : null}
-        role={lead.contact?.role ?? null}
-        town={lead.company?.city ?? null}
-        phone={phone}
-        email={email}
-        stageLabel={stageLabel}
-        tier={lead.tier}
-        ownerName={ownerName}
-        calling={calling}
-        callOutline={callOutline}
-        canMove={!closed && stageTargets.length > 0}
-        onStage={() => setPicking(true)}
-        canClose={status !== "lost" && !closed}
-        deleting={deleting}
-        onCall={() => setMode(true)}
-        onEdit={() => setEditing(true)}
-        onOwner={() => openDetails("lead-owner")}
-        onClose={() => setMoveTarget("lost")}
-        onDelete={handleDelete}
-      />
+      <Link href={back.href} className={s.back}><ArrowLeft size={14} aria-hidden />{back.label}</Link>
 
-      {actionError && <p className={s.error} role="alert">{actionError}</p>}
-      {actionNote && <p className={s.muted} role="status">{actionNote}</p>}
-
-      {calling && (
-        <CallMode
-          closed={closed}
-          note={callNote}
-          onNote={setCallNote}
-          onPick={pickOutcome}
-          onLog={() => { setPadOutcome(undefined); setLogging(true); }}
-          onDone={() => setMode(false)}
+      {/* The one block that is always open: who, what they want, what is next, one main button. */}
+      <section className={s.top} aria-label="A lead és a következő lépés">
+        <Header
+          name={displayName}
+          companyId={lead.company?.id ?? null}
+          contactName={contactName}
+          personHref={person ? `/persons/${person.id}` : null}
+          role={lead.contact?.role ?? null}
+          town={lead.company?.city ?? null}
+          phone={phone}
+          email={email}
+          stageLabel={stageLabel}
+          canMove={!closed && stageTargets.length > 0}
+          onStage={() => setPicking(true)}
+          canClose={status !== "lost" && !closed}
+          deleting={deleting}
+          more={calling || offering ? [] : moves.more}
+          onRun={runNext}
+          onEdit={() => setEditing(true)}
+          onOwner={() => openDetails("lead-owner")}
+          onClose={() => setMoveTarget("lost")}
+          onDelete={handleDelete}
         />
-      )}
+        {asked && <Asked text={asked} />}
+        {actionError && <p className={s.error} role="alert">{actionError}</p>}
+        {actionNote && <p className={s.note} role="status">{actionNote}</p>}
+        {calling && !closed ? (
+          <CallMode stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
+        ) : offering && !closed ? (
+          <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} needsCompany={lead.companyId == null} onCancel={() => setOffering(false)} onDone={() => { setOffering(false); router.refresh(); }} />
+        ) : (
+          <>
+            {!closed && status !== "lost" && <NextStepStrip status={status} nextAction={lead.nextAction} nextDue={lead.nextDue} attempts={lead.attempts} />}
+            {deal.draft && !closed && (
+              <a className={s.link} href={`/leads/${lead.id}/offers/${deal.draft.id}/pdf`} target="_blank" rel="noreferrer">Kész az ajánlat, megnyitás (PDF)</a>
+            )}
+            <Moves moves={moves} phone={phone} pending={movePending} onRun={runNext} />
+          </>
+        )}
+      </section>
 
-      <div className={s.split}>
-        <div className={s.left}>
-          {/* What they asked comes first: it is read before the call. */}
-          {lead.message?.trim() && (
-            <section className={s.card} aria-label="Üzenet">
-              <h2 className={s.h2}>{/* PROPOSAL copy */}Üzenet</h2>
-              <p className={s.msg}>{lead.message.trim()}</p>
-            </section>
-          )}
-          <Situation
-            last={last}
-            strip={{ status, stageLabel, nextAction: lead.nextAction, nextDue: lead.nextDue, ownerName, attempts: lead.attempts }}
+      <Fold title="Ajánlatok és dokumentumok" count={offers.length + documents.length}>{offersPanel}</Fold>
+      <Fold title="Történet" count={timeline.length}>
+        <Timeline items={timeline} phone={phone} autoPct={autoPct} onCorrect={closed ? undefined : setCorrecting} />
+      </Fold>
+      <Details
+        open={detailsOpen}
+        onToggle={setDetailsOpen}
+        facts={allFacts}
+        source={sourceRows({ sourceApp: lead.sourceApp, source: lead.source, campaign: lead.campaign, outcome, lostReason: lead.lostReason, customFields: lead.customFields })}
+        callTypeCounts={callTypeCounts}
+        users={users}
+        assignedTo={assignedTo}
+        assignPending={assignPending}
+        onAssign={handleAssign}
+        outcome={outcome}
+        outcomePending={outcomePending}
+        onOutcome={handleOutcome}
+        converted={converted}
+        website={lead.company?.website ?? null}
+      >
+        <section id="facts" className={s.section}>
+          <h3 className={s.h3}>{/* PROPOSAL copy */}Amit tudunk</h3>
+          <LeadQualificationPanel
+            leadId={lead.id}
+            questions={questions}
+            qualification={qualification}
+            answerSources={answerSources}
+            campaign={lead.campaign}
+            receivedDate={lead.receivedDate}
+            sets={questionSets}
+            machineSale={isMachineSale(lead)}
           />
-          <Suggestions items={suggestions} pending={movePending} firstPrimary={firstPrimary} onRun={runSuggestion} />
-          <section id="offers">{offersPanel}</section>
-          <Timeline
-            items={timeline}
-            phone={phone}
-            autoPct={autoPct}
-            onCorrect={closed ? undefined : (id) => { setCorrecting(id); setPadOutcome(undefined); setLogging(true); }}
-          />
-        </div>
-        <div className={s.right}>
-          {!closed && <CallbackButton leadId={lead.id} />}
-          <Details
-            open={detailsOpen}
-            onToggle={setDetailsOpen}
-            facts={allFacts}
-            source={sourceRows({ sourceApp: lead.sourceApp, source: lead.source, campaign: lead.campaign, outcome, lostReason: lead.lostReason, customFields: lead.customFields })}
-            callTypeCounts={callTypeCounts}
-            users={users}
-            assignedTo={assignedTo}
-            assignPending={assignPending}
-            onAssign={handleAssign}
-            outcome={outcome}
-            outcomePending={outcomePending}
-            onOutcome={handleOutcome}
-            converted={converted}
-            website={lead.company?.website ?? null}
-          >
-            <section id="facts" className={s.section}>
-              <h3 className={s.h3}>{/* PROPOSAL copy */}Amit tudunk</h3>
-              <LeadQualificationPanel
-                leadId={lead.id}
-                questions={questions}
-                qualification={qualification}
-                answerSources={answerSources}
-                campaign={lead.campaign}
-                receivedDate={lead.receivedDate}
-                sets={questionSets}
-                machineSale={isMachineSale(lead)}
-              />
-            </section>
-            <section id="tasks" className={s.section}>
-              <h3 className={s.h3}>{/* PROPOSAL copy */}Nyitott feladatok</h3>
-              <OpenTasks openTasks={openTasks} />
-            </section>
-          </Details>
-          <section className={s.card} aria-label="Röviden">
-            <h2 className={s.h2}>{/* PROPOSAL copy */}Röviden</h2>
-            <div className={s.facts}>
-              {fiveFacts.map((f) => <div key={f.label} className={s.fact}><span>{f.label}</span><span>{f.value}</span></div>)}
-            </div>
-          </section>
-        </div>
-      </div>
+        </section>
+        <section id="tasks" className={s.section}>
+          <h3 className={s.h3}>{/* PROPOSAL copy */}Nyitott feladatok</h3>
+          <OpenTasks openTasks={openTasks} />
+        </section>
+      </Details>
 
       <Dialog open={picking} onOpenChange={setPicking}>
         <DialogContent className="sm:max-w-md">
@@ -501,10 +522,11 @@ export function LeadDetailClient({
       {moveTarget && (
         <LeadMoveDialog
           leadId={lead.id}
+          from={status}
           target={moveTarget}
           targetLabel={statuses.find((x) => x.key === moveTarget)?.label ?? moveTarget}
           onClose={() => setMoveTarget(null)}
-          onMoved={() => { if (moveTarget === "lost") setOutcome("lost"); setMoveTarget(null); router.refresh(); }}
+          onMoved={() => { setMoveTarget(null); router.refresh(); }}
         />
       )}
 
@@ -513,9 +535,12 @@ export function LeadDetailClient({
         kind={booking?.kind ?? "single_machine_demo"}
         leadId={lead.id}
         leadOpen={leadOpen}
+        replaceFor={(kind) => replacedVisit(status, kind, deal)}
         onClose={() => setBooking(null)}
         onBooked={handleBooked}
       />
+
+      <ScheduleCallDialog leadId={lead.id} open={scheduling} onOpenChange={setScheduling} onSaved={(text) => { setActionNote(text); router.refresh(); }} />
 
       <SendEmailModal
         open={emailing}
@@ -526,18 +551,18 @@ export function LeadDetailClient({
         contextLabel={displayName}
       />
 
+      {/* Only to correct a call the machine parsed; a call of our own is logged in the block above. */}
       <CallOutcomeModal
-        open={logging}
-        onClose={() => { setLogging(false); setCorrecting(null); setPadOutcome(undefined); }}
+        open={correcting !== null}
+        onClose={() => setCorrecting(null)}
         leadId={lead.id}
+        stage={status}
         title={[personName, lead.company?.name].filter(Boolean).join(" · ") || null}
         stageDescription={statuses.find((x) => x.key === status)?.description ?? null}
-        onLogged={() => { setCorrecting(null); if (correcting == null) noteLogged(); router.refresh(); }}
+        onLogged={() => { setCorrecting(null); router.refresh(); }}
         scriptVariants={scriptVariants}
         correctsInteractionId={correcting}
-        initialOutcome={padOutcome}
-        initialNote={correcting ? undefined : callNote || undefined}
-        onBook={(note) => { setCallNote(note); setLogging(false); setPadOutcome(undefined); setBooking({ kind: bookingSuggestion?.bookingKind ?? "single_machine_demo", event: bookingSuggestion?.event, to: bookingSuggestion?.to }); }}
+        onBook={(note) => { setCallNote(note); setCorrecting(null); setBooking(bookingFor(status)); }}
       />
 
       <LeadEditModal
@@ -557,8 +582,6 @@ export function LeadDetailClient({
           campaign: lead.campaign,
         }}
       />
-
-      {!calling && <CallBar phone={phone} onCall={() => setMode(true)} outline={callOutline} />}
     </div>
   );
 }

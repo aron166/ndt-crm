@@ -8,12 +8,13 @@ import { DEFAULT_OFFER_CONFIG } from "./offer";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
-vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn() }));
+vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn(), settleOrder: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/leads/deal", () => ({ jobStart: vi.fn().mockResolvedValue(null), jobOffers: vi.fn().mockResolvedValue({ count: 1, out: { id: 42 }, draft: null }) }));
 vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn() }));
 vi.mock("./pdf", () => ({ renderOfferPdf: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])) }));
 vi.mock("@/lib/db", () => ({
   db: {
-    lead: { findFirst: vi.fn() },
+    lead: { findFirst: vi.fn(), updateMany: vi.fn() },
     tenant: { findUnique: vi.fn() },
     quote: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
     $transaction: vi.fn(),
@@ -181,17 +182,17 @@ describe("sendLeadOffer", () => {
 describe("acceptLeadOffer", () => {
   const row = (status: string, leadStatus = "offer_sent") => ({ id: 42, status, leadId: 7, lead: { status: leadStatus } });
 
-  it("moves to ordered with offer_accepted and marks accepted", async () => {
+  it("moves to ordered with offer_accepted, naming the offer: the lead's own transaction accepts it", async () => {
     d.quote.findFirst.mockResolvedValue(row("sent") as never);
     expect(await acceptLeadOffer(42, ctx)).toEqual({ success: true });
-    expect(change).toHaveBeenCalledWith(7, "ordered", ctx, { event: "offer_accepted" });
-    expect(d.quote.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "accepted" }) }));
+    expect(change).toHaveBeenCalledWith(7, "ordered", ctx, { event: "offer_accepted", acceptQuoteId: 42 });
+    expect(d.quote.updateMany).not.toHaveBeenCalled();
   });
 
   it("uses order_placed after a demo", async () => {
     d.quote.findFirst.mockResolvedValue(row("sent", "demo_done") as never);
     await acceptLeadOffer(42, ctx);
-    expect(change).toHaveBeenCalledWith(7, "ordered", ctx, { event: "order_placed" });
+    expect(change).toHaveBeenCalledWith(7, "ordered", ctx, { event: "order_placed", acceptQuoteId: 42 });
   });
 
   it("a draft (never sent) offer cannot be accepted (Vanda #9)", async () => {
@@ -208,7 +209,7 @@ describe("acceptLeadOffer", () => {
   });
 
   it("is idempotent for an accepted quote", async () => {
-    d.quote.findFirst.mockResolvedValue(row("accepted") as never);
+    d.quote.findFirst.mockResolvedValue(row("accepted", "ordered") as never);
     expect(await acceptLeadOffer(42, ctx)).toEqual({ success: true });
     expect(change).not.toHaveBeenCalled();
     expect(d.quote.updateMany).not.toHaveBeenCalled();

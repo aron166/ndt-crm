@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
+import { jobStart, sinceJob } from "@/lib/leads/deal";
 import { SignOffForm } from "./SignOffForm";
 
 const TENANT_ID = 1;
@@ -17,7 +18,7 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
   });
   if (!lead) notFound();
   const order = await db.leadDocument.findFirst({
-    where: { tenantId: TENANT_ID, leadId, kind: "order" },
+    where: { tenantId: TENANT_ID, leadId, kind: "order", ...sinceJob(await jobStart(db, TENANT_ID, leadId)) },
     orderBy: { createdAt: "desc" },
     select: { number: true },
   });

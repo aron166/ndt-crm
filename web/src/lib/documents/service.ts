@@ -1,3 +1,5 @@
+import { INVOICE_SENT_EVENT, INVOICE_TASK, PAYMENT_STEP } from "@/lib/leads/next-move";
+import { jobOffers, jobStart, sinceJob } from "@/lib/leads/deal";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -77,6 +79,53 @@ export async function createOrderDocument(quoteId: number, ctx: LeadCtx): Promis
   return { success: true, documentId: doc.id, number: doc.number };
 }
 
+/**
+ * Called by settleOrder (lib/leads/service) on every path to ordered or won: make the Megrendelő of the accepted offer. Never throws and never
+ * undoes the order; returns the reason when there is no document.
+ */
+export async function ensureOrderDocument(leadId: number, stage: "ordered" | "won", ctx: LeadCtx): Promise<string | null> {
+  try {
+    const { out } = await jobOffers(db, ctx.tenantId, leadId, await jobStart(db, ctx.tenantId, leadId), true);
+    // Won by hand without an offer is a choice; an order without one is worth saying.
+    if (out?.status !== "accepted") return stage === "ordered" ? "nincs elfogadott ajánlat a CRM-ben" : null; // PROPOSAL copy
+    const doc = await createOrderDocument(out.id, ctx);
+    return "error" in doc ? doc.error : null;
+  } catch (err) {
+    reportError("documents.ensureOrder", err, { leadId });
+    return "váratlan hiba";
+  }
+}
+
+const PAYMENT_DAYS = 8;
+
+/**
+ * "Számla kiküldve": the invoice was issued outside the CRM. Closes the invoice task; the next step is the payment. Kept as
+ * a history event: the next step changes with every postponed call, the invoice stays out.
+ */
+export async function markLeadInvoiced(leadId: number, ctx: LeadCtx): Promise<Result> {
+  const { tenantId } = ctx;
+  const lead = await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { status: true, outcome: true, nextAction: true } });
+  if (!lead) return { error: "Lead nem található" };
+  if (lead.status !== "ordered" || lead.outcome !== "open") return { error: "Számla csak megrendelt, nyitott munkához jelölhető" };
+  const start = await jobStart(db, tenantId, leadId);
+  const already = await db.leadStatusHistory.findFirst({ where: { tenantId, leadId, event: INVOICE_SENT_EVENT, ...(start ? { at: { gt: start } } : {}) }, select: { id: true } });
+  if (already) return { success: true };
+  const now = new Date();
+  const nextAction = PAYMENT_STEP;
+  await db.$transaction([
+    db.leadStatusHistory.create({
+      data: { tenantId, leadId, fromStatus: "ordered", toStatus: "ordered", event: INVOICE_SENT_EVENT, actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId ?? null, at: now },
+    }),
+    db.task.updateMany({
+      where: { tenantId, leadId, status: { in: ["created", "in_progress"] }, title: { startsWith: INVOICE_TASK } },
+      data: { status: "done", completedAt: now },
+    }),
+    db.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction, nextDue: new Date(now.getTime() + PAYMENT_DAYS * 86_400_000) } }),
+  ]);
+  audit("lead", leadId, "update", { nextAction: lead.nextAction }, { nextAction, invoiced: true }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
+  return { success: true };
+}
+
 export interface SignOffInput {
   signerName: string;
   /** PNG data URL from the signature canvas. */
@@ -107,15 +156,17 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
   if (!lead) return { error: "Lead nem található" };
   if (lead.status !== "ordered") return { error: "Teljesítésigazolás csak megrendelt munkához készül" };
 
+  // Only the current job's papers: the previous one was signed for already.
+  const own = sinceJob(await jobStart(db, tenantId, leadId));
   const [order, tenant] = await Promise.all([
-    db.leadDocument.findFirst({ where: { tenantId, leadId, kind: "order" }, orderBy: { createdAt: "desc" }, select: { number: true, data: true, createdAt: true } }),
+    db.leadDocument.findFirst({ where: { tenantId, leadId, kind: "order", ...own }, orderBy: { createdAt: "desc" }, select: { number: true, data: true, createdAt: true } }),
     db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } }),
   ]);
   // Idempotent (Vanda #B1): a retry, a timeout or a double tap finds the sign-off of
   // this order already signed and only completes what is missing (move, task); it
   // never makes a second signed document.
   const prior = await db.leadDocument.findFirst({
-    where: { tenantId, leadId, kind: "completion", ...(order ? { createdAt: { gte: order.createdAt } } : {}) },
+    where: { tenantId, leadId, kind: "completion", ...(order ? { createdAt: { gte: order.createdAt } } : own) },
     orderBy: { createdAt: "desc" },
     select: { id: true, number: true, data: true, createdAt: true },
   });
@@ -172,7 +223,7 @@ async function finishSignOff(
       return { error: `A teljesítésigazolás elkészült (${number}), de a lead állapota nem frissült: ${moved.error}` };
     }
   }
-  const title = `Számla kiállítása (${number}${scopeChanged ? ", módosított ár" : ""})`;
+  const title = `${INVOICE_TASK} (${number}${scopeChanged ? ", módosított ár" : ""})`;
   try {
     const exists = await db.task.findFirst({ where: { tenantId, leadId, title }, select: { id: true } });
     if (!exists) {

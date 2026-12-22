@@ -96,10 +96,15 @@ describe("planTransition", () => {
     expect(r.data.demoDoneAt).toEqual(now);
     expect(r.tasks).toHaveLength(5);
   });
-  it("entering qualified without offerType errors; with the lead's own offerType passes", () => {
+  it("entering qualified without an offer type makes it a service job; the lead's own type stays", () => {
     const t = row("contacting", "call_qualified");
-    expect(err(planTransition(lead("contacting"), t, {}, now))).toContain("ajánlat típusát");
-    expect(err(planTransition(lead("contacting", { offerType: "rental" }), t, {}, now))).toBeNull();
+    const type = (l: ReturnType<typeof lead>) => {
+      const r = planTransition(l, t, {}, now);
+      if ("error" in r) throw new Error(r.error);
+      return r.data.offerType;
+    };
+    expect(type(lead("contacting"))).toBe("service");
+    expect(type(lead("contacting", { offerType: "rental" }))).toBe("rental");
   });
   it("leaving lost sets outcome open", () => {
     const r = planTransition(lead("lost"), row("lost", "inbound_received"), {}, now);
@@ -210,5 +215,20 @@ describe("w2FieldsFromAnswers", () => {
     expect(w2FieldsFromAnswers({ intent: "rental" })).toEqual({ intent: "rental" });
     expect(w2FieldsFromAnswers({ situation: "private" })).toEqual({ buyerType: "private" });
     expect(w2FieldsFromAnswers({ intent: "valami", buyer_type: "ceg" })).toEqual({});
+  });
+});
+
+describe("the offer type of a lead that has none", () => {
+  const qualify = (intent: string | null, offerType: string | null = null) => {
+    const r = planTransition({ status: "contacting", attempts: 1, assignedToId: 3, offerType, intent, nextAction: null, nextDue: null, statusEnteredAt: null },
+      { from: "contacting", event: "call_qualified", to: "qualified", action: null }, {}, new Date("2026-11-10T09:00:00Z"));
+    return "error" in r ? r : r.data.offerType;
+  };
+  it("follows what they said they want, then falls back to a survey", () => {
+    expect(qualify("purchase")).toBe("purchase");
+    expect(qualify("rental")).toBe("rental");
+    expect(qualify("service")).toBe("service");
+    expect(qualify(null)).toBe("service");
+    expect(qualify("purchase", "rental")).toBe("rental");
   });
 });

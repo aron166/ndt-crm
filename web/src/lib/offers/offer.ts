@@ -4,7 +4,7 @@
 // An offer is stored as a Quote (template + meta + line items); the PDF is
 // rendered from that row (lib/offers/pdf.tsx), so it never changes after the fact.
 //
-// Prices come ONLY from config. A missing value is a PLACEHOLDER line (unitRate
+// Prices come ONLY from config, or from the one net price a person types for this offer (netHuf). A missing value is a PLACEHOLDER line (unitRate
 // null): it renders as "[egyeztetés alatt]" and blocks sending (hasPlaceholders).
 // Nothing here invents a price. All Hungarian text is PROPOSAL until Áron approves.
 
@@ -14,7 +14,7 @@ export const isOfferTemplate = (s: unknown): s is OfferTemplate => (OFFER_TEMPLA
 
 export const OFFER_TEMPLATE_LABEL: Record<OfferTemplate, string> = {
   demo: "Bevezető vizsgálat (demó)",
-  big_service: "Nagyobb vizsgálat (Standard / Unlimited)",
+  big_service: "Betonvizsgálat",
   rental: "Eszközbérlés",
   purchase: "Eszközvásárlás",
 };
@@ -121,6 +121,8 @@ export interface OfferInput {
   bigPackage?: "standard" | "unlimited";
   /** rental: months. */
   months?: number | null;
+  /** The whole job's net price, typed by the person making the offer: one line, instead of the configured rates. */
+  netHuf?: number | null;
 }
 
 export interface OfferLine {
@@ -167,20 +169,29 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
     "Az árak nettó árak, az ÁFA külön kerül felszámításra.",
     "A munkát a megrendelés után telefonon egyeztetett időpontban végezzük; a számlát a munka után állítjuk ki.",
   ];
+  const typed = input.netHuf != null && input.netHuf > 0 ? Math.round(input.netHuf) : null;
   let title: string, lines: OfferLine[], intro: string[], terms: string[];
   switch (input.template) {
     case "demo":
       title = "Bevezető betonvizsgálat";
-      lines = [line(`Bevezető vizsgálat: legfeljebb ${cfg.demo.hours} óra, legfeljebb ${cfg.demo.areaM2} m², a helyszínen`, 1, "alkalom", cfg.demo.netHuf)];
+      lines = [line(`Bevezető vizsgálat: legfeljebb ${cfg.demo.hours} óra, legfeljebb ${cfg.demo.areaM2} m², a helyszínen`, 1, "alkalom", typed ?? cfg.demo.netHuf)];
       intro = [
         `Bevezető vizsgálatunkkal ${cfg.demo.hours} óra alatt legfeljebb ${cfg.demo.areaM2} m² felületet vizsgálunk meg a helyszínen.`,
         // Áron 2026-11-09: one price, invoiced after the work (no prepay ladder).
-        `Bevezető ár ${cfg.demo.introPeriodText}: ${cfg.demo.netHuf != null ? `${HUF.format(cfg.demo.netHuf)} Ft` : PLACEHOLDER} + ÁFA. Számlázás a munka elvégzése után.`,
+        `Bevezető ár ${cfg.demo.introPeriodText}: ${(typed ?? cfg.demo.netHuf) != null ? `${HUF.format((typed ?? cfg.demo.netHuf)!)} Ft` : PLACEHOLDER} + ÁFA. Számlázás a munka elvégzése után.`,
       ];
       terms = [common[0], ...(cfg.demo.creditRuleText ? [cfg.demo.creditRuleText] : [])];
       break;
     case "big_service": {
       const area = input.areaM2 ?? null;
+      if (typed != null) {
+        const size = area != null && area > 0 ? `, ${area} m²` : "";
+        title = "Betonvizsgálat";
+        lines = [line(`Helyszíni betonvizsgálat${size}, kiszállással`, 1, "alkalom", typed)]; // PROPOSAL copy
+        intro = size ? [`A megadott terület: ${area} m².`] : [];
+        terms = common;
+        break;
+      }
       if (area == null || !(area > 0)) return { error: "Nagyobb vizsgálathoz a terület (m²) kötelező" };
       const pkg = input.bigPackage ?? "standard";
       const rate = pkg === "unlimited" ? cfg.bigService.unlimitedPerM2Huf : cfg.bigService.standardPerM2Huf;
@@ -194,16 +205,19 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
       break;
     }
     case "rental": {
-      const months = input.months && input.months > 0 ? input.months : 1;
+      const months = input.months ?? 0;
+      if (!(months > 0)) return { error: "Add meg, hány hónapra szól a bérlés" }; // PROPOSAL copy
       title = "Eszközbérlési ajánlat";
-      lines = [line("Betonvizsgáló eszköz bérlése", months, "hónap", cfg.rental.monthlyNetHuf)];
+      lines = [typed != null
+        ? line(`Betonvizsgáló eszköz bérlése, ${months} hónap`, 1, "alkalom", typed) // PROPOSAL copy
+        : line("Betonvizsgáló eszköz bérlése", months, "hónap", cfg.rental.monthlyNetHuf)];
       intro = ["Az eszköz bérlésének pontos feltételeit a szerződés tartalmazza."];
       terms = ["Az árak nettó árak, az ÁFA külön kerül felszámításra."];
       break;
     }
     case "purchase":
       title = "Eszközvásárlási ajánlat";
-      lines = [line("Betonvizsgáló eszköz", 1, "db", cfg.purchase.netHuf)];
+      lines = [line("Betonvizsgáló eszköz", 1, "db", typed ?? cfg.purchase.netHuf)];
       intro = ["Az eszköz pontos konfigurációját és szállítási feltételeit a szerződés tartalmazza."];
       terms = ["Az árak nettó árak, az ÁFA külön kerül felszámításra."];
       break;

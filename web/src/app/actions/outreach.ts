@@ -1,10 +1,10 @@
 "use server";
 
-import { addWorkdays } from "@/lib/leads/lifecycle";
+import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
-import { completeOpenLeadCallTasks } from "@/lib/leads/service";
+import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
 import { advanceMembersForCall, findCallableMembers, findOpenLead, recordOutcome } from "@/lib/campaigns/service";
 import type { CallOutcomeKey as CampaignCallOutcomeKey } from "@/lib/campaigns/rules";
 import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
@@ -249,19 +249,6 @@ export interface RecordCallResult {
   memberError?: string;
 }
 
-/** An open lead must never leave a call without a date: undated, it is on nobody's list for today or later. */
-async function keepLeadDated(leadId: number, now: Date): Promise<void> {
-  const lead = await db.lead.findFirst({
-    where: { id: leadId, tenantId: TENANT_ID, outcome: "open", convertedDealId: null, nextDue: null }, select: { nextAction: true, recallDate: true },
-  });
-  if (!lead) return;
-  const nextDue = lead.recallDate && lead.recallDate > now ? lead.recallDate : addWorkdays(now, 1);
-  await db.lead.updateMany({
-    where: { id: leadId, tenantId: TENANT_ID, nextDue: null },
-    data: { nextDue, nextAction: lead.nextAction ?? "Következő lépés megadása" }, // PROPOSAL copy
-  });
-}
-
 /**
  * Record one /calls cockpit tap through the one call-outcome writer (C1, 2026-11-12):
  * - the company waits for a call in a campaign: the touch is that campaign's recordOutcome
@@ -389,7 +376,15 @@ export async function recordCall(
     });
   }
 
-  if (leadId != null) await keepLeadDated(leadId, now);
+  if (leadId != null) {
+    // The attempt counter of a lead being chased counts every unanswered call, wherever it was logged: "Nem vette fel" never stands next to 0/8.
+    if (outcome === "no_answer") {
+      await db.lead.updateMany({
+        where: { id: leadId, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
+      });
+    }
+    await keepLeadDated(leadId, TENANT_ID, now);
+  }
 
   revalidatePath("/calls");
   revalidatePath(`/companies/${company.id}`);

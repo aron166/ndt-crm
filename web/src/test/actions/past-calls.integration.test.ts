@@ -205,6 +205,14 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
     expect((await getToday(userId, new Date())).callbacks.map((c) => c.taskId).filter((id) => gone.some((t) => t.id === id))).toEqual([]);
   });
 
+  it.each(["wants_offer", "offer_accepted"])("a call that ended in '%s' ends an older \"not interested\"", async (outcome) => {
+    await invoiced();
+    await human("not_interested", -30 * 60);
+    expect(await listed()).toBe(false);
+    await human(outcome, -10);
+    expect((await getPastCustomers(new Date())).find((r) => r.id === companyId)?.lastCall?.outcome).toBe(outcome);
+  });
+
   it.each(["0", "4"])("company status %s keeps it off the list", async (pipelineStatus) => {
     await invoiced();
     await db.company.update({ where: { id: companyId }, data: { pipelineStatus } });
