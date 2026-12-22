@@ -32,6 +32,25 @@ export interface PastRow {
   invoices: number; lastYear: number | null; group: PastGroup;
 }
 
+/**
+ * Real jobs per company. A credit note is not a job, and it cancels one invoice of the same amount (the latest
+ * one not after it), so a company whose only invoice was cancelled never bought. A partial credit cancels nothing.
+ */
+export function invoiceStats(rows: { companyId: number; net: number | null; year: number | null }[]): Map<number, InvoiceStat> {
+  const jobs = new Map<number, { net: number | null; year: number | null }[]>();
+  for (const r of rows) if (r.net == null || r.net >= 0) jobs.set(r.companyId, [...(jobs.get(r.companyId) ?? []), r]);
+  for (const list of jobs.values()) list.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+  for (const c of rows) {
+    if (c.net == null || c.net >= 0) continue;
+    const list = jobs.get(c.companyId);
+    const i = list?.findIndex((j) => j.net === -c.net! && (c.year == null || j.year == null || j.year <= c.year)) ?? -1;
+    if (i >= 0) list!.splice(i, 1);
+  }
+  const out = new Map<number, InvoiceStat>();
+  for (const [id, list] of jobs) if (list.length > 0) out.set(id, { count: list.length, lastYear: list.find((j) => j.year != null)?.year ?? null });
+  return out;
+}
+
 /** "https://www.ceg.hu/x" as an address on that domain, so the one suppression rule judges it. */
 function siteAddress(website: string | null): string | null {
   const host = website?.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#:]/)[0];

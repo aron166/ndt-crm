@@ -1,22 +1,19 @@
 import { db } from "@/lib/db";
 import { NOT_FA } from "@/lib/companies/filters";
 import { loadSuppressionSet } from "@/lib/suppression";
-import { pastCustomers } from "./past";
+import { invoiceStats, pastCustomers } from "./past";
 
 const TENANT_ID = 1;
-// ponytail: every invoiced company is read and ranked in memory (under 200 on 2026-12-22), because the
-// suppression rule and the phone fallback are code, not SQL. Rank in SQL when the cap is near.
-const COMPANY_CAP = 1000;
+// ponytail: every invoice is read and ranked in memory, because pairing a cancelled invoice with its credit
+// note, the suppression rule and the phone fallback are code, not SQL. Rank in SQL when this page gets slow.
+const INVOICE_CAP = 20_000;
 
 export async function getPastCustomers(now: Date) {
-  const stats = await db.invoice.groupBy({
-    by: ["companyId"],
-    // A credit note (negative amount) is not one more job.
-    where: { tenantId: TENANT_ID, companyId: { not: null }, OR: [{ netAmount: null }, { netAmount: { gte: 0 } }] },
-    _count: { _all: true }, _max: { year: true },
-    orderBy: { _count: { companyId: "desc" } }, take: COMPANY_CAP,
+  const invoices = await db.invoice.findMany({
+    where: { tenantId: TENANT_ID, companyId: { not: null } },
+    select: { companyId: true, netAmount: true, year: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
   });
-  const byId = new Map(stats.map((r) => [r.companyId!, { count: r._count._all, lastYear: r._max.year }]));
+  const byId = invoiceStats(invoices.map((i) => ({ companyId: i.companyId!, net: i.netAmount == null ? null : Number(i.netAmount), year: i.year })));
   const [companies, suppressed] = await Promise.all([
     db.company.findMany({
       // Same default as the company list: no deleted rows, nobody under liquidation.

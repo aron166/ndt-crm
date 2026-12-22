@@ -1,10 +1,10 @@
 // Pure rules of the Ma page: what a row says and which list a thing belongs to.
-import { budapestDay, type QueueRow } from "../leads/queue/queue-data";
+import { budapestDay, isDayOnly, isLate, type QueueRow } from "../leads/queue/queue-data";
 
 export interface TodayLead extends QueueRow { asked: string | null }
-export interface TodayCallback { taskId: number; due: Date; lead: TodayLead }
-export interface TodayTask {
-  id: number; title: string; type: string | null; due: Date; leadId: number | null; context: string | null;
+/** A call task. `booked`: someone agreed the time (callback tag). `lead` is who to dial, also for a call with no lead. */
+export interface TodayCallback {
+  taskId: number; due: Date; lead: TodayLead; leadId: number | null; booked: boolean; title: string; href: string;
 }
 
 const ASKED_MAX = 180;
@@ -30,22 +30,25 @@ export function askedText(l: {
 const byDue = (a: Date | null, b: Date | null) => (a?.getTime() ?? Infinity) - (b?.getTime() ?? Infinity);
 
 /**
- * One thing to do = one row. A lead whose call is booked for later today sits under the booked calls, not
- * among the due leads; a booked call already missed is simply an overdue lead; a "call" task of a lead that
- * is on the page is that row's button, so it is not listed again.
+ * One person = one row. A lead whose call is booked for later today sits under the calls, not among the due
+ * leads; a booked call already missed is simply an overdue lead; any other call task of a lead that is on the
+ * page is that row's button. Every remaining call task keeps its own row, so nothing due can vanish.
  */
 export function buildToday(
-  input: { leads: TodayLead[]; callbacks: TodayCallback[]; tasks: TodayTask[] }, now: Date,
-): { leads: TodayLead[]; callbacks: TodayCallback[]; tasks: TodayTask[] } {
-  const upcoming = new Set(input.callbacks.filter((c) => c.due >= now).map((c) => c.lead.id));
+  input: { leads: TodayLead[]; callbacks: TodayCallback[] }, now: Date,
+): { leads: TodayLead[]; callbacks: TodayCallback[] } {
+  const upcoming = new Set(input.callbacks.filter((c) => c.booked && !isLate(c.due, now)).map((c) => c.leadId));
   const leads = input.leads.filter((l) => !upcoming.has(l.id)).sort((a, b) => byDue(a.nextDue, b.nextDue));
-  const listed = new Set(leads.map((l) => l.id));
-  const callbacks = input.callbacks.filter((c) => !listed.has(c.lead.id)).sort((a, b) => byDue(a.due, b.due));
-  for (const c of callbacks) listed.add(c.lead.id);
-  const tasks = input.tasks
-    .filter((t) => !(t.type === "call" && t.leadId != null && listed.has(t.leadId)))
-    .sort((a, b) => byDue(a.due, b.due));
-  return { leads, callbacks, tasks };
+  const listed = new Set<number>(leads.map((l) => l.id));
+  const callbacks: TodayCallback[] = [];
+  for (const c of [...input.callbacks].sort((a, b) => Number(b.booked) - Number(a.booked) || byDue(a.due, b.due))) {
+    if (c.leadId != null) {
+      if (listed.has(c.leadId)) continue;
+      listed.add(c.leadId);
+    }
+    callbacks.push(c);
+  }
+  return { leads, callbacks: callbacks.sort((a, b) => byDue(a.due, b.due)) };
 }
 
 /** "3 napja késik", "tegnap óta késik", "ma 9:00, késik", "ma 14:30". PROPOSAL copy. */
@@ -53,7 +56,7 @@ export function dueLabel(due: Date, now: Date, dayOnly = false): { text: string;
   const days = budapestDay(now) - budapestDay(due);
   if (days > 1) return { text: `${days} napja késik`, late: true };
   if (days === 1) return { text: "tegnap óta késik", late: true };
-  if (dayOnly) return { text: "ma", late: false };
+  if (dayOnly || isDayOnly(due)) return { text: "ma", late: false };
   const time = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "numeric", minute: "2-digit" }).format(due);
   const late = due < now;
   return { text: late ? `ma ${time}, késik` : `ma ${time}`, late };

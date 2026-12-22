@@ -36,9 +36,18 @@ export function budapestDay(d: Date): number {
   return Math.round(Date.UTC(y, m - 1, day) / 86_400_000);
 }
 
+/** A day picked without an hour is stored as UTC midnight (1 or 2 am in Budapest, when nobody books a call). */
+export function isDayOnly(due: Date): boolean {
+  return due.getTime() % 86_400_000 === 0;
+}
+/** Late: its moment has passed, or its whole day when no hour was given. */
+export function isLate(due: Date, now: Date): boolean {
+  return isDayOnly(due) ? budapestDay(due) < budapestDay(now) : due < now;
+}
+
 export function groupKey(nextDue: Date | null, now: Date): GroupKey {
   if (!nextDue) return "none";
-  if (nextDue.getTime() < now.getTime()) return "overdue";
+  if (isLate(nextDue, now)) return "overdue";
   const diff = budapestDay(nextDue) - budapestDay(now);
   return diff <= 0 ? "today" : diff === 1 ? "tomorrow" : "later";
 }
