@@ -12,11 +12,11 @@
 .shows { display: flex; gap: 4px 15px; overflow-x: auto; scrollbar-width: none; }
 .show { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-size: 14px; font-weight: 400; color: var(--ui-text-muted); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
 .show:hover { color: var(--ui-text); }
-.show[aria-current] { color: var(--ui-text); font-weight: 600; border-color: var(--ui-text); }
+.show[aria-current] { color: var(--ui-text); font-weight: 600; border-color: var(--ui-accent); }
 .n { font-size: 13px; font-weight: 400; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; }
 
-/* The stages, on the navy frame: the numbers are the headline of the page. */
-.kinds { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-inline: -12px; padding-block: 14px; }
+/* The stages: the numbers are the headline of the page. */
+.kinds { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-inline: -12px; }
 .kind { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 12px 10px; border-radius: var(--ui-radius-control); color: var(--ui-text); text-decoration: none; }
 .kind:hover { background: var(--ui-hover); }
 .kind:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
@@ -27,9 +27,9 @@
 .kind[aria-current] { background: var(--ui-surface-muted); }
 
 .split { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; margin-inline: -12px; border-top: 1px solid var(--ui-border); }
-.split[data-open] { grid-template-columns: minmax(0, 1fr) minmax(400px, 460px); }
 .wrap { container-type: inline-size; min-width: 0; }
-.panel { position: sticky; top: 54px; align-self: start; max-height: calc(100dvh - 54px); overflow-y: auto; overscroll-behavior: contain; background: var(--ui-surface); border-inline-start: 1px solid var(--ui-border); animation: open var(--ui-dur) var(--ui-ease-out); }
+/* Its own pane, top to bottom, beside the page (globals.css makes the room). */
+.panel { position: fixed; inset: 8px 8px 8px auto; width: 452px; overflow-y: auto; overscroll-behavior: contain; background: var(--ui-surface); border-radius: var(--ui-radius-surface); animation: open var(--ui-dur) var(--ui-ease-out); }
 @keyframes open { from { opacity: 0; transform: translateX(12px); } }
 
 .table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 15px; color: var(--ui-text); }
@@ -40,7 +40,7 @@
 .table tbody tr { position: relative; }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover { background: var(--ui-hover); }
-.table tbody tr[aria-selected], .table tbody tr[aria-selected]:hover { background: var(--ui-accent-surface); }
+.table tbody tr[aria-selected], .table tbody tr[aria-selected]:hover { background: var(--ui-accent-surface); box-shadow: inset -3px 0 0 var(--ui-accent); }
 .table [data-num] { text-align: right; font-variant-numeric: tabular-nums; }
 .name { font-weight: 600; color: var(--ui-text); text-decoration: none; }
 .name::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the lead */
@@ -53,9 +53,9 @@
 .stage { display: block; font-weight: 500; }
 .stage + span { height: 18px; }
 .stage[data-k="lost"] { color: var(--ui-text-muted); font-weight: 400; }
-.call { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; color: var(--ui-text); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); background: var(--ui-surface); }
-.call:hover { border-color: var(--ui-text); }
-.call[data-late], .call[data-late]:hover { color: var(--ui-on-accent); border-color: var(--ui-accent); background: var(--ui-accent); }
+.call { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; color: var(--ui-text); border-radius: var(--ui-radius-pill); background: var(--ui-surface-muted); }
+.call:hover { background: var(--ui-border-strong); }
+.call[data-late], .call[data-late]:hover { color: var(--ui-on-accent); background: var(--ui-accent); }
 .call:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .empty { margin: 0; padding: 24px 16px; color: var(--ui-text-muted); font-size: 14px; }
@@ -79,13 +79,18 @@
 @container (max-width: 660px) { .cNext { width: 150px; } .cValue { width: 126px; } }
 @container (max-width: 580px) { .cValue { display: none; } }
 
-@media (min-width: 1360px) { .filters { flex-wrap: nowrap; min-width: 0; } .search { min-width: 0; } } /* views, search and filters share one row; the search gives way */
+.root[data-open] .kinds { grid-template-columns: repeat(7, auto); justify-content: space-between; }
+.root[data-open] .kindName { font-size: 13px; }
+.root[data-open] .shows { flex-basis: 100%; }
+@media (min-width: 1024px) { .root[data-open] > header > div { align-items: flex-end; padding-block-end: 12px; } }
+.root[data-open] .filters { flex-wrap: nowrap; min-width: 0; }
+.root[data-open] .search { min-width: 0; max-width: none; }
+@media (min-width: 1360px) { .root:not([data-open]) .filters { flex-wrap: nowrap; min-width: 0; } .root:not([data-open]) .search { min-width: 0; } } /* views, search and filters share one row; the search gives way */
 
 @media (max-width: 1023px) {
-  .split[data-open] { grid-template-columns: minmax(0, 1fr); }
   /* No room beside the table: the lead takes its place until it is closed. */
   .root[data-open] > header, .root[data-open] .kinds, .root[data-open] .wrap { display: none; }
-  .panel { position: static; max-height: none; animation: none; scroll-margin-top: 64px; border: 0; }
+  .panel { position: static; width: auto; border-radius: 0; animation: none; scroll-margin-top: 64px; border: 0; }
 }
 @media (max-width: 760px) {
   .kinds { display: flex; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 8px 4px; }

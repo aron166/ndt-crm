@@ -26,7 +26,7 @@ export interface Station { key: string; label: string; value: string; note?: str
 /** Large: how many (or how much) stands at each station. Each one filters the list under it. */
 export function SaleLine({ stations, current, label }: { stations: Station[]; current: string | null; label: string }) {
   return (
-    <nav data-ink className={`crm-band ${s.line}`} aria-label={label} style={{ "--n": stations.length } as React.CSSProperties}>
+    <nav className={s.line} aria-label={label} style={{ "--n": stations.length } as React.CSSProperties}>
       {stations.map((st) => (
         <Link key={st.key} href={st.href} scroll={false} className={s.station} data-empty={st.empty || undefined} aria-current={st.key === current ? "true" : undefined}>
           <span className={s.value} data-long={st.value.length > 5 || undefined}>{st.value}</span>

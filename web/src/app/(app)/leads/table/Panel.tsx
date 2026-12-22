@@ -9,5 +9,5 @@ export function Panel({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (window.matchMedia("(max-width: 1023px)").matches) el.current?.scrollIntoView({ block: "start" });
   }, []);
-  return <aside ref={el} className={s.panel} aria-label="Kiválasztott lead">{children}</aside>; // PROPOSAL copy
+  return <aside data-pane ref={el} className={s.panel} aria-label="Kiválasztott lead">{children}</aside>; // PROPOSAL copy
 }

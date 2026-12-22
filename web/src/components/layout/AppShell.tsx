@@ -91,7 +91,7 @@ export function AppShell({
           />
         }
       >
-        <div className="crm-page max-w-[1400px] mx-auto px-4 pb-4 md:px-8 md:pb-6">
+        <div className="crm-page pb-4 md:pb-6">
           <RoomBar late={late} />
           {children}
         </div>

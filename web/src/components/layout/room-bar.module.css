@@ -1,6 +1,6 @@
 /* The tabs of a room name the page: the current one in ink, sized for a working tool, not a headline. */
 /* Stays on top while the list scrolls under it (Áron 2026-12-21). */
-.bar { position: sticky; top: 0; z-index: 20; background: var(--ui-page); display: flex; gap: 4px 24px; padding-block: 10px 0; margin-block-end: 0; overflow-x: auto; scrollbar-width: none; overflow-anchor: none; }
+.bar { position: sticky; top: 0; z-index: 20; background: var(--ui-page); display: flex; gap: 4px 24px; padding-block: 10px 0; margin-block-end: 0; border-radius: 12px 12px 0 0; border-bottom: 1px solid var(--ui-border); overflow-x: auto; scrollbar-width: none; overflow-anchor: none; }
 .bar::-webkit-scrollbar { display: none; }
 .tab {
   position: relative; display: inline-flex; align-items: flex-start; gap: 6px; flex: none; min-height: 44px; padding-block: 8px 10px;
@@ -9,7 +9,7 @@
 }
 .tab:hover { color: var(--ui-text); }
 .tab[aria-current="page"] { color: var(--ui-text); }
-.tab::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2px; background: var(--ui-text); transform: scaleX(0); transform-origin: left; transition: transform var(--ui-dur) var(--ui-ease-out); }
+.tab::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--ui-accent); transform: scaleX(0); transform-origin: left; transition: transform var(--ui-dur) var(--ui-ease-out); }
 .tab[aria-current="page"]::after { transform: scaleX(1); }
 .tab:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .late { min-width: 20px; margin-top: 4px; padding: 0 6px; border-radius: var(--ui-radius-pill); font-family: var(--ui-font); font-size: 12px; line-height: 20px; font-weight: 700; letter-spacing: 0; text-align: center; background: var(--ui-danger); color: var(--ui-on-danger); }
@@ -25,5 +25,4 @@
   .bar:not([data-quiet]) .tab { font-size: 19px; line-height: 28px; min-height: 46px; }
 }
 .bar + * { padding-block-start: 20px; }
-.bar + :has(> nav[data-ink]:first-child) { padding-block-start: 0; } /* the stage line continues the frame */
 @media (prefers-reduced-motion: reduce) { .tab, .tab::after { transition: none; } }

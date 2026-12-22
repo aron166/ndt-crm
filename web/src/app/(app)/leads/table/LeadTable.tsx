@@ -51,7 +51,7 @@ export async function LeadTable({ tenantId, query }: { tenantId: number; query: 
 
   return (
     <div className={`mount ${s.root}`} data-open={open != null || undefined}>
-      <nav data-ink className={`crm-band ${s.kinds}`} aria-label="Szakasz">
+      <nav className={s.kinds} aria-label="Szakasz">
         {ALL_KINDS.map((k) => (
           <Link key={k} href={tableHref(query, { kind: k === query.kind ? null : k })} scroll={false} aria-current={k === query.kind ? "true" : undefined} data-k={k} data-empty={counts[k].count === 0 || undefined} className={s.kind}>
             <span className={s.kindName}>{KIND_LABEL[k]}</span>

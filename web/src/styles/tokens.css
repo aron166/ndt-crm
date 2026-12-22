@@ -73,66 +73,41 @@
   --ui-chart-4: var(--ui-border-strong);
 }
 
-/* Palette: BetonRadar's own (docs/birdsview/brand/BRAND-KIT.md, landing tokens.css), 2026-12-22. Navy ink, paper white and
-   ONE orange. Orange means "act now": the main button and what is late, nothing else. Everything else is ink or slate.
-   Set on the Astryx names so its own buttons, menus and dialogs follow. */
+/* Palette, 2026-12-22. The product is used by several businesses, so it wears none of their brands: a light desk, light
+   panes on it, one ink and one colour that pops. Proportions measured on superlist.com (desk #e4e4ed, pane #f9fafc, fill
+   #e9eaee, ink #181825). Every grey leans the same way (cool violet), which is what lets the pop sit well on all of them.
+   --brand is the ONE value a business may change later. It marks the main button, the menu icons and the edge of what is
+   selected. Late stays red for everybody. Set on the Astryx names so its own buttons, menus and dialogs follow. */
 [data-astryx-theme] {
-  --color-background-body: #ffffff;
+  --brand: #e0300f;
+  --desk: #e4e4ed;
+  --color-background-body: #fafafd;
   --color-background-surface: #ffffff;
   --color-background-card: #ffffff;
   --color-background-popover: #ffffff;
-  --color-background-muted: #f1f4f7;
-  --color-text-primary: #0e1a2b;
-  --color-text-secondary: #556376;
-  --color-text-accent: #0e1a2b;
-  --color-text-disabled: #8593a5;
-  --color-border: #e2e6ea;
-  --color-border-emphasized: #c8d0d8;
-  --color-accent: #c2410c;
+  --color-background-muted: #ededf3;
+  --color-text-primary: #181825;
+  --color-text-secondary: #626177;
+  --color-text-accent: #181825;
+  --color-text-disabled: #8e8da0;
+  --color-border: #e6e6ee;
+  --color-border-emphasized: #d3d3df;
+  --color-accent: var(--brand);
   --color-on-accent: #ffffff;
-  --color-accent-muted: #eaeff4;
-  --color-text-success: #0f6b45;
+  --color-accent-muted: #e9e9f0;
+  --color-text-success: #1c6b43;
   --color-text-warning: #8a4b00;
-  --color-text-info: #0e1a2b;
-  --color-error: #c2410c;
-  --color-text-error: #b93c09;
-  --color-error-muted: #fff3ed;
-  --color-warning-muted: #fff3ed;
-  --radius-element: 6px;
-  --radius-container: 8px;
+  --color-text-info: #181825;
+  --color-error: #e0300f;
+  --color-text-error: #cb2a0c;
+  --color-error-muted: #fdeeea;
+  --color-warning-muted: #fdeeea;
+  --radius-element: 9px;
+  --radius-container: 12px;
   --ui-font-display: var(--font-family-body);
-  --ui-accent-hover: #9a3412;
-  --ui-focus: #ea580c;
-  --ui-control-border: #8593a5;
-  --ui-shadow-raised: 0 0 0 1px #e2e6ea;
-  --ui-shadow-overlay: 0 0 0 1px #c8d0d8, 0 16px 40px -16px rgb(14 26 43 / 0.35);
-}
-
-/* The navy frame: menu, phone top bar, room tabs, the stage line, the next call. Same names, turned to navy, so whatever
-   stands in it follows. */
-[data-astryx-theme] :is(.astryx-side-nav, .astryx-app-shell-header, .astryx-mobile-nav, [data-ink]) {
-  --color-background-body: #0e1a2b;
-  --color-background-surface: #0e1a2b;
-  --color-background-card: #1a2a40;
-  --color-background-muted: #23374f;
-  --color-text-primary: #ffffff;
-  --color-text-secondary: #a9b8ca;
-  --color-text-accent: #ffffff;
-  --color-icon-primary: #ffffff;
-  --color-icon-secondary: #a9b8ca;
-  --color-border: #23374f;
-  --color-border-emphasized: #3a5270;
-  --color-overlay-hover: rgb(255 255 255 / 0.07);
-  --ui-page: #0e1a2b;
-  --ui-surface: #0e1a2b;
-  --ui-surface-muted: #23374f;
-  --ui-hover: rgb(255 255 255 / 0.07);
-  --ui-text: #ffffff;
-  --ui-text-muted: #a9b8ca;
-  --ui-text-link: #ffffff;
-  --ui-border: #23374f;
-  --ui-border-strong: #3a5270;
-  --ui-danger-text: #ff9f70;
-  background-color: #0e1a2b;
-  color: #ffffff;
+  --ui-accent-hover: color-mix(in oklch, var(--brand) 86%, var(--color-text-primary));
+  --ui-focus: var(--brand);
+  --ui-control-border: #8e8da0;
+  --ui-shadow-raised: 0 0 0 1px #e6e6ee;
+  --ui-shadow-overlay: 0 0 0 1px #d3d3df, 0 16px 40px -16px rgb(24 24 37 / 0.3);
 }

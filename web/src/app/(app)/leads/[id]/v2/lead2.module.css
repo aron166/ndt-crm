@@ -115,3 +115,7 @@
 .page[data-panel] .details > summary { min-height: 44px; font-size: 15px; }
 .page[data-panel] .tlRow { padding: 8px 0; }
 .page[data-panel] .tlTitle { font-size: 14px; }
+/* The top of the pane is tinted: who this is, apart from what to do. */
+.page[data-panel] .panelBar, .page[data-panel] .who { background: var(--ui-surface-muted); }
+.page[data-panel] .panelBar { border: 0; }
+.page[data-panel] .who { margin: -14px -20px 2px; padding: 4px 20px 12px; }

@@ -517,7 +517,9 @@
   from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
   to   { opacity: 1; transform: translateY(0);   filter: blur(0);   }
 }
-.mount   { animation: fadeUp 0.40s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.mount   { animation: fadeUp 0.40s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+/* A moving page would carry the fixed lead pane with it, and the pane would jump into place. */
+.mount:has(aside[data-pane]) { animation: none; }
 .mount-1 { animation-delay: 0.05s; }
 .mount-2 { animation-delay: 0.10s; }
 .mount-3 { animation-delay: 0.15s; }
@@ -922,12 +924,19 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
 html, body { overflow-x: hidden; }
 .astryx-app-shell { overflow: hidden; background-color: var(--color-background-body); }
 /* A strip of the navy frame, edge to edge whatever the page's own width and padding. */
-.astryx-app-shell :has(> .astryx-side-nav) { border-color: #0e1a2b; }
+/* The desk and what lies on it: the menu at the edge, the page as one light pane, an opened lead as a second pane. */
+.astryx-app-shell, .astryx-app-shell-main { background-color: var(--desk); }
+.astryx-app-shell :has(> .astryx-side-nav) { border-color: transparent; }
+.crm-page { min-height: 100%; background: var(--color-background-body); padding-inline: max(16px, calc((100% - 1400px) / 2)); }
 .crm-page > :first-child:not(nav) { padding-block-start: 24px; } /* a page without room tabs */
-.crm-band + header { margin-block-start: 16px; }
-.crm-band { box-shadow: 0 0 0 100vmax var(--ui-surface); clip-path: inset(0 -100vmax); }
+@media (min-width: 1024px) {
+  .crm-page { min-height: calc(100dvh - 16px); margin: 8px; padding-inline: max(28px, calc((100% - 1400px) / 2)); border-radius: 12px; }
+  .crm-page:has(aside[data-pane]) { margin-inline-end: 468px; }
+}
 /* The three rooms. */
 .astryx-side-nav-item { min-height: 44px; font-size: 16px; font-weight: 500; }
 .astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; font-weight: 500; }
-.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background-color: var(--color-background-muted); }
+.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background: linear-gradient(var(--color-accent), var(--color-accent)) right center / 3px 22px no-repeat var(--color-background-surface); }
+.astryx-side-nav-item { --color-icon-primary: var(--color-accent); --color-icon-secondary: var(--color-accent); }
+.astryx-side-nav-item svg:not([class*="chevron"]) { color: var(--color-accent) !important; } /* the kit sets its own icon colour inline */
 .astryx-layout-content { min-width: 0; overflow-x: auto; }
