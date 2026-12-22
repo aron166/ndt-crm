@@ -7,7 +7,8 @@ import { serializeDates } from "@/lib/serialize";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { countPendingForReviewer } from "@/lib/content/queries";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
-import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
+import { notHeldCall } from "@/lib/leads/reply-check";
 
 export default async function AppLayout({
   children,
@@ -30,7 +31,7 @@ export default async function AppLayout({
   }
 
   // Replies waiting for a check are nobody's late call.
-  const held = await heldLeadIds(1);
+  const held = await doNotCallIds(1);
   const [overdueCount, overdueLeadCount, defaultPipeline, marketingReviewCount] = await Promise.all([
     db.task.count({
       where: {

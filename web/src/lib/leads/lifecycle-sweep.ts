@@ -7,6 +7,8 @@ import { reportError } from "@/lib/report-error";
 import { resolveDemoHost } from "@/lib/booking/queries";
 import { stampActor } from "./actor-stamp";
 import { getLeadTransitions } from "./queries";
+import { findDoNotCall } from "./do-not-call";
+import { withdrawProposals } from "./proposals";
 import { findHeldReplies } from "./reply-check";
 import { LIFECYCLE_TASK_TAG, changeLeadStatus, writeLeadTransition } from "./service";
 import {
@@ -108,6 +110,7 @@ export async function startHeldReply(
       select: { ...SWEEP_SELECT, source: true, sourceApp: true, channel: true, campaign: true, serviceInterest: true, message: true, tier: true },
     });
     if (!lead) return null;
+    await withdrawProposals(tx, tenantId, leadId); // "it is a lead" answers "close it?" too
     const started = await tx.leadStatusHistory.count({ where: { tenantId, leadId, event: "lead_created" } });
     const open = { tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] } };
     const ahead = await tx.task.findFirst({ where: { ...open, dueDate: { gt: now } }, orderBy: { updatedAt: "desc" }, select: { id: true, dueDate: true } });
@@ -136,12 +139,14 @@ export async function startHeldReply(
   return { due: done.due };
 }
 
-/** Closed by "Nem lead", and nothing happened to it since: the only kind of close a hot reply may undo. */
+/** Closed by "Nem lead", or by the sync itself (before 2026-12-22 it could), and nothing happened to it since: the only closes a hot reply may undo. */
 async function closedAsNoLead(client: Pick<Prisma.TransactionClient, "lead" | "leadStatusHistory">, tenantId: number, leadId: number) {
   const lead = await client.lead.findFirst({ where: { id: leadId, tenantId, status: "lost", outcome: "lost", convertedDealId: null }, select: { assignedToId: true } });
   if (!lead) return null;
-  const last = await client.leadStatusHistory.findMany({ where: { tenantId, leadId }, orderBy: { id: "desc" }, take: 2, select: { event: true, actorUserId: true } });
-  return last[0]?.event === "lead_lost" && last[1]?.event === REPLY_DISMISSED_EVENT ? { ...lead, closedBy: last[1].actorUserId } : null;
+  const last = await client.leadStatusHistory.findMany({ where: { tenantId, leadId }, orderBy: { id: "desc" }, take: 2, select: { event: true, actorUserId: true, actorAgentId: true } });
+  if (last[0]?.event !== "lead_lost") return null;
+  if (last[0].actorAgentId === "explee") return { ...lead, closedBy: null };
+  return last[1]?.event === REPLY_DISMISSED_EVENT ? { ...lead, closedBy: last[1].actorUserId } : null;
 }
 
 /**
@@ -195,7 +200,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
   // 1. SLA missed on new leads.
   // A new lead with no timer (intake hook failed, or pre-W2) counts from its SLA deadline.
   // A reply that waits for a check has no call to be late with.
-  const held = (await findHeldReplies(db, tenantId)).map((h) => h.id);
+  const held = await findDoNotCall(tenantId);
   const late = (await db.lead.findMany({
     where: { tenantId, id: { notIn: held }, status: "new", outcome: "open", convertedDealId: null, OR: [{ nextDue: { lt: now } }, { nextDue: null }] },
     select: SWEEP_SELECT,
@@ -261,7 +266,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
  * next action. Returned as data + text; the Telegram send is a separate lane.
  */
 export async function getDailyDigest(tenantId: number, now: Date = new Date()): Promise<Digest> {
-  const held = (await findHeldReplies(db, tenantId)).map((h) => h.id);
+  const held = await findDoNotCall(tenantId);
   const rows = await db.lead.findMany({
     where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, status: { notIn: [...CLOSED_STAGES] } },
     select: { ...SWEEP_SELECT, assignedTo: { select: { name: true } } },

@@ -34,6 +34,9 @@ export interface LeadTx {
     create(args: Prisma.LeadCreateArgs): Promise<{ id: number }>;
     findFirst(args: Prisma.LeadFindFirstArgs): Promise<{ id: number; companyId: number | null; contactId: number | null; createdAt?: Date; customFields?: unknown; contact?: { personId: number } | null } | null>;
   };
+  campaign: {
+    findFirst(args: Prisma.CampaignFindFirstArgs): Promise<{ slug: string } | null>;
+  };
   emailDraft: {
     findFirst(args: Prisma.EmailDraftFindFirstArgs): Promise<{ id: number; companyId: number; campaign: string } | null>;
     updateMany(args: Prisma.EmailDraftUpdateManyArgs): Promise<{ count: number }>;
@@ -89,6 +92,14 @@ export interface IngestResult {
   companyReused: boolean;
   /** True when an existing person was reused (deduped by email). */
   personReused: boolean;
+  /** What the new lead was filed under. */
+  campaign?: string | null;
+}
+
+/** An ad tag comes from a URL, so anybody can write it: it counts only when it is one of our campaigns. */
+async function ourCampaign(tx: LeadTx, tenantId: number, tags: (string | null | undefined)[]): Promise<string | null> {
+  for (const slug of tags) if (slug && (await tx.campaign.findFirst({ where: { tenantId, slug }, select: { slug: true } }))) return slug;
+  return null;
 }
 
 function splitName(name: string | undefined, emailFallback?: string): {
@@ -326,6 +337,7 @@ export async function ingestLead(
   // the research already knew.
   const tier = (hasAnswers ? computeTier(answers) : null) ?? input.tier ?? null;
 
+  const campaign = input.campaign ?? draft?.campaign ?? (await ourCampaign(tx, tenantId, [input.last_touch_utm_campaign, input.utm_campaign]));
   const lead = await openLead(tx, {
     tenantId,
     companyId,
@@ -335,7 +347,7 @@ export async function ingestLead(
     channel: input.channel,
     // A reply to our outreach belongs to that outreach's campaign even when
     // the intake skill forgot to say so — the dashboard counts leads by it.
-    campaign: input.campaign ?? draft?.campaign ?? input.last_touch_utm_campaign ?? input.utm_campaign ?? null,
+    campaign,
     threadKey,
     status: statusKey,
     subject: input.service_interest ?? null,
@@ -416,6 +428,7 @@ export async function ingestLead(
 
   return {
     leadId: lead.id,
+    campaign,
     deduped: false,
     draftId: draft?.id ?? null,
     tier,

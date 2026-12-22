@@ -24,7 +24,7 @@ import { loadSuppressionSet } from "@/lib/suppression";
 import { isSuppressed } from "@/lib/suppression/match";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
 import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
@@ -989,7 +989,7 @@ export async function loadLeadAudience(ctx: CampaignCtx, slug: string, input: { 
     if (s) return s;
   }
   const tenantId = ctx.tenantId;
-  const held = await heldLeadIds(tenantId); // not checked yet: nobody is to call or write to them
+  const held = await doNotCallIds(tenantId); // not checked yet: nobody is to call or write to them
   const [leads, existing] = await Promise.all([
     db.lead.findMany({
       where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, status: { in: aud.stages }, companyId: { not: null }, company: { deletedAt: null } },

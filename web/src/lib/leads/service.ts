@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { audit, type AuditOptions } from "@/lib/audit";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
-import { asActor, stampActor } from "./actor-stamp";
+import { asActor, stampActor, SYSTEM } from "./actor-stamp";
+import { proposeLost, withdrawProposals } from "./proposals";
 import { getLeadStatuses, getLeadTransitions, getQualificationQuestions, getScriptVariants } from "./queries";
 import { leadStatusLabel } from "./statuses";
 import {
@@ -11,7 +12,7 @@ import {
   RECALL_STATUS, bookingIssue, type LeadOutcome,
 } from "./outcomes";
 import {
-  addWorkdays, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
+  addWorkdays, CLOSED_STAGES, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
   type LeadTransition, type OfferType, type TransitionInput, type TransitionPlan,
 } from "./lifecycle";
 import {
@@ -40,6 +41,8 @@ export interface LeadCtx {
   /** App slug / agent id for audit attribution when actor = agent. */
   actorAgentId?: string;
 }
+
+const whoIs = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgentId });
 
 function auditOpts(ctx: LeadCtx): AuditOptions {
   return { tenantId: ctx.tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId };
@@ -107,10 +110,10 @@ export async function keepLeadDated(leadId: number, tenantId: number, now: Date)
   });
   if (!lead) return;
   const nextDue = lead.recallDate && lead.recallDate > now ? lead.recallDate : addWorkdays(now, 1);
-  await db.lead.updateMany({
+  await asActor(SYSTEM, (tx) => tx.lead.updateMany({
     where: { id: leadId, tenantId, nextDue: null },
     data: { nextDue, nextAction: lead.nextAction ?? "Következő lépés megadása" }, // PROPOSAL copy
-  });
+  }));
 }
 
 /** A visit got its date: in a stage that waits for that visit it is the next step, and an ordered job's call to arrange it is done. */
@@ -120,7 +123,7 @@ export async function visitBooked(leadId: number, tenantId: number, startsAt: Da
     ? [["ordered", "Helyszíni munka"], ["discovery_booked", "Egyeztetés"]] : [["demo_booked", "Demó"], ["discovery_booked", "Egyeztetés"]];
   let ordered = 0;
   for (const [status, nextAction] of steps) {
-    const { count } = await db.lead.updateMany({ where: { id: leadId, tenantId, status, outcome: "open" }, data: { nextAction, nextDue: startsAt } });
+    const { count } = await asActor(SYSTEM, (tx) => tx.lead.updateMany({ where: { id: leadId, tenantId, status, outcome: "open" }, data: { nextAction, nextDue: startsAt } }));
     if (status === "ordered") ordered = count;
   }
   if (ordered > 0) await completeOpenLeadCallTasks(db, leadId, tenantId, now);
@@ -181,6 +184,8 @@ export async function writeLeadTransition(
   // finds 0 rows and rolls the whole move back instead of logging it twice.
   const { count } = await tx.lead.updateMany({ where: { id: leadId, tenantId, status: args.fromStatus }, data: plan.data });
   if (count === 0) throw new Error(LEAD_CHANGED);
+  // A person moved it, or it closed or reopened: an unanswered "close it?" is about an older state.
+  if (!plan.self && (args.actorUserId != null || args.fromStatus === "lost" || CLOSED_STAGES.includes(plan.data.status))) await withdrawProposals(tx, tenantId, leadId);
   await tx.leadStatusHistory.create({
     data: {
       tenantId, leadId, fromStatus: args.fromStatus, toStatus: plan.data.status, event: args.transition.event,
@@ -388,7 +393,7 @@ export async function assignLead(
     if (!user) return { error: "Felhasználó nem található" };
   }
   if (before.assignedToId === assignedToId) return { success: true };
-  await asActor({ userId: ctx.userId, agentId: ctx.actorAgentId }, (tx) => tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data: { assignedToId } }));
+  await asActor(whoIs(ctx), (tx) => tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data: { assignedToId } }));
   audit("lead", leadId, "update", { assignedToId: before.assignedToId }, { assignedToId }, auditOpts(ctx));
   return { success: true };
 }
@@ -559,7 +564,7 @@ export async function setLeadOutcome(
     ...(outcome === "lost" ? { lostReason: code, lostNote: note } : {}),
   };
   if (before.outcome !== outcome || outcome === "lost") {
-    await db.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data });
+    await asActor(whoIs(ctx), (tx) => tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data }));
     audit("lead", leadId, "update",
       { outcome: before.outcome, lostReason: before.lostReason },
       { outcome, lostReason: data.lostReason ?? before.lostReason },
@@ -637,10 +642,10 @@ export async function setLeadQualification(
   // lead's current tier rather than clearing it.
   const tier = computeTier(merged) ?? lead.tier;
 
-  await db.lead.updateMany({
+  await asActor(whoIs(ctx), (tx) => tx.lead.updateMany({
     where: { id: leadId, tenantId: ctx.tenantId },
     data: { qualification: merged, answerSources: sources as Prisma.InputJsonValue, tier },
-  });
+  }));
   audit("lead", leadId, "update",
     { qualification: before, tier: lead.tier, answerSources: beforeSources },
     { qualification: merged, tier, answerSources: sources },
@@ -660,6 +665,8 @@ export interface LogCallResult {
    * `movable` names the lower-priority side.
    */
   bookingConflicts: BookingConflictInfo[];
+  /** An app logged a no: the lead is still open and a person is asked to close it. */
+  proposed?: "lost";
   /** Saved, but something the person should know (an order without its document). */
   warning?: string;
 }
@@ -788,6 +795,13 @@ export async function logLeadCallOutcome(
     if ("error" in planned) return { error: planned.error, issues: {} };
     transitionPlan = planned;
   }
+  // An app may log the no, but only a person closes the lead: it asks instead (proposals.ts).
+  let asks: LostReason | null = null;
+  if (ctx.actor === "agent" && transitionPlan?.data.outcome === "lost") {
+    asks = matchLostReason(transitionPlan.data.lostReason) ?? "other";
+    callPlan.transition = null;
+    transitionPlan = null;
+  }
   const plan = {
     status: transitionPlan && !transitionPlan.self ? transitionPlan.data.status : null,
     lost: transitionPlan?.data.outcome === "lost" ? { lostReason: transitionPlan.data.lostReason ?? "other" } : null,
@@ -817,6 +831,9 @@ export async function logLeadCallOutcome(
     // Runs BEFORE the create below, inside the same transaction, so a lead can
     // never end up with two open callback tasks.
     // Nobody was reached and nothing replaces the call: the booked one still stands.
+    if (asks) await proposeLost({ tenantId: ctx.tenantId, leadId, reason: asks, by: ctx.actorAgentId ?? "app", signalId: `call~${interaction.id}` }, tx);
+    // A person reached them: whatever an app asked before is answered by this call.
+    else if (ctx.actor === "user" && !leavesCallOpen(input.outcome)) await withdrawProposals(tx, ctx.tenantId, leadId);
     if (transitionPlan || !leavesCallOpen(input.outcome)) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now);
     const task = plan.callbackAt
       ? await tx.task.create({
@@ -949,6 +966,7 @@ export async function logLeadCallOutcome(
     taskId: task?.id ?? null,
     bookingTaskId: bookingTask?.id ?? null,
     bookingConflicts,
+    ...(asks ? { proposed: "lost" as const } : {}),
     ...(warning ? { warning } : {}),
   };
 }

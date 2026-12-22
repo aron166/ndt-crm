@@ -16,6 +16,7 @@ vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn(() => { throw new
 vi.mock("@/lib/db", () => {
   const m = () => vi.fn();
   return { db: {
+    leadProposal: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 0 })) },
     campaign: { findFirst: m(), update: m() },
     campaignStep: { deleteMany: m(), createMany: m(), findMany: m() },
     campaignMember: { findFirst: m(), findMany: m(), updateMany: m(), createMany: m() },

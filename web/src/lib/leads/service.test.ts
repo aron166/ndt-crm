@@ -29,6 +29,7 @@ vi.mock("./queries", () => ({
   ),
   getScriptVariants: vi.fn().mockResolvedValue([{ key: "a", label: "A", body: "" }]),
 }));
+vi.mock("@/lib/leads/actor-stamp", async (orig) => ({ ...(await orig<object>()), asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
 vi.mock("@/lib/db", () => ({
   db: {
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
@@ -88,6 +89,7 @@ beforeEach(() => {
       interaction: { create: vi.fn().mockResolvedValue({ id: 55 }) },
       task: { updateMany: txTaskUpdateMany, create: txTaskCreate },
       lead: { updateMany: txLeadUpdateMany },
+      leadProposal: { createMany: vi.fn(async () => ({ count: 1 })), updateMany: vi.fn(async () => ({ count: 0 })) },
       leadStatusHistory: { create: txHistoryCreate, findFirst: vi.fn().mockResolvedValue(null) },
       quote: { findMany: vi.fn().mockResolvedValue([]) },
       company: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },

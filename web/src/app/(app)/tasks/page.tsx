@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
+import { notHeldCall } from "@/lib/leads/reply-check";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import { MoreFilters } from "@/components/MoreFilters";
 import { TasksClient } from "./TasksClient";
@@ -50,7 +51,7 @@ export default async function TasksPage({
           : {};
 
   // The call of a reply that waits for a check is not owed yet.
-  const calls = { AND: [notHeldCall(await heldLeadIds(TENANT_ID))] };
+  const calls = { AND: [notHeldCall(await doNotCallIds(TENANT_ID))] };
   const tasks = await db.task.findMany({
     where: {
       tenantId: TENANT_ID,

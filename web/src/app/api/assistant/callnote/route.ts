@@ -100,7 +100,7 @@ export async function POST(request: Request) {
     if ("error" in res) {
       return json({ error: res.error, ...("issues" in res ? { details: res.issues } : {}) }, res.error === "Lead nem található" ? 404 : 400);
     }
-    return json({ ok: true, applied: true, lead_id: lead.leadId, interaction_id: res.interactionId, task_id: res.taskId }, 201);
+    return json({ ok: true, applied: true, lead_id: lead.leadId, interaction_id: res.interactionId, task_id: res.taskId, ...(res.proposed ? { proposed_status: res.proposed } : {}) }, 201);
   } catch (err) {
     // A concurrent duplicate trips the unique call_id inside the transaction: report it as the replay it is.
     if ((err as { code?: string })?.code === "P2002") {

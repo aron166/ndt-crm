@@ -14,7 +14,7 @@ describe.skipIf(!enabled)("lead events and proposals (integration)", () => {
   let db: (typeof import("@/lib/db"))["db"];
   let stamp: typeof import("@/lib/leads/actor-stamp");
   let door: typeof import("@/lib/leads/open-lead");
-  let prop: typeof import("@/lib/leads/proposals");
+  let prop: typeof import("@/lib/leads/proposals") & typeof import("@/lib/leads/decide-proposal");
   let userId: number; let companyId: number; let leadId: number;
 
   const events = (kind?: string) => db.leadEvent.findMany({ where: { leadId, ...(kind ? { kind } : {}) }, orderBy: { id: "asc" } });
@@ -32,7 +32,8 @@ describe.skipIf(!enabled)("lead events and proposals (integration)", () => {
     ({ db } = await import("@/lib/db"));
     stamp = await import("@/lib/leads/actor-stamp");
     door = await import("@/lib/leads/open-lead");
-    prop = await import("@/lib/leads/proposals");
+    prop = { ...(await import("@/lib/leads/proposals")), ...(await import("@/lib/leads/decide-proposal")) };
+    await db.campaign.upsert({ where: { tenantId_slug: { tenantId: 1, slug: "minta" } }, update: {}, create: { tenantId: 1, name: "Minta", slug: "minta" } });
     await db.tenant.upsert({ where: { id: 1 }, update: {}, create: { id: 1, name: "Test", slug: "it-events" } });
     userId = (await db.user.upsert({ where: { email: "it-events@example.test" }, update: {}, create: { tenantId: 1, name: "Teszt", email: "it-events@example.test", passwordHash: "x" } })).id;
   });
@@ -40,7 +41,7 @@ describe.skipIf(!enabled)("lead events and proposals (integration)", () => {
     await wipe();
     companyId = (await db.company.create({ data: { tenantId: 1, name: MARK } })).id;
     leadId = (await db.$transaction((tx) => door.openLead(tx, {
-      tenantId: 1, companyId, subject: MARK, source: "corvid", sourceApp: "corvid", channel: "cold_email", campaign: "minta", status: "new", receivedDate: new Date(),
+      tenantId: 1, companyId, subject: MARK, source: "corvid", sourceApp: "corvid", channel: "cold_email", campaign: "minta", status: "new", receivedDate: new Date(), nextDue: new Date(Date.now() + 30 * 86_400_000),
     }, { userId: null, agentId: "corvid" }))).id;
   });
   afterAll(async () => { await wipe(); await db.user.deleteMany({ where: { id: userId } }); await db.$disconnect(); });

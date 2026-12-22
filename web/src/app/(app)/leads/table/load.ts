@@ -1,7 +1,6 @@
 import { db } from "@/lib/db";
 import { getLeadExtras } from "@/lib/leads/board";
-import { heldLeadIds } from "@/lib/leads/reply-check";
-import { proposedLeadIds } from "@/lib/leads/proposals";
+import { openChecks } from "@/lib/leads/do-not-call";
 import { contradicts, kindOf, workDone } from "@/lib/leads/kinds";
 import { OFFER_TYPE_LABEL, offerTypeOf } from "@/lib/leads/lifecycle";
 import { QUEUE_SELECT, toQueueRow } from "../queue/queue-data";
@@ -22,9 +21,9 @@ export async function loadLeadRows(tenantId: number): Promise<{ rows: LeadRow[];
     orderBy: { id: "desc" }, take: LEAD_CAP,
   });
   const ids = leads.map((l) => l.id);
-  const [total, held, extras, calls, quotes, history, proposed] = await Promise.all([
+  const [total, checks, extras, calls, quotes, history] = await Promise.all([
     leads.length < LEAD_CAP ? leads.length : db.lead.count({ where: { tenantId } }),
-    heldLeadIds(tenantId),
+    openChecks(tenantId),
     getLeadExtras(tenantId, leads.map((l) => ({ id: l.id, companyId: l.companyId, personId: l.contact?.personId ?? null, createdAt: l.createdAt }))),
     db.interaction.groupBy({ by: ["leadId"], where: { tenantId, leadId: { in: ids }, type: "call", supersededBy: { none: {} } }, _count: { _all: true } }),
     db.quote.findMany({ where: { tenantId, leadId: { in: ids }, status: { in: ["sent", "accepted"] } }, select: { leadId: true, netAmount: true }, orderBy: { id: "asc" } }),
@@ -32,21 +31,20 @@ export async function loadLeadRows(tenantId: number): Promise<{ rows: LeadRow[];
       where: { tenantId, leadId: { in: leads.filter((l) => l.status === "ordered").map((l) => l.id) } },
       select: { leadId: true, fromStatus: true, toStatus: true, event: true, at: true },
     }),
-    proposedLeadIds(tenantId),
   ]);
   const callsOf = new Map(calls.map((c) => [c.leadId, c._count._all]));
   const offerOf = new Map(quotes.map((o) => [o.leadId, o.netAmount == null ? null : Number(o.netAmount)])); // the newest wins
 
   const rows = leads.map((l): LeadRow => {
     const base = toQueueRow(l);
-    const isHeld = held.includes(l.id);
+    const check = checks.find((c) => c.id === l.id);
     const offer = offerOf.get(l.id) ?? null;
     return {
       id: l.id, name: base.name, person: base.personName === base.name ? null : base.personName, town: base.town, phone: base.phone,
       kind: kindOf({ status: l.status, outcome: l.outcome, offerOut: offerOf.has(l.id), workDone: workDone(history.filter((h) => h.leadId === l.id)) }),
-      conflict: contradicts(l), held: isHeld, saidNo: !isHeld && proposed.has(l.id),
+      conflict: contradicts(l), held: check != null && check.proposalId == null, saidNo: check?.proposalId != null,
       wants: l.offerType || l.intent ? OFFER_TYPE_LABEL[offerTypeOf(l)] : null,
-      nextAction: isHeld ? null : l.nextAction, nextDue: isHeld ? null : l.nextDue,
+      nextAction: check ? null : l.nextAction, nextDue: check ? null : l.nextDue,
       source: sourceLabel(l.source, l.channel), campaign: l.campaign,
       value: offer ?? (l.estimatedValue != null ? Number(l.estimatedValue) : null), offered: offer != null,
       ownerId: l.assignedToId, owner: l.assignedTo?.name ?? null,

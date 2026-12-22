@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { heldLeadIds, notHeldCall } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
+import { notHeldCall } from "@/lib/leads/reply-check";
 import Link from "next/link";
 import { AreaChart } from "@/components/viz/AreaChart";
 import { Sparkline } from "@/components/viz/Sparkline";
@@ -56,7 +57,7 @@ export default async function AnalyticsPage({
     new Date(now.getFullYear(), 0, 1); // YTD
 
   // The call of a reply that waits for a check is not owed yet.
-  const held = await heldLeadIds(TENANT_ID);
+  const held = await doNotCallIds(TENANT_ID);
   // ── KPI queries ────────────────────────────────────────────
   const [
     totalCompanies,

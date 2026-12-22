@@ -14,8 +14,8 @@ describe("lead table", () => {
     row(1, { nextDue: new Date("2026-12-21T10:00:00Z") }), row(2, { nextDue: new Date("2026-12-24T10:00:00Z") }),
     row(3, { kind: "paid" }), row(4, { kind: "new", held: true }), row(5, { conflict: true }), row(6, { kind: "lost" }), row(7, { saidNo: true }),
   ];
-  it("a waiting reply and a closed lead are never on the working lists", () => {
-    expect(ids(inScope(rows, q(), now))).toEqual([1, 2, 5, 7]);
+  it("a waiting reply, a no to decide on and a closed lead are never on the working lists", () => {
+    expect(ids(inScope(rows, q(), now))).toEqual([1, 2, 5]);
     expect(ids(inScope(rows, q({ show: "today" }), now))).toEqual([1]);
   });
   it("what needs a person is on the check list: waiting replies, contradictions and a no to decide on", () => expect(ids(inScope(rows, q({ show: "check" }), now))).toEqual([4, 5, 7]));

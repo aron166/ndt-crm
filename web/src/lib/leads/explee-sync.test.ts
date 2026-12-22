@@ -6,7 +6,7 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mockResolvedValue(undefined), startHeldReply: vi.fn().mockResolvedValue(null), reopenDismissedReply: vi.fn().mockResolvedValue(false) }));
-vi.mock("@/lib/leads/proposals", () => ({ proposeLost: vi.fn().mockResolvedValue(true) }));
+vi.mock("@/lib/leads/proposals", () => ({ proposeLost: vi.fn().mockResolvedValue(true), withdrawProposals: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/leads/actor-stamp", async () => ({ asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
 vi.mock("@/lib/leads/intake-notify", () => ({ sendAutoReply: vi.fn(), sendLeadPing: vi.fn() }));
 vi.mock("@/lib/leads/ingest", async (orig) => ({ ...(await orig<object>()), ingestLead: vi.fn(), resolveParty: vi.fn().mockResolvedValue({ companyId: 11, personId: 12, contactId: 13, companyReused: false, personReused: false }) }));
@@ -15,6 +15,7 @@ vi.mock("@/lib/crypto", () => ({ decrypt: (v: string) => v.replace(/^enc:/, ""),
 vi.mock("@/lib/db", () => ({
   db: {
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db)),
+    $executeRaw: vi.fn(),
     integrationCredential: { findUnique: vi.fn() },
     tenant: { findUnique: vi.fn() },
     user: { findFirst: vi.fn() },

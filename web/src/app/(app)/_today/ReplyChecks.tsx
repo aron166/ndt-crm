@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReplyCheck } from "./queries";
+import { ProposalAnswer } from "../leads/[id]/v2/ProposalAnswer";
 import { ReplyDecision } from "./ReplyDecision";
 import s from "./today.module.css";
 
@@ -18,7 +19,9 @@ export function ReplyChecks({ rows, more }: { rows: ReplyCheck[]; more: number }
               {r.personName && r.personName !== r.name && <span className={s.muted}>{r.personName}</span>}
             </Link>
             {r.text ? <blockquote className={s.reply}>{r.text}</blockquote> : <p className={s.muted}>A válasz szövege nem érhető el.</p>}
-            <ReplyDecision leadId={r.id} name={r.name} />
+            {r.proposalId != null
+              ? <><p>Nem kéri. Lezárjuk?</p><ProposalAnswer id={r.proposalId} name={r.name} /></>
+              : <ReplyDecision leadId={r.id} name={r.name} />}
           </li>
         ))}
       </ul>

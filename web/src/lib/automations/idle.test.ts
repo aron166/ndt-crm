@@ -15,6 +15,7 @@ vi.mock("@/lib/db", () => ({
     auditLog: { findMany: vi.fn(async () => []) },
     automationFiring: { create: vi.fn() },
     $transaction: vi.fn(),
+    leadProposal: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 0 })) },
   },
 }));
 

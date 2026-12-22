@@ -72,7 +72,7 @@ function shows(r: LeadRow, show: Show, now: Date): boolean {
   if (show === "all") return true;
   if (show === "check") return r.held || r.conflict || r.saidNo;
   if (show === "closed") return isClosedKind(r.kind);
-  if (r.held || isClosedKind(r.kind)) return false;
+  if (r.held || r.saidNo || isClosedKind(r.kind)) return false;
   return show === "open" || (r.nextDue != null && budapestDay(r.nextDue) <= budapestDay(now));
 }
 

@@ -2,7 +2,7 @@ import { budapestDay, isDayOnly } from "@/lib/day";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { answersFrom } from "@/lib/leads/qualification";
 import { firstPhone } from "@/lib/phone";
 import { fullName } from "@/lib/utils";
@@ -102,7 +102,7 @@ export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELEC
 
 /** Also served as GET /api/leads/queue (app key), which passes the key's tenant and wants only who to call (`callsOnly`). */
 export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT, callsOnly = false, stage?: Prisma.LeadWhereInput): Promise<QueueRow[]> {
-  const held = await heldLeadIds(tenantId);
+  const held = await doNotCallIds(tenantId);
   const leads = await db.lead.findMany({
     where: { ...queueWhere(assignedToId, tenantId), ...(callsOnly ? { id: { notIn: held } } : {}), ...(stage ? { AND: [stage] } : {}) },
     select: QUEUE_SELECT,

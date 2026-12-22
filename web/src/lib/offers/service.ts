@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { asActor } from "@/lib/leads/actor-stamp";
 import { audit } from "@/lib/audit";
 import { reportError } from "@/lib/report-error";
 import { nextQuoteNumber } from "@/lib/quotes/number";
@@ -249,11 +250,11 @@ async function moveLeadToOfferSent(
     if ("error" in r) return r;
   }
   if (fresh && ["offer_sent", "demo_booked", "demo_done"].includes(from)) {
-    await db.lead.updateMany({
+    await asActor({ userId: ctx.userId, agentId: ctx.actorAgentId }, (tx) => tx.lead.updateMany({
       where: { id: leadId, tenantId: ctx.tenantId, status: from },
       // A revised offer starts its own follow-up; around a demo the demo's own dates stand.
       data: { offerType, ...(from === "offer_sent" ? { nextAction: "Ajánlat utánkövetés", nextDue: new Date(Date.now() + 2 * DAY) } : {}) }, // PROPOSAL copy
-    });
+    }));
   }
   return { success: true };
 }

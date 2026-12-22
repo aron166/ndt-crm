@@ -9,6 +9,7 @@ vi.mock("@/lib/crypto", () => ({
   encrypt: (v: string) => `enc:${v}`, decrypt: (v: string) => v.replace(/^enc:/, ""), isEncrypted: (v: string) => v.startsWith("enc:"),
 }));
 vi.mock("./service", () => ({ LIFECYCLE_TASK_TAG: "w2_lifecycle" }));
+vi.mock("@/lib/leads/actor-stamp", async (orig) => ({ ...(await orig<object>()), asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
 vi.mock("@/lib/db", () => ({
   db: {
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
@@ -16,6 +17,7 @@ vi.mock("@/lib/db", () => ({
     task: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
     integrationCredential: { findUnique: vi.fn() },
     $executeRaw: vi.fn(),
+    leadProposal: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 0 })) },
   },
 }));
 

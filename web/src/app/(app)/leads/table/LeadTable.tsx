@@ -117,7 +117,7 @@ export async function LeadTable({ tenantId, query }: { tenantId: number; query: 
 
 function Row({ r, now, query, open }: { r: LeadRow; now: Date; query: TableQuery; open: boolean }) {
   const due = r.nextDue ? dueLabel(r.nextDue, now) : null;
-  const tel = r.held ? null : telHref(r.phone);
+  const tel = r.held || r.saidNo ? null : telHref(r.phone);
   return (
     <tr aria-selected={open || undefined}>
       <td className={s.cName}>
@@ -126,7 +126,7 @@ function Row({ r, now, query, open }: { r: LeadRow; now: Date; query: TableQuery
       </td>
       <td className={s.cKind}><span className={s.stage} data-k={r.kind}>{KIND_LABEL[r.kind]}</span>{r.conflict ? <span className={s.late}>Ellentmondás</span> : r.saidNo ? <span className={s.late}>Nem kéri?</span> : <StageMarks kind={r.kind} />}</td>
       <td className={s.cNext}>
-        <span className={s.line}>{r.held ? "Válasz, ellenőrizni" : r.nextAction ?? (r.kind === "paid" || r.kind === "lost" ? "" : "Nincs következő lépés")}</span>
+        <span className={s.line}>{r.held || r.saidNo ? "Válasz, ellenőrizni" : r.nextAction ?? (r.kind === "paid" || r.kind === "lost" ? "" : "Nincs következő lépés")}</span>
         {due && <span className={due.late ? s.late : s.sub}>{due.text}</span>}
       </td>
       <td className={s.cValue} data-num>{r.value != null && <>{huf(r.value)}{!r.offered && <span className={s.sub}>becslés</span>}</>}</td>

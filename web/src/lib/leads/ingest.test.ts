@@ -59,6 +59,7 @@ function makeTx(seed: {
       create: vi.fn(async (args) => { created.lead++; lastLeadData.value = args.data; return { id: ++nextId }; }),
       findFirst: vi.fn(async (args) => (matches(seed.lead, args.where) ? seed.lead! : null)),
     },
+    campaign: { findFirst: vi.fn(async () => null) },
     emailDraft: {
       findFirst: vi.fn(async (args) => (matches(seed.draft, args.where) ? seed.draft! : null)),
       updateMany: vi.fn(async (args) => { draftUpdates.push(args); return { count: 1 }; }),

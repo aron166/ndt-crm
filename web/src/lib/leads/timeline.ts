@@ -91,7 +91,7 @@ export function buildTimeline(input: TimelineInput): TimelineItem[] {
     if (!st) {
       // Non-stage change (owner, fields): one compact row, unless a status-history row already covers that moment.
       const covered = input.statusHistory.some((h) => Math.abs(ms(h.at) - ms(a.occurredAt)) <= SAME_MOVE_MS);
-      const known = input.edits?.some((e) => Math.abs(ms(e.at) - ms(a.occurredAt)) <= SAME_MOVE_MS);
+      const known = input.edits?.some((e) => Math.abs(ms(e.at) - ms(a.occurredAt)) <= SAME_MOVE_MS && editTitle(e.changes, input.users ?? []) != null);
       if (!covered && !known) items.push({ id: `a-${a.id}`, at: iso(a.occurredAt), kind: "note", title: "Módosítás" }); // PROPOSAL copy
       continue;
     }

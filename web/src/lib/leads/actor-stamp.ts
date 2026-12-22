@@ -2,6 +2,8 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 
 export interface Who { userId: number | null; agentId?: string | null }
+/** Upkeep the CRM does by itself. */
+export const SYSTEM: Who = { userId: null, agentId: "system" };
 type Raw = Pick<Prisma.TransactionClient, "$executeRaw">;
 
 /** Tells the database who is acting, for this transaction only: the triggers that write lead_events read it. */

@@ -22,13 +22,16 @@ type Msg = [id: string, intent: string | null, text: string, email?: string];
 describe.skipIf(!enabled)("somebody says no (integration)", () => {
   let db: (typeof import("@/lib/db"))["db"];
   let sync: typeof import("@/lib/leads/explee-sync");
-  let prop: typeof import("@/lib/leads/proposals");
+  let prop: typeof import("@/lib/leads/proposals") & typeof import("@/lib/leads/decide-proposal");
   let ingest: typeof import("@/lib/leads/ingest");
   let schema: typeof import("@/lib/leads/schema");
   let queue: typeof import("@/app/(app)/leads/queue/queue-data");
   let getToday: (typeof import("@/app/(app)/_today/queries"))["getToday"];
   let getDriveQueue: (typeof import("@/lib/leads/drive"))["getDriveQueue"];
   let userId: number;
+  /** Another suite counts tenant 1's leads without a date: what makes such leads runs in a tenant of its own. */
+  let own: number;
+  let tenant = 1;
   const yesterday = new Date(Date.now() - 86_400_000);
   let person = "";
 
@@ -50,7 +53,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   }) as unknown as typeof fetch;
   const run = async (...a: Parameters<typeof explee>) => {
-    const r = await sync.syncExplee(1, explee(...a), true);
+    const r = await sync.syncExplee(tenant, explee(...a), true);
     expect(r).toMatchObject({ errors: 0 });
     return r;
   };
@@ -60,7 +63,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
 
   const leads = () => db.lead.findMany({ where: { company: { name: { startsWith: MARK } } }, orderBy: { id: "asc" } });
   const companies = () => db.company.count({ where: { name: { startsWith: MARK } } });
-  const suppressed = (email = MAIL) => db.suppression.count({ where: { tenantId: 1, email } });
+  const suppressed = (email = MAIL) => db.suppression.count({ where: { tenantId: tenant, email } });
   /** A lead somebody already works on, with a call that is late. */
   const worked = async (over: object = {}) => {
     const c = await db.company.create({ data: { tenantId: 1, name: `${MARK} Kft.` } });
@@ -76,12 +79,12 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     return l.id;
   };
   const wipe = async () => {
-    const own = { company: { name: { startsWith: MARK } } };
-    await db.task.deleteMany({ where: { OR: [own, { lead: own }] } });
-    await db.interaction.deleteMany({ where: { OR: [own, { lead: own }, { person: { email: MAIL } }] } });
-    await db.lead.deleteMany({ where: own });
-    await db.contact.deleteMany({ where: own });
-    await db.appEvent.deleteMany({ where: own });
+    const ours = { company: { name: { startsWith: MARK } } };
+    await db.task.deleteMany({ where: { OR: [ours, { lead: ours }] } });
+    await db.interaction.deleteMany({ where: { OR: [ours, { lead: ours }, { person: { email: MAIL } }] } });
+    await db.lead.deleteMany({ where: ours });
+    await db.contact.deleteMany({ where: ours });
+    await db.appEvent.deleteMany({ where: ours });
     await db.person.deleteMany({ where: { email: MAIL } });
     await db.company.deleteMany({ where: { name: { startsWith: MARK } } });
     await db.suppression.deleteMany({ where: { email: { contains: "nemleges" } } });
@@ -92,16 +95,17 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     process.env.DATABASE_URL = CONNECTION;
     ({ db } = await import("@/lib/db"));
     sync = await import("@/lib/leads/explee-sync");
-    prop = await import("@/lib/leads/proposals");
+    prop = { ...(await import("@/lib/leads/proposals")), ...(await import("@/lib/leads/decide-proposal")) };
     ingest = await import("@/lib/leads/ingest");
     schema = await import("@/lib/leads/schema");
     queue = await import("@/app/(app)/leads/queue/queue-data");
     ({ getToday } = await import("@/app/(app)/_today/queries"));
     ({ getDriveQueue } = await import("@/lib/leads/drive"));
     await db.tenant.upsert({ where: { id: 1 }, update: {}, create: { id: 1, name: "Test", slug: "it-no" } });
+    own = (await db.tenant.upsert({ where: { slug: "it-no-own" }, update: {}, create: { name: MARK, slug: "it-no-own" } })).id;
     userId = (await db.user.upsert({ where: { email: "it-no@example.test" }, update: {}, create: { tenantId: 1, name: "Teszt", email: "it-no@example.test", passwordHash: "x" } })).id;
   });
-  beforeEach(async () => { await wipe(); person = `p${Math.random().toString(36).slice(2)}`; });
+  beforeEach(async () => { tenant = 1; await wipe(); person = `p${Math.random().toString(36).slice(2)}`; });
   afterAll(async () => { await wipe(); await db.user.deleteMany({ where: { id: userId } }); await db.$disconnect(); });
 
   it("a no on a lead being worked: it stays open, but is on no call list, and the question stands on Ma", async () => {
@@ -147,6 +151,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
   });
 
   it("a cold no is kept without a lead, once, also when two syncs run together; a later yes makes the lead with the old mails", async () => {
+    tenant = own;
     await Promise.all([run([NO]), run([NO])]);
     expect([(await leads()).length, await companies()]).toEqual([0, 1]);
     await run([NO]);
@@ -158,14 +163,16 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
   });
 
   it("mails kept from a cold no move to a lead that came through another door", async () => {
+    tenant = own;
     await run([NO]);
     const c = await db.company.findFirstOrThrow({ where: { name: { startsWith: MARK } }, include: { contacts: true } });
-    const lead = await db.lead.create({ data: { tenantId: 1, companyId: c.id, contactId: c.contacts[0].id, subject: MARK, status: "new", source: "web_form", sourceApp: "landing", channel: "landing", receivedDate: new Date() } });
+    const lead = await db.lead.create({ data: { tenantId: own, companyId: c.id, contactId: c.contacts[0].id, subject: MARK, status: "new", source: "web_form", sourceApp: "landing", channel: "landing", receivedDate: new Date() } });
     await run([NO, YES]);
     expect(await db.interaction.count({ where: { leadId: lead.id, type: "email" } })).toBe(3);
   });
 
   it("an opt-out is suppressed also when a polite mail follows it, or when the address is one we would refuse", async () => {
+    tenant = own;
     await run([STOP, ["koszi", "other", "Köszönöm."]]);
     expect(await suppressed()).toBe(1);
     person += "b";
@@ -203,10 +210,10 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
   });
 
   it("an ad tag is a campaign only when it is one of ours, and nobody's text reaches the log that cannot be erased", async () => {
-    await db.campaign.create({ data: { tenantId: 1, name: MARK, slug: "it-nemleges" } });
+    await db.campaign.create({ data: { tenantId: own, name: MARK, slug: "it-nemleges" } });
     const take = async (utm: string) => {
       const intake = schema.leadIntakeSchema.parse({ company_name: `${MARK} ${utm}`, contact_email: MAIL, source: "web_form", utm_campaign: utm });
-      const r = await db.$transaction((tx) => ingest.ingestLead(intake, { tenantId: 1, appSlug: "landing" }, tx));
+      const r = await db.$transaction((tx) => ingest.ingestLead(intake, { tenantId: own, appSlug: "landing" }, tx));
       return db.lead.findUniqueOrThrow({ where: { id: r.leadId } });
     };
     expect((await take("it-nemleges")).campaign).toBe("it-nemleges");

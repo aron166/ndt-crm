@@ -2,6 +2,8 @@
 
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
+import { asActor } from "@/lib/leads/actor-stamp";
+import { withdrawProposals } from "@/lib/leads/proposals";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
 import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
@@ -366,7 +368,11 @@ export async function recordCall(
     : null;
   if (task && leadId != null && !logged) {
     // Same as a plain callback on the lead page: the lead's next step is this call.
-    await db.lead.updateMany({ where: { id: leadId, tenantId: TENANT_ID }, data: { nextAction: "Visszahívás", nextDue: followupDate } });
+    const id = leadId;
+    await asActor({ userId: ctx.userId }, async (tx) => {
+      await withdrawProposals(tx, TENANT_ID, id); // they agreed a call: an older "close it?" is over
+      await tx.lead.updateMany({ where: { id, tenantId: TENANT_ID }, data: { nextAction: "Visszahívás", nextDue: followupDate } });
+    });
   }
   if (task) {
     await audit("task", task.id, "create", null, {
@@ -379,9 +385,10 @@ export async function recordCall(
   if (leadId != null) {
     // The attempt counter of a lead being chased counts every unanswered call, wherever it was logged: "Nem vette fel" never stands next to 0/8.
     if (outcome === "no_answer") {
-      await db.lead.updateMany({
-        where: { id: leadId, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
-      });
+      const id = leadId;
+      await asActor({ userId: ctx.userId }, (tx) => tx.lead.updateMany({
+        where: { id, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
+      }));
     }
     await keepLeadDated(leadId, TENANT_ID, now);
   }

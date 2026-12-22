@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { firstPhone } from "@/lib/phone";
 import { budapestMidnight } from "@/lib/reports/weekly";
-import { heldReplies, notHeldCall, replyText } from "@/lib/leads/reply-check";
+import { openChecks, type OpenCheck } from "@/lib/leads/do-not-call";
+import { notHeldCall, replyText } from "@/lib/leads/reply-check";
 import { fullName } from "@/lib/utils";
 import { getQueueTotal, toQueueRow, QUEUE_SELECT } from "../leads/queue/queue-data";
 import { askedText, buildToday, type TodayLead } from "./today";
@@ -30,10 +31,11 @@ type CallTask = Prisma.TaskGetPayload<{ select: typeof CALL_SELECT }>;
 
 /** Shown on Ma at once; the rest are on the lead list. */
 const CHECK_LIMIT = 5;
-export interface ReplyCheck { id: number; name: string; personName: string | null; text: string | null }
+export interface ReplyCheck { id: number; name: string; personName: string | null; text: string | null; proposalId: number | null }
 
 /** Replies waiting for a check, the newest first, each with what the person wrote last. */
-async function getReplyChecks(ids: number[]): Promise<ReplyCheck[]> {
+async function getReplyChecks(open: OpenCheck[]): Promise<ReplyCheck[]> {
+  const ids = open.map((c) => c.id);
   if (ids.length === 0) return [];
   const [leads, replies] = await Promise.all([
     db.lead.findMany({ where: { tenantId: TENANT_ID, id: { in: ids } }, select: LEAD_SELECT }),
@@ -47,7 +49,7 @@ async function getReplyChecks(ids: number[]): Promise<ReplyCheck[]> {
   const at = (id: number) => last.get(id)?.occurredAt.getTime() ?? 0;
   return leads.sort((a, b) => at(b.id) - at(a.id) || b.id - a.id).map((l) => {
     const { id, name, personName } = toQueueRow(l);
-    return { id, name, personName, text: replyText(last.get(id)?.notes) ?? replyText(l.message) };
+    return { id, name, personName, text: replyText(last.get(id)?.notes) ?? replyText(l.message), proposalId: open.find((c) => c.id === id)?.proposalId ?? null };
   });
 }
 
@@ -61,10 +63,10 @@ export async function getToday(userId: number | null, now: Date) {
   // Nobody's work is everybody's: an unassigned lead or task must not vanish.
   const mine = { OR: [...(userId != null ? [{ assignedToId: userId }] : []), { assignedToId: null }] };
   // Someone who owns no open lead sees everyone's leads (same rule as the lead list). Tasks stay their own.
-  const [ownTotal, waiting] = await Promise.all([userId == null ? 0 : getQueueTotal(userId), heldReplies(TENANT_ID)]);
+  const [ownTotal, waiting] = await Promise.all([userId == null ? 0 : getQueueTotal(userId), openChecks(TENANT_ID)]);
   const everyone = ownTotal === 0;
   const held = waiting.map((h) => h.id);
-  const toCheck = waiting.filter((h) => everyone || h.assignedToId == null || h.assignedToId === userId).map((h) => h.id);
+  const toCheck = waiting.filter((h) => everyone || h.assignedToId == null || h.assignedToId === userId);
   const dueWhere: Prisma.LeadWhereInput = {
     AND: [{ tenantId: TENANT_ID, outcome: "open", convertedDealId: null, id: { notIn: held } }, ...(everyone ? [] : [mine])],
   };

@@ -67,7 +67,7 @@ const INTEGRATIONS: Integration[] = [
   {
     slug: "explee",
     name: "Explee",
-    description: "A hidegmegkeresések válaszai: aki válaszolt, leadként kerül a CRM-be a teljes levélváltással, felelőse Péter. Az Explee-be semmit nem ír, csak olvas.",
+    description: "A hidegmegkeresések válaszai: akit érdekel, leadként kerül a CRM-be a teljes levélváltással, felelőse Péter. Aki nemet mond, annak a levelei a cégénél maradnak meg. Az Explee-be semmit nem ír, csak olvas.",
     category: "Lead források",
     available: true,
     testable: true,

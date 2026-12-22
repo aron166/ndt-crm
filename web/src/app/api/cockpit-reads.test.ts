@@ -16,6 +16,7 @@ vi.mock("@/lib/app-key-auth", () => ({ validateAppKey: vi.fn(), rateLimit: vi.fn
 vi.mock("@/lib/db", () => ({
   db: {
     task: { findMany: vi.fn() },
+    leadProposal: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 0 })) },
     lead: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
     interaction: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     auditLog: { findMany: vi.fn().mockResolvedValue([]) },

@@ -13,6 +13,7 @@ vi.mock("@/lib/leads/intro", () => ({ sendIntroMaterial: vi.fn() }));
 vi.mock("@/lib/leads/ingest", () => ({ ingestLead: vi.fn() }));
 vi.mock("@/app/actions/companies", () => ({ deleteCompany: vi.fn() }));
 vi.mock("@/app/actions/persons", () => ({ deletePerson: vi.fn() }));
+vi.mock("@/lib/leads/actor-stamp", async (orig) => ({ ...(await orig<object>()), asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
 vi.mock("@/lib/db", () => ({
   db: {
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn({ tx: true })),

@@ -7,7 +7,7 @@ import { setTenantSettings } from "@/lib/tenant-settings";
 import { reopenDismissedReply, startHeldReply, startLeadLifecycle } from "./lifecycle-sweep";
 import { HOT_INTENT, NEGATIVE_INTENTS, isHot, ownText, readExplee } from "./reply-check";
 import { asActor } from "./actor-stamp";
-import { proposeLost } from "./proposals";
+import { proposeLost, withdrawProposals } from "./proposals";
 import { ingestLead, appThreadKey, resolveParty } from "./ingest";
 import { leadIntakeSchema } from "./schema";
 import {
@@ -67,8 +67,7 @@ function messageRows(messages: ExpleeMessage[], o: { tenantId: number; campaign:
 }
 
 /** Somebody who asked to be left alone, lead or not. */
-async function suppressIfAsked(tenantId: number, intent: string | null, email: string | null): Promise<void> {
-  if (intent !== "unsubscribe" || !email) return;
+async function suppress(tenantId: number, email: string): Promise<void> {
   await db.suppression.upsert({
     where: { tenantId_email: { tenantId, email: email.toLowerCase() } },
     update: {},
@@ -80,6 +79,8 @@ async function suppressIfAsked(tenantId: number, intent: string | null, email: s
 async function saveColdNo(tenantId: number, who: Parameters<typeof resolveParty>[0], rows: ReturnType<typeof messageRows>): Promise<number> {
   if (rows.length === 0) return 0;
   return db.$transaction(async (tx) => {
+    // One at a time: the button and the cron would both find no company, and both make one.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('explee_cold_no'), ${tenantId}::int)`;
     // Seen by an earlier run: the same people, also when they left no e-mail address to find them by.
     const seen = await tx.interaction.findFirst({
       where: { tenantId, callId: { in: rows.map((r) => r.callId) }, companyId: { not: null } }, select: { companyId: true, personId: true },
@@ -138,10 +139,17 @@ export async function syncExplee(
       const latest = t.latest_intent ?? item.intent;
       const intent = latest ?? (item.hot ? HOT_INTENT : null);
       // On the hot list an auto-reply is only their last mail: they did answer before it.
-      if (t.erased || (intent && NOT_A_REPLY.has(intent) && !item.hot)) { res.skipped++; continue; }
+      if (t.erased) { res.skipped++; continue; }
       const p = t.lead ?? {};
       const email = p.email?.trim() || null;
+      const replies = t.messages.filter((m) => m.type === "reply");
+      // The compliance write comes before everything that can skip this person: a later "thank you" or an auto-reply does not undo it.
+      if (email && (intent === "unsubscribe" || replies.some((m) => m.intent === "unsubscribe"))) await suppress(tenantId, email);
+      if (intent && NOT_A_REPLY.has(intent) && !item.hot) { res.skipped++; continue; }
       const negative = intent != null && NEGATIVE_INTENTS.has(intent);
+      // Their last clear word. A no counts until they really write a hot mail: the hot list keeps its old entries, so being on it is no news.
+      const lastClear = replies.findLast((m) => m.intent === HOT_INTENT || NEGATIVE_INTENTS.has(m.intent ?? ""));
+      const saysNo = latest !== HOT_INTENT && (negative || NEGATIVE_INTENTS.has(lastClear?.intent ?? ""));
       const lastInbound = [...t.messages].reverse().find((m) => m.type === "reply" && !m.erased)?.body_text ?? null;
       // Explee profiles rarely carry a phone; people write it in their reply (signature).
       const phone = p.phone?.trim() || phoneFromReplies(t.messages);
@@ -179,8 +187,7 @@ export async function syncExplee(
           idempotency_key: key,
         });
         if (!intake.success) { res.skipped++; continue; }
-        if (negative && !item.hot) {
-          await suppressIfAsked(tenantId, intent, email);
+        if (saysNo && !item.hot) {
           res.messages += await saveColdNo(tenantId, intake.data, messageRows(t.messages, { tenantId, campaign: meta.campaignName }));
           res.skipped++;
           continue;
@@ -201,9 +208,7 @@ export async function syncExplee(
       const cf = ((current?.customFields as Record<string, unknown> | null) ?? {});
       const before = readExplee(cf);
       const whyHot = meta.whyHot ?? before.whyHot;
-      // A no counts until they really write a hot mail: the hot list keeps its old entries, so being on it is no news.
-      const lastClear = [...t.messages].reverse().find((m) => m.type === "reply" && (m.intent === HOT_INTENT || NEGATIVE_INTENTS.has(m.intent ?? "")))?.intent;
-      const saidNo = latest !== HOT_INTENT && (negative || before.saidNo || NEGATIVE_INTENTS.has(lastClear ?? ""));
+      const saidNo = saysNo || (latest !== HOT_INTENT && before.saidNo);
       const hot = isHot({ intent: latest, hot: item.hot || isHot(before), whyHot, saidNo });
       // Not hot at the last run, so this is news, also to a "Nem lead" said since: the hot list keeps its old entries for good.
       if (!isNew && hot && !isHot(before)) {
@@ -219,14 +224,16 @@ export async function syncExplee(
       const rows = messageRows(t.messages, { tenantId, campaign: meta.campaignName }).map((r) => ({ ...r, leadId, companyId, personId }));
       if (rows.length) res.messages += (await db.interaction.createMany({ data: rows, skipDuplicates: true })).count;
       // Mails saved while this person was only a "no" belong to the lead they became.
-      if (isNew && rows.length) await db.interaction.updateMany({ where: { tenantId, leadId: null, callId: { in: rows.map((r) => r.callId) } }, data: { leadId } });
+      if (rows.length) await db.interaction.updateMany({ where: { tenantId, leadId: null, callId: { in: rows.map((r) => r.callId) } }, data: { leadId } });
 
-      if (negative) {
-        // Suppression first: it is the compliance write, the proposal is the convenience.
-        await suppressIfAsked(tenantId, intent, email);
+      if (latest === HOT_INTENT) {
+        const yes = replies.findLast((m) => m.intent === HOT_INTENT)?.ts;
+        await withdrawProposals(db, tenantId, leadId, yes ? new Date(yes) : new Date());
+      }
+      if (saysNo) {
         // Only an open, unconverted lead: a won customer answering a cold mail stays won.
         if (isNew || (lead?.outcome === "open" && !lead.convertedDealId)) {
-          const no = [...t.messages].reverse().find((m) => m.type === "reply" && !m.erased && m.id);
+          const no = replies.findLast((m) => m.id && NEGATIVE_INTENTS.has(m.intent ?? "")) ?? replies.findLast((m) => m.id && !m.erased);
           await proposeLost({ tenantId, leadId, reason: "no_need", by: EXPLEE_APP, signalId: no ? String(no.id) : `${key}~${intent}` });
         }
       } else if (isNew && hot) {

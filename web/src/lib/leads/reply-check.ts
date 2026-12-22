@@ -102,7 +102,6 @@ async function workedOn(client: Client, tenantId: number, leads: Waiting[]): Pro
 
 /** One read per page render, however many lists on it ask. */
 export const heldReplies = cache((tenantId: number) => findHeldReplies(db, tenantId));
-export const heldLeadIds = async (tenantId: number): Promise<number[]> => (await heldReplies(tenantId)).map((h) => h.id);
 
 /** Every task except the calls of leads that wait for a check. Use inside AND: it is an OR. */
 export function notHeldCall(held: number[]): Prisma.TaskWhereInput {
@@ -112,7 +111,7 @@ export function notHeldCall(held: number[]): Prisma.TaskWhereInput {
 
 /** "It is not a lead": the closing reason that fits what they wrote. */
 export const dismissReason = (intent: string | null): LostReason =>
-  intent === "recipient_gone" || intent === "email_changed" ? "invalid_contact" : "unqualified";
+  intent === "recipient_gone" || intent === "email_changed" ? "invalid_contact" : NEGATIVE_INTENTS.has(intent ?? "") ? "no_need" : "unqualified";
 
 // "ezt írta" alone is an ordinary sentence; the head of a quoted mail has a colon or a date in brackets after it.
 const QUOTE_START =

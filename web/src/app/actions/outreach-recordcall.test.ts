@@ -10,9 +10,11 @@ vi.mock("@/lib/campaigns/service", () => ({
   findOpenLead: vi.fn(async (_t: unknown, tenantId: number, companyId: number) => (await import("@/lib/db")).db.lead.findFirst({ where: { tenantId, companyId } })),
   findCallableMembers: vi.fn(), recordOutcome: vi.fn(), advanceMembersForCall: vi.fn().mockResolvedValue(0),
 }));
+vi.mock("@/lib/leads/actor-stamp", async (orig) => ({ ...(await orig<object>()), asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
 vi.mock("@/lib/db", () => {
   const m = () => vi.fn();
   const db = {
+    leadProposal: { findMany: vi.fn(async () => []), updateMany: vi.fn(async () => ({ count: 0 })) },
     company: { findFirst: m(), update: m() },
     person: { findFirst: m() },
     lead: { findFirst: m(), updateMany: m() },

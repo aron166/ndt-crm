@@ -7,12 +7,15 @@
 --
 -- lead_proposals: an integration may only PROPOSE closing a lead, a person decides (Áron, 2026-12-22).
 --
--- Rollback (nothing else reads these):
+-- Order: run this BEFORE the code that uses it goes live (the old code does not notice it).
+-- Rollback: put the old code back FIRST (the lead page and the lead table read both tables), then:
 --   DROP TRIGGER "leads_log" ON "leads"; DROP TRIGGER "interactions_log" ON "interactions"; DROP TRIGGER "quotes_log" ON "quotes";
 --   DROP TRIGGER "lead_documents_log" ON "lead_documents"; DROP TRIGGER "tasks_log" ON "tasks"; DROP TRIGGER "lead_status_history_log" ON "lead_status_history";
 --   DROP TABLE "lead_events"; DROP TABLE "lead_proposals";
 --   DROP FUNCTION "log_lead_change"(); DROP FUNCTION "log_lead_related"(); DROP FUNCTION "lead_events_append_only"();
---   DROP FUNCTION "add_lead_event"(INTEGER, INTEGER, TEXT, TEXT, INTEGER, JSONB, TIMESTAMP, INTEGER, TEXT);
+--   DROP FUNCTION "add_lead_event"(INTEGER, INTEGER, TEXT, TEXT, INTEGER, JSONB, TIMESTAMP, INTEGER, TEXT); DROP FUNCTION "lead_event_value"(INTEGER, TEXT, TEXT);
+
+SET lock_timeout = '5s'; -- rather fail and be run again than queue every lead write behind it
 
 CREATE TABLE "lead_events" (
     "id" SERIAL NOT NULL,
@@ -47,7 +50,7 @@ CREATE TABLE "lead_proposals" (
     "decided_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "lead_proposals_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "lead_proposals_status_check" CHECK ("status" IN ('pending', 'accepted', 'rejected')),
+    CONSTRAINT "lead_proposals_status_check" CHECK ("status" IN ('pending', 'accepted', 'rejected', 'superseded')),
     CONSTRAINT "lead_proposals_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "lead_proposals_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "leads"("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "lead_proposals_decided_by_id_fkey" FOREIGN KEY ("decided_by_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE
@@ -57,19 +60,32 @@ CREATE INDEX "lead_proposals_tenant_id_lead_id_status_idx" ON "lead_proposals"("
 CREATE UNIQUE INDEX "lead_proposals_external_id_key" ON "lead_proposals"("tenant_id", "lead_id", "proposed_by", "external_id");
 ALTER TABLE "lead_proposals" ENABLE ROW LEVEL SECURITY;
 
+-- Fields that look like codes but can hold what somebody typed or a URL carried: the value is kept only when it is a known code
+-- (lists checked against the app by lead-event-codes.test.ts), otherwise {} = "there is one, look at the lead".
+CREATE FUNCTION "lead_event_value"(t INTEGER, k TEXT, v TEXT) RETURNS JSONB AS $$
+  SELECT CASE WHEN v IS NULL THEN 'null'::jsonb
+    WHEN CASE k
+      WHEN 'campaign' THEN EXISTS (SELECT 1 FROM "campaigns" c WHERE c."tenant_id" = t AND c."slug" = v)
+      WHEN 'source' THEN v = ANY (ARRAY['explee', 'cold_email', 'corvid', 'web', 'web_form', 'landing', 'telefon', 'phone', 'meta', 'facebook', 'google', 'referral', 'manual', 'e-mail', 'személyes', 'egyéb'])
+      WHEN 'lost_reason' THEN v = ANY (ARRAY['unqualified', 'not_our_service', 'offer_declined', 'unreachable', 'price', 'chose_competitor', 'project_cancelled', 'other', 'no_need', 'invalid_contact', 'did_in_house', 'bought_machine_elsewhere'])
+      ELSE false END THEN to_jsonb(v)
+    ELSE '{}'::jsonb END;
+$$ LANGUAGE sql STABLE SET search_path FROM CURRENT;
+
 CREATE FUNCTION "add_lead_event"(t INTEGER, l INTEGER, k TEXT, tab TEXT, ref INTEGER, ch JSONB, happened TIMESTAMP, usr INTEGER, agent TEXT) RETURNS void AS $$
   INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "actor_user_id", "actor_agent_id", "at")
   VALUES (t, l, k, tab, ref, COALESCE(ch, '{}'),
     COALESCE(usr, NULLIF(current_setting('crm.user_id', true), '')::INTEGER),
     COALESCE(agent, NULLIF(current_setting('crm.agent', true), '')),
     COALESCE(happened, CURRENT_TIMESTAMP));
-$$ LANGUAGE sql;
+$$ LANGUAGE sql SET search_path FROM CURRENT;
 
 CREATE FUNCTION "log_lead_change"() RETURNS trigger AS $$
 DECLARE
   -- Values kept: codes, ids, dates and money. Everything else is only named.
   plain CONSTANT TEXT[] := ARRAY['status', 'outcome', 'source', 'source_app', 'channel', 'campaign', 'assigned_to_id', 'company_id', 'contact_id',
     'estimated_value', 'next_due', 'lost_reason', 'tier', 'offer_type', 'buyer_type', 'intent', 'attempts', 'recall_date', 'converted_deal_id'];
+  typed CONSTANT TEXT[] := ARRAY['source', 'campaign', 'lost_reason']; -- see lead_event_value
   noise CONSTANT TEXT[] := ARRAY['updated_at', 'status_entered_at'];
   ch JSONB;
 BEGIN
@@ -78,11 +94,13 @@ BEGIN
     RETURN NULL;
   END IF;
   IF TG_OP = 'INSERT' THEN
-    PERFORM "add_lead_event"(NEW."tenant_id", NEW."id", 'created', 'leads', NEW."id", jsonb_build_object('source', NEW."source", 'source_app', NEW."source_app",
-      'channel', NEW."channel", 'campaign', NEW."campaign", 'status', NEW."status", 'assigned_to_id', NEW."assigned_to_id"), NULL, NULL, NULL);
+    PERFORM "add_lead_event"(NEW."tenant_id", NEW."id", 'created', 'leads', NEW."id", jsonb_build_object('source', "lead_event_value"(NEW."tenant_id", 'source', NEW."source"), 'source_app', NEW."source_app",
+      'channel', NEW."channel", 'campaign', "lead_event_value"(NEW."tenant_id", 'campaign', NEW."campaign"), 'status', NEW."status", 'assigned_to_id', NEW."assigned_to_id"), NULL, NULL, NULL);
     RETURN NULL;
   END IF;
-  SELECT jsonb_object_agg(n.key, CASE WHEN n.key = ANY (plain) THEN jsonb_build_object('from', o.value, 'to', n.value) ELSE '{}'::jsonb END)
+  SELECT jsonb_object_agg(n.key, CASE WHEN n.key = ANY (plain) AND NOT (n.key = ANY (typed)
+      AND '{}'::jsonb IN ("lead_event_value"(NEW."tenant_id", n.key, o.value #>> '{}'), "lead_event_value"(NEW."tenant_id", n.key, n.value #>> '{}')))
+    THEN jsonb_build_object('from', o.value, 'to', n.value) ELSE '{}'::jsonb END)
     INTO ch
     FROM jsonb_each(to_jsonb(NEW)) n JOIN jsonb_each(to_jsonb(OLD)) o USING (key)
     WHERE n.key <> ALL (noise)
@@ -94,7 +112,7 @@ BEGIN
     PERFORM "add_lead_event"(NEW."tenant_id", NEW."id", 'changed', 'leads', NEW."id", ch, NULL, NULL, NULL);
   END IF;
   RETURN NULL;
-END $$ LANGUAGE plpgsql;
+END $$ LANGUAGE plpgsql SET search_path FROM CURRENT;
 
 -- Calls, mails, stage moves, offers, papers and visits. jsonb lets one function serve tables with different columns.
 CREATE FUNCTION "log_lead_related"() RETURNS trigger AS $$
@@ -114,7 +132,7 @@ BEGIN
     PERFORM "add_lead_event"(NEW."tenant_id", NEW."lead_id", 'stage', 'lead_status_history', NEW."id", jsonb_build_object('event', n->'event', 'from', n->'from_status', 'to', n->'to_status'),
       (n->>'at')::TIMESTAMP, (n->>'actor_user_id')::INTEGER, n->>'actor_agent_id');
   ELSIF TG_TABLE_NAME = 'quotes' THEN
-    IF linked OR (o->'status') IS DISTINCT FROM (n->'status') THEN
+    IF linked OR (o->'status') IS DISTINCT FROM (n->'status') OR (o->'net_amount') IS DISTINCT FROM (n->'net_amount') THEN
       PERFORM "add_lead_event"(NEW."tenant_id", NEW."lead_id", 'offer', 'quotes', NEW."id", jsonb_build_object('number', n->'quote_number', 'net', n->'net_amount',
         'status', jsonb_build_object('from', o->'status', 'to', n->'status')), NULL, NULL, NULL);
     END IF;
@@ -126,7 +144,7 @@ BEGIN
     END IF;
   END IF;
   RETURN NULL;
-END $$ LANGUAGE plpgsql;
+END $$ LANGUAGE plpgsql SET search_path FROM CURRENT;
 
 CREATE TRIGGER "leads_log" AFTER INSERT OR UPDATE OR DELETE ON "leads" FOR EACH ROW EXECUTE FUNCTION "log_lead_change"();
 CREATE TRIGGER "interactions_log" AFTER INSERT OR UPDATE OF "lead_id" ON "interactions" FOR EACH ROW EXECUTE FUNCTION "log_lead_related"();
@@ -137,7 +155,7 @@ CREATE TRIGGER "tasks_log" AFTER INSERT OR UPDATE ON "tasks" FOR EACH ROW EXECUT
 
 -- What we already know, so the list starts at the beginning. Field edits before today are only in audit_log.
 INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "at", "backfilled")
-  SELECT "tenant_id", "id", 'created', 'leads', "id", jsonb_build_object('source', "source", 'source_app', "source_app", 'channel', "channel", 'campaign', "campaign"), "created_at", true FROM "leads";
+  SELECT "tenant_id", "id", 'created', 'leads', "id", jsonb_build_object('source', "lead_event_value"("tenant_id", 'source', "source"), 'source_app', "source_app", 'channel', "channel", 'campaign', "lead_event_value"("tenant_id", 'campaign', "campaign")), "created_at", true FROM "leads";
 INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "actor_user_id", "actor_agent_id", "at", "backfilled")
   SELECT "tenant_id", "lead_id", 'stage', 'lead_status_history', "id", jsonb_build_object('event', "event", 'from', "from_status", 'to', "to_status"), "actor_user_id", "actor_agent_id", "at", true FROM "lead_status_history";
 INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "actor_user_id", "actor_agent_id", "at", "backfilled")
@@ -148,8 +166,12 @@ INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id"
   FROM "quotes" WHERE "lead_id" IS NOT NULL;
 INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "actor_user_id", "at", "backfilled")
   SELECT "tenant_id", "lead_id", 'document', 'lead_documents', "id", jsonb_build_object('kind', "kind", 'number', "number"), "created_by_id", "created_at", true FROM "lead_documents";
+INSERT INTO "lead_events" ("tenant_id", "lead_id", "kind", "ref_table", "ref_id", "changes", "at", "backfilled")
+  SELECT "tenant_id", "lead_id", 'visit', 'tasks', "id", jsonb_build_object('kind', "booking_kind", 'starts_at', "starts_at", 'status', "status"), "created_at", true FROM "tasks" WHERE "lead_id" IS NOT NULL AND "type" = 'meeting';
 
 -- Last: from here on nobody rewrites history.
 CREATE FUNCTION "lead_events_append_only"() RETURNS trigger AS $$
-BEGIN RAISE EXCEPTION 'lead_events is append-only'; END $$ LANGUAGE plpgsql;
+BEGIN RAISE EXCEPTION 'lead_events is append-only'; END $$ LANGUAGE plpgsql SET search_path FROM CURRENT;
 CREATE TRIGGER "lead_events_no_rewrite" BEFORE UPDATE OR DELETE ON "lead_events" FOR EACH ROW EXECUTE FUNCTION "lead_events_append_only"();
+
+RESET lock_timeout;

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { openChecks } from "@/lib/leads/do-not-call";
+import { sourceLabel } from "@/lib/leads/sources";
 import { ReplyDecision } from "../../_today/ReplyDecision";
 import today from "../../_today/today.module.css";
 import { serializeDates } from "@/lib/serialize";
@@ -37,7 +38,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, heldIds, actor, proposal, edits] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -99,7 +100,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
       take: 30,
     }),
     loadDeal(TENANT_ID, lead),
-    heldLeadIds(TENANT_ID),
+    openChecks(TENANT_ID),
     getActor(TENANT_ID),
     pendingProposal(TENANT_ID, leadId),
     db.leadEvent.findMany({
@@ -107,7 +108,8 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
       select: { id: true, at: true, changes: true, actorUserId: true, actorAgentId: true }, orderBy: { at: "desc" }, take: 100,
     }),
   ]);
-  const held = heldIds.includes(leadId);
+  const check = checks.find((c) => c.id === leadId);
+  const held = check != null && check.proposalId == null;
 
   const firstContactMin = minutesToFirstContact(
     lead.createdAt,
@@ -139,7 +141,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         check={!held && proposal ? (
           <section className={today.checkNote} aria-label="Lezárási javaslat">
             {/* PROPOSAL copy */}
-            <p>Az utolsó levele szerint nem kéri. Lezárjuk?</p>
+            <p>{proposal.proposedBy === "explee" ? "A levele" : sourceLabel(proposal.proposedBy, null)} szerint nem kéri. Lezárjuk?</p>
             <ProposalAnswer id={proposal.id} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} />
           </section>
         ) : held && (
@@ -153,7 +155,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         firstContactMin={firstContactMin}
         lead={serializeDates({
           ...lead,
-          ...(held ? { nextAction: null, nextDue: null } : {}), // no call is owed before the check
+          ...(check ? { nextAction: null, nextDue: null } : {}), // no call is owed before the check
           offerType: offerTypeOf(lead),
           estimatedValue: lead.estimatedValue != null ? Number(lead.estimatedValue) : null,
           customFields: (lead.customFields ?? null) as Record<string, unknown> | null,

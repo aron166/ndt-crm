@@ -134,7 +134,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     expect([today.checks.length, today.moreChecks]).toEqual([1, 0]);
     expect(today.checks[0]).toMatchObject({ id: old.id, text: "Már nem itt dolgozik." });
 
-    const held = await rc.heldLeadIds(1);
+    const held = await (await import("@/lib/leads/do-not-call")).doNotCallIds(1);
     const mine = { assignedToId: userId, tenantId: 1 };
     expect(await db.task.count({ where: { ...mine, AND: [rc.notHeldCall(held)] } })).toBe(0);
     expect((await queue.getQueueRows(userId, 1)).map((r) => [r.id, r.held ?? false]).sort()).toEqual([[old.id, true], [hot.id, false]].sort());

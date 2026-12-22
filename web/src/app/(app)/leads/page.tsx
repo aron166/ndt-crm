@@ -8,7 +8,7 @@ import { CreateLeadButton } from "./CreateLeadButton";
 import { CallbackStrip } from "./CallbackStrip";
 import { Settings2 } from "lucide-react";
 import { getLeadExtras } from "@/lib/leads/board";
-import { heldLeadIds } from "@/lib/leads/reply-check";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { firstContactByLead } from "@/lib/leads/first-contact-query";
 import { minutesToFirstContact, tierAFlag } from "@/lib/leads/first-contact";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
@@ -157,7 +157,7 @@ export default async function LeadsPage({
   const [extras, firstContacts, held] = await Promise.all([
     getLeadExtras(TENANT_ID, leadRefs),
     firstContactByLead(TENANT_ID, leadRefs),
-    heldLeadIds(TENANT_ID),
+    doNotCallIds(TENANT_ID),
   ]);
   const now = new Date();
 

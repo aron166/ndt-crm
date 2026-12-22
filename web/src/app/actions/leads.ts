@@ -626,7 +626,7 @@ export async function createLead(input: ManualLeadInput) {
 
   const result = await db.$transaction((tx) => ingestLead(intake.data, { tenantId: TENANT_ID, appSlug: "ndt-crm", userId: ctx.userId }, tx));
   // The user who took the call owns the lead, so the first-call task is theirs, not the default host's.
-  await db.lead.updateMany({ where: { id: result.leadId, tenantId: TENANT_ID }, data: { assignedToId: ctx.userId } });
+  await asActor(ctx, (tx) => tx.lead.updateMany({ where: { id: result.leadId, tenantId: TENANT_ID }, data: { assignedToId: ctx.userId } }));
   await audit("lead", result.leadId, "update", { assignedToId: null },
     { assignedToId: ctx.userId, enteredByUserId: ctx.userId, channel: "manual", source });
   await startLeadLifecycle(TENANT_ID, result.leadId);
