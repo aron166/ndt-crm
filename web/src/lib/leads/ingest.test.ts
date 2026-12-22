@@ -286,6 +286,13 @@ describe("ingestLead", () => {
 });
 
 describe("leadIntakeSchema", () => {
+  it("accepts click ids as long as the landing sends them (500), so a long ad link never loses the lead", () => {
+    const lead = { company_name: "Acme", contact_email: "a@b.hu" };
+    const id = "x".repeat(500);
+    expect(leadIntakeSchema.safeParse({ ...lead, gclid: id, fbclid: id, last_touch_utm_content: id }).success).toBe(true);
+    expect(leadIntakeSchema.safeParse({ ...lead, fbclid: id + "x" }).success).toBe(false);
+  });
+
   it("rejects a payload with neither email nor phone", () => {
     const r = leadIntakeSchema.safeParse({ company_name: "Acme" });
     expect(r.success).toBe(false);
