@@ -61,11 +61,12 @@ export async function getToday(userId: number | null, now: Date) {
   const callsDue = (dueDate: Range, take: number) =>
     db.task.findMany({ where: { ...callWhere, dueDate }, select: CALL_SELECT, orderBy: [{ dueDate: "desc" }, { id: "desc" }], take });
 
-  const [lateLeads, todayLeads, leadTotal, undated, lateCalls, todayCalls, callTotal, tasks, taskTotal] = await Promise.all([
+  const [lateLeads, todayLeads, leadTotal, undated, undatedParked, lateCalls, todayCalls, callTotal, tasks, taskTotal] = await Promise.all([
     leadsDue(late, LATE_LIMIT), leadsDue(today, TODAY_LIMIT),
     db.lead.count({ where: { OR: [active({ lt: tomorrow }), parked({ lt: tomorrow })] } }),
-    // No date at all, parked ones included: on no list, so at least counted.
-    db.lead.count({ where: { AND: [dueWhere, { OR: [{ status: null }, { status: { not: "recall" } }, { recallDate: null }] }], nextDue: null } }),
+    // No date at all: on no list, so at least counted. Parked ones apart, they are on their own page.
+    db.lead.count({ where: { AND: [dueWhere, { OR: [{ status: null }, { status: { not: "recall" } }] }], nextDue: null } }),
+    db.lead.count({ where: { AND: [dueWhere], status: "recall", nextDue: null, recallDate: null } }),
     callsDue(late, LATE_LIMIT), callsDue(today, TODAY_LIMIT),
     db.task.count({ where: { ...callWhere, dueDate: { lt: tomorrow } } }),
     // Today's first, then the most recently late.
@@ -81,7 +82,7 @@ export async function getToday(userId: number | null, now: Date) {
   const calls = [...lateCalls, ...todayCalls];
   const built = buildToday({ leads, callbacks: calls.map(toCall) }, now);
   return {
-    ...built, everyone, undated, taskTotal,
+    ...built, everyone, undated, undatedParked, taskTotal,
     tasks: tasks.map((t) => ({
       id: t.id, title: t.title, type: t.type, due: t.dueDate!, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : null),
     })),

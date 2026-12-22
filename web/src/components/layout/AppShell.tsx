@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { AppShell as AxAppShell } from "@astryxdesign/core/AppShell";
 import { AstryxProviders } from "./AstryxProviders";
 import { CrmSideNav } from "./CrmSideNav";
+import { LayerProvider } from "@astryxdesign/core/Layer";
 import { BottomNav } from "./BottomNav";
 import nav from "./bottom-nav.module.css";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -64,6 +65,8 @@ export function AppShell({
 
   return (
     <AstryxProviders>
+      {/* Toasts and menus stay clear of the phone bar; Astryx adds the notch space itself. */}
+      <LayerProvider inset={{ blockEnd: "var(--bottom-nav-bar, 0px)" }}>
       <AxAppShell
         height="fill"
         className={nav.shell}
@@ -91,6 +94,7 @@ export function AppShell({
         <DealModal open={dealOpen} onClose={() => { setDealOpen(false); router.refresh(); }} pipeline={defaultPipeline} />
       )}
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      </LayerProvider>
     </AstryxProviders>
   );
 }

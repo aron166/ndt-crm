@@ -142,16 +142,17 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     expect((await getToday(userId, now)).callbacks.map((c) => c.taskId)).toContain(task.id);
   });
 
-  it("counts a parked lead that has neither date, and not one that waits for its day", async () => {
+  it("counts a parked lead that has neither date apart from the open ones, and not one that waits for its day", async () => {
     await wipe();
     await newLead(userId, "enyém", yesterday);
-    const before = (await getToday(userId, now)).undated;
+    const counts = async () => { const r = await getToday(userId, now); return [r.undated, r.undatedParked]; };
+    const [open, before] = await counts();
     const parked = (recallDate: Date | null) =>
       db.lead.create({ data: { tenantId: 1, assignedToId: userId, subject: `${MARK} parkol`, status: "recall", nextDue: null, recallDate } });
     await parked(new Date(now.getTime() + 60 * 86_400_000));
-    expect((await getToday(userId, now)).undated).toBe(before);
+    expect(await counts()).toEqual([open, before]);
     await parked(null);
-    expect((await getToday(userId, now)).undated).toBe(before + 1);
+    expect(await counts()).toEqual([open, before + 1]);
   });
 
   it("a follow-up call with a person uses the number stored on that person's contact", async () => {
