@@ -261,6 +261,29 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     expect(await db.task.findMany({ where: { leadId: id } })).toMatchObject([{ type: "call", assignedToId: userId, description: YES[2] }]);
   });
 
+  it("a yes written before a person closed the lead, but read only after: the owner is told; one they had seen is not news", async () => {
+    const closed = { status: "lost", outcome: "lost", lostReason: "unreachable", closedAt: new Date(Date.now() - 30 * 60_000), statusEnteredAt: new Date(Date.now() - 30 * 60_000) };
+    const calls = async (lastSync: Date) => {
+      await wipe();
+      person += "x";
+      const id = await worked(closed);
+      await db.task.deleteMany({ where: { leadId: id } });
+      const before = (await db.tenant.findUniqueOrThrow({ where: { id: 1 } })).settings;
+      await db.tenant.update({ where: { id: 1 }, data: { settings: { expleeLastSyncAt: lastSync.toISOString() } } });
+      await run([YES]); // written an hour ago
+      await db.tenant.update({ where: { id: 1 }, data: { settings: before ?? {} } });
+      return db.task.count({ where: { leadId: id, type: "call" } });
+    };
+    expect(await calls(yesterday)).toBe(1);
+    expect(await calls(new Date(Date.now() - 45 * 60_000))).toBe(0);
+  });
+
+  it("a lead a colleague or an app opened after the no is still asked about: they did not write to us", async () => {
+    const id = await worked({ createdAt: new Date() }); // corvid
+    await run([NO]);
+    expect(await prop.pendingProposal(1, id)).not.toBeNull();
+  });
+
   it("a lead closed another way and reopened does not ask the old question", async () => {
     const { setLeadOutcome } = await import("@/lib/leads/service");
     const id = await worked();
