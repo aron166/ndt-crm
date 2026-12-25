@@ -30,6 +30,13 @@ describe("POST /api/quick-call", () => {
     expect(m.logPastCall).toHaveBeenCalledExactlyOnceWith({ companyId: 3, contactId: null, outcome: "reached" });
   });
 
+  it("hands on the id of the tap, so the writer knows a repeat", async () => {
+    const tapId = "0b7c2c1e-52b5-4c56-9a3e-0c6f5b0f6a11";
+    await post({ ...LEAD, tapId });
+    expect(m.logLeadCall).toHaveBeenCalledExactlyOnceWith(7, { outcome: "no_answer", note: "Nem vette fel", tapId });
+    expect((await post({ ...LEAD, tapId: "1" })).status).toBe(400);
+  });
+
   it("only for a CRM user, and never on the list of paths the session gate skips", async () => {
     m.getActor.mockResolvedValue({ userId: null, email: null });
     expect((await post(LEAD)).status).toBe(403);
