@@ -29,13 +29,13 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
   const half3 = new Date("2027-01-12T13:30:00Z"); // 14:30 in Budapest, winter
   const lead = (over: { status?: string; nextDue?: Date; recallDate?: Date } = {}) =>
     db.lead.create({ data: { tenantId: 1, subject: MARK, status: "contacting", nextDue: half3, nextAction: "Visszahívás", ...over } });
-  const task = (leadId: number, over: { type?: string; dueDate?: Date; startsAt?: Date } = {}) =>
+  const task = (leadId: number, over: { type?: string; title?: string; dueDate?: Date; startsAt?: Date } = {}) =>
     db.task.create({ data: { tenantId: 1, leadId, title: MARK, type: "call", status: "created", dueDate: half3, ...over } });
   const getLead = (id: number) => db.lead.findUniqueOrThrow({ where: { id } });
   const getTask = (id: number) => db.task.findUniqueOrThrow({ where: { id } });
-  async function save(id: number, day: string, type = "call") {
+  async function save(id: number, day: string, type = "call", status = "created") {
     const f = new FormData();
-    for (const [k, v] of Object.entries({ title: `${MARK} új cím`, type, status: "created", dueDate: day })) f.set(k, v);
+    for (const [k, v] of Object.entries({ title: `${MARK} új cím`, type, status, dueDate: day })) f.set(k, v);
     expect(await updateTask(id, f)).toEqual({ success: true });
   }
 
@@ -81,5 +81,33 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
     await save(t.id, "");
     expect((await getTask(t.id)).dueDate).toBeNull();
     expect((await getLead(l.id)).nextDue).toEqual(new Date("2027-01-15"));
+  });
+  it("moved past another open call, that call is the lead's next step", async () => {
+    const l = await lead();
+    const t = await task(l.id);
+    const soon = new Date("2027-01-15T09:00:00Z");
+    await task(l.id, { title: `${MARK} 5. nap: Minta Kft.`, dueDate: soon });
+    await task(l.id, { title: `${MARK} régi`, dueDate: new Date("2026-01-02T09:00:00Z") }); // late since long ago: not what the lead waited for
+    await save(t.id, "2027-03-01");
+    expect(await getLead(l.id)).toMatchObject({ nextDue: soon, nextAction: `${MARK} 5. nap` });
+  });
+  it("closed in the same save, the lead does not wait for it", async () => {
+    const l = await lead();
+    await save((await task(l.id)).id, "2027-03-01", "call", "done");
+    expect((await getLead(l.id)).nextDue).toEqual(half3);
+  });
+  it("when the lead cannot be saved the task is not either, so a second try moves both", async () => {
+    const l = await lead();
+    const t = await task(l.id);
+    await db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION it_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql`);
+    await db.$executeRawUnsafe(`CREATE TRIGGER it_refuse BEFORE UPDATE ON leads FOR EACH ROW WHEN (OLD.id = ${l.id}) EXECUTE FUNCTION it_refuse()`);
+    try { await expect(save(t.id, "2027-01-20")).rejects.toThrow(); } finally {
+      await db.$executeRawUnsafe("DROP TRIGGER it_refuse ON leads");
+      await db.$executeRawUnsafe("DROP FUNCTION it_refuse()");
+    }
+    expect((await getTask(t.id)).dueDate).toEqual(half3);
+    await save(t.id, "2027-01-20");
+    const due = new Date("2027-01-20T13:30:00Z");
+    expect([(await getTask(t.id)).dueDate, (await getLead(l.id)).nextDue]).toEqual([due, due]);
   });
 });
