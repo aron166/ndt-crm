@@ -1,0 +1,53 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// saveOutreachSettings (Settings, Sender profile) writes only its own keys, one jsonb_set each,
+// like every other tenants.settings editor (inventory 4.F): no read-merge-write of the blob.
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/actor", () => ({ getActor: vi.fn(), requirePermission: vi.fn().mockResolvedValue(null), NOT_A_CRM_USER: "x" }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => ({
+  db: { tenant: { findUnique: vi.fn(), update: vi.fn() }, $executeRaw: vi.fn().mockResolvedValue(1) },
+}));
+
+import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { requirePermission } from "@/lib/actor";
+import { saveOutreachSettings } from "./sender-profile";
+
+type M = ReturnType<typeof vi.fn>;
+const d = db as unknown as { tenant: { findUnique: M; update: M }; $executeRaw: M };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  (requirePermission as unknown as M).mockResolvedValue(null);
+  d.tenant.findUnique.mockResolvedValue({ settings: { outreachReplyTo: "old@ceg.hu", scriptVariants: [{ key: "a" }] } });
+});
+
+/** The patch of each settings update the call ran. */
+const writes = () => d.$executeRaw.mock.calls.map((c) => JSON.parse(c[1]));
+
+describe("saveOutreachSettings: own keys only, one statement", () => {
+  it("never rewrites the whole settings blob", async () => {
+    expect(await saveOutreachSettings({ replyTo: "uj@ceg.hu", footer: "Lábléc" })).toEqual({ ok: true });
+    expect(d.tenant.update).not.toHaveBeenCalled();
+    expect(writes()).toEqual([{ outreachReplyTo: "uj@ceg.hu", outreachFooter: "Lábléc" }]);
+    expect(audit).toHaveBeenCalledWith("tenant", 1, "update", { outreachReplyTo: "old@ceg.hu", outreachFooter: null }, { outreachReplyTo: "uj@ceg.hu", outreachFooter: "Lábléc" });
+  });
+
+  it("empty fields clear the key to null", async () => {
+    await saveOutreachSettings({ replyTo: " ", footer: "" });
+    expect(writes()).toEqual([{ outreachReplyTo: null, outreachFooter: null }]);
+  });
+
+  it("a bad reply-to address writes nothing", async () => {
+    expect(await saveOutreachSettings({ replyTo: "nem-email", footer: "" })).toMatchObject({ ok: false });
+    expect(d.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  it("not a CRM user writes nothing", async () => {
+    (requirePermission as unknown as M).mockResolvedValue("no");
+    expect(await saveOutreachSettings({ replyTo: "uj@ceg.hu", footer: "" })).toMatchObject({ ok: false });
+    expect(d.$executeRaw).not.toHaveBeenCalled();
+  });
+});
