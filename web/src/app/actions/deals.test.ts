@@ -131,3 +131,22 @@ describe("updateDeal: the pipeline's own fields", () => {
     expect(written()).toBeUndefined();
   });
 });
+
+describe("updateDeal writes only the fields it was sent", () => {
+  const only = (fields: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.set(k, v); return f; };
+  const written = () => { const data = { ...d.deal.updateMany.mock.calls[0][0].data }; delete data.updatedAt; return data; };
+
+  it("a changed title leaves the stage, contact, value and closing day alone", async () => {
+    expect(await updateDeal(5, only({ title: "Új cím" }))).toEqual({ success: true });
+    expect(written()).toEqual({ title: "Új cím" });
+    expect(runAutomations).not.toHaveBeenCalled();
+  });
+  it("a field sent empty is emptied", async () => {
+    expect(await updateDeal(5, only({ value: "", personId: "", expectedCloseDate: "" }))).toEqual({ success: true });
+    expect(written()).toEqual({ value: null, personId: null, expectedCloseDate: null });
+  });
+  it("an empty title is still refused", async () => {
+    expect(await updateDeal(5, only({ title: " " }))).toEqual({ error: "Cím kötelező" });
+    expect(d.deal.updateMany).not.toHaveBeenCalled();
+  });
+});

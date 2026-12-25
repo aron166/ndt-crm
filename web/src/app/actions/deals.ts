@@ -77,11 +77,12 @@ export async function createDeal(formData: FormData) {
   return { success: true, dealId: deal.id };
 }
 
+/** Writes only the fields the form sent: an absent one stays as it is, an empty one is emptied. */
 export async function updateDeal(id: number, formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
-  const title     = (formData.get("title") as string)?.trim();
-  if (!title) return { error: "Cím kötelező" };
+  const title = formData.has("title") ? String(formData.get("title")).trim() : undefined;
+  if (title === "") return { error: "Cím kötelező" };
 
   const valueStr  = formData.get("value") as string | null;
   const closeDate = formData.get("expectedCloseDate") as string | null;
@@ -114,18 +115,18 @@ export async function updateDeal(id: number, formData: FormData) {
   await db.deal.updateMany({
     where: { id, tenantId: TENANT_ID },
     data: {
-      title,
-      value: valueStr ? parseFloat(valueStr) : null,
-      expectedCloseDate: closeDate ? new Date(closeDate) : null,
-      personId: personIdStr ? parseInt(personIdStr) : null,
-      // A real stage change goes through the board's path below; no stage = cleared, as before.
-      ...(stageMove ? {} : { stageId }),
+      ...(title !== undefined ? { title } : {}),
+      ...(valueStr !== null ? { value: valueStr ? parseFloat(valueStr) : null } : {}),
+      ...(closeDate !== null ? { expectedCloseDate: closeDate ? new Date(closeDate) : null } : {}),
+      ...(personIdStr !== null ? { personId: personIdStr ? parseInt(personIdStr) : null } : {}),
+      // A real stage change goes through the board's path below; an empty stage = cleared, as before.
+      ...(stageMove || stageIdStr === null ? {} : { stageId }),
       ...(Object.keys(customFields).length + cleared.length > 0 ? { customFields: nextFields } : {}),
       updatedAt: new Date(),
     },
   });
 
-  audit("deal", id, "update", { title: before.title }, { title });
+  audit("deal", id, "update", { title: before.title }, { title: title ?? before.title });
   // "Fázis" in the modal = a drag on the board: stage clock, audit with the stages, deal_stage_changed.
   if (stageMove && stageId != null) {
     const moved = await moveDealToStage(TENANT_ID, id, stageId);
