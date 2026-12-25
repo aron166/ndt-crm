@@ -22,6 +22,8 @@
 /* On a detail page the tabs step back. */
 .bar[data-quiet] .tab[aria-current="page"] { color: var(--ui-text); background: var(--ui-surface-muted); }
 @supports (anchor-name: --a) { .bar[data-quiet] .tab[aria-current="page"] { background: none; } .bar[data-quiet] { --mark-fill: var(--ui-surface-muted); } }
+/* One list in the room: nothing to switch to, so it scrolls away with the page and covers nothing. */
+.bar:not(:has(.tab + .tab)) { position: relative; top: 0; }
 .bar + * { padding-block-start: 16px; }
 @media (max-width: 1023px) { .tab { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .tab { transition: none; } }
