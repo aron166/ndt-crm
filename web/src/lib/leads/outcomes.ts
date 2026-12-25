@@ -168,7 +168,8 @@ export interface CallOutcomePlan {
  */
 export function planCallOutcome(
   input: CallOutcomeInput,
-  lead: LifecycleLead,
+  /** recallMissed: parked, and the call it waited for is the one nobody answered. */
+  lead: LifecycleLead & { recallMissed?: boolean },
   table: readonly LeadTransition[],
   now: Date = new Date(),
   ahead: { title: string; dueDate: Date } | null = null,
@@ -182,7 +183,8 @@ export function planCallOutcome(
     case "no_answer": {
       // Calls logged on the company count too, but giving up is a step out of "contacting": the first call from here never is,
       // and what follows it is one more call (attempt 7), not the closing mail.
-      const tries = from === "contacting" ? lead.attempts + 1 : Math.min(lead.attempts + 1, MAX_ATTEMPTS - 2);
+      // A parked lead whose date came starts a new round: the tries before it was parked are not this round's.
+      const tries = lead.recallMissed ? 1 : from === "contacting" ? lead.attempts + 1 : Math.min(lead.attempts + 1, MAX_ATTEMPTS - 2);
       const waitsFor = ahead != null && lead.nextDue?.getTime() === ahead.dueDate.getTime();
       const n = waitsFor ? Math.min(tries, MAX_ATTEMPTS - 1) : tries; // no giving up before a call that is agreed
       if (n >= MAX_ATTEMPTS) {
@@ -229,6 +231,7 @@ export function planCallOutcome(
   if (input.outcome === "wants_offer" && from === "discovery_booked") event = "meeting_done_fit";
   if (input.outcome === "offer_accepted" && from === "demo_done") event = "order_placed";
   plan.transition = event ? findTransition(table, from, event) : null;
+  if (lead.recallMissed) plan.transition = { from, event: "call_no_answer", to: "contacting", action: null };
   if (input.outcome === "wants_offer" && from === "recall") plan.transition = { from, event, to: "qualified", action: null };
   // A lost outcome past the call stages (qualified, offer_sent, demo_*, recall)
   // still closes the lead: the manual-close row exists from every open stage.
