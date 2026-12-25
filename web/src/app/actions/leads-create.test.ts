@@ -10,7 +10,7 @@ vi.mock("@/lib/leads/lifecycle-sweep", () => ({ startLeadLifecycle: vi.fn().mock
 vi.mock("@/lib/leads/intake-notify", () => ({ sendAutoReply: vi.fn(), sendLeadPing: vi.fn() }));
 vi.mock("@/lib/leads/form-alert", () => ({ sendFormAlert: vi.fn() }));
 vi.mock("@/lib/leads/intro", () => ({ sendIntroMaterial: vi.fn() }));
-vi.mock("@/lib/leads/ingest", () => ({ ingestLead: vi.fn() }));
+vi.mock("@/lib/leads/ingest", async (orig) => ({ ...(await orig<object>()), ingestLead: vi.fn() }));
 vi.mock("@/app/actions/companies", () => ({ deleteCompany: vi.fn() }));
 vi.mock("@/app/actions/persons", () => ({ deletePerson: vi.fn() }));
 vi.mock("@/lib/leads/actor-stamp", async (orig) => ({ ...(await orig<object>()), asActor: async (_: unknown, fn: (tx: unknown) => unknown) => fn((await import("@/lib/db")).db) }));
@@ -56,7 +56,7 @@ beforeEach(() => {
 const BASE = { name: "Teszt Elek", source: "telefon" as const };
 
 describe("createLead (manual entry)", () => {
-  it("phone only: ingests through ingestLead with channel manual, tenant 1, company fallback", async () => {
+  it("phone only: ingests through ingestLead with channel manual, tenant 1, and no company made up", async () => {
     const res = await createLead({ ...BASE, phone: "+36 1 000 0000" });
     expect(res).toMatchObject({ success: true, leadId: 501, duplicateOf: null });
     expect(ingest).toHaveBeenCalledTimes(1);
@@ -66,7 +66,7 @@ describe("createLead (manual entry)", () => {
       contact_name: "Teszt Elek", contact_phone: "+36 1 000 0000", channel: "manual", source: "telefon",
     });
     expect(input.contact_email).toBeUndefined();
-    // No company typed: the landing's per-person fallback, so private leads never collapse onto one row.
+    // No company typed: ingest makes none of a name that starts like this, the opportunity is theirs.
     expect(input.company_name).toBe("(érdeklődő) Teszt Elek (+36 1 000 0000)");
   });
 
@@ -124,7 +124,9 @@ describe("createLead (manual entry)", () => {
     expect(res).toMatchObject({ success: true, leadId: 502, duplicateOf: 42, personReused: true });
     const where = leadFind.mock.calls[0][0].where;
     expect(where.tenantId).toBe(1);
-    expect(where.contact.email).toEqual({ equals: "teszt@example.invalid", mode: "insensitive" });
+    // On the contact of a company, or on the person when there is none.
+    const email = { equals: "teszt@example.invalid", mode: "insensitive" };
+    expect(where.OR).toEqual([{ contact: { email } }, { people: { some: { isMain: true, person: { email } } } }]);
   });
 
   it("never sends: no auto reply, no intro, no form alert, no ping; outbound automations skipped", async () => {

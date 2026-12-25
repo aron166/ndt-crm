@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { acceptOnWin, bookingEvent, bookingFor, bookingKinds, callbackChoices, endsJob, nextMoves, heldVisit, openVisits, type MoveFacts, type OfferRef, wonConfirm } from "./next-move";
+import { bookingEvent, bookingFor, bookingKinds, callbackChoices, nextMoves, heldVisit, offerLabel, openVisits, type MoveFacts, type OfferRef } from "./next-move";
 import { DEFAULT_TRANSITIONS } from "./lifecycle";
 
-const facts: MoveFacts = { hasPhone: true, hasEmail: true, offers: 0, out: null, draft: null, visitBooked: false, visits: [], demos: [], signed: false, invoiced: false, onSite: true };
+const facts: MoveFacts = { hasPhone: true, hasEmail: true, out: null, outs: [], draft: null, visits: [], demos: [], demoWorkId: null };
 const labels = (stage: string, f: Partial<MoveFacts> = {}) => {
   const m = nextMoves(stage, { ...facts, ...f });
   return [m.main?.label ?? null, ...m.quiet.map((q) => q.label)];
 };
 const V1: OfferRef = { id: 1, number: "AJ-1", net: 480_000 }, V2: OfferRef = { id: 2, number: "AJ-2", net: 390_000 };
-const DRAFT = { offers: 1, draft: V1 }, SENT = { offers: 1, out: V1 }, REVISED = { offers: 2, out: V1, draft: V2 };
+const DRAFT = { draft: V1 }, SENT = { out: V1, outs: [V1] }, REVISED = { out: V1, outs: [V1], draft: V2 };
 const all = (stage: string, f: Partial<MoveFacts> = {}) => { const m = nextMoves(stage, { ...facts, ...f }); return [...(m.main ? [m.main] : []), ...m.quiet, ...m.more]; };
-const STAGES = ["new", "contacting", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "ordered", "recall", "lost"];
+const STAGES = ["new", "contacting", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "recall", "lost"];
 
 describe("nextMoves", () => {
   it.each<[string, Partial<MoveFacts>, string]>([
@@ -20,7 +20,6 @@ describe("nextMoves", () => {
     ["qualified", {}, "Create an offer"],
     ["qualified", DRAFT, "I sent it"],
     ["contacting", DRAFT, "I sent it"],
-    ["qualified", { offers: 1 }, "Create an offer"],
     ["offer_sent", SENT, "Call"],
     ["offer_sent", REVISED, "I sent it"],
     ["demo_booked", REVISED, "I sent it"],
@@ -30,11 +29,7 @@ describe("nextMoves", () => {
     ["sajat_szakasz", {}, "Call"],
     ["demo_booked", {}, "Demo held"],
     ["demo_done", {}, "Call"],
-    ["ordered", {}, "Book a time"],
-    ["ordered", { visitBooked: true }, "Job done, get signature"],
-    ["ordered", { visitBooked: true, signed: true }, "Invoice sent"],
-    ["ordered", { signed: true, invoiced: true }, "Paid, close it"],
-    ["ordered", { onSite: false }, "Invoice sent"],
+    ["demo_booked", { demoWorkId: 6 }, "Open the demo"],
     ["lost", {}, "Reopen"],
   ])("%s %o: %s", (stage, f, label) => expect(labels(stage, f)[0]).toBe(label));
 
@@ -45,7 +40,22 @@ describe("nextMoves", () => {
       expect(list.length, stage).toBeLessThanOrEqual(3);
       expect(new Set(list).size, stage).toBe(list.length);
     }
-    expect(labels("won")).toEqual([null]);
+  });
+
+  it("after the yes nothing is left to do on the sale: the job asks for the rest", () => {
+    for (const stage of ["won", "ordered"]) for (const f of [{}, SENT, REVISED]) expect(all(stage, f), stage).toEqual([]);
+  });
+
+  it("a demo is offered from where a price is due or out, and opens the form on a demo", () => {
+    for (const stage of ["qualified", "offer_sent"]) expect(all(stage).find((m) => m.key === "offer-demo"), stage).toMatchObject({ kind: "offer", demo: true, label: "Offer a demo" });
+    expect(all("new").some((m) => m.demo)).toBe(false);
+    // One is agreed already: its time and its end are on its own page.
+    expect(all("demo_booked", { demoWorkId: 6 }).filter((m) => m.demo || m.kind === "booking")).toEqual([]);
+  });
+
+  it("with two offers in hand 'Accepted' names none: the question asks which", () => {
+    expect(all("offer_sent", { out: V2, outs: [V2, V1] }).find((m) => m.kind === "accept")?.hint).toBe("2 offers are out");
+    expect(offerLabel({ id: 3, number: "AJ-3", net: 0, demo: true })).toBe("demo, AJ-3, free");
   });
 
   it("a draft never hides the call, and an offer that is out can be revised at every stage that waits for the answer", () => {
@@ -61,7 +71,7 @@ describe("nextMoves", () => {
   });
 
   it("writing a mail and planning a call are reachable at every open stage", () => {
-    for (const stage of STAGES.filter((s) => s !== "lost")) for (const f of [{}, DRAFT, SENT, REVISED, { signed: true }, { invoiced: true }]) {
+    for (const stage of STAGES.filter((s) => s !== "lost")) for (const f of [{}, DRAFT, SENT, REVISED]) {
       expect(all(stage, f).map((m) => m.kind), stage).toEqual(expect.arrayContaining(["email", "schedule"]));
     }
   });
@@ -87,19 +97,19 @@ describe("the open visits", () => {
   const NOW = 1_000, visit = { id: 5, at: 2_000 }, demo = { id: 6, at: 2_000 }, f = { visits: [visit], demos: [demo] };
   const old = (stage: string, kind: Parameters<typeof openVisits>[1], now = NOW) => openVisits(stage, kind, f, now).old;
   it("a new time takes the place of the visit the stage waits for, also a missed one", () => {
-    expect(old("ordered", "job")).toBe(visit);
-    expect(old("ordered", "job", 3_000)).toBe(visit);
+    expect(old("discovery_booked", "job")).toBe(visit);
+    expect(old("discovery_booked", "job", 3_000)).toBe(visit);
     expect(old("demo_booked", "single_machine_demo", 3_000)).toBe(demo);
   });
   it("in the other stages one that is still ahead is moved, never doubled; one whose time passed may have taken place", () => {
-    for (const stage of ["qualified", "offer_sent", "recall", "demo_done", "ordered"]) {
+    for (const stage of ["qualified", "offer_sent", "recall", "demo_done"]) {
       expect(old(stage, "multi_unit_demo"), stage).toBe(demo);
       expect(old(stage, "single_machine_demo", 3_000), stage).toBeNull();
     }
   });
   it("names the others that are still ahead: they stay", () => {
     const visits = [{ id: 9, at: 5_000 }, visit, { id: 1, at: 500 }];
-    expect(openVisits("ordered", "job", { visits, demos: [] }, NOW)).toEqual({ old: visits[0], keep: [5] });
+    expect(openVisits("discovery_booked", "job", { visits, demos: [] }, NOW)).toEqual({ old: visits[0], keep: [5] });
   });
   it("the one that was held is the latest that starts today or earlier, by the Budapest day", () => {
     const at = (iso: string, id: number) => ({ id, at: Date.parse(iso) });
@@ -113,31 +123,6 @@ describe("the open visits", () => {
     const now = Date.parse("2027-01-12T15:00:00Z"), today = { id: 3, at: Date.parse("2027-01-12T09:00:00Z") }, next = { id: 4, at: now + 8 * 86_400_000 };
     expect(nextMoves("demo_booked", { ...facts, demos: [next, today] }, now).main).toMatchObject({ key: "demo-done", visitId: 3, hint: expect.stringContaining("10:00") });
     expect(nextMoves("demo_booked", { ...facts, demos: [next] }, now).main).not.toHaveProperty("visitId");
-  });
-});
-
-describe("what asks first", () => {
-  const offer = { id: 1, number: "AJ-1", net: 480_000 };
-  const text = (stage: string) => wonConfirm(stage, offer).replace(/\s/g, " ");
-  it("closing as won names the offer, and says when it will not be accepted", () => {
-    for (const stage of ["offer_sent", "demo_done", "ordered"]) expect(text(stage)).toContain("Accepted offer: AJ-1, net 480,000 Ft.");
-    expect(text("contacting")).toContain("The sent offer (AJ-1, net 480,000 Ft) will not be marked accepted.");
-    expect(wonConfirm("contacting", null)).toBe("Close the lead as won? This cannot be undone.");
-  });
-  it("an offer that is accepted already is never called not accepted", () => {
-    const q = wonConfirm("recall", { ...offer, accepted: true });
-    expect(q).toContain("Accepted offer: AJ-1");
-    expect(q).not.toContain("will not be marked accepted");
-  });
-  it("what the question said is what is sent: the offer, or that there was none", () => {
-    expect(acceptOnWin("offer_sent", offer)).toBe(1);
-    expect(acceptOnWin("offer_sent", null)).toBeNull();
-    expect(acceptOnWin("recall", offer)).toBeNull();
-    expect(acceptOnWin("recall", { ...offer, accepted: true })).toBe(1);
-  });
-  it("leaving an order ends the job, being paid does not", () => {
-    expect(["contacting", "lost", "won", "ordered"].map((to) => endsJob("ordered", to))).toEqual([true, true, false, false]);
-    expect(endsJob("offer_sent", "lost")).toBe(false);
   });
 });
 
@@ -157,10 +142,9 @@ describe("bookingEvent", () => {
 });
 
 describe("bookingFor", () => {
-  it("books the first visit early on, a demo once an offer is in play, and the job when ordered", () => {
+  it("books the first visit early on, and a demo once an offer is in play", () => {
     expect(bookingFor("contacting")).toMatchObject({ kind: "job", event: "call_meeting_booked" });
     expect(bookingFor("offer_sent")).toEqual({ kind: "single_machine_demo", event: "demo_booked", to: "demo_booked" });
-    expect(bookingFor("ordered")).toEqual({ kind: "job" });
   });
 });
 

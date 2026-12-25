@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { db } from "@/lib/db";
 import { changeLeadStatus, type LeadCtx } from "@/lib/leads/service";
 import { sendEmail } from "@/lib/integrations/resend";
-import { createLeadOffer, sendLeadOffer, acceptLeadOffer } from "./service";
+import { createLeadOffer, sendLeadOffer } from "./service";
 import { DEFAULT_OFFER_CONFIG } from "./offer";
 
 vi.mock("server-only", () => ({}));
@@ -68,13 +68,19 @@ describe("createLeadOffer", () => {
     expect(d.quote.create).toHaveBeenCalledTimes(2);
   });
 
-  it("refuses a closed lead and a lead without company", async () => {
+  it("refuses a closed lead and a lead with nobody on it", async () => {
     d.lead.findFirst.mockResolvedValue(lead({ outcome: "lost" }) as never);
     expect(await createLeadOffer(7, { template: "demo" }, ctx)).toHaveProperty("error");
-    d.lead.findFirst.mockResolvedValue(lead({ companyId: null }) as never);
+    d.lead.findFirst.mockResolvedValue(lead({ companyId: null, company: null, contact: null }) as never);
     expect(await createLeadOffer(7, { template: "demo" }, ctx)).toHaveProperty("error");
     expect(d.quote.create).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("a private person needs no company", async () => {
+    d.lead.findFirst.mockResolvedValue(lead({ companyId: null, company: null }) as never);
+    expect(await createLeadOffer(7, { template: "demo" }, ctx)).toMatchObject({ success: true });
+    expect(d.quote.create.mock.calls[0][0].data).toMatchObject({ companyId: null, personId: 5 });
   });
 });
 
@@ -226,42 +232,5 @@ describe("sendLeadOffer", () => {
     send.mockResolvedValue({ ok: false, error: "Resend hiba" } as never);
     expect(await sendLeadOffer(42, ctx)).toEqual({ error: "Resend hiba" });
     expect(d.quote.updateMany).toHaveBeenLastCalledWith({ where: { id: 42, tenantId: 1, status: "sending" }, data: { status: "draft" } });
-  });
-});
-
-describe("acceptLeadOffer", () => {
-  const row = (status: string, leadStatus = "offer_sent") => ({ id: 42, status, leadId: 7, lead: { status: leadStatus } });
-
-  it("moves to ordered with offer_accepted, naming the offer: the lead's own transaction accepts it", async () => {
-    d.quote.findFirst.mockResolvedValue(row("sent") as never);
-    expect(await acceptLeadOffer(42, ctx)).toEqual({ success: true });
-    expect(change).toHaveBeenCalledWith(7, "ordered", ctx, { event: "offer_accepted", acceptQuoteId: 42 });
-    expect(d.quote.updateMany).not.toHaveBeenCalled();
-  });
-
-  it("uses order_placed after a demo", async () => {
-    d.quote.findFirst.mockResolvedValue(row("sent", "demo_done") as never);
-    await acceptLeadOffer(42, ctx);
-    expect(change).toHaveBeenCalledWith(7, "ordered", ctx, { event: "order_placed", acceptQuoteId: 42 });
-  });
-
-  it("a draft (never sent) offer cannot be accepted (Vanda #9)", async () => {
-    d.quote.findFirst.mockResolvedValue(row("draft") as never);
-    expect(await acceptLeadOffer(42, ctx)).toEqual({ error: "Only a sent offer can be accepted" });
-    expect(change).not.toHaveBeenCalled();
-  });
-
-  it("a retry with the lead already ordered only finishes the quote (Vanda #9)", async () => {
-    d.quote.findFirst.mockResolvedValue(row("sent", "ordered") as never);
-    expect(await acceptLeadOffer(42, ctx)).toEqual({ success: true });
-    expect(change).not.toHaveBeenCalled();
-    expect(d.quote.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "accepted" }) }));
-  });
-
-  it("is idempotent for an accepted quote", async () => {
-    d.quote.findFirst.mockResolvedValue(row("accepted", "ordered") as never);
-    expect(await acceptLeadOffer(42, ctx)).toEqual({ success: true });
-    expect(change).not.toHaveBeenCalled();
-    expect(d.quote.updateMany).not.toHaveBeenCalled();
   });
 });

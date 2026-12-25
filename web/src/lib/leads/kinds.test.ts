@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALL_STAGES } from "./lifecycle";
-import { contradicts, isClosed, isKind, jobOf, kindOf, kindTargets, lastJobEnd, stoodAt, workDone } from "./kinds";
+import { contradicts, isClosed, isKind, kindOf, kindTargets, lastJobEnd, stoodAt } from "./kinds";
 
 const at = (d: number) => new Date(2026, 11, d);
 const move = (fromStatus: string | null, toStatus: string, d: number, event = "x") => ({ fromStatus, toStatus, event, at: at(d) });
@@ -20,9 +20,8 @@ describe("the stages of an opportunity", () => {
     expect(kindOf({ status: "ordered", offerOut: true })).toBe("accepted");
     expect(kindOf({ status: "contacting", outcome: "lost", offerOut: true })).toBe("lost");
   });
-  it("after a yes the job says how far it is, and only a paid or a lost one is closed", () => {
-    expect([jobOf({ status: "ordered" }), jobOf({ status: "ordered", workDone: true }), jobOf({ status: "won" }), jobOf({ status: "offer_sent" })]).toEqual(["ordered", "done", "paid", null]);
-    expect([isClosed({ kind: "accepted", job: "done" }), isClosed({ kind: "accepted", job: "paid" }), isClosed({ kind: "lost", job: null })]).toEqual([false, true, true]);
+  it("only a yes and a no close it: how far the job is, the sale does not know", () => {
+    expect((["new", "working", "qualified", "offer", "accepted", "lost"] as const).map((kind) => isClosed({ kind }))).toEqual([false, false, false, false, true, true]);
   });
   it("never calls it accepted because of the outcome alone, and says that the two disagree", () => {
     expect(kindOf({ status: "contacting", outcome: "won" })).toBe("working");
@@ -51,12 +50,8 @@ describe("a pause does not take the stage away", () => {
   it("a stage it no longer has says nothing", () => expect(kindOf({ status: "ordered", stood: "qualified" })).toBe("accepted"));
 });
 
-describe("one job after another", () => {
+describe("a lead from before jobs had their own record", () => {
   const first = [move("offer_sent", "ordered", 1, "offer_accepted"), move("ordered", "ordered", 2, "work_completed")];
-  it("a second order does not inherit the first sign-off", () => {
-    expect(workDone(first)).toBe(true);
-    expect(workDone([...first, move("ordered", "contacting", 3, "inbound_received"), move("contacting", "ordered", 4, "offer_accepted")])).toBe(false);
-  });
   it("offers from before the last job ended belong to that job", () => {
     expect(lastJobEnd(first)).toBeNull();
     expect(lastJobEnd([...first, move("ordered", "won", 3)])).toBeNull();

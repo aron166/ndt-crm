@@ -97,7 +97,7 @@ function QuoteDocument({ quote, issuer }: { quote: QuoteDTO; issuer: Issuer }) {
           <View style={styles.partyBlock}>
             <Text style={styles.label}>Ajánlat címzettje</Text>
             <Text style={styles.strong}>{quote.companyName}</Text>
-            {quote.personName ? <Text>{quote.personName}</Text> : null}
+            {quote.personName && quote.companyId != null ? <Text>{quote.personName}</Text> : null}
           </View>
         </View>
 

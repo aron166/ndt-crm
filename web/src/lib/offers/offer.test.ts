@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOffer, offerTotals, offerConfigFromSettings, DEFAULT_OFFER_CONFIG, OFFER_TYPE_BY_TEMPLATE, type OfferConfig, type BuiltOffer,
+  customerLines,
 } from "./offer";
 
 const filled: OfferConfig = {
@@ -125,4 +126,13 @@ describe("demo price wording (Áron 2026-11-09)", () => {
 
 it.each([undefined, 0])("a rental without months (%s) is refused, not priced for one month", (months) => {
   expect(buildOffer({ template: "rental", netHuf: 900_000, months }, DEFAULT_OFFER_CONFIG)).toHaveProperty("error");
+});
+
+describe("customerLines", () => {
+  const nobody = { company: null, contactName: null, email: null, phone: null };
+  it("a company has all its lines, a private person only the ones we know", () => {
+    expect(customerLines({ ...nobody, company: "Minta Kft.", email: "a@x.test" })).toEqual(["Minta Kft.", "-", "a@x.test", "-"]);
+    expect(customerLines({ ...nobody, contactName: "Kiss Erzsébet", phone: "+36 30" })).toEqual(["Kiss Erzsébet", "+36 30"]);
+    expect(customerLines(nobody)).toEqual(["-"]);
+  });
 });

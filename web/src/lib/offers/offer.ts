@@ -253,3 +253,11 @@ export interface OfferPdfDoc {
   lines: OfferLine[];
   meta: OfferMeta;
 }
+
+/** Who a paper is for, line by line. A company has all its lines; a private person has no empty one in place of the company. */
+export function customerLines(c: { company: string | null; contactName: string | null; email: string | null; phone: string | null }): string[] {
+  const rest = [c.contactName, c.email, c.phone];
+  if (c.company) return [c.company, ...rest.map((t) => t ?? "-")];
+  const own = rest.filter((t): t is string => !!t);
+  return own.length ? own : ["-"];
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CALL_OUTCOMES, callEndsJob, closesLead, callResultsFor, outcomesFor, planCallOutcome, callbackTone, daysSince, bookingIssue } from "./outcomes";
+import { CALL_OUTCOMES, closesLead, callResultsFor, outcomesFor, planCallOutcome, callbackTone, daysSince, bookingIssue } from "./outcomes";
 import { callOutcomeSchema } from "./outcomes-schema";
 import { DEFAULT_TRANSITIONS, type LifecycleLead } from "./lifecycle";
 
@@ -84,12 +84,10 @@ describe("planCallOutcome", () => {
     expect(plan.input).toMatchObject({ attempts: 6, nextAction: "7. hívás, más napszakban", nextDue: expect.any(Date), tasks: [{ type: "call" }] });
   });
 
-  it("the shared list of closing results is what the server really closes on, and only an order asks", () => {
+  it("the shared list of closing results is what the server really closes on", () => {
     for (const { key } of CALL_OUTCOMES) {
-      const closes = p(key, lead("ordered"), { lostReason: "Nem kell", callbackAt: "2026-12-30T09:00:00Z", demoWith: "peter" }).transition?.to === "lost";
+      const closes = p(key, lead("contacting"), { lostReason: "Nem kell", callbackAt: "2026-12-30T09:00:00Z", demoWith: "peter" }).transition?.to === "lost";
       expect(closesLead(key), key).toBe(closes);
-      expect(callEndsJob("ordered", key), key).toBe(closes);
-      expect(callEndsJob("offer_sent", key), key).toBe(false);
     }
   });
 
@@ -159,7 +157,7 @@ describe("planCallOutcome", () => {
     expect(p("not_interested", lead("new"), { lostReason: "drága", lostCode: "price" }).input.lostReason).toBe("price");
   });
   it("an outcome whose event has no row from the stage only logs the call", () => {
-    expect(p("no_answer", lead("ordered")).transition).toBeNull();
+    expect(p("no_answer", lead("demo_done")).transition).toBeNull();
   });
 
   it("a lost outcome past the call stages closes through lead_lost (Vanda #2)", () => {

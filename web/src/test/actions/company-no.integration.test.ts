@@ -135,11 +135,12 @@ describe.skipIf(!enabled)("a no logged on a company with an open lead (integrati
     });
   });
 
-  it("does not ask about a running order, after another result, or when a next call was agreed", async () => {
-    const ordered = await lead("ordered");
+  it("does not ask about a sale that was won, after another result, or when a next call was agreed", async () => {
+    const ordered = await lead("won");
+    await db.lead.update({ where: { id: ordered.id }, data: { outcome: "won" } });
     await recordCall({ companyId, outcome: "not_interested" });
     expect(await asked(ordered.id)).toEqual([]);
-    await db.lead.update({ where: { id: ordered.id }, data: { status: "contacting" } });
+    await db.lead.update({ where: { id: ordered.id }, data: { status: "contacting", outcome: "open" } });
     await recordCall({ companyId, outcome: "no_answer" });
     await recordCall({ companyId, outcome: "not_interested", followupDate: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) });
     expect(await asked(ordered.id)).toEqual([]);

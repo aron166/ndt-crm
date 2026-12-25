@@ -28,9 +28,13 @@ const OBJ = {
   dueDate: "2027-01-05", occurredAt: "2026-12-01T10:00:00Z", date: "2027-01-05", value: 5, color: "#112233", key: "changed", email: "changed@x.test", phone: "+36301234567",
 };
 const form = () => { const f = new FormData(); for (const [k, v] of Object.entries(OBJ)) f.set(k, String(v)); return f; };
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const shapes = (): unknown[][] => [
   [], [ID], [ID, ID], [ID, OBJ], [ID, "Changed"], [ID, "no_answer"], [ID, "won"], [ID, true], [ID, ID, OBJ], [ID, [ID]], [ID, new Date("2027-01-05")], [ID, null], [OBJ], [[ID]], [[ID], OBJ], [[OBJ]],
   [form()], [ID, form()], [SLUG], [SLUG, ID], [SLUG, OBJ], [SLUG, [ID]], ["company", ID], ["company", ID, "Changed"], ["company", [ID]], ["lead", ID], ["SECRET"], [ID, "Changed", "Changed"], [ID, "accept", {}],
+  // A job and the yes to an offer: each needs its own words before it gets as far as the row.
+  [ID, { do: "done" }], [ID, { do: "note", note: "Changed" }], [ID, { do: "date", due: "2027-01-05" }], [ID, { do: "owner", userId: ID }], [ID, { do: "invoice", number: "X-1" }], [ID, { do: "paid" }], [ID, { do: "undo" }], [ID, { do: "cancel", reason: "Changed" }],
+  [ID, { via: "email", note: "Changed" }], [ID, { signerName: "Changed", doneScope: "Changed", signature: PNG }],
 ];
 
 describe.skipIf(!url)("every server action, called from another business", () => {
@@ -53,6 +57,7 @@ describe.skipIf(!url)("every server action, called from another business", () =>
       "campaign_steps.channel": "'call'", "campaign_events.outcome": "'no_answer'", "lead_documents.kind": "'order'", "lead_events.kind": "'created'", "patch_test_marks.state": "'ok'",
       "assistant_calls.purpose": "'explain'", "content_items.outreach_campaign": "null", "memberships.role": "'admin'", "users.role": "'admin'", "companies.deleted_at": "null", "leads.outcome": "'open'",
       "taggings.taggable_type": "'company'", "saved_views.entity": "'company'", "content_items.internal": "false", "opportunity_people.roles": "'{asked}'",
+      "works.quote_id": "null", "works.kind": "'service'", "works.accepted_via": "'before'", "works.next_due": "now()", "work_events.event": "'accepted'",
     };
     const byTable = Map.groupBy(cols, (x) => x.t as string);
     tables = [...byTable].map(([name, cs]) => ({ name, tenant: cs.some((x) => x.c === "tenant_id") }));
