@@ -55,7 +55,7 @@ async function moveLeadWithTask(tx: Prisma.TransactionClient, leadId: number, ta
   const next = sooner?.dueDate ?? due;
   const step = sooner ? { nextAction: sooner.title.split(": ")[0] } : {}; // our own tasks are titled "step: who"
   const lead = { id: leadId, tenantId: TENANT_ID, outcome: "open" };
-  await tx.lead.updateMany({ where: { ...lead, status: "recall", recallDate: was }, data: { recallDate: next } });
+  await tx.lead.updateMany({ where: { ...lead, status: "recall", recallDate: was }, data: { recallDate: next, recallReason: "timing" } }); // as setNextCall: a day somebody picked
   await tx.lead.updateMany({ where: { ...lead, nextDue: was }, data: { nextDue: next, ...step } });
 }
 
