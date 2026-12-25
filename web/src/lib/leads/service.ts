@@ -28,6 +28,7 @@ import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
 import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
+import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { DEFAULT_BOOKING_MINUTES, conflictsFor } from "@/lib/booking/conflicts";
 import { loadBookings, resolveDemoHost } from "@/lib/booking/queries";
 
@@ -91,13 +92,16 @@ export async function completeOpenLeadCallTasks(
   leadId: number,
   tenantId: number,
   now: Date,
-  opts: { keepLifecycle?: boolean } = {},
+  opts: { keepLifecycle?: boolean; keepIds?: number[]; keepAgreedSince?: Date } = {},
 ): Promise<number> {
   const { count } = await tx.task.updateMany({
     where: {
       tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] },
       // A stage move retires lifecycle follow-ups as CANCELLED (writeLeadTransition), not done.
       // set_membership is NULL on tasks made without tags, and NOT (NULL has x) would skip exactly those.
+      ...(opts.keepIds?.length ? { id: { notIn: opts.keepIds } } : {}),
+      // A result entered late says nothing about a call somebody made a date for after it.
+      ...(opts.keepAgreedSince ? { AND: [{ OR: [{ createdAt: { lte: opts.keepAgreedSince } }, { setMembership: { has: LIFECYCLE_TASK_TAG } }] }] } : {}),
       ...(opts.keepLifecycle ? { OR: [{ setMembership: { equals: null } }, { NOT: { setMembership: { has: LIFECYCLE_TASK_TAG } } }] } : {}),
     },
     data: { status: "done", completedAt: now },
@@ -123,6 +127,24 @@ type OpenCall = { title: string; dueDate: Date | null; setMembership: string[] |
 const stepOf = (t: { title: string }) => t.title.split(": ")[0];
 const isStep = (t: { title: string }, nextAction: string | null) => nextAction != null && `${t.title}: `.startsWith(`${nextAction}: `);
 
+const isPlanned = (t: OpenCall) => !!t.setMembership?.includes(LIFECYCLE_TASK_TAG);
+/** An hour agreed with the customer (same rule as hot-reply.ts), not a planned follow-up and not a task a rule made. */
+const isAgreedCall = (t: OpenCall) => !!t.setMembership?.includes(CALLBACK_TAG) || (!isPlanned(t) && t.title.startsWith("Visszahívás"));
+
+/**
+ * The open calls an unanswered call says nothing about: the ones agreed for after it. For a call entered on a later day also
+ * the ones planned for after its day, once the lead is being chased. `calledAt` is when the call was made.
+ */
+async function callsStillAhead(tenantId: number, leadId: number, status: string | null, calledAt: Date, now: Date) {
+  const late = budapestDay(calledAt) < budapestDay(now);
+  const open = await db.task.findMany({
+    where: { tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] }, dueDate: { gt: calledAt } },
+    select: { id: true, title: true, dueDate: true, setMembership: true }, orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+  });
+  return open.filter((t) => isAgreedCall(t)
+    || (late && status === "contacting" && isPlanned(t) && budapestDay(t.dueDate!) > budapestDay(calledAt)));
+}
+
 /**
  * Nobody answered, in a stage where that moves nothing: the lead is not due today any more. When its step was that call, the
  * next date is the next open call, else the next workday; an agreed call that went unanswered is tried again the next workday
@@ -139,7 +161,7 @@ async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Da
     select: { id: true, title: true, type: true, dueDate: true, startsAt: true, setMembership: true }, orderBy: [{ dueDate: "asc" }, { id: "asc" }],
   });
   const today = budapestDay(now);
-  const agreed = (t: (typeof open)[number]) => !t.setMembership?.includes(LIFECYCLE_TASK_TAG);
+  const agreed = (t: OpenCall) => !isPlanned(t);
   // "Was this the result?" is a question for us, not a call to them.
   const calls = open.filter((t) => t.type === "call" && !t.title.startsWith(AUTO_OUTCOME_LABELS.confirmTaskTitle));
   const isDue = (t: (typeof open)[number]) => t.dueDate != null && budapestDay(t.dueDate) <= today && !(agreed(t) && t.dueDate > now);
@@ -775,13 +797,17 @@ export async function logLeadCallOutcome(
   // current callers check it too, but the guard belongs here: the FK only
   // proves the id exists somewhere, so without this a caller could point a
   // correction at another tenant's interaction and read its id back.
+  let corrected: { outcome: string | null; occurredAt: Date; createdAt: Date } | null = null;
   if (input.supersedesInteractionId != null) {
     const target = await db.interaction.findFirst({
       where: { id: input.supersedesInteractionId, tenantId: ctx.tenantId, leadId },
-      select: { id: true },
+      select: { outcome: true, occurredAt: true, createdAt: true },
     });
     if (!target) return { error: "A felülírt interakció nem ehhez a leadhez tartozik" };
+    corrected = target;
   }
+  /** When the call was made: a correction, or a transcript read later, says nothing about what was agreed since. */
+  const calledAt = input.occurredAt ?? corrected?.occurredAt ?? now;
   if (input.assignedToId != null) {
     const user = await db.user.findFirst({ where: { id: input.assignedToId, tenantId: ctx.tenantId }, select: { id: true } });
     if (!user) return { error: "Felhasználó nem található" };
@@ -825,7 +851,10 @@ export async function logLeadCallOutcome(
   }
 
   const table = await getLeadTransitions(ctx.tenantId);
-  const callPlan = planCallOutcome(input, lead, table, now);
+  const ahead = input.outcome === "no_answer" && !logOnly ? await callsStillAhead(ctx.tenantId, leadId, lead.status, calledAt, now) : [];
+  const callPlan = planCallOutcome(input, lead, table, now, ahead[0] ? { title: stepOf(ahead[0]), dueDate: ahead[0].dueDate! } : null);
+  // The same missed call, corrected in its words only: it is counted already.
+  if (input.outcome === "no_answer" && corrected?.outcome === "no_answer") callPlan.transition = null;
   // Lost lead: the call is recorded, the stage, tasks and next action stay as they are.
   if (logOnly) callPlan.transition = null;
   const personId = lead.contact?.personId ?? null;
@@ -893,7 +922,14 @@ export async function logLeadCallOutcome(
     if (asks) await proposeLost({ tenantId: ctx.tenantId, leadId, reason: asks, by: ctx.actorAgentId ?? "app", signalId: `call~${interaction.id}`, note: asksNote }, tx);
     // They were reached and it was not a no, whoever logged it: a question from before the call is answered by it.
     else if (input.outcome !== "no_answer" && input.outcome !== "wrong_number") await withdrawProposals(tx, ctx.tenantId, leadId, { createdAt: { lt: input.occurredAt ?? now } });
-    if (transitionPlan || !leavesCallOpen(input.outcome)) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now);
+    if (transitionPlan || !leavesCallOpen(input.outcome)) {
+      // The callback a wrong result made was written right after it, so it is closed with it.
+      const since = corrected?.createdAt ?? (budapestDay(calledAt) < budapestDay(now) ? calledAt : null);
+      const replaced = transitionPlan?.data.outcome === "lost" || input.outcome === "callback_requested";
+      await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now, {
+        keepIds: ahead.map((t) => t.id), ...(since && !replaced ? { keepAgreedSince: new Date(since.getTime() + 10_000) } : {}),
+      });
+    }
     const task = plan.callbackAt
       ? await tx.task.create({
           data: {
@@ -936,7 +972,7 @@ export async function logLeadCallOutcome(
         data: { nextAction: "Visszahívás", nextDue: plan.callbackAt },
       });
     }
-    if (input.outcome === "no_answer" && !transitionPlan && !logOnly) await retryUnanswered(tx, ctx.tenantId, leadId, input.occurredAt ?? now); // a call parsed later says nothing about today
+    if (input.outcome === "no_answer" && !transitionPlan && !logOnly) await retryUnanswered(tx, ctx.tenantId, leadId, calledAt);
     if (lead.companyId) {
       await tx.company.updateMany({ where: { id: lead.companyId, tenantId: ctx.tenantId }, data: { lastInteractionDate: input.occurredAt ?? now } });
     }

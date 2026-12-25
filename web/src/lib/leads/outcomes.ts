@@ -253,13 +253,15 @@ export interface CallOutcomePlan {
 /**
  * What a call outcome does to the lead, pure. The move comes from the tenant's
  * transition table (W2 spec section 4), never a hard-coded chain: an outcome
- * with no row from the current stage only logs the call.
+ * with no row from the current stage only logs the call. `ahead` is the next call that still stands after an unanswered one:
+ * the try counts, but no other call is planned before or instead of it.
  */
 export function planCallOutcome(
   input: CallOutcomeInput,
   lead: LifecycleLead,
   table: readonly LeadTransition[],
   now: Date = new Date(),
+  ahead: { title: string; dueDate: Date } | null = null,
 ): CallOutcomePlan {
   const from = lead.status ?? "new";
   let event = CALL_OUTCOME_EVENT[input.outcome];
@@ -270,7 +272,9 @@ export function planCallOutcome(
     case "no_answer": {
       // Calls logged on the company count too, but giving up is a step out of "contacting": the first call from here never is,
       // and what follows it is one more call (attempt 7), not the closing mail.
-      const n = from === "contacting" ? lead.attempts + 1 : Math.min(lead.attempts + 1, MAX_ATTEMPTS - 2);
+      const tries = from === "contacting" ? lead.attempts + 1 : Math.min(lead.attempts + 1, MAX_ATTEMPTS - 2);
+      const waitsFor = ahead != null && lead.nextDue?.getTime() === ahead.dueDate.getTime();
+      const n = waitsFor ? Math.min(tries, MAX_ATTEMPTS - 1) : tries; // no giving up before a call that is agreed
       if (n >= MAX_ATTEMPTS) {
         event = "attempts_exhausted";
         ti.attempts = MAX_ATTEMPTS;
@@ -278,10 +282,16 @@ export function planCallOutcome(
       }
       ti.attempts = n;
       const day0 = from === "contacting" && lead.statusEnteredAt ? lead.statusEnteredAt : now;
-      const next = cadenceTask(n + 1, day0, now);
+      const planned = cadenceTask(n + 1, day0, now);
+      const stands = ahead && (waitsFor || (planned && ahead.dueDate <= planned.dueDate)) ? ahead : null;
+      const next = stands ? null : planned;
       ti.tasks = [];
       // Spec 5: email right after the first missed call. A TASK, nothing is sent.
       if (n === 1) ti.tasks.push({ title: "Email a nem fogadott hívás után", type: "email", dueDate: now });
+      if (stands) {
+        ti.nextAction = stands.title;
+        ti.nextDue = stands.dueDate;
+      }
       if (next) {
         ti.tasks.push(next);
         ti.nextAction = next.title;

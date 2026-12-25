@@ -33,7 +33,7 @@ vi.mock("@/lib/leads/actor-stamp", async (orig) => ({ ...(await orig<object>()),
 vi.mock("@/lib/db", () => ({
   db: {
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
-    task: { updateMany: vi.fn(), create: vi.fn(), findFirst: vi.fn() },
+    task: { updateMany: vi.fn(), create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     user: { findFirst: vi.fn() },
     interaction: { create: vi.fn(), findFirst: vi.fn() },
     leadStatusHistory: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -576,7 +576,7 @@ describe("one call-outcome writer (C1): a lead call advances the company's campa
   });
 
   it("a correction does not advance the member a second time", async () => {
-    (db as unknown as { interaction: Record<string, M> }).interaction.findFirst.mockResolvedValue({ id: 70 });
+    (db as unknown as { interaction: Record<string, M> }).interaction.findFirst.mockResolvedValue({ id: 70, outcome: "callback_requested", occurredAt: new Date(), createdAt: new Date() });
     const res = await logLeadCallOutcome(10, { outcome: "no_answer", note: "javítás", supersedesInteractionId: 70 }, ctx);
     expect(res).toMatchObject({ success: true });
     expect(advanceMembersForCall).not.toHaveBeenCalled();
