@@ -96,6 +96,41 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
     await save((await task(l.id)).id, "2027-03-01", "call", "done");
     expect((await getLead(l.id)).nextDue).toEqual(half3);
   });
+  const send = async (id: number, fields: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(fields)) f.set(k, v);
+    expect(await updateTask(id, f)).toEqual({ success: true });
+  };
+  it("a title saved from a window opened earlier leaves what a colleague did meanwhile: the call done, or moved with its lead", async () => {
+    const l = await lead();
+    const t = await task(l.id);
+    await save(t.id, "2027-01-20");
+    const moved = new Date("2027-01-20T13:30:00Z");
+    await db.task.update({ where: { id: t.id }, data: { status: "done", description: "kolléga", category: "revenue_generating", actualMinutes: 25, estimatedMinutes: 30, costCode: "KID", costQuantity: 80, costUnit: "km", costUnitRate: 300, costAmount: 24000 } });
+    await send(t.id, { title: `${MARK} csak a cím` });
+    const now = await getTask(t.id);
+    expect(now).toMatchObject({ title: `${MARK} csak a cím`, type: "call", status: "done", dueDate: moved, description: "kolléga", category: "revenue_generating", actualMinutes: 25, estimatedMinutes: 30, costCode: "KID", costUnit: "km" });
+    expect([now.costQuantity, now.costUnitRate, now.costAmount].map(Number)).toEqual([80, 300, 24000]);
+    expect((await getLead(l.id)).nextDue).toEqual(moved);
+  });
+  it("a field sent empty is emptied, and the amount follows the one cost field that was sent", async () => {
+    const l = await lead();
+    const t = await task(l.id);
+    await db.task.update({ where: { id: t.id }, data: { description: "régi", estimatedMinutes: 30, costQuantity: 80, costUnitRate: 300, costAmount: 24000 } });
+    await send(t.id, { description: "", estimatedMinutes: "", costQuantity: "10" });
+    const now = await getTask(t.id);
+    expect(now).toMatchObject({ title: MARK, description: null, estimatedMinutes: null, dueDate: half3 });
+    expect([now.costQuantity, now.costUnitRate, now.costAmount].map(Number)).toEqual([10, 300, 3000]);
+    await send(t.id, { costUnitRate: "" });
+    expect(await getTask(t.id)).toMatchObject({ costUnitRate: null, costAmount: null });
+  });
+  it("an empty title is refused, and a task that is gone says so", async () => {
+    const f = new FormData();
+    f.set("title", " ");
+    expect(await updateTask((await task((await lead()).id)).id, f)).toEqual({ error: "Cím kötelező" });
+    f.set("title", "x");
+    expect(await updateTask(2_000_000_000, f)).toEqual({ error: expect.any(String) });
+  });
   it("when the lead cannot be saved the task is not either, so a second try moves both", async () => {
     const l = await lead();
     const t = await task(l.id);
