@@ -137,7 +137,7 @@ describe("recordOutcome: promotion without an SLA task flood", () => {
   });
 
   it("a lead created meanwhile by another flow is found under the company lock and linked, not duplicated", async () => {
-    d.lead.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 260, status: "new" });
+    d.lead.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 260, status: "new" }); // before the lock: the person's own, then any
     const r = await recordOutcome(SESSION, "bp", { member_id: 44, outcome: "interested" }, NOW);
     expect(d.lead.create).not.toHaveBeenCalled();
     expect(r).toMatchObject({ lead: { id: 260, created: false } });
