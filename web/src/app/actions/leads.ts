@@ -167,7 +167,6 @@ export async function logLeadCall(leadId: number, input: {
     ctx,
   );
   if ("error" in res) return { error: res.error };
-  await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/tasks");

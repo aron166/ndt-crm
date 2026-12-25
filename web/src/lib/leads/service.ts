@@ -23,11 +23,14 @@ import {
 import { computeTier } from "./tier";
 import { isMachineSale, machinePipelineIdFrom } from "./machine-sales";
 import { reportError } from "@/lib/report-error";
+import { budapestDay } from "@/lib/day";
 import { jobOffers, jobStart, sinceJob } from "./deal";
 import { heldVisit, offerLabel, winAccepts } from "./next-move";
 import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
+import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
+import { CALLBACK_TAG, syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import { DEFAULT_BOOKING_MINUTES, conflictsFor } from "@/lib/booking/conflicts";
 import { loadBookings, resolveDemoHost } from "@/lib/booking/queries";
 
@@ -91,11 +94,14 @@ export async function completeOpenLeadCallTasks(
   leadId: number,
   tenantId: number,
   now: Date,
-  opts: { keepLifecycle?: boolean } = {},
+  opts: { keepLifecycle?: boolean; keepIds?: number[]; keepAgreedSince?: Date } = {},
 ): Promise<number> {
   const { count } = await tx.task.updateMany({
     where: {
       tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] },
+      ...(opts.keepIds?.length ? { id: { notIn: opts.keepIds } } : {}),
+      // A result entered late says nothing about a call somebody made a date for after it.
+      ...(opts.keepAgreedSince ? { AND: [{ OR: [{ createdAt: { lte: opts.keepAgreedSince } }, { setMembership: { has: LIFECYCLE_TASK_TAG } }] }] } : {}),
       // A stage move retires lifecycle follow-ups as CANCELLED (writeLeadTransition), not done.
       // set_membership is NULL on tasks made without tags, and NOT (NULL has x) would skip exactly those.
       ...(opts.keepLifecycle ? { OR: [{ setMembership: { equals: null } }, { NOT: { setMembership: { has: LIFECYCLE_TASK_TAG } } }] } : {}),
@@ -116,6 +122,70 @@ export async function keepLeadDated(leadId: number, tenantId: number, now: Date)
     where: { id: leadId, tenantId, nextDue: null },
     data: { nextDue, nextAction: lead.nextAction ?? "Következő lépés megadása" }, // PROPOSAL copy
   }));
+}
+
+type OpenCall = { title: string; dueDate: Date | null; setMembership: string[] | null };
+/** Our own tasks are titled "step: who", and the step is what the lead's next action says. */
+const stepOf = (t: { title: string }) => t.title.split(": ")[0];
+const isStep = (t: { title: string }, nextAction: string | null) => nextAction != null && `${t.title}: `.startsWith(`${nextAction}: `);
+
+const isPlanned = (t: OpenCall) => !!t.setMembership?.includes(LIFECYCLE_TASK_TAG);
+/** An hour agreed with the customer (same rule as hot-reply.ts), not a planned follow-up and not a task a rule made. */
+const isAgreedCall = (t: OpenCall) => !!t.setMembership?.includes(CALLBACK_TAG) || (!isPlanned(t) && t.title.startsWith("Visszahívás"));
+
+/**
+ * The open calls an unanswered call says nothing about: the ones agreed for after it. For a call entered on a later day also
+ * the ones planned for after its day, once the lead is being chased. `calledAt` is when the call was made.
+ */
+async function callsStillAhead(tenantId: number, leadId: number, status: string | null, calledAt: Date, now: Date) {
+  const late = budapestDay(calledAt) < budapestDay(now);
+  const open = await db.task.findMany({
+    where: { tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] }, dueDate: { gt: calledAt } },
+    select: { id: true, title: true, dueDate: true, setMembership: true }, orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+  });
+  return open.filter((t) => isAgreedCall(t)
+    || (late && status === "contacting" && isPlanned(t) && budapestDay(t.dueDate!) > budapestDay(calledAt)));
+}
+
+/**
+ * Nobody answered, in a stage where that moves nothing: the lead is not due today any more. When its step was that call, the
+ * next date is the next open call, else the next workday; an agreed call that went unanswered is tried again the next workday
+ * at the latest. The due calls stay open and move there too. Any other step (an offer we owe) stays the step and is due the
+ * next workday. What lies ahead stands: a later date, a call agreed for later that day, a visit. `now` is when the call was made.
+ */
+async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Date): Promise<void> {
+  const lead = await tx.lead.findFirst({
+    where: { id: leadId, tenantId, outcome: "open", convertedDealId: null }, select: { status: true, nextAction: true, nextDue: true, recallDate: true },
+  });
+  if (!lead) return;
+  const open = await tx.task.findMany({
+    where: { tenantId, leadId, type: { in: ["call", "meeting"] }, status: { in: ["created", "in_progress"] } },
+    select: { id: true, title: true, type: true, dueDate: true, startsAt: true, setMembership: true }, orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+  });
+  const today = budapestDay(now);
+  const agreed = (t: OpenCall) => !isPlanned(t);
+  // "Was this the result?" is a question for us, not a call to them.
+  const calls = open.filter((t) => t.type === "call" && !t.title.startsWith(AUTO_OUTCOME_LABELS.confirmTaskTitle));
+  const isDue = (t: (typeof open)[number]) => t.dueDate != null && budapestDay(t.dueDate) <= today && !(agreed(t) && t.dueDate > now);
+  const due = calls.filter(isDue);
+  const ahead = calls.find((t) => t.dueDate != null && !isDue(t));
+  const retry = addWorkdays(now, 1);
+  const wasTheCall = due.some((t) => lead.nextAction == null || isStep(t, lead.nextAction));
+  const useAhead = ahead != null && (ahead.dueDate! <= retry || (wasTheCall && !due.some(agreed)));
+  const next = useAhead ? ahead.dueDate! : retry;
+  if (due.length > 0) await tx.task.updateMany({ where: { tenantId, id: { in: due.map((t) => t.id) } }, data: { dueDate: next } });
+
+  const parked = lead.status === RECALL_STATUS;
+  const at = parked ? lead.recallDate ?? lead.nextDue : lead.nextDue;
+  if (at && budapestDay(at) > today) return;
+  if (at && at > now && open.some((t) => t.type === "meeting" && t.startsAt?.getTime() === at.getTime())) return;
+  await tx.lead.updateMany({
+    where: { id: leadId, tenantId },
+    data: {
+      nextDue: next, ...(parked ? { recallDate: next } : {}),
+      nextAction: useAhead && (wasTheCall || lead.nextAction == null) ? stepOf(ahead) : lead.nextAction ?? "Következő lépés megadása", // PROPOSAL copy
+    },
+  });
 }
 
 /** A visit got its date: in a stage that waits for that visit it is the next step, and an ordered job's call to arrange it is done. */
@@ -729,13 +799,17 @@ export async function logLeadCallOutcome(
   // current callers check it too, but the guard belongs here: the FK only
   // proves the id exists somewhere, so without this a caller could point a
   // correction at another tenant's interaction and read its id back.
+  let corrected: { outcome: string | null; occurredAt: Date; createdAt: Date } | null = null;
   if (input.supersedesInteractionId != null) {
     const target = await db.interaction.findFirst({
       where: { id: input.supersedesInteractionId, tenantId: ctx.tenantId, leadId },
-      select: { id: true },
+      select: { outcome: true, occurredAt: true, createdAt: true },
     });
     if (!target) return { error: "A felülírt interakció nem ehhez a leadhez tartozik" };
+    corrected = target;
   }
+  /** When the call was made: a correction, or a transcript read later, says nothing about what was agreed since. */
+  const calledAt = input.occurredAt ?? corrected?.occurredAt ?? now;
   if (input.assignedToId != null) {
     const user = await db.user.findFirst({ where: { id: input.assignedToId, tenantId: ctx.tenantId }, select: { id: true } });
     if (!user) return { error: "Felhasználó nem található" };
@@ -779,7 +853,10 @@ export async function logLeadCallOutcome(
   }
 
   const table = await getLeadTransitions(ctx.tenantId);
-  const callPlan = planCallOutcome(input, lead, table, now);
+  const ahead = input.outcome === "no_answer" && !logOnly ? await callsStillAhead(ctx.tenantId, leadId, lead.status, calledAt, now) : [];
+  const callPlan = planCallOutcome(input, lead, table, now, ahead[0] ? { title: stepOf(ahead[0]), dueDate: ahead[0].dueDate! } : null);
+  // The same missed call, corrected in its words only: it is counted already.
+  if (input.outcome === "no_answer" && corrected?.outcome === "no_answer") callPlan.transition = null;
   // Lost lead: the call is recorded, the stage, tasks and next action stay as they are.
   if (logOnly) callPlan.transition = null;
   const personId = lead.contact?.personId ?? null;
@@ -847,7 +924,14 @@ export async function logLeadCallOutcome(
     if (asks) await proposeLost({ tenantId: ctx.tenantId, leadId, reason: asks, by: ctx.actorAgentId ?? "app", signalId: `call~${interaction.id}`, note: asksNote }, tx);
     // They were reached and it was not a no, whoever logged it: a question from before the call is answered by it.
     else if (input.outcome !== "no_answer" && input.outcome !== "wrong_number") await withdrawProposals(tx, ctx.tenantId, leadId, { createdAt: { lt: input.occurredAt ?? now } });
-    if (transitionPlan || !leavesCallOpen(input.outcome)) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now);
+    if (transitionPlan || !leavesCallOpen(input.outcome)) {
+      // The callback a wrong result made was written right after it, so it is closed with it.
+      const since = corrected?.createdAt ?? (budapestDay(calledAt) < budapestDay(now) ? calledAt : null);
+      const replaced = transitionPlan?.data.outcome === "lost" || input.outcome === "callback_requested";
+      await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now, {
+        keepIds: ahead.map((t) => t.id), ...(since && !replaced ? { keepAgreedSince: new Date(since.getTime() + 10_000) } : {}),
+      });
+    }
     const task = plan.callbackAt
       ? await tx.task.create({
           data: {
@@ -887,6 +971,7 @@ export async function logLeadCallOutcome(
     } else if (plan.callbackAt) {
       await setNextCall(tx, ctx.tenantId, leadId, "Visszahívás", plan.callbackAt);
     }
+    if (input.outcome === "no_answer" && !transitionPlan && !logOnly) await retryUnanswered(tx, ctx.tenantId, leadId, calledAt);
     if (lead.companyId) {
       await tx.company.updateMany({ where: { id: lead.companyId, tenantId: ctx.tenantId }, data: { lastInteractionDate: input.occurredAt ?? now } });
     }
@@ -968,6 +1053,8 @@ export async function logLeadCallOutcome(
     }
   }
 
+  // Last, because Google can be slow: the calls closed or moved above. Never throws.
+  await syncLeadCallbackEvents(ctx.tenantId, leadId);
   return {
     success: true,
     interactionId: interaction.id,
