@@ -41,15 +41,15 @@ describe.skipIf(!enabled)("a call logged on a company or person (integration)", 
   afterAll(async () => { await clean(); await db.$disconnect(); });
 
   /** One person at the company, with a lead of their own. */
-  async function lead(over: { outcome?: string } = {}) {
+  async function lead(over: { outcome?: string; status?: string; sourceApp?: string } = {}) {
     const person = await db.person.create({ data: { tenantId: 1, firstName: "Anna", lastName: MARK } });
     const contact = await db.contact.create({ data: { tenantId: 1, companyId, personId: person.id } });
     const { id } = await db.lead.create({ data: { tenantId: 1, companyId, contactId: contact.id, status: "contacting", ...over } });
     return { id, personId: person.id };
   }
-  async function log(on: { companyId?: number; personId?: number }, type = "call") {
+  async function log(on: { companyId?: number; personId?: number }, type = "call", at = new Date()) {
     const f = new FormData();
-    f.set("type", type); f.set("notes", "Beszéltünk"); f.set("occurredAt", new Date().toISOString());
+    f.set("type", type); f.set("notes", "Beszéltünk"); f.set("occurredAt", at.toISOString());
     for (const [k, v] of Object.entries(on)) f.set(k, String(v));
     expect(await logInteraction(f)).toEqual({ success: true });
     return (await db.interaction.findFirstOrThrow({ where: { notes: "Beszéltünk", OR: [mine, { person: { lastName: MARK } }] }, orderBy: { id: "desc" } })).leadId;
@@ -72,5 +72,15 @@ describe.skipIf(!enabled)("a call logged on a company or person (integration)", 
     expect(await log({ companyId })).toBeNull();
     await lead();
     expect(await log({ companyId }, "note")).toBeNull();
+  });
+  it("a reply nobody checked keeps waiting, and a call from before the lead came in is not the lead's", async () => {
+    const { findHeldReplies } = await import("@/lib/leads/reply-check");
+    const reply = await lead({ status: "new", sourceApp: "explee" });
+    expect(await findHeldReplies(db, 1, reply.id)).toHaveLength(1);
+    expect(await log({ companyId })).toBeNull();
+    expect(await findHeldReplies(db, 1, reply.id)).toHaveLength(1);
+    await db.lead.update({ where: { id: reply.id }, data: { status: "contacting" } });
+    expect(await log({ companyId }, "call", new Date(Date.now() - 3 * 86_400_000))).toBeNull();
+    expect(await log({ companyId })).toBe(reply.id);
   });
 });
