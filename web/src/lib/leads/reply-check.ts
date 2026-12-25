@@ -100,7 +100,7 @@ async function workedOn(client: Client, tenantId: number, leads: Waiting[]): Pro
     select: { id: true, leadId: true },
   });
   if (tasks.length === 0) return touched;
-  // Any edit by a person counts: the form always sends the date, and the audit row cannot tell a kept one from a new one.
+  // Any edit by a person counts, also one that kept the date: they had the call open and looked at it.
   const edits = await client.auditLog.findMany({
     where: { tenantId, entityType: "task", entityId: { in: tasks.map((t) => t.id) }, action: "update", actorUserId: { not: null } },
     select: { entityId: true },

@@ -19,7 +19,6 @@ interface Task {
   status: string;
   dueDate: string | Date | null;
   estimatedMinutes: number | null;
-  actualMinutes?: number | null;
   description: string | null;
   category: string | null;
   companyId: number | null;
@@ -91,11 +90,9 @@ export function ContextTasksTab({
                 id: editTask.id,
                 title: editTask.title,
                 type: editTask.type,
-                category: editTask.category,
                 status: editTask.status,
                 dueDate: editTask.dueDate instanceof Date ? editTask.dueDate.toISOString() : editTask.dueDate ?? undefined,
                 estimatedMinutes: editTask.estimatedMinutes,
-                actualMinutes: editTask.actualMinutes,
                 description: editTask.description,
                 companyId: editTask.companyId,
                 companyName,
