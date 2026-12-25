@@ -66,7 +66,7 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
     const id = await post(FIRST);
     const again = await post(SECOND);
     const person = await db.person.findFirstOrThrow({ where: { email: MAIL } });
-    expect(await updatePerson(person.id, { firstName: "Elek", phone: FIRST })).toEqual({ success: true });
+    expect(await updatePerson(person.id, { firstName: "Elemér", phone: FIRST })).toEqual({ success: true });
     expect(await dialled(again)).toEqual([SECOND, SECOND]);
     expect(await updatePerson(person.id, { phone: FIXED })).toEqual({ success: true });
     expect(await dialled(id)).toEqual([FIXED, FIXED]);
@@ -80,5 +80,58 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
     const id = await post(SECOND, "explee");
     // The drive screen has no call for it yet.
     expect((await dialled(id))[0]).toBe(FIRST);
+  });
+
+  describe("a correction always reaches the lead", () => {
+    const personId = async () => (await db.person.findFirstOrThrow({ where: { email: MAIL } })).id;
+    const fields = async (id: number) => (await db.lead.findUniqueOrThrow({ where: { id } })).customFields as Record<string, unknown>;
+    const update = async (data: { phone?: string; firstName?: string }) => (await import("@/app/actions/persons")).updatePerson(await personId(), data);
+
+    it("also when the person has the right number already and only the lead dials the wrong one", async () => {
+      await post(FIRST);
+      const id = await post(SECOND);
+      expect(await update({ phone: FIRST })).toEqual({ success: true });
+      expect(await dialled(id)).toEqual([FIRST, FIRST]);
+    });
+
+    it("also when the lead was closed for its wrong number and is opened again later", async () => {
+      const id = await post(FIRST);
+      await db.lead.update({ where: { id }, data: { status: "lost", outcome: "lost", lostReason: "invalid_contact" } });
+      expect(await update({ phone: FIXED })).toEqual({ success: true });
+      await db.lead.update({ where: { id }, data: { status: "new", outcome: "open", lostReason: null } });
+      expect((await dialled(id))[0]).toBe(FIXED);
+    });
+
+    it("person and leads change together or not at all", async () => {
+      const id = await post(FIRST);
+      const other = await db.lead.create({ data: { tenantId: 1, companyId: (await db.lead.findUniqueOrThrow({ where: { id } })).companyId, status: "new" } });
+      await db.$executeRawUnsafe(`CREATE FUNCTION it_phone_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = ${id} THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN NEW; END $$`);
+      await db.$executeRawUnsafe(`CREATE TRIGGER it_phone_refuse BEFORE UPDATE ON leads FOR EACH ROW EXECUTE FUNCTION it_phone_refuse()`);
+      try { await expect(update({ phone: FIXED })).rejects.toThrow(); }
+      finally {
+        await db.$executeRawUnsafe(`DROP TRIGGER it_phone_refuse ON leads`);
+        await db.$executeRawUnsafe(`DROP FUNCTION it_phone_refuse()`);
+      }
+      expect(await db.person.findFirstOrThrow({ where: { email: MAIL } })).toMatchObject({ phone: FIRST });
+      expect(await update({ phone: FIXED })).toEqual({ success: true });
+      expect(await fields(id)).toMatchObject({ corrected_phone: FIXED });
+      expect(await db.lead.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject({ customFields: null });
+    });
+
+    it("a cleared number is not dialled as our correction any more", async () => {
+      const id = await post(FIRST);
+      await update({ phone: FIXED });
+      expect(await update({ phone: "" })).toEqual({ success: true });
+      expect(await db.person.findFirstOrThrow({ where: { email: MAIL } })).toMatchObject({ phone: null });
+      expect(await fields(id)).not.toHaveProperty("corrected_phone");
+      expect(await dialled(id)).toEqual([FIRST, FIRST]);
+    });
+
+    it("a won lead keeps the number it was won with", async () => {
+      const id = await post(FIRST);
+      await db.lead.update({ where: { id }, data: { status: "won", outcome: "won" } });
+      await update({ phone: FIXED });
+      expect(await fields(id)).not.toHaveProperty("corrected_phone");
+    });
   });
 });
