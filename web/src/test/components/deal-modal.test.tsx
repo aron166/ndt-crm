@@ -14,16 +14,30 @@ const props = { onClose: () => {}, pipeline };
 
 beforeEach(() => updateDeal.mockClear());
 
-it("saving a deal without touching stage or contact keeps both, also for the second deal opened", async () => {
+const sent = (n: number) => { const f = Object.fromEntries(updateDeal.mock.calls[n][1]); delete f.pipelineId; return f; };
+
+it("the window shows the clicked deal's own stage and contact, and a save without a change sends nothing, also for the second deal opened", async () => {
   const { rerender } = render(<DealModal {...props} open={false} />);
   for (const [n, d] of [deal(5, 3, 8), deal(6, 2, 9)].entries()) {
     rerender(<DealModal {...props} open initial={d} />);
-    fireEvent.submit((await screen.findByDisplayValue(d.title)).closest("form")!);
+    const form = (await screen.findByDisplayValue(d.title)).closest("form")!;
+    for (const shown of [d.companyName, d.personName]) expect(form.textContent).toContain(shown);
+    expect(form.querySelector("[role=combobox]")!.textContent).toContain(String(d.stageId));
+    fireEvent.submit(form);
     await waitFor(() => expect(updateDeal).toHaveBeenCalledTimes(n + 1));
-    const [id, data] = updateDeal.mock.calls[n];
-    expect({ id, stageId: data.get("stageId"), personId: data.get("personId"), companyId: data.get("companyId") })
-      .toEqual({ id: d.id, stageId: String(d.stageId), personId: String(d.personId), companyId: String(d.companyId) });
+    expect(updateDeal.mock.calls[n][0]).toBe(d.id);
+    expect(sent(n)).toEqual({});
     rerender(<DealModal {...props} open={false} />);
     await waitFor(() => expect(screen.queryByDisplayValue(d.title)).toBeNull());
   }
+});
+
+it("only what was changed in the window is sent; a removed contact is sent as empty", async () => {
+  render(<DealModal {...props} open initial={{ ...deal(5, 3, 8), value: "100" }} />);
+  fireEvent.change(await screen.findByDisplayValue("Munka 5"), { target: { value: "Más cím" } });
+  fireEvent.change(screen.getByDisplayValue("100"), { target: { value: "" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Törlés" })[1]);
+  fireEvent.submit(screen.getByDisplayValue("Más cím").closest("form")!);
+  await waitFor(() => expect(updateDeal).toHaveBeenCalledTimes(1));
+  expect(sent(0)).toEqual({ title: "Más cím", value: "", personId: "" });
 });
