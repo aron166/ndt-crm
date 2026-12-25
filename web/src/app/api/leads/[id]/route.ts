@@ -57,12 +57,11 @@ export async function PATCH(request: Request, { params }: Params) {
   const exists = await db.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { outcome: true } });
   if (!exists) return json({ error: "Not found" }, 404);
 
-  let warning: string | undefined;
   // An app may only ask to close an open lead (proposals.ts). Asked again the same day it is the same question.
   const asks = exists.outcome === "open" && (body.status === "lost" || body.outcome === "lost");
   try {
     // Order matters: assign + custom fields first (cheap), then status, then
-    // outcome (won runs the deal conversion — last, so a bad status 400s first).
+    // outcome last, so a bad status 400s first ("won" is refused: a person accepts an offer).
     if (body.assigned_to_id !== undefined) {
       const r = await assignLead(id, body.assigned_to_id, ctx);
       if ("error" in r) return json({ error: r.error }, 400);
@@ -100,12 +99,10 @@ export async function PATCH(request: Request, { params }: Params) {
         lostReason: body.lost_code, lostNote: body.lost_note, recallReason: body.recall_reason, recallDate: body.recall_date,
       });
       if ("error" in r) return json({ error: r.error }, 400);
-      warning = r.warning;
     }
     if (body.outcome !== undefined && !(asks && body.outcome === "lost")) {
       const r = await setLeadOutcome(id, body.outcome, ctx, body.lost_reason);
       if ("error" in r) return json({ error: r.error }, 400);
-      warning = r.warning ?? warning;
     }
   } catch (err) {
     reportError("api.leads.patch", err, { leadId: id, sourceApp: ctx.actorAgentId });
@@ -113,5 +110,5 @@ export async function PATCH(request: Request, { params }: Params) {
   }
 
   const lead = await db.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: LEAD_API_SELECT });
-  return json({ ok: true, lead: serializeDates(lead && toApiLead(lead)), ...(asks ? { proposed: "lost" } : {}), ...(warning ? { warning } : {}) });
+  return json({ ok: true, lead: serializeDates(lead && toApiLead(lead)), ...(asks ? { proposed: "lost" } : {}) });
 }

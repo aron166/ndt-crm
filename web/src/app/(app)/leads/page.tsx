@@ -12,6 +12,7 @@ import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { firstContactByLead } from "@/lib/leads/first-contact-query";
 import { minutesToFirstContact, tierAFlag } from "@/lib/leads/first-contact";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import { isTier } from "@/lib/leads/tier";
 import { getActor } from "@/lib/actor";
@@ -137,6 +138,7 @@ export default async function LeadsPage({
         include: {
           company: { select: { id: true, name: true } },
           assignedTo: { select: { name: true } },
+          people: MAIN_PERSON,
           contact: {
             select: {
               id: true, phone: true, email: true,
@@ -152,7 +154,7 @@ export default async function LeadsPage({
       return { key: st.key, rows, total };
     }),
   );
-  const leads = perColumn.flatMap((c) => c.rows);
+  const leads = perColumn.flatMap((c) => c.rows).map(withMain);
   const columnTotals = Object.fromEntries(perColumn.map((c) => [c.key, c.total]));
   const leadRefs = leads.map((l) => ({ id: l.id, companyId: l.companyId, personId: l.contact?.person?.id ?? null, createdAt: l.createdAt }));
   const [extras, firstContacts, held] = await Promise.all([

@@ -1,5 +1,5 @@
 import { budapestDay } from "@/lib/day";
-import { ALL_KINDS, isClosed, isKind, type Job, type Kind } from "@/lib/leads/kinds";
+import { ALL_KINDS, isClosed, isKind, type Kind } from "@/lib/leads/kinds";
 
 // PURE: what the working table shows, in which order. The address is the only state, so a view can be saved or sent.
 
@@ -10,8 +10,6 @@ export interface LeadRow {
   town: string | null;
   phone: string | null;
   kind: Kind;
-  /** Accepted: how far the job is. */
-  job: Job | null;
   /** Nobody works on it before this day. The stage stays. */
   pausedUntil: Date | null;
   /** What it is about, said only where this customer has another one open. */

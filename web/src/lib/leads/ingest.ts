@@ -48,6 +48,9 @@ export interface LeadTx {
   auditLog: {
     create(args: Prisma.AuditLogCreateArgs): Promise<{ id: number }>;
   };
+  opportunityPerson: {
+    create(args: Prisma.OpportunityPersonCreateArgs): Promise<unknown>;
+  };
   appEvent: {
     create(args: Prisma.AppEventCreateArgs): Promise<{ id: number }>;
   };
@@ -128,6 +131,38 @@ export function appThreadKey(appSlug: string, threadKey: string): string {
   return `${APP_THREAD_KEY_PREFIX}${appSlug.trim().toLowerCase()}~${threadKey.trim().toLowerCase()}`;
 }
 
+/** What the landing page and our own form write when nobody named a company: a private person, not a company of that name. */
+export const NO_COMPANY = "(érdeklődő)";
+const isNoCompany = (name: string) => /^\((magán)?érdeklődő\)/i.test(name.trim());
+
+/** Dedupe Person by email within the tenant (Person is the permanent entity). */
+async function resolvePerson(
+  input: Pick<LeadIntake, "contact_name" | "contact_email" | "contact_phone">, tenantId: number, tx: Pick<LeadTx, "person">,
+): Promise<{ personId: number; personReused: boolean }> {
+  let person: { id: number } | null = null;
+  if (input.contact_email) {
+    person = await tx.person.findFirst({
+      where: { tenantId, email: { equals: input.contact_email, mode: "insensitive" } },
+      select: { id: true },
+    });
+  }
+  const personReused = Boolean(person);
+  if (!person) {
+    const { firstName, lastName } = splitName(input.contact_name, input.contact_email);
+    person = await tx.person.create({
+      data: {
+        tenantId,
+        firstName,
+        lastName,
+        email: input.contact_email ?? null,
+        phone: input.contact_phone ?? null,
+      },
+      select: { id: true },
+    });
+  }
+  return { personId: person.id, personReused };
+}
+
 /** Who wrote to us: the company, the person and their link, found or created. Used with a lead, and alone for a cold "no", which is saved but is no lead. */
 export async function resolveParty(
   input: Pick<LeadIntake, "company_name" | "contact_name" | "contact_email" | "contact_phone">,
@@ -155,39 +190,18 @@ export async function resolveParty(
       select: { id: true },
     }));
 
-  // 2. Dedupe Person by email within the tenant (Person is the permanent entity).
-  let person: { id: number } | null = null;
-  if (input.contact_email) {
-    person = await tx.person.findFirst({
-      where: { tenantId, email: { equals: input.contact_email, mode: "insensitive" } },
-      select: { id: true },
-    });
-  }
-  const personReused = Boolean(person);
-  if (!person) {
-    const { firstName, lastName } = splitName(input.contact_name, input.contact_email);
-    person = await tx.person.create({
-      data: {
-        tenantId,
-        firstName,
-        lastName,
-        email: input.contact_email ?? null,
-        phone: input.contact_phone ?? null,
-      },
-      select: { id: true },
-    });
-  }
+  const { personId, personReused } = await resolvePerson(input, tenantId, tx);
 
   // 3. Ensure a current Contact linking person ↔ company (time-bounded state).
   let contact = await tx.contact.findFirst({
-    where: { tenantId, personId: person.id, companyId: company.id, endedAt: null },
+    where: { tenantId, personId, companyId: company.id, endedAt: null },
     select: { id: true },
   });
   if (!contact) {
     contact = await tx.contact.create({
       data: {
         tenantId,
-        personId: person.id,
+        personId,
         companyId: company.id,
         email: input.contact_email ?? null,
         phone: input.contact_phone ?? null,
@@ -196,7 +210,7 @@ export async function resolveParty(
       select: { id: true },
     });
   }
-  return { companyId: company.id, personId: person.id, contactId: contact.id, companyReused, personReused };
+  return { companyId: company.id, personId, contactId: contact.id, companyReused, personReused };
 }
 
 export async function ingestLead(
@@ -291,7 +305,11 @@ export async function ingestLead(
   // A draft-vouched key is stored as is; otherwise the app-namespaced key.
   const threadKey = matchKey;
 
-  const { companyId, personId, contactId, companyReused, personReused } = await resolveParty(input, tenantId, tx, draft?.companyId);
+  // A private person gets no made-up company: the opportunity is theirs. A cold mail went to a company, so its reply always has one.
+  const privatePerson = draft == null && !isColdEmailReply && isNoCompany(input.company_name);
+  const { companyId, personId, contactId, companyReused, personReused } = privatePerson
+    ? { companyId: null, contactId: null, companyReused: false, ...(await resolvePerson(input, tenantId, tx)) }
+    : await resolveParty(input, tenantId, tx, draft?.companyId);
 
   // 4. Create the Lead at the tenant's INITIAL status (the configurable entry
   //    column of the lead pipeline; falls back to "new"). Marketing passthrough
@@ -363,11 +381,13 @@ export async function ingestLead(
       : {}),
     ...(tier ? { tier } : {}),
     // W2 columns from the form answers (intent, buyer_type); unknown slugs stay null.
+    ...(privatePerson ? { buyerType: "private" } : {}),
     ...w2FieldsFromAnswers(answers),
     ...(Object.keys(customFields).length > 0
       ? { customFields: customFields as Prisma.InputJsonValue }
       : {}),
-  }, { userId: ctx.userId ?? null, agentId: ctx.userId == null ? sourceApp : null });
+  }, { userId: ctx.userId ?? null, agentId: ctx.userId == null ? sourceApp : null }, privatePerson ? { privatePersonId: personId } : {});
+  if (privatePerson) await tx.opportunityPerson.create({ data: { tenantId, leadId: lead.id, personId, roles: ["asked"], isMain: true } });
 
   // 5. Audit (append-only). Attributed to the source app, no user.
   await tx.auditLog.create({

@@ -2,7 +2,7 @@
 // stays import-safe for client components (it has no db dependency).
 import { db } from "@/lib/db";
 import { DEFAULT_LEAD_STATUSES, type LeadStatusDef } from "./statuses";
-import { DEFAULT_TRANSITIONS, type LeadTransition } from "./lifecycle";
+import { DEFAULT_TRANSITIONS, isRetired, type LeadTransition } from "./lifecycle";
 import {
   questionsFromSettings, setsFromSettings,
   type QualificationQuestion, type QuestionSet,
@@ -101,5 +101,5 @@ export async function getLeadTransitions(tenantId: number): Promise<LeadTransiti
     orderBy: { id: "asc" },
   });
   if (rows.length === 0) return DEFAULT_TRANSITIONS;
-  return rows.map((r) => ({ from: r.fromStatus, event: r.event, to: r.toStatus, action: r.action }));
+  return rows.map((r) => ({ from: r.fromStatus, event: r.event, to: r.toStatus, action: r.action })).filter((t) => !isRetired(t));
 }

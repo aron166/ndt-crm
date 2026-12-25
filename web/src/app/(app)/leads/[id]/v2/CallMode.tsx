@@ -21,8 +21,8 @@ export interface CallAnswer { outcome: CallOutcomeKey; callbackAt?: string; lost
 /** During and after the call: one note, one set of results. Every result is one tap; two of them ask one more thing. */
 export function CallMode({ stage, accepts, guide, note, pending, onNote, onAnswer, onCancel }: {
   stage: string;
-  /** The offer "Accepted" is about; true = one made outside the CRM, false = nothing went out, so nothing to accept. */
-  accepts: string | boolean;
+  /** The offer "Accepted" is about; null = nothing went out, so nothing to accept. */
+  accepts: string | null;
   /** What to say, above the note. */
   guide?: React.ReactNode;
   note: string;
@@ -49,7 +49,7 @@ export function CallMode({ stage, accepts, guide, note, pending, onNote, onAnswe
             onClick={() => { if (asks(r.key)) setAsking(asking === r.key ? null : r.key); else onAnswer({ outcome: r.key }); }}
           >
 {en(r.label)}
-            {r.key === "offer_accepted" && typeof accepts === "string" && <small className={s.hint}>{accepts}</small>}
+            {r.key === "offer_accepted" && <small className={s.hint}>{accepts}</small>}
           </button>
         ))}
       </div>

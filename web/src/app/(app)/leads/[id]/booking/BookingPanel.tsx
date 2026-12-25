@@ -29,13 +29,15 @@ import css from "./booking.module.css";
 const keyOf = (s: { machineId: number; startsAt: string }) => `${s.machineId}@${s.startsAt}`;
 const MAX_PROBES = 7;
 
-export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_demo", onBooked, openFor, kinds = BOOKING_KINDS, eventFor, embedded = false }: {
+export function BookingPanel({ leadId, workId, leadOpen, initialKind = "single_machine_demo", onBooked, openFor, kinds = BOOKING_KINDS, eventFor, embedded = false }: {
   embedded?: boolean;
   /** The open visits of this kind at this moment: the one a booking takes the place of, and those that stay. */
   openFor?: (kind: BookingKind, now: number) => { old: Visit | null; keep: number[] };
   kinds?: readonly BookingKind[];
   /** The stage step a booking of this kind is. */
   eventFor?: (kind: BookingKind) => string | undefined;
+  /** The visit is for this job, not for the sale. */
+  workId?: number;
   leadId: number; leadOpen: boolean; initialKind?: BookingKind; onBooked?: (kind: BookingKind, taskId: number) => void }) {
   const router = useRouter();
   const [siteLoaded, setSiteLoaded] = useState(false);
@@ -153,7 +155,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       setPending(true);
       setBookError(null);
       const r = await postBooking({
-        leadId,
+        ...(workId != null ? { workId } : { leadId }),
         settlementId: settlement.id,
         siteSource,
         ...(address.trim() ? { siteAddress: address.trim() } : {}),
@@ -193,7 +195,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
     return (
       <section className={embedded ? css.embedded : css.panel} aria-label="Book a time">
         {!embedded && <Heading level={2}>Book a time</Heading>}
-        <span className={css.muted}>A closed lead cannot be booked.</span>
+        <span className={css.muted}>{workId != null ? "This job is over." : "A closed lead cannot be booked."}</span>
       </section>
     );
   }
@@ -236,7 +238,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
 
 {/* One control: a segmented row on wide screens, a stack of large rows under 640px (CSS only). */}
       {old && !asks && <span className={css.muted} role="status">{old.at <= now ? "The earlier time will be closed as missed. If it took place, mark it done in tasks first." : "The new time replaces the current one."}</span>}
-      <div className={css.field}>
+      {kinds.length > 1 && <div className={css.field}>
         <span id="booking-kind-label">Booking type</span>
         <div className={css.kinds} role="group" aria-labelledby="booking-kind-label">
           {kinds.map((k) => (
@@ -245,7 +247,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {asks && (
         <div className={css.field} role="group" aria-label="The current time">

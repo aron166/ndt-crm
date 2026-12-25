@@ -23,7 +23,7 @@ import { deletePerson } from "@/app/actions/persons";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { leadIntakeSchema, MANUAL_LEAD_SOURCES } from "@/lib/leads/schema";
 import { asActor } from "@/lib/leads/actor-stamp";
-import { ingestLead } from "@/lib/leads/ingest";
+import { ingestLead, NO_COMPANY } from "@/lib/leads/ingest";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
@@ -49,6 +49,8 @@ export async function deleteLead(
     },
   }));
   if (!lead) return { error: "Lead not found" };
+  // Work and money hang on it.
+  if (await db.work.findFirst({ where: { tenantId, leadId: id }, select: { id: true } })) return { error: "A job was made from this opportunity, so it cannot be deleted." };
 
   // Leads are thin process trackers — deleting one removes the tracker only;
   // the company, person/contact, interactions and any converted deal persist
@@ -76,8 +78,6 @@ const moveDetailsSchema = z.object({
   recallDate: z.coerce.date().optional(),
   /** Why it opens again. */
   note: z.string().trim().max(LOST_NOTE_MAX).optional(),
-  /** Entering "ordered": the offer the page showed, null = none. */
-  acceptQuoteId: z.number().int().positive().nullable().optional(),
   /** "Demo held": the visit the button named. */
   visitTaskId: z.number().int().positive().optional(),
 }).strict();
@@ -97,33 +97,20 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   // Moving the card completes the lead's open callback task and creates the
   // stage's tasks, so the task surfaces are stale too.
   revalidatePath("/tasks");
-  return { success: true as const, ...(res.warning ? { warning: res.warning } : {}) };
+  return { success: true as const };
 }
 
-/** The offer that closing this lead as won is about: the board names it before it asks. Read only. */
-export async function getWinOffer(leadId: number): Promise<{ stage: string | null; out: OfferRef | null } | { error: string }> {
+/** open | lost. "Won" comes from an accepted offer only (actions/offers.ts). */
+export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null) {
   const tenantId = await currentTenantId();
   const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
-  const lead = await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { status: true } });
-  if (!lead) return { error: "Lead not found" };
-  const { out } = await jobOffers(db, tenantId, leadId, await jobStart(db, tenantId, leadId), lead.status === "ordered");
-  return { stage: lead.status, out: offerRef(out) };
-}
-
-/** open | won | lost from the card / detail dropdown. */
-export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null, acceptQuoteId?: number | null) {
-  const tenantId = await currentTenantId();
-  const ctx = await userLeadCtx(tenantId);
-  if ("error" in ctx) return ctx;
-  if (acceptQuoteId != null && !Number.isInteger(acceptQuoteId)) return { error: "Offer not found" };
-  const res = await setLeadOutcome(leadId, outcome, ctx, lostReason, acceptQuoteId);
+  const res = await setLeadOutcome(leadId, outcome, ctx, lostReason);
   if ("error" in res) return enError(res);
   await syncLeadCallbackEvents(tenantId, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
-  if (outcome === "won") { revalidatePath("/deals"); revalidatePath("/tasks"); }
-  return { success: true as const, dealId: res.dealId, ...(res.warning ? { warning: res.warning } : {}) };
+  return { success: true as const };
 }
 
 export async function assignLeadAction(leadId: number, assignedToId: number | null) {
@@ -631,9 +618,9 @@ export async function createLead(input: ManualLeadInput) {
   if (!parsed.success) return { error: en(parsed.error.issues[0]?.message ?? "Invalid data") };
   const { name, phone, email, company, source, note } = parsed.data;
 
-  // No company typed: the landing's per-person fallback, so private leads never share one company row.
+  // No company typed: a private person, and the opportunity is theirs (ingest.ts makes no company of this name).
   const intake = leadIntakeSchema.safeParse({
-    company_name: company || `(érdeklődő) ${name.slice(0, 200)} (${email || phone})`,
+    company_name: company || `${NO_COMPANY} ${name.slice(0, 200)} (${email || phone})`,
     contact_name: name, contact_email: email, contact_phone: phone,
     message: note, source, channel: "manual",
   });
@@ -644,14 +631,18 @@ export async function createLead(input: ManualLeadInput) {
   const phoneTail = phone ? phone.replace(/\D/g, "").slice(-9) : "";
   const byEmail = email
     ? await db.lead.findFirst({
-        where: { tenantId, contact: { email: { equals: email, mode: "insensitive" } } },
+        where: { tenantId, OR: [{ contact: { email: { equals: email, mode: "insensitive" } } }, { people: { some: { isMain: true, person: { email: { equals: email, mode: "insensitive" } } } } }] },
         orderBy: { createdAt: "desc" }, select: { id: true },
       })
     : null;
   const byPhone = !byEmail && phoneTail.length >= 6
     ? (await db.$queryRaw<{ id: number }[]>`
-        SELECT l."id" FROM "leads" l JOIN "contacts" c ON c."id" = l."contact_id" AND c."tenant_id" = l."tenant_id"
-         WHERE l."tenant_id" = ${tenantId} AND right(regexp_replace(c."phone", '\\D', '', 'g'), 9) = ${phoneTail}
+        SELECT l."id" FROM "leads" l
+          LEFT JOIN "contacts" c ON c."id" = l."contact_id" AND c."tenant_id" = l."tenant_id"
+          LEFT JOIN "opportunity_people" op ON op."lead_id" = l."id" AND op."tenant_id" = l."tenant_id" AND op."is_main"
+          LEFT JOIN "persons" p ON p."id" = op."person_id" AND p."tenant_id" = l."tenant_id"
+         WHERE l."tenant_id" = ${tenantId}
+           AND ${phoneTail} IN (right(regexp_replace(c."phone", '\\D', '', 'g'), 9), right(regexp_replace(p."phone", '\\D', '', 'g'), 9))
          ORDER BY l."created_at" DESC LIMIT 1`)[0] ?? null
     : null;
   const existing = byEmail ?? byPhone;

@@ -260,10 +260,15 @@ export async function getWeeklyReport(tenantId: number, { from, to }: ReportWind
 
     db.$queryRaw<RawRevenue[]>`
       SELECT l."outcome", l."converted_at" AS "convertedAt", l."closed_at" AS "closedAt",
-             d."value"::float AS "value", d."currency", l."channel", l."source",
+             (CASE WHEN d."id" IS NULL THEN w."net" ELSE d."value" END)::float AS "value",
+             (CASE WHEN d."id" IS NULL AND w."net" IS NOT NULL THEN 'HUF' ELSE d."currency" END) AS "currency", l."channel", l."source",
              COALESCE(l."campaign", m."slug") AS "campaign", m."segment"
         FROM "leads" l
         LEFT JOIN "deals" d ON d."id" = l."converted_deal_id" AND d."tenant_id" = l."tenant_id"
+        -- What they said yes to; an old lead has its price on the deal.
+        LEFT JOIN LATERAL (
+          SELECT SUM(wk."net_amount") AS "net" FROM "works" wk WHERE wk."lead_id" = l."id" AND wk."tenant_id" = l."tenant_id" AND wk."cancelled_at" IS NULL
+        ) w ON true
         LEFT JOIN LATERAL (
           SELECT cm."segment", c."slug" FROM "campaign_members" cm JOIN "campaigns" c ON c."id" = cm."campaign_id"
            WHERE cm."lead_id" = l."id" AND cm."tenant_id" = l."tenant_id" ORDER BY cm."id" LIMIT 1

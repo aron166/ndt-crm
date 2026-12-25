@@ -138,3 +138,5 @@
 .page[data-panel] .who { margin: -14px -20px 2px; padding: 4px 20px 12px; }
 /* The question on top belongs to the tinted head of the pane. */
 .page[data-panel] :is(section[data-question]) { margin: 0; padding: 4px 20px 20px; border-radius: 0; }
+/* The jobs that came of a sale: one line each, narrow enough to wrap as a card does. */
+.jobs { container-type: inline-size; padding-block-start: 14px; border-top: 1px solid var(--ui-border); }

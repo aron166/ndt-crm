@@ -14,12 +14,14 @@ import { useBusy } from "@/lib/use-busy";
 const DEFAULT_TEMPLATE: Record<string, OfferTemplate> = { rental: "rental", purchase: "purchase" };
 
 /** What and how much. The rest of the offer (texts, issuer, dates) comes from the settings.*/
-export function OfferForm({ leadId, offerType, needsCompany = false, onDone, onCancel }: {
-  /** The lead came without a company: the offer cannot be made without one, so it is asked here. */
+export function OfferForm({ leadId, offerType, needsCompany = false, demo = false, onDone, onCancel }: {
+  /** Neither a company nor a person is on it: the offer has to be for somebody, so it is asked here. */
   needsCompany?: boolean;
+  /** Opened by "Offer a demo". */
+  demo?: boolean;
   leadId: number; offerType: string | null; onDone: () => void; onCancel: () => void;
 }) {
-  const [template, setTemplate] = useState<OfferTemplate>(DEFAULT_TEMPLATE[offerType ?? ""] ?? "big_service");
+  const [template, setTemplate] = useState<OfferTemplate>(demo ? "demo" : DEFAULT_TEMPLATE[offerType ?? ""] ?? "big_service");
   const [price, setPrice] = useState("");
   const [areaM2, setAreaM2] = useState("");
   const [months, setMonths] = useState("");
@@ -29,6 +31,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, onDone, onC
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useBusy();
   const net = Number(price.replace(/\D/g, ""));
+  const typed = price !== "";
   // The demo has a list price; every other offer needs one typed here.
   const listPrice = template === "demo";
   const blocked = pending || (!listPrice && net <= 0) || (needsCompany && company.trim().length < 2) || (template === "rental" && !(Number(months) >= 1));
@@ -40,7 +43,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, onDone, onC
         template,
         companyName: needsCompany ? company.trim() : undefined,
         ...pick,
-        netHuf: net > 0 ? net : undefined,
+        netHuf: typed ? net : undefined,
         areaM2: template === "big_service" && areaM2 ? Number(areaM2) : undefined,
         months: template === "rental" && months ? Number(months) : undefined,
       });
@@ -60,7 +63,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, onDone, onC
         </select>
       </label>
       <label className={s.field}>
-        {listPrice ? "Net price, Ft (empty for the list price)" : template === "rental" ? "Net price for the whole period, Ft" : "Net price, Ft"}
+        {listPrice ? "Net price, Ft (0 for free, empty for the list price)" : template === "rental" ? "Net price for the whole period, Ft" : "Net price, Ft"}
         <Input
           inputMode="numeric" autoComplete="off" required={!listPrice} className={s.price} value={price} autoFocus
           onChange={(e) => { const n = e.target.value.replace(/\D/g, "").slice(0, 10); setPrice(n ? new Intl.NumberFormat("en-GB", { useGrouping: "always" } as Intl.NumberFormatOptions).format(Number(n)) : ""); }}
@@ -73,7 +76,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, onDone, onC
         <label className={s.field}>For how many months?<Input type="number" inputMode="numeric" required min={1} max={120} step={1} value={months} onChange={(e) => setMonths(e.target.value)} /></label>
       )}
       {needsCompany && (
-        <label className={s.field}>Company name (a private person&apos;s own name)<Input autoComplete="off" required minLength={2} maxLength={200} value={company} onChange={(e) => { setCompany(e.target.value); setMatches([]); }} /></label>
+        <label className={s.field}>Company name<Input autoComplete="off" required minLength={2} maxLength={200} value={company} onChange={(e) => { setCompany(e.target.value); setMatches([]); }} /></label>
       )}
       {matches.length > 0 && (
         <div className={s.ask} role="group" aria-label="A company with this name exists">

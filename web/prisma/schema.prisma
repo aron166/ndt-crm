@@ -70,7 +70,9 @@ model Tenant {
   companyAttributes      CompanyAttribute[]
   quotes                 Quote[]
   quoteLineItems         QuoteLineItem[]
-  opportunityPeople OpportunityPerson[]
+  opportunityPeople      OpportunityPerson[]
+  works                  Work[]
+  workEvents             WorkEvent[]
 
   @@map("tenants")
 }
@@ -130,6 +132,7 @@ model Person {
 
   campaignMembers CampaignMember[]
   opportunities   OpportunityPerson[]
+  works           Work[]
 
   @@map("persons")
 }
@@ -219,6 +222,7 @@ model Company {
   contentItems  ContentItem[]
 
   campaignMembers CampaignMember[]
+  works           Work[]
 
   @@unique([tenantId, vatNumber])
   @@map("companies")
@@ -336,6 +340,9 @@ model User {
   campaignsOwned         Campaign[]              @relation("CampaignOwner")
   campaignsApproved      Campaign[]              @relation("CampaignApprover")
   leadProposalsDecided   LeadProposal[]
+  assignedWorks          Work[]                  @relation("WorkAssignee")
+  acceptedWorks          Work[]                  @relation("WorkAcceptedBy")
+  workEvents             WorkEvent[]             @relation("WorkEventActor")
 
   @@map("users")
 }
@@ -425,6 +432,7 @@ model Lead {
   campaignMembers CampaignMember[]
   proposals       LeadProposal[]
   people          OpportunityPerson[]
+  works           Work[]
 
   @@unique([tenantId, threadKey])
   @@index([tenantId, nextDue])
@@ -572,6 +580,70 @@ model PipelineCustomField {
   @@map("pipeline_custom_fields")
 }
 
+/// V2: one job for one customer, made from an accepted offer. How far it is comes from its dates (lib/work/work.ts).
+model Work {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int       @map("tenant_id")
+  leadId        Int       @map("lead_id")
+  quoteId       Int?      @unique @map("quote_id") // empty only for what was ordered before jobs had a record
+  companyId     Int?      @map("company_id")
+  personId      Int?      @map("person_id")
+  assignedToId  Int?      @map("assigned_to_id")
+  title         String
+  kind          String // demo | service | rental | purchase
+  netAmount     Decimal?  @map("net_amount") // 0 = free, empty = not known (before)
+  acceptedAt    DateTime  @map("accepted_at")
+  acceptedVia   String    @map("accepted_via") // call | email | signed | in_person | before
+  acceptedNote  String?   @map("accepted_note")
+  acceptedById  Int?      @map("accepted_by_id")
+  nextDue       DateTime? @map("next_due") // always set while it is open (CHECK)
+  startedAt     DateTime? @map("started_at")
+  doneAt        DateTime? @map("done_at")
+  cancelledAt   DateTime? @map("cancelled_at")
+  cancelReason  String?   @map("cancel_reason")
+  invoicedAt    DateTime? @map("invoiced_at")
+  invoiceNumber String?   @map("invoice_number")
+  paymentDue    DateTime? @map("payment_due")
+  paidAt        DateTime? @map("paid_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id])
+  lead       Lead           @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  quote      Quote?         @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  company    Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  person     Person?        @relation(fields: [personId], references: [id], onDelete: SetNull)
+  assignedTo User?          @relation("WorkAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  acceptedBy User?          @relation("WorkAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  tasks      Task[]
+  documents  LeadDocument[]
+  events     WorkEvent[]
+
+  @@index([tenantId, nextDue])
+  @@index([tenantId, leadId])
+  @@index([tenantId, companyId])
+  @@index([tenantId, personId])
+  @@map("works")
+}
+
+/// What happened to a job, in order. Rows are only added.
+model WorkEvent {
+  id          Int      @id @default(autoincrement())
+  tenantId    Int      @map("tenant_id")
+  workId      Int      @map("work_id")
+  event       String
+  note        String?
+  actorUserId Int?     @map("actor_user_id")
+  at          DateTime @default(now())
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  work      Work   @relation(fields: [workId], references: [id], onDelete: Cascade)
+  actorUser User?  @relation("WorkEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, workId, at])
+  @@map("work_events")
+}
+
 model Deal {
   id                Int       @id @default(autoincrement())
   tenantId          Int       @map("tenant_id")
@@ -665,6 +737,7 @@ model Task {
   dealId           Int?      @map("deal_id")
   personId         Int?      @map("person_id")
   leadId           Int?      @map("lead_id") // the lead this task serves (e.g. a callback)
+  workId           Int?      @map("work_id") // the job this visit is for
   parentTaskId     Int?      @map("parent_task_id")
   title            String
   description      String?
@@ -707,6 +780,7 @@ model Task {
   deal           Deal?         @relation("TaskDeal", fields: [dealId], references: [id])
   person         Person?       @relation("TaskPerson", fields: [personId], references: [id])
   lead           Lead?         @relation("TaskLead", fields: [leadId], references: [id], onDelete: SetNull)
+  work           Work?         @relation(fields: [workId], references: [id], onDelete: SetNull)
   siteSettlement HuSettlement? @relation(fields: [siteSettlementId], references: [id], onDelete: SetNull)
   equipment      Equipment?    @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
   parentTask     Task?         @relation("SubTasks", fields: [parentTaskId], references: [id])
@@ -714,6 +788,7 @@ model Task {
 
   @@index([tenantId, leadId])
   @@index([tenantId, startsAt])
+  @@index([tenantId, workId])
   @@map("tasks")
 }
 
@@ -751,7 +826,7 @@ model CostRate {
 model Quote {
   id          Int       @id @default(autoincrement())
   tenantId    Int       @map("tenant_id")
-  companyId   Int       @map("company_id")
+  companyId   Int?      @map("company_id") // empty for a private person (CHECK: a company or a person)
   personId    Int?      @map("person_id") // contact the quote is addressed to
   leadId      Int?      @map("lead_id") // origin lead, if quoted from intake
   dealId      Int?      @map("deal_id") // linked deal (acceptance never auto-advances it)
@@ -775,12 +850,13 @@ model Quote {
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
   tenant    Tenant          @relation(fields: [tenantId], references: [id])
-  company   Company         @relation(fields: [companyId], references: [id])
+  company   Company?        @relation(fields: [companyId], references: [id], onDelete: Restrict)
   person    Person?         @relation(fields: [personId], references: [id])
   lead      Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
   deal      Deal?           @relation(fields: [dealId], references: [id], onDelete: SetNull)
   items     QuoteLineItem[]
   documents LeadDocument[]
+  work      Work?
 
   @@unique([tenantId, quoteNumber])
   @@index([tenantId, status])
@@ -1802,6 +1878,7 @@ model LeadDocument {
   tenantId    Int      @map("tenant_id")
   leadId      Int      @map("lead_id")
   quoteId     Int?     @map("quote_id")
+  workId      Int?     @map("work_id") // the job it belongs to
   kind        String // order | completion (CHECK in the migration)
   number      String // MR-YYYY-NNNN | TI-YYYY-NNNN
   data        Json
@@ -1811,11 +1888,13 @@ model LeadDocument {
   tenant    Tenant @relation(fields: [tenantId], references: [id])
   lead      Lead   @relation(fields: [leadId], references: [id], onDelete: Restrict)
   quote     Quote? @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  work      Work?  @relation(fields: [workId], references: [id], onDelete: Restrict)
   createdBy User?  @relation("LeadDocumentCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, number])
   @@unique([quoteId, kind])
   @@index([tenantId, leadId])
+  @@index([tenantId, workId])
   @@map("lead_documents")
 }
 

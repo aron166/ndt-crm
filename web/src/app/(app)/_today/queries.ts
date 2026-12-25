@@ -9,6 +9,7 @@ import { fullName } from "@/lib/utils";
 import { getQueueTotal, toQueueRow, QUEUE_SELECT } from "../leads/queue/queue-data";
 import { askedText, buildToday, type TodayLead } from "./today";
 import { currentTenantId } from "@/lib/access/current";
+import { dueWorks } from "@/lib/work/read";
 
 /** Per list, for what is already late. What is due today is never cut for a late one. */
 const LATE_LIMIT = 50;
@@ -78,7 +79,8 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
   };
   const callWhere: Prisma.TaskWhereInput = { ...taskWhere, type: "call", AND: [notHeldContact(held)] };
   // NOT (type = 'call') would drop rows with no type at all.
-  const otherWhere: Prisma.TaskWhereInput = { AND: [taskWhere, notHeldContact(held), { OR: [{ type: null }, { type: { not: "call" } }] }] };
+  // A visit of a job is shown as that job.
+  const otherWhere: Prisma.TaskWhereInput = { AND: [taskWhere, { workId: null }, notHeldContact(held), { OR: [{ type: null }, { type: { not: "call" } }] }] };
 
   // A parked (recall) lead is due on its recall date: its nextDue is only the day it was parked.
   type Range = { lt: Date; gte?: Date };
@@ -93,7 +95,7 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
   const callsDue = (dueDate: Range, take: number) =>
     db.task.findMany({ where: { ...callWhere, dueDate }, select: callSelect(tenantId), orderBy: [{ dueDate: "desc" }, { id: "desc" }], take });
 
-  const [lateLeads, todayLeads, leadTotal, undated, undatedParked, lateCalls, todayCalls, callTotal, tasks, taskTotal, checks] = await Promise.all([
+  const [lateLeads, todayLeads, leadTotal, undated, undatedParked, lateCalls, todayCalls, callTotal, tasks, taskTotal, checks, jobs] = await Promise.all([
     leadsDue(late, LATE_LIMIT), leadsDue(today, TODAY_LIMIT),
     db.lead.count({ where: { OR: [active({ lt: tomorrow }), parked({ lt: tomorrow })] } }),
     // No date at all: on no list, so at least counted. Parked ones apart, they are on their own page.
@@ -109,13 +111,14 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
     }),
     db.task.count({ where: { ...otherWhere, dueDate: { lt: tomorrow } } }),
     getReplyChecks(toCheck),
+    dueWorks(tenantId, userId, now),
   ]);
 
   const leads = [...lateLeads, ...todayLeads].map((l): TodayLead => ({ ...toQueueRow(l), nextDue: l.status === "recall" ? l.recallDate ?? l.nextDue : l.nextDue, asked: askedText(l) }));
   const calls = [...lateCalls, ...todayCalls];
   const built = buildToday({ leads, callbacks: calls.map(toCall) }, now);
   return {
-    ...built, checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked, taskTotal,
+    ...built, jobs, checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked, taskTotal,
     tasks: tasks.map((t) => ({
       id: t.id, title: t.title, type: t.type, due: t.dueDate!, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : null),
     })),

@@ -10,7 +10,7 @@ import { Week } from "@/components/pipeline/Week";
 import { weekOf } from "@/components/pipeline/week";
 import { StageMarks } from "@/components/sale-line/SaleLine";
 import { en } from "@/lib/en";
-import { isClosed, JOB_LABEL, KIND_LABEL } from "@/lib/leads/kinds";
+import { isClosed, KIND_LABEL } from "@/lib/leads/kinds";
 import { telHref } from "@/lib/phone";
 import { formatDate, formatRelativeTime } from "@/lib/utils";
 import { dueLabel } from "@/lib/due";
@@ -125,7 +125,7 @@ function Row({ r, now, query, open }: { r: LeadRow; now: Date; query: TableQuery
       </td>
       <td className={s.cKind}>
         <span className={s.stage} data-k={r.kind}>{KIND_LABEL[r.kind]}</span>
-        {r.conflict ? <span className={s.late}>Check the stage</span> : r.saidNo ? <span className={s.late}>Said no?</span> : r.pausedUntil ? <span className={s.sub}>Paused until {formatDate(r.pausedUntil)}</span> : r.job ? <span className={s.sub}>{JOB_LABEL[r.job]}</span> : <StageMarks kind={r.kind} />}
+        {r.conflict ? <span className={s.late}>Check the stage</span> : r.saidNo ? <span className={s.late}>Said no?</span> : r.pausedUntil ? <span className={s.sub}>Paused until {formatDate(r.pausedUntil)}</span> : <StageMarks kind={r.kind} />}
       </td>
       <td className={s.cNext}>
         <span className={s.line}>{r.held || r.saidNo ? "Reply to check" : en(r.nextAction) ?? (isClosed(r) ? "" : "No next step")}</span>

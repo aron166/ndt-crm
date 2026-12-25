@@ -89,7 +89,9 @@ export interface SearchBody { settlementId: number; kind: BookingKind; siteSourc
 export interface SlotsBody extends SearchBody { count: number; days: number }
 export interface CheckBody extends SearchBody { startsAt: string; machineId?: number }
 export interface BookingBody extends SearchBody {
-  leadId: number;
+  /** One of the two: the sale, or a job. */
+  leadId?: number;
+  workId?: number;
   startsAt: string;
   machineId?: number;
   siteAddress?: string;

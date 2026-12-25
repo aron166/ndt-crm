@@ -132,6 +132,8 @@ export async function campaignAnalytics(tenantId: number, opts: { slug?: string;
   const leads = leadIds.length ? await db.lead.findMany({ where: { tenantId, id: { in: leadIds } }, select: { id: true, status: true, outcome: true, channel: true, source: true, convertedDealId: true } }) : [];
   const dealIds = leads.map((l) => l.convertedDealId).filter((v): v is number => v != null);
   const deals = dealIds.length ? await db.deal.findMany({ where: { tenantId, id: { in: dealIds } }, select: { id: true, value: true, currency: true } }) : [];
+  // What they said yes to; an old lead has its price on the deal.
+  const jobs = leadIds.length ? await db.work.groupBy({ by: ["leadId"], where: { tenantId, leadId: { in: leadIds }, cancelledAt: null }, _sum: { netAmount: true } }) : [];
   return campaigns.map((c) => {
     const mine = members.filter((m) => m.campaignId === c.id);
     const seen = new Set<number>(); // one lead counts once per campaign, even if two members point at it
@@ -140,7 +142,8 @@ export async function campaignAnalytics(tenantId: number, opts: { slug?: string;
       if (!l || seen.has(l.id)) return [];
       seen.add(l.id);
       const d = deals.find((x) => x.id === l.convertedDealId);
-      return [{ converted: l.convertedDealId != null, won: l.outcome === "won", value: d?.value != null ? d.value.toString() : null, currency: d?.currency ?? null, channel: l.channel, source: l.source, campaign: c.slug, segment: m.segment }];
+      const agreed = jobs.find((x) => x.leadId === l.id)?._sum.netAmount;
+      return [{ converted: l.convertedDealId != null, won: l.outcome === "won", value: (d ? d.value : agreed)?.toString() ?? null, currency: d ? d.currency : agreed != null ? "HUF" : null, channel: l.channel, source: l.source, campaign: c.slug, segment: m.segment }];
     });
     return { campaign: c, stats: aggregate(mine, events.filter((e) => e.campaignId === c.id), leads), revenue: revenueBreakdown(revenueRows) };
   });

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { SaleTrack } from "@/components/sale-line/SaleLine";
 import { dueLabel } from "@/lib/due";
 import { en } from "@/lib/en";
-import { JOB_LABEL } from "@/lib/leads/kinds";
 import { money } from "@/lib/money";
 import type { OpportunityRow } from "@/lib/opportunities/list";
 import { PERSON_ROLE_LABEL } from "@/lib/opportunities/roles";
@@ -20,7 +19,7 @@ export function Opportunities({ rows, of, action }: { rows: OpportunityRow[]; of
       <li key={r.id}>
         <Link href={`/leads/${r.id}`} className={s.row}>
           <span className={s.what}><span className={s.title}>{r.title}</span>{who && <span className={s.sub}>{who}</span>}</span>
-          <span className={s.stage}><SaleTrack kind={r.kind} />{r.pausedUntil ? <span className={s.sub}>Paused until {formatDate(r.pausedUntil)}</span> : r.job && <span className={s.sub}>{JOB_LABEL[r.job]}</span>}</span>
+          <span className={s.stage}><SaleTrack kind={r.kind} />{r.pausedUntil && <span className={s.sub}>Paused until {formatDate(r.pausedUntil)}</span>}</span>
           <span className={s.next}>{!r.closed && <><span>{en(r.nextAction) ?? "No next step"}</span>{due && <span className={due.late ? s.late : s.sub}>{due.text}</span>}</>}</span>
           <span className={s.value}>{r.value != null && money(r.value)}</span>
         </Link>

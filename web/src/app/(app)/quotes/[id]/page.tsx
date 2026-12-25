@@ -16,7 +16,7 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
   if (!quote) notFound();
 
   // Active contacts at the quote's company → recipient dropdown.
-  const contacts = await db.contact.findMany({
+  const contacts = quote.companyId == null ? [] : await db.contact.findMany({
     where: { companyId: quote.companyId, endedAt: null, tenantId, person: { deletedAt: null } },
     select: { person: { select: { id: true, firstName: true, lastName: true } } },
     orderBy: { person: { lastName: "asc" } },
@@ -26,7 +26,7 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
   return (
     <QuoteBuilderClient
       quote={quote}
-      contacts={contacts.map((c) => ({ id: c.person.id, name: `${c.person.lastName} ${c.person.firstName}`.trim() }))}
+      contacts={quote.companyId == null ? (quote.personId == null ? [] : [{ id: quote.personId, name: quote.personName ?? "-" }]) : contacts.map((c) => ({ id: c.person.id, name: `${c.person.lastName} ${c.person.firstName}`.trim() }))}
       rates={rates}
     />
   );

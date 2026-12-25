@@ -1,0 +1,45 @@
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { currentTenantId } from "@/lib/access/current";
+import { en } from "@/lib/en";
+import { worksInTenant } from "@/lib/access/membership";
+import { leadPhone } from "@/lib/leads/lead-phone";
+import { firstPhone } from "@/lib/phone";
+import { serializeDates } from "@/lib/serialize";
+import { titleOf } from "@/lib/opportunities/title";
+import { factsOf, loadWork, nextVisit, openVisitsOf } from "@/lib/work/read";
+import { WorkDetail } from "./WorkDetail";
+
+export default async function WorkPage({ params }: { params: Promise<{ id: string }> }) {
+  const tenantId = await currentTenantId();
+  const { id } = await params;
+  if (!/^\d{1,9}$/.test(id)) notFound();
+  const [work, users] = await Promise.all([
+    loadWork(tenantId, Number(id)),
+    db.user.findMany({ where: { ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+  ]);
+  if (!work) notFound();
+  const now = new Date();
+  const facts = factsOf(work, now);
+  const open = openVisitsOf(work.tasks);
+  const visit = nextVisit(open, now);
+  const at = visit && work.tasks.find((t) => t.id === visit.id);
+  return (
+    <div className="mount" data-canvas>
+      <WorkDetail
+        work={serializeDates({
+          id: work.id, title: en(work.title), leadId: work.leadId, leadTitle: titleOf(work.lead), leadOpen: work.lead.outcome === "open",
+          company: work.company, person: work.person, ownerId: work.assignedToId,
+          phone: leadPhone(work.lead) ?? firstPhone(work.person?.phone), email: work.lead.contact?.email ?? work.person?.email ?? null,
+          acceptedAt: work.acceptedAt, acceptedVia: work.acceptedVia, acceptedNote: work.acceptedNote, acceptedBy: work.acceptedBy?.name ?? null,
+          invoiceNumber: work.invoiceNumber, cancelReason: work.cancelReason, quote: work.quote, documents: work.documents,
+          events: work.events.map((e) => ({ id: e.id, event: e.event, note: e.note, at: e.at, by: e.actorUser?.name ?? null })),
+          visits: open.map((t) => ({ id: t.id, at: t.startsAt!.getTime() })),
+          site: at ? [at.siteSettlement?.name, at.siteAddress].filter(Boolean).join(", ") || null : null,
+        })}
+        facts={facts}
+        users={users}
+      />
+    </div>
+  );
+}

@@ -19,7 +19,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const now = new Date();
   const { userId } = await getActor(tenantId);
   const today = await getToday(userId, now, (await searchParams).checks === "all");
-  const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls, checks, moreChecks } = today;
+  const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls, checks, moreChecks, jobs } = today;
 
   const date = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Budapest", month: "long", day: "numeric", weekday: "long",
@@ -67,6 +67,28 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           {more.length > 0 && <div className={s.links}>{more.map((m) => <Link key={m.text} href={m.href} className={s.link}>{m.text}</Link>)}</div>}
         </div>
       </div>
+
+      {jobs.length > 0 && (
+        <section className={s.section} aria-labelledby="ma-jobs">
+          <h2 id="ma-jobs" className={s.h2}>Jobs <span className={s.count}>{jobs.length}</span></h2>
+          <ul className={s.list}>
+            {jobs.map((w) => {
+              const due = dueLabel(w.due!, now);
+              return (
+                <li key={w.id}>
+                  <Link href={`/work/${w.id}`} className={s.task}>
+                    <span className={s.taskMain}>
+                      <span className={s.taskTitle}>{w.customer}</span>
+                      <span className={s.muted}>{w.step}, {w.title}</span>
+                    </span>
+                    <strong className={due.late ? s.late : undefined}>{due.text}</strong>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <div className={checks.length > 0 && tasks.length > 0 ? s.lower : undefined}>
         <ReplyChecks rows={checks} more={moreChecks} />

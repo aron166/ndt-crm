@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { logLeadCall } from "@/app/actions/leads";
 import { correctCallOutcome } from "@/app/actions/calls";
 import type { BookingConflictInfo } from "@/lib/leads/service";
-import { outcomesFor, CALL_TYPES, callEndsJob, type CallOutcomeKey, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX } from "@/lib/leads/outcomes";
+import { outcomesFor, CALL_TYPES, type CallOutcomeKey, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX } from "@/lib/leads/outcomes";
 import { FormField } from "@/components/ui/FormField";
 import { en } from "@/lib/en";
 import { localInputToIso } from "./[id]/booking/booking-view";
@@ -21,7 +21,6 @@ import type { ScriptVariant } from "@/lib/leads/scripts";
 // callback needs date+hour, meeting needs who) is enforced SERVER-side in
 // lib/leads/service.ts; the `required` attributes here are just UX.
 
-import { END_JOB_CONFIRM } from "@/lib/leads/next-move";
 import { useBusy } from "@/lib/use-busy";
 
 export function CallOutcomeModal({
@@ -82,7 +81,6 @@ export function CallOutcomeModal({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (callEndsJob(stage, outcome) && !confirm(END_JOB_CONFIRM)) return;
     setError(null);
     startTransition(async () => {
       const payload = {

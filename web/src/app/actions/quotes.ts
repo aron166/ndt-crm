@@ -28,7 +28,8 @@ export interface QuoteLineDTO {
 
 export interface QuoteDTO {
   id: number;
-  companyId: number;
+  /** null = for a private person: the name is theirs then. */
+  companyId: number | null;
   companyName: string;
   personId: number | null;
   personName: string | null;
@@ -58,7 +59,8 @@ export interface QuoteListItem {
   quoteNumber: string;
   title: string;
   status: QuoteStatus;
-  companyId: number;
+  /** null = for a private person: the name is theirs then. */
+  companyId: number | null;
   companyName: string;
   grossAmount: number;
   currency: string;
@@ -68,7 +70,8 @@ export interface QuoteListItem {
 }
 
 export interface QuoteInput {
-  companyId: number;
+  /** One of the two is needed: a company or a person. */
+  companyId: number | null;
   personId?: number | null;
   leadId?: number | null;
   dealId?: number | null;
@@ -122,7 +125,7 @@ function splitLines(lines: ReturnType<typeof prepareLines>, discount: QuoteDisco
 }
 
 function validateInput(input: QuoteInput): string | null {
-  if (!input.companyId) return "Company is required";
+  if (!input.companyId && !input.personId) return "Choose a company or a person";
   if (!input.title?.trim()) return "Title is required";
   if (!Number.isFinite(input.vatRate) || input.vatRate < 0) return "Invalid VAT rate";
   const d = input.discount;
@@ -137,7 +140,7 @@ const quoteInclude = {
 } as const;
 
 function toDTO(q: {
-  id: number; companyId: number; company: { name: string };
+  id: number; companyId: number | null; company: { name: string } | null;
   personId: number | null; person: { firstName: string; lastName: string } | null;
   leadId: number | null; dealId: number | null; quoteNumber: string; title: string;
   status: string; currency: string; vatRate: unknown; netAmount: unknown;
@@ -149,7 +152,7 @@ function toDTO(q: {
   return {
     id: q.id,
     companyId: q.companyId,
-    companyName: q.company.name,
+    companyName: q.company?.name ?? personName(q.person) ?? "Private person",
     personId: q.personId,
     personName: personName(q.person),
     leadId: q.leadId,
@@ -197,7 +200,7 @@ export async function getQuotes(): Promise<QuoteListItem[]> {
   if (denied) throw new Error(denied);
   const rows = await db.quote.findMany({
     where: { tenantId },
-    include: { company: { select: { name: true } } },
+    include: { company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } },
     orderBy: { createdAt: "desc" },
   });
   return rows.map((q) => ({
@@ -206,7 +209,7 @@ export async function getQuotes(): Promise<QuoteListItem[]> {
     title: q.title,
     status: q.status as QuoteStatus,
     companyId: q.companyId,
-    companyName: q.company.name,
+    companyName: q.company?.name ?? personName(q.person) ?? "Private person",
     grossAmount: num(q.grossAmount),
     currency: q.currency,
     validUntil: q.validUntil,
@@ -235,7 +238,7 @@ export async function createQuote(
   const err = validateInput(input);
   if (err) return { error: err };
 
-  const company = await db.company.findFirst({
+  const company = input.companyId == null || await db.company.findFirst({
     where: { id: input.companyId, tenantId },
     select: { id: true },
   });
@@ -262,7 +265,7 @@ export async function createQuote(
       const created = await db.quote.create({
         data: {
           tenantId,
-          companyId: input.companyId,
+          companyId: input.companyId ?? null,
           personId: input.personId ?? null,
           leadId: input.leadId ?? null,
           dealId: input.dealId ?? null,
@@ -363,9 +366,12 @@ export async function setQuoteStatus(
 
   const existing = await db.quote.findFirst({
     where: { id, tenantId },
-    select: { status: true, sentAt: true, acceptedAt: true },
+    select: { status: true, sentAt: true, acceptedAt: true, leadId: true, template: true, work: { select: { id: true } } },
   });
   if (!existing) return { error: "Offer not found" };
+  // The yes to an offer makes the job, so it is said in one place only, and a job keeps its offer as it is.
+  if (existing.work) return { error: "A job was made from this offer. Its state does not change here any more." };
+  if (status === "accepted" && existing.leadId && existing.template) return { error: "Press “Accepted” on the opportunity: that makes the job." };
 
   // The send itself decides how "sending" ends, and what the customer has is not a draft any more.
   if (existing.status === "sending") return { error: "The offer is still being sent, wait until it finishes." };
@@ -413,9 +419,10 @@ export async function deleteQuote(id: number): Promise<{ success: true } | { err
   if (denied) return { error: denied };
   const existing = await db.quote.findFirst({
     where: { id, tenantId },
-    select: { quoteNumber: true },
+    select: { quoteNumber: true, work: { select: { id: true } } },
   });
   if (!existing) return { error: "Offer not found" };
+  if (existing.work) return { error: "A job was made from this offer, so it stays." };
 
   // Line items cascade on the FK.
   const { count } = await db.quote.deleteMany({ where: { id, tenantId, ...OPEN_QUOTE } });

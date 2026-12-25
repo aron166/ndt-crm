@@ -15,21 +15,22 @@ import { useDeferredCall, DEFER_MS } from "./v2/useDeferredCall";
 import { sendLeadCall } from "@/lib/quick-call";
 import { DEFAULT_TRANSITIONS, offerTypeOf } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
-import { getWinOffer, moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
+import { moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
 import { LeadEditModal } from "./LeadEditModal";
 import { ScheduleCallDialog } from "./ScheduleCallDialog";
 import { OfferForm } from "./OfferForm";
+import { AcceptForm } from "./AcceptForm";
 import { LeadQualificationPanel } from "./LeadQualificationPanel";
 import { leadPhones } from "@/lib/leads/lead-phone";
 import { CallOutcomeModal } from "../CallOutcomeModal";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/leads/qualification";
 import type { ScriptVariant } from "@/lib/leads/scripts";
-import { callEndsJob, callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
+import { callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
 import type { BookingKind } from "@/lib/booking/priority";
-import { acceptOnWin, bookingEvent, bookingFor, bookingKinds, END_JOB_CONFIRM, nextMoves, offerLabel, offerLabelHu, openVisits, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
-import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
-import { markLeadInvoicedAction } from "@/app/actions/documents";
+import { bookingEvent, bookingFor, bookingKinds, nextMoves, offerLabel, offerLabelHu, openVisits, type DealFacts, type Move } from "@/lib/leads/next-move";
+import { acceptOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
+import type { AcceptedVia } from "@/lib/work/work";
 import { buildTimeline } from "@/lib/leads/timeline";
 import { isAutoOutcome } from "@/lib/calls/auto-outcome";
 import { formatDate, formatRelativeTime, fullName } from "@/lib/utils";
@@ -52,7 +53,7 @@ import { BookingDrawer } from "./v2/BookingDrawer";
 import s from "./v2/lead2.module.css";
 import { TIER_LABEL, isTier } from "@/lib/leads/tier";
 import { isMachineSale } from "@/lib/leads/machine-sales";
-import { contradicts, JOB_LABEL, jobOf, KIND_LABEL, kindOf, kindTargets, PAUSED, stoodAt } from "@/lib/leads/kinds";
+import { contradicts, KIND_LABEL, kindOf, kindTargets, PAUSED, stoodAt } from "@/lib/leads/kinds";
 import { People, type Colleague } from "./v2/People";
 import type { PersonOn } from "@/lib/opportunities/people";
 
@@ -124,7 +125,7 @@ const SAME_CALL_MS = 10 * 60_000;
 
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, everyone, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller, edits, people = [], colleagues = [],
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, jobs, closeHref, caller, edits, people = [], colleagues = [],
 }: {
   /** The customer's people on this opportunity, the main contact first; and who else works there. */
   people?: PersonOn[];
@@ -159,6 +160,8 @@ export function LeadDetailClient({
   deal: DealFacts;
   /** The question on top while the reply waits for a check. */
   check?: React.ReactNode;
+  /** The jobs that came of it, one line each. What is done, invoiced and paid is said there and only there. */
+  jobs?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -184,7 +187,9 @@ export function LeadDetailClient({
   const [actionError, setActionError] = useState<string | null>(null);
   // An outcome note, not an error: booked, but the stage stays (the kind did not match the suggestion).
   const [actionNote, setActionNote] = useState<string | null>(null);
-  const [offering, setOffering] = useState(tab === "offers");
+  const [offering, setOffering] = useState<"offer" | "demo" | null>(tab === "offers" ? "offer" : null);
+  /** They said yes: the form that asks how. Set from a call it brings the note of the call. */
+  const [accepting, setAccepting] = useState<{ via?: AcceptedVia; note?: string } | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const [picking, setPicking] = useState(false);
   const moveLock = useRef(false);
@@ -205,7 +210,6 @@ export function LeadDetailClient({
   const [phone = null, otherPhone = null] = leadPhones(lead);
   const displayName = lead.company?.name ?? contactName ?? lead.subject ?? "Unnamed";
   const kind = kindOf({ status, outcome: lead.outcome, offerOut: deal.out != null, stood: stoodAt(statusHistory) });
-  const job = lead.outcome === "lost" ? null : jobOf({ status, workDone: deal.signed });
   const paused = status === PAUSED && lead.outcome === "open" && lead.recallDate ? `Paused until ${formatDate(lead.recallDate)}` : null;
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
 
@@ -265,13 +269,17 @@ export function LeadDetailClient({
     });
   }
 
-  /** Asks about the offer that is out now, not when the page loaded, and sends back what the question named. */
-  function win() {
+  /** The yes is confirmed: the job is made and the page goes on to it. A demo leaves the sale open, so there it stays here. */
+  function accept(quoteId: number, proof: { via: AcceptedVia; note: string }) {
     run(async () => {
-      const now = await getWinOffer(lead.id);
-      if ("error" in now) return now;
-      if (!confirm(wonConfirm(now.stage, now.out))) return { success: false };
-      return setLeadOutcomeAction(lead.id, "won", null, acceptOnWin(now.stage, now.out));
+      const res = await acceptOfferAction(quoteId, proof);
+      if ("error" in res) return res;
+      if (proof.via === "call") noteLogged();
+      setAccepting(null);
+      if (res.warning) toast({ body: en(res.warning), type: "error", autoHideDuration: 15000 });
+      if (deal.outs.find((o) => o.id === quoteId)?.demo) setActionNote("The demo is confirmed. Agree on a time for it.");
+      else router.push(`/work/${res.workId}`);
+      return { success: true };
     });
   }
 
@@ -282,7 +290,7 @@ export function LeadDetailClient({
       case "email": return setEmailing(true);
       case "contact": return router.push(person ? `/persons/${person.id}` : lead.company ? `/companies/${lead.company.id}` : `/leads/${lead.id}?tab=overview`);
       case "schedule": return setScheduling(true);
-      case "offer": return setOffering(true);
+      case "offer": return setOffering(m.demo ? "demo" : "offer");
       case "offer_sent": return deal.draft ? run(() => markLeadOfferSentAction(deal.draft!.id)) : undefined;
       case "offer_settle": return deal.out ? run(() => markLeadOfferSentAction(deal.out!.id)) : undefined;
       case "offer_email":
@@ -291,12 +299,11 @@ export function LeadDetailClient({
           const res = await sendLeadOfferAction(deal.draft!.id);
           return "unsure" in res && typeof res.unsure === "string" && confirm(res.unsure) ? sendLeadOfferAction(deal.draft!.id, true) : res;
         });
-      case "accept": return deal.out ? run(() => acceptLeadOfferAction(deal.out!.id)) : run(() => moveLead(lead.id, m.to!, { event: m.event, acceptQuoteId: null }));
+      case "accept": return setAccepting({});
       case "booking": return setBooking({ kind: m.bookingKind ?? "single_machine_demo", event: m.event, to: m.to });
-      case "signoff": return router.push(`/leads/${lead.id}/signoff`);
-      case "invoiced": return run(() => markLeadInvoicedAction(lead.id));
+      case "work": return router.push(`/work/${deal.demoWorkId}`);
       case "move":
-        return m.event === "lead_reopened" ? setMoveTarget(m.to!) : m.to === "won" ? win() : run(() => moveLead(lead.id, m.to!, { event: m.event, ...(m.visitId ? { visitTaskId: m.visitId } : {}) }));
+        return m.event === "lead_reopened" ? setMoveTarget(m.to!) : run(() => moveLead(lead.id, m.to!, { event: m.event, ...(m.visitId ? { visitTaskId: m.visitId } : {}) }));
     }
   }
 
@@ -371,18 +378,19 @@ export function LeadDetailClient({
   /** One tap on a call result. Whatever it was, the page is back on the next step afterwards. */
   function answer(a: CallAnswer) {
     const k = a.outcome;
-    if (callEndsJob(status, k) && !confirm(END_JOB_CONFIRM)) return;
     setActionError(null); setActionNote(null);
     if (k === "no_answer" || k === "wrong_number") { quickLog(k); return; }
     // Never booked by the tap itself: the drawer finds the time, then the call is logged against it.
     if (k === "meeting_booked") { setBooking(bookingFor(status)); return; }
+    // A yes needs its proof first; the call is logged with it.
+    if (k === "offer_accepted") { setMode(false); setAccepting({ via: "call", note: callNote.trim() }); return; }
     startCall(async () => {
       try {
-        const res = await logLeadCall(lead.id, { ...a, note: callNote.trim() || answerLabel(k), ...(k === "offer_accepted" ? { acceptQuoteId: deal.out?.id ?? null } : {}) });
+        const res = await logLeadCall(lead.id, { ...a, note: callNote.trim() || answerLabel(k) });
         if ("error" in res) { setActionError(res.error); return; }
         noteLogged();
         setMode(false);
-        if (k === "wants_offer") setOffering(true); else setActionNote(en(res.warning) ?? `Saved: ${en(answerLabel(k))}.`);
+        if (k === "wants_offer") setOffering("offer"); else setActionNote(en(res.warning) ?? `Saved: ${en(answerLabel(k))}.`);
         router.refresh();
       } catch {
         setActionError("Could not save the call. Your note is kept, try again.");
@@ -424,13 +432,11 @@ export function LeadDetailClient({
   function handleOutcome(next: LeadOutcome) {
     // Lost opens the move dialog so the user picks a Hungarian reason; cancel leaves the select as is.
     if (next === "lost") { setMoveTarget("lost"); return; }
-    if (next === "won") { win(); return; }
     if (status === "lost") { setMoveTarget("new"); return; } // opening it again asks why
     setActionError(null); setActionNote(null);
     startOutcome(async () => {
       const res = await setLeadOutcomeAction(lead.id, next);
       if ("error" in res) setActionError(res.error);
-      else if (res.warning) setActionNote(en(res.warning));
       router.refresh();
     });
   }
@@ -474,7 +480,7 @@ export function LeadDetailClient({
           personHref={person ? `/persons/${person.id}` : null}
           role={lead.contact?.role ?? null}
           isMain={people.some((x) => x.isMain)}
-          note={paused ?? (job && JOB_LABEL[job])}
+          note={paused}
           town={lead.company?.city ?? null}
           phone={phone}
           otherPhone={otherPhone}
@@ -484,7 +490,7 @@ export function LeadDetailClient({
           onStage={() => setPicking(true)}
           canClose={status !== "lost" && !closed}
           deleting={deleting}
-          more={calling || offering ? [] : moves.more}
+          more={calling || offering || accepting ? [] : moves.more}
           onRun={runNext}
           onEdit={() => setEditing(true)}
           onOwner={() => openDetails("lead-owner")}
@@ -497,13 +503,15 @@ export function LeadDetailClient({
         {calling && !closed ? (
           <CallMode
             guide={<CallGuidePanel leadId={lead.id} answers={qualification} known={questions.map((q) => q.slug)} guide={callGuide({
-              kind, job, offerType: offerTypeOf(lead), source: sourceLabel(lead.source, lead.sourceApp), caller: caller ?? null,
+              kind, offerType: offerTypeOf(lead), source: sourceLabel(lead.source, lead.sourceApp), caller: caller ?? null,
               spoke: interactions.some((i) => i.leadId === lead.id && i.type === "call" && i.outcome && i.outcome !== "no_answer" && i.outcome !== "wrong_number"),
               offer: deal.out ? offerLabelHu(deal.out) : null,
             })} />}
-            stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
+            stage={status} accepts={deal.out && offerLabel(deal.out)} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
+        ) : accepting && !closed && deal.outs.length > 0 ? (
+          <AcceptForm offers={deal.outs} via={accepting.via} note={accepting.note} pending={movePending} onSave={accept} onCancel={() => { setActionError(null); setAccepting(null); }} />
         ) : offering && !closed ? (
-          <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} needsCompany={lead.companyId == null} onCancel={() => setOffering(false)} onDone={() => { setOffering(false); router.refresh(); }} />
+          <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} demo={offering === "demo"} needsCompany={lead.companyId == null && !person} onCancel={() => setOffering(null)} onDone={() => { setOffering(null); router.refresh(); }} />
         ) : (
           <>
             {!closed && status !== "lost" && <NextStepStrip status={status} nextAction={lead.nextAction} nextDue={lead.nextDue} attempts={lead.attempts} />}
@@ -512,6 +520,12 @@ export function LeadDetailClient({
             )}
             <Moves moves={moves} phone={phone} pending={movePending} onRun={runNext} />
           </>
+        )}
+        {jobs && (
+          <div className={s.jobs}>
+            <h2 className={s.h3}>{closed ? "They accepted. The job is here" : "Jobs from this opportunity"}</h2>
+            {jobs}
+          </div>
         )}
       </section>
 

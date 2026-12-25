@@ -12,10 +12,13 @@ import { withdrawProposals } from "./proposals";
 import { findHeldReplies } from "./reply-check";
 import { LIFECYCLE_TASK_TAG, changeLeadStatus, writeLeadTransition } from "./service";
 import {
-  CLOSED_STAGES, REPLY_CONFIRMED_EVENT, REPLY_DISMISSED_EVENT, buildDigest, findTransition, planTransition, slaDeadline,
+  CLOSED_STAGES, NOTHING_DUE, REPLY_CONFIRMED_EVENT, REPLY_DISMISSED_EVENT, buildDigest, findTransition, planTransition, slaDeadline,
   type Digest, type DigestLead,
 } from "./lifecycle";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
+import { budapestDay } from "@/lib/day";
+import { OPEN_WORK, works, type WorkRow } from "@/lib/work/read";
+import { WORK_KIND_HU } from "@/lib/work/work";
 
 // W2 lifecycle automations, DB side. They create TASKS and move stages along
 // the transition table; nothing here sends an email, SMS or message to a lead.
@@ -304,9 +307,9 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
 
 /**
  * The 08:00 digest (spec 4, last line): due today, overdue, past max age, no
- * next action. Returned as data + text; the Telegram send is a separate lane.
+ * next action, and the jobs that wait for a step. Returned as data + text; the Telegram send is a separate lane.
  */
-export async function getDailyDigest(tenantId: number, now: Date = new Date()): Promise<Digest> {
+export async function getDailyDigest(tenantId: number, now: Date = new Date()): Promise<Digest & { jobs: WorkRow[] }> {
   const held = await findDoNotCall(tenantId);
   const rows = await db.lead.findMany({
     where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, status: { notIn: [...CLOSED_STAGES] } },
@@ -314,9 +317,13 @@ export async function getDailyDigest(tenantId: number, now: Date = new Date()): 
     orderBy: { nextDue: { sort: "asc", nulls: "first" } },
     take: 500,
   });
+  const jobs = (await works(tenantId, OPEN_WORK, now)).filter((w) => w.due && budapestDay(w.due) <= budapestDay(now));
   const leads: DigestLead[] = rows.map(withMain).map((r) => ({
     id: r.id, name: who(r), status: r.status, ownerName: r.assignedTo?.name ?? null, attempts: r.attempts,
     nextAction: r.nextAction, nextDue: r.nextDue, statusEnteredAt: r.statusEnteredAt, recallDate: r.recallDate,
   }));
-  return buildDigest(leads, now);
+  const digest = buildDigest(leads, now);
+  if (jobs.length === 0) return { ...digest, jobs };
+  const lines = [`Munkák, ma vagy lejárt (${jobs.length})`, ...jobs.map((w) => `- ${w.customer}: ${WORK_KIND_HU[w.kind]}, ${w.title}${w.owner ? ` (${w.owner})` : ""}`)]; // PROPOSAL copy
+  return { ...digest, jobs, text: leads.length === 0 || digest.text === NOTHING_DUE ? lines.join("\n") : [digest.text, ...lines].join("\n") };
 }

@@ -19,6 +19,8 @@ import { colleagues, peopleOn } from "@/lib/opportunities/people";
 import { getActor } from "@/lib/actor";
 import { CALL_LOGGED, pendingProposal } from "@/lib/leads/proposals";
 import { ProposalAnswer } from "./v2/ProposalAnswer";
+import { works } from "@/lib/work/read";
+import { JobList } from "@/components/work/Jobs";
 import { currentTenantId } from "@/lib/access/current";
 import { everInTenant, worksInTenant } from "@/lib/access/membership";
 
@@ -42,7 +44,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, everyone, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits, people, others] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, everyone, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits, people, others, jobs] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -115,6 +117,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     }),
     peopleOn(tenantId, leadId),
     colleagues(tenantId, lead.companyId, leadId),
+    works(tenantId, { leadId }),
   ]);
   const check = checks.find((c) => c.id === leadId);
   const held = check != null && check.proposalId == null;
@@ -183,6 +186,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         datedTasks={serializeDates(datedTasks)}
         offers={serializeDates(papers)}
         deal={deal}
+        jobs={jobs.length > 0 && <JobList rows={jobs} now={new Date()} hideCustomer />}
         documents={serializeDates(documents)}
         // The booking API refuses a lead that is not open (409), so a closed lead gets the note, not the search.
         people={people}

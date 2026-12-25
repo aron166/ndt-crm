@@ -25,10 +25,10 @@ export const CALL_LOGGED = "calls";
 
 /**
  * "Nem érdekli" logged on a company closes its call tasks, so its open lead must ask to be closed, or it stays open with an
- * old date and nobody calls. A running order is not asked about: they may only want no more calls.
+ * old date and nobody calls.
  */
-export async function proposeLostAfterCall(client: Client, tenantId: number, lead: { id: number; status: string | null } | null, outcome: string, interactionId: number, note?: string | null): Promise<void> {
-  if (outcome !== "not_interested" || !lead || lead.status === "ordered") return;
+export async function proposeLostAfterCall(client: Client, tenantId: number, lead: { id: number } | null, outcome: string, interactionId: number, note?: string | null): Promise<void> {
+  if (outcome !== "not_interested" || !lead) return;
   await proposeLost({ tenantId, leadId: lead.id, reason: "no_need", by: CALL_LOGGED, signalId: `call~${interactionId}`, note }, client);
 }
 

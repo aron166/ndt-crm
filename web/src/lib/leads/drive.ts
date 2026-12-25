@@ -15,7 +15,7 @@ import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 export interface DriveLead {
   id: number;
-  /** A losing result on an ordered job asks first. */
+  /** Which results of a call fit it. */
   stage: string | null;
   companyName: string;
   personName: string | null;

@@ -13,6 +13,8 @@ import { isConnected } from "@/lib/integrations/google_maps";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
 import { Opportunities } from "@/components/opportunities/Opportunities";
+import { Jobs } from "@/components/work/Jobs";
+import { works } from "@/lib/work/read";
 import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
 import { opportunitiesOf } from "@/lib/opportunities/list";
 import { fullName } from "@/lib/utils";
@@ -30,7 +32,7 @@ export default async function CompanyDetailPage({
   const companyId = parseInt(id, 10);
   if (isNaN(companyId)) notFound();
 
-  const [company, contacts, interactions, tasks, invoices, appEvents, initialTags, auditEntries, attributes, opportunities] = await Promise.all([
+  const [company, contacts, interactions, tasks, invoices, appEvents, initialTags, auditEntries, attributes, opportunities, jobs] = await Promise.all([
     db.company.findFirst({ where: { id: companyId, tenantId } }),
     db.contact.findMany({
       where: { companyId, tenantId },
@@ -67,6 +69,7 @@ export default async function CompanyDetailPage({
     getEntityHistory("company", companyId),
     getCompanyAttributes(companyId),
     opportunitiesOf(tenantId, { companyId }),
+    works(tenantId, { companyId }),
   ]);
 
   if (!company) notFound();
@@ -129,11 +132,12 @@ export default async function CompanyDetailPage({
         initialTags={initialTags}
         auditEntries={serializeDates(auditEntries)}
         attributes={serializeDates(attributes)}
-        opportunities={(
+        opportunities={<>
+          <Jobs rows={jobs} />
           <Opportunities rows={opportunities} of="company" action={!company.deletedAt && (
             <NewOpportunity company={{ id: company.id, name: company.name }} people={contacts.filter((c) => !c.endedAt && !c.person.deletedAt).map((c) => ({ id: c.personId, name: fullName(c.person.firstName, c.person.lastName) }))} />
           )} />
-        )}
+        </>}
       />
     </div>
   );

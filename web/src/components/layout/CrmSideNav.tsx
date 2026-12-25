@@ -10,7 +10,7 @@ import { useTheme } from "./AstryxProviders";
 import { createClient } from "@/lib/supabase/client";
 
 export function CrmSideNav({
-  email, business, late, marketingReview, onSearch, onNewTask, onNewDeal,
+  email, business, late, marketingReview, onSearch, onNewTask, onNewSale,
 }: {
   email: string;
   /** The business you are in. */
@@ -19,7 +19,7 @@ export function CrmSideNav({
   marketingReview: number;
   onSearch: () => void;
   onNewTask: () => void;
-  onNewDeal: () => void;
+  onNewSale: () => void;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -56,7 +56,7 @@ export function CrmSideNav({
           {/* Plain buttons: a menu here would ship its library to every page and sit dead behind the phone drawer. */}
           <div className="crm-new-row">
             <button type="button" className="crm-new" onClick={onNewTask}><Plus size={16} aria-hidden /> Task</button>
-            <button type="button" className="crm-new" onClick={onNewDeal}><Plus size={16} aria-hidden /> Job</button>
+            <button type="button" className="crm-new" onClick={onNewSale}><Plus size={16} aria-hidden /> Opportunity</button>
           </div>
         </div>
       }

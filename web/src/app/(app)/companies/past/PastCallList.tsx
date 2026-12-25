@@ -41,7 +41,7 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
         toast({ body: `${item.row.name} is off the list. It was not added to the suppression list because there is no email address.`, autoHideDuration: 10000 });
       }
       if (r.keptLeadId != null) {
-        toast({ body: `${item.row.name}: has a running order, so that lead stays open.`, autoHideDuration: 10000 });
+        toast({ body: `${item.row.name}: has a running job, so that stays open.`, autoHideDuration: 10000 });
       }
       router.refresh();
       undo(item.row.id); // the refreshed row carries the stored result

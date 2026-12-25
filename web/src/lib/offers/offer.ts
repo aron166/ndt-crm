@@ -168,7 +168,9 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
     "Az árak nettó árak, az ÁFA külön kerül felszámításra.",
     "A munkát a megrendelés után telefonon egyeztetett időpontban végezzük; a számlát a munka után állítjuk ki.",
   ];
-  const typed = input.netHuf != null && input.netHuf > 0 ? Math.round(input.netHuf) : null;
+  // Only a demo can be free.
+  const typed = input.netHuf != null && (input.netHuf > 0 || (input.netHuf === 0 && input.template === "demo")) ? Math.round(input.netHuf) : null;
+  const free = typed === 0;
   let title: string, lines: OfferLine[], intro: string[], terms: string[];
   switch (input.template) {
     case "demo":
@@ -177,9 +179,9 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
       intro = [
         `Bevezető vizsgálatunkkal ${cfg.demo.hours} óra alatt legfeljebb ${cfg.demo.areaM2} m² felületet vizsgálunk meg a helyszínen.`,
         // Áron 2026-11-09: one price, invoiced after the work (no prepay ladder).
-        `Bevezető ár ${cfg.demo.introPeriodText}: ${(typed ?? cfg.demo.netHuf) != null ? `${HUF.format((typed ?? cfg.demo.netHuf)!)} Ft` : PLACEHOLDER} + ÁFA. Számlázás a munka elvégzése után.`,
+        free ? "A bevezető vizsgálat díjmentes." /* PROPOSAL copy */ : `Bevezető ár ${cfg.demo.introPeriodText}: ${(typed ?? cfg.demo.netHuf) != null ? `${HUF.format((typed ?? cfg.demo.netHuf)!)} Ft` : PLACEHOLDER} + ÁFA. Számlázás a munka elvégzése után.`,
       ];
-      terms = [common[0], ...(cfg.demo.creditRuleText ? [cfg.demo.creditRuleText] : [])];
+      terms = free ? [] : [common[0], ...(cfg.demo.creditRuleText ? [cfg.demo.creditRuleText] : [])];
       break;
     case "big_service": {
       const area = input.areaM2 ?? null;

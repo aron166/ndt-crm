@@ -10,7 +10,7 @@
 
 export const MAIN_STAGES = [
   "new", "contacting", "discovery_booked", "qualified", "offer_sent",
-  "demo_booked", "demo_done", "ordered", "won",
+  "demo_booked", "demo_done", "won",
 ] as const;
 export const SIDE_STAGES = ["recall", "lost"] as const;
 export type LeadStage = (typeof MAIN_STAGES)[number] | (typeof SIDE_STAGES)[number];
@@ -146,8 +146,8 @@ export interface LeadTransition {
   action: string | null;
 }
 
-const OPEN_STAGES_FOR_CLOSE = ["new", "contacting", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "ordered", "recall"];
-const OPEN_FOR_INBOUND = ["new", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "ordered", "recall"];
+const OPEN_STAGES_FOR_CLOSE = ["new", "contacting", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "recall"];
+const OPEN_FOR_INBOUND = ["new", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "recall"];
 // The first call from `new` has the same outcomes as a call while contacting.
 const CALL_ROWS = (from: string): LeadTransition[] => [
   { from, event: "call_no_answer", to: "contacting", action: "next call per cadence" },
@@ -174,20 +174,14 @@ export const DEFAULT_TRANSITIONS: LeadTransition[] = [
   { from: "qualified", event: "offer_sent", to: "offer_sent", action: "follow-up call tasks day 2, 5, 10" },
   { from: "offer_sent", event: "demo_booked", to: "demo_booked", action: "calendar event, payment terms" },
   { from: "offer_sent", event: "call_meeting_booked", to: "demo_booked", action: "calendar event, payment terms" },
-  { from: "offer_sent", event: "offer_accepted", to: "ordered", action: "deposit/invoice, payment check task" },
   { from: "offer_sent", event: "offer_silent", to: "offer_sent", action: "follow-up call" },
   { from: "offer_sent", event: "offer_expired", to: "recall", action: "closing email task, recall no_decision" },
   { from: "offer_sent", event: "offer_declined", to: "lost", action: "lost_reason" },
   { from: "demo_booked", event: "demo_delivered", to: "demo_done", action: "report + decision call task, demo credit clock" },
   { from: "demo_booked", event: "demo_cancelled", to: "recall", action: "ask reason" },
   { from: "demo_booked", event: "demo_declined", to: "lost", action: "lost_reason" },
-  { from: "demo_done", event: "order_placed", to: "ordered", action: "credit applied if within 14 days (min. 100 m2, rental or purchase), payment check task" },
   { from: "demo_done", event: "demo_followed_up", to: "demo_done", action: "follow-up day 3, 7, 14" },
   { from: "demo_done", event: "demo_expired", to: "recall", action: "closing email task, recall no_decision" },
-  { from: "ordered", event: "order_won", to: "won", action: "handover task" },
-  // Work done and signed on site (teljesítésigazolás), not paid yet: still ordered, invoice task.
-  { from: "ordered", event: "work_completed", to: "ordered", action: "teljesítésigazolás signed on site, invoice task (manual)" },
-  { from: "ordered", event: "payment_reminded", to: "ordered", action: "payment reminder call; day 15 escalate to Áron" },
   { from: "recall", event: "recall_date_reached", to: "contacting", action: "review note, one personal touch" },
   { from: "recall", event: "recall_unreachable_twice", to: "lost", action: "none" },
   ...OPEN_FOR_INBOUND.map((from) => ({ from, event: "inbound_received", to: "contacting", action: "call task, nurture paused" })),
@@ -198,6 +192,17 @@ export const DEFAULT_TRANSITIONS: LeadTransition[] = [
   ...OPEN_STAGES_FOR_CLOSE.map((from) => ({ from, event: "lead_lost", to: "lost", action: "lost_reason (manual close)" })),
   { from: "lost", event: "lead_reopened", to: "new", action: "call task" },
 ];
+
+/**
+ * The yes. It is in no table, so nobody drags or sets a sale to "Accepted": lib/work/accept.ts makes the job and this move
+ * together. A demo they accept leaves the sale open: it waits for the demo.
+ */
+export const ACCEPTED_EVENT = "accepted";
+export const DEMO_ACCEPTED_EVENT = "demo_accepted";
+export const acceptMove = (from: string, demo: boolean): LeadTransition =>
+  demo ? { from, event: DEMO_ACCEPTED_EVENT, to: "demo_booked", action: null } : { from, event: ACCEPTED_EVENT, to: "won", action: null };
+/** Rows a tenant's table still has from before jobs had their own record. */
+export const isRetired = (t: Pick<LeadTransition, "from" | "to">) => t.from === "ordered" || t.to === "ordered" || t.to === "won";
 
 export function findTransition(table: readonly LeadTransition[], from: string, event: string): LeadTransition | null {
   return table.find((t) => t.from === from && t.event === event) ?? null;
@@ -375,15 +380,6 @@ export function entryTasks(to: string, event: string, now: Date, ctx: { recallDa
         { title: "Demó utánkövetés (14. nap)", type: "call", dueDate: new Date(now.getTime() + 14 * DAY) },
         { title: "Demó jóváírás ma lejár (14. nap): min. 100 m² szolgáltatás, bérlés vagy vásárlás esetén jár", type: "internal", dueDate: new Date(now.getTime() + DEMO_CREDIT_DAYS * DAY) },
       ];
-    case "ordered":
-      return [
-        // raw60 D15: round one replaces self-booking with a second call (welcome + date).
-        { title: "Időpont-egyeztető hívás: üdvözlés és a helyszíni időpont rögzítése", type: "call", dueDate: addWorkdays(now, 1) },
-        { title: "Előleg / számla kiküldve, fizetés ellenőrzése", type: "internal", dueDate: new Date(now.getTime() + 8 * DAY) },
-        { title: "Fizetés nem érkezett: eszkaláció", type: "internal", dueDate: new Date(now.getTime() + 15 * DAY), escalate: true },
-      ];
-    case "won":
-      return [{ title: "Átadás: munka dátuma / bérlés rögzítése / gép kiszállítása", type: "internal", dueDate: addWorkdays(now, 1) }];
     case "recall": {
       // Spec 4: these moves into recall come with a closing email ("reply to reopen"), as a task.
       const closing: PlannedTask[] = ["meeting_no_show_twice", "offer_expired", "demo_expired"].includes(event)
@@ -422,7 +418,6 @@ export function maxAgeDeadline(lead: Pick<DigestLead, "status" | "statusEnteredA
     case "offer_sent": return t ? new Date(t.getTime() + 10 * DAY) : null;
     case "demo_booked": return lead.nextDue;
     case "demo_done": return t ? new Date(t.getTime() + 14 * DAY) : null;
-    case "ordered": return t ? new Date(t.getTime() + 8 * DAY) : null;
     case "recall": return lead.recallDate;
     default: return null;
   }
@@ -442,6 +437,7 @@ function endOfBudapestDay(now: Date): Date {
   return new Date(atBudapest(p.y, p.m, p.d, 0, 0).getTime() + DAY);
 }
 
+export const NOTHING_DUE = "Nincs teendő.";
 /** Pure: the 08:00 sweep content (spec 4, last line). Closed leads are ignored. */
 export function buildDigest(leads: DigestLead[], now: Date): Digest {
   const open = leads.filter((l) => isOpenStage(l.status));
@@ -462,7 +458,7 @@ export function buildDigest(leads: DigestLead[], now: Date): Digest {
     ...section("Lejárt", overdue),
     ...section("Túl régóta egy fázisban", pastMaxAge),
     ...section("Nincs következő lépés", noNextAction),
-  ].join("\n") || "Nincs teendő.";
+  ].join("\n") || NOTHING_DUE;
   return { dueToday, overdue, pastMaxAge, noNextAction, text };
 }
 
@@ -556,7 +552,7 @@ export function planTransition(
     // Reopen: the old closing reason no longer applies (it stays in history / audit).
     Object.assign(data, { outcome: "open", closedAt: null, lostReason: null, lostNote: null });
   } else if (t.to === "won" && !self) {
-    // The caller converts the lead to a Deal first (service.changeLeadStatus); outcome follows the stage.
+    // Only an accepted offer gets here (lib/work/accept.ts), and the job is written with it.
     Object.assign(data, { outcome: "won", closedAt: now });
   }
 
@@ -610,7 +606,6 @@ export const CALL_OUTCOME_EVENT: Record<string, string> = {
   callback_requested: "call_not_now",
   meeting_booked: "call_meeting_booked",
   wants_offer: "call_qualified",
-  offer_accepted: "offer_accepted",
 };
 export const CALL_OUTCOME_LOST_REASON: Record<string, LostReason> = {
   wrong_number: "invalid_contact",

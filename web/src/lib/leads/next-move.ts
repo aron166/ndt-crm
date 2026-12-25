@@ -7,11 +7,11 @@ import { budapestDay } from "@/lib/day";
 
 export type MoveKind =
   | "call" | "email" | "contact" | "schedule" | "offer" | "offer_sent" | "offer_settle" | "offer_email" | "accept"
-  | "booking" | "signoff" | "invoiced" | "move";
+  | "booking" | "work" | "move";
 
 /** One offer, the way a button names it. */
-export interface OfferRef { id: number; number: string; net: number; accepted?: boolean }
-export const offerLabel = (o: OfferRef) => `${o.number}, net ${new Intl.NumberFormat("en-GB").format(o.net)} Ft`;
+export interface OfferRef { id: number; number: string; net: number; /** For a demo: a yes to it does not end the sale. */ demo?: boolean }
+export const offerLabel = (o: OfferRef) => `${o.demo ? "demo, " : ""}${o.number}, ${o.net === 0 ? "free" : `net ${new Intl.NumberFormat("en-GB").format(o.net)} Ft`}`;
 /** For the Hungarian call script and stored or sent texts. */
 export const offerLabelHu = (o: OfferRef) => `${o.number}, nettó ${new Intl.NumberFormat("hu-HU").format(o.net)} Ft`;
 
@@ -26,6 +26,8 @@ export interface Move {
   /** Target stage of the event, from the transition table. */
   to?: string;
   bookingKind?: BookingKind;
+  /** "offer": the form opens on a demo. */
+  demo?: boolean;
   /** The visit this step closes as held; the hint names it. */
   visitId?: number;
 }
@@ -38,38 +40,31 @@ export const visitLabel = (v: Visit) => VISIT_FMT.format(v.at);
 /** For the sheet the customer signs. */
 export const visitLabelHu = (v: Visit) => new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(v.at);
 
-/** What the current job's papers and visits say (lib/leads/deal.ts reads them). */
+/** What the offers and visits of the sale say (lib/leads/deal.ts reads them). What was accepted is a job, with its own page. */
 export interface DealFacts {
-  /** Offers made for this job, in any state. */
-  offers: number;
-  /** The offer in the customer's hand: accepted, else the one that went out last. */
+  /** The offer in the customer's hand: the one that went out last and was not accepted yet. */
   out: OfferRef | null;
+  /** All of those, the last one first: they may have a demo and a main offer in hand. */
+  outs: OfferRef[];
   /** Made after that one and not handed over yet. */
   draft: OfferRef | null;
-  /** The job has an open visit, ahead or already past. */
-  visitBooked: boolean;
-  /** The open site visits of this job and the open demos, latest first. */
+  /** The open site visits and demos booked on the sale itself, latest first. */
   visits: Visit[];
   demos: Visit[];
-  signed: boolean;
-  invoiced: boolean;
-  /** A rental or a machine sale has no site visit and no completion sheet. */
-  onSite: boolean;
+  /** A demo they accepted that is not over: its booking and its end are on its own page. */
+  demoWorkId: number | null;
 }
 export type MoveFacts = DealFacts & { hasPhone: boolean; hasEmail: boolean };
 
 /** One main button, at most two quiet ones; the rest of what can be done waits in the "..." menu. */
 export interface NextMoves { main: Move | null; quiet: Move[]; more: Move[] }
 
-export const PAYMENT_STEP = "Fizetés ellenőrzése";
-export const INVOICE_TASK = "Számla kiállítása";
-/** lead_status_history event: the invoice of the current job went out. */
+/** lead_status_history event from before jobs had their own record: the invoice went out. */
 export const INVOICE_SENT_EVENT = "invoice_sent";
 
 const CALL: Move = { key: "call", label: "Call", kind: "call" };
 const SCHEDULE: Move = { key: "schedule", label: "Schedule a call", kind: "schedule" };
 const EMAIL: Move = { key: "email", label: "Write an email", kind: "email" };
-const SIGN: Move = { key: "signoff", label: "Job done, get signature", kind: "signoff" };
 
 const BEFORE_OFFER = ["new", "contacting", "discovery_booked", "qualified"];
 const CAN_SEND = [...BEFORE_OFFER, "offer_sent", "demo_booked", "demo_done"];
@@ -94,13 +89,12 @@ export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now())
   };
 
   const offer: Move = { key: "offer", label: f.out || f.draft ? "New offer" : "Create an offer", kind: "offer" };
-  const yes = stage === "demo_done" ? "order_placed" : "offer_accepted";
-  // Said yes to a named offer. One made before offers were kept here has no name; one that never went out cannot be accepted.
-  const accept: Move[] = (stage === "offer_sent" || stage === "demo_done") && (f.out || f.offers === 0)
-    ? [{ key: "accept", label: "Accepted", kind: "accept", event: yes, to: findTransition(DEFAULT_TRANSITIONS, stage, yes)?.to, ...(f.out ? { hint: offerLabel(f.out) } : {}) }] : [];
+  // Said yes to a named offer that went out. That makes the job.
+  const accept: Move[] = f.out ? [{ key: "accept", label: "Accepted", kind: "accept", hint: f.outs.length > 1 ? `${f.outs.length} offers are out` : offerLabel(f.out) }] : [];
   const held = heldVisit(f.demos, now);
   const demoDone = move("demo-done", "Demo held", "demo_delivered").map((m) => (held ? { ...m, visitId: held.id, hint: visitLabel(held) } : m));
-  const demo = book("Book a demo", "single_machine_demo", stage === "offer_sent" ? "demo_booked" : undefined);
+  // A demo is an offer too, with a price or free: the yes to it makes a demo job, and there it gets its time.
+  const demo: Move = { key: "offer-demo", label: "Offer a demo", kind: "offer", demo: true };
 
   // An offer that is made but not out yet is the next thing to do, whatever the stage says.
   if (f.draft && CAN_SEND.includes(stage)) {
@@ -109,7 +103,7 @@ export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now())
   }
   // The offer is out but the stage did not follow (marked on the Ajánlatok page, or the move failed after the mail).
   if (f.out && BEFORE_OFFER.includes(stage)) {
-    return pick({ key: "offer-settle", label: "The offer already went out", kind: "offer_settle", hint: offerLabel(f.out) }, reach, offer);
+    return pick({ key: "offer-settle", label: "The offer already went out", kind: "offer_settle", hint: offerLabel(f.out) }, reach, offer, ...accept);
   }
 
   switch (stage) {
@@ -117,7 +111,7 @@ export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now())
     case "contacting":
       return pick(reach, offer, SCHEDULE);
     case "recall":
-      return pick(reach, SCHEDULE);
+      return pick(reach, SCHEDULE, ...accept);
     case "discovery_booked":
       return pick(reach, ...move("meeting-fit", "Held, wants an offer", "meeting_done_fit"), ...move("meeting-no-show", "Did not show up", "meeting_no_show"), book("New time", "job"));
     case "qualified":
@@ -125,19 +119,13 @@ export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now())
     case "offer_sent":
       return pick(reach, ...accept, offer, demo);
     case "demo_booked":
-      return pick(demoDone[0], reach, book("New time", "single_machine_demo"), offer);
+      if (f.demoWorkId) return pick({ key: "work", label: "Open the demo", kind: "work" }, reach, offer, ...accept);
+      return pick(demoDone[0], reach, book("New time", "single_machine_demo"), offer, ...accept);
     case "demo_done":
       return pick(reach, ...accept, offer);
-    case "ordered": {
-      const paid = move("won", "Paid, close it", "order_won");
-      if (f.invoiced) return pick(paid[0], reach);
-      if (f.signed || !f.onSite) return pick({ key: "invoiced", label: "Invoice sent", kind: "invoiced" }, reach, ...paid);
-      return f.visitBooked
-        ? pick(SIGN, reach, book("New time", "job"))
-        : pick(book("Book a time", "job"), reach, SIGN);
-    }
     case "lost":
       return { main: move("reopen", "Reopen", "lead_reopened")[0], quiet: f.hasPhone ? [CALL] : [], more: [] };
+    case "ordered":
     case "won":
       return { main: null, quiet: [], more: [] };
     // A stage the tenant added: no rules of its own, but the lead is still open.
@@ -146,22 +134,6 @@ export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now())
   }
 }
 
-/** Stages where "Won" means they said yes to the offer that is out. From any other it may be one they refused. */
-export const winAccepts = (stage: string | null) => stage === "offer_sent" || stage === "demo_done" || stage === "ordered";
-
-/** The offer that "Won" is about: the question names it and the answer carries it back; null = there was none. */
-export const acceptOnWin = (stage: string | null, out: OfferRef | null) => (out && (winAccepts(stage) || out.accepted) ? out.id : null);
-
-/** What closing a lead as won asks first, on the lead page and on the board. */
-export function wonConfirm(stage: string | null, out: OfferRef | null): string {
-  const offer = !out ? "" : acceptOnWin(stage, out) ? ` Accepted offer: ${offerLabel(out)}.` : ` The sent offer (${offerLabel(out)}) will not be marked accepted.`;
-  return `${stage === "ordered" ? "They paid. Close the lead as won?" : "Close the lead as won?"}${offer} This cannot be undone.`;
-}
-
-/** Leaving an order other than by payment ends the job: its papers stay with it, the next offer starts a new one. */
-export const endsJob = (from: string | null, to: string) => from === "ordered" && to !== "ordered" && to !== "won";
-export const END_JOB_CONFIRM = "This ends the ordered job: its offer, order form and invoice stay as a closed job, and the next offer starts a new one. Continue?";
-
 /**
  * What a new booking of this kind does to the open visits. It takes the place of `old`: where the stage waits for a visit,
  * whenever that was; elsewhere only one still ahead, since one whose time passed may have taken place. `keep` = the others
@@ -169,7 +141,7 @@ export const END_JOB_CONFIRM = "This ends the ordered job: its offer, order form
  */
 export function openVisits(stage: string, kind: BookingKind, f: Pick<DealFacts, "visits" | "demos">, now: number): { old: Visit | null; keep: number[] } {
   const all = kind === "job" ? f.visits : f.demos;
-  const waits = stage === "ordered" ? kind === "job" : stage === "demo_booked" || stage === "discovery_booked";
+  const waits = stage === "demo_booked" || stage === "discovery_booked";
   const old = all[0] && (waits || all[0].at > now) ? all[0] : null;
   return { old, keep: all.filter((v) => v !== old && v.at > now).map((v) => v.id) };
 }

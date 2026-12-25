@@ -8,7 +8,7 @@
 .marks[data-kind="working"] { --c: var(--ui-stage-working); }
 .marks[data-kind="offer"] { --c: var(--ui-stage-offer); }
 .marks[data-kind="qualified"] { --c: var(--ui-stage-qualified); }
-.marks[data-kind="accepted"] { --c: var(--ui-stage-accepted); }
+.marks:is([data-kind="accepted"], [data-kind="work"]) { --c: var(--ui-stage-accepted); }
 .trackLabel { font-size: 15px; font-weight: 600; }
 
 /* Large line: a white sheet with one station per stage. */

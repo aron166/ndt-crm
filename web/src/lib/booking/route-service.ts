@@ -17,6 +17,8 @@ import { stampActor } from "@/lib/leads/actor-stamp";
 import { findTransition } from "@/lib/leads/lifecycle";
 import { getLeadTransitions } from "@/lib/leads/queries";
 import { changeLeadStatus, visitBooked } from "@/lib/leads/service";
+import { lockWork } from "@/lib/work/service";
+import { isFinished } from "@/lib/work/work";
 import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import type { BundleHint, Flag, Machine, PlacementResult, RankedSlot, RouteStop } from "./route-types";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
@@ -355,7 +357,9 @@ export async function checkTimeFor(
 // ── Create a booking ───────────────────────────────────────────────────────
 
 export const createBookingSchema = z.object({
-  leadId: z.number().int().positive(),
+  /** Whose visit it is: the sale, or a job (then the sale comes from the job). */
+  leadId: z.number().int().positive().optional(),
+  workId: z.number().int().positive().optional(),
   settlementId: z.number().int().positive(),
   siteAddress: z.string().trim().max(500).optional(),
   siteSource: z.enum(SITE_SOURCES),
@@ -372,7 +376,7 @@ export const createBookingSchema = z.object({
   keepTaskIds: z.array(z.number().int().positive()).max(50).optional(),
   /** The stage step this booking is: written with it, or neither is. */
   event: z.enum(["demo_booked", "call_meeting_booked"]).optional(),
-});
+}).refine((d) => (d.leadId == null) !== (d.workId == null) && !(d.workId != null && d.event), "Érvénytelen adat");
 
 export interface BookingCtx {
   tenantId: number;
@@ -398,14 +402,19 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   const input = parsed.data;
   if (input.startsAt.getTime() < Date.now()) return { error: "Múltbeli időpontra nem lehet foglalni", status: 400 };
 
+  const { workId } = input;
+  const work = workId == null ? null : await db.work.findFirst({ where: { id: workId, tenantId: ctx.tenantId }, select: { leadId: true, kind: true, assignedToId: true } });
+  if (workId != null && !work) return { error: "Job not found", status: 404 };
+  if (work && (work.kind === "demo") !== (input.kind !== "job" && input.kind !== "private")) return { error: "This kind of visit does not go with this job", status: 409 };
   const lead = withMain(await db.lead.findFirst({
-    where: { id: input.leadId, tenantId: ctx.tenantId },
-    select: { id: true, status: true, outcome: true, companyId: true, assignedToId: true, people: MAIN_PERSON, contact: { select: { personId: true } }, company: { select: { name: true } } },
+    where: { id: work?.leadId ?? input.leadId, tenantId: ctx.tenantId },
+    select: { id: true, status: true, outcome: true, companyId: true, assignedToId: true, people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } }, company: { select: { name: true } } },
   }));
   if (!lead) return { error: "Lead nem található", status: 404 };
-  if (lead.outcome !== "open") return { error: "A lead lezárt: foglaláshoz előbb nyisd újra", status: 409 };
+  // The sale of a job is closed already; the job itself is checked under the lock below.
+  if (!work && lead.outcome !== "open") return { error: "A lead lezárt: foglaláshoz előbb nyisd újra", status: 409 };
 
-  let assignedToId = lead.assignedToId ?? ctx.userId;
+  let assignedToId = work?.assignedToId ?? lead.assignedToId ?? ctx.userId;
   if (input.demoWith) {
     const host = await resolveDemoHost(ctx.tenantId, input.demoWith);
     if (host == null) return { error: "Nincs beállítva, ki tartja a demót", status: 409 };
@@ -413,23 +422,30 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   }
 
   const cfg = await loadBookingConfig(ctx.tenantId);
-  const who = lead.company?.name ?? `Lead #${lead.id}`;
-  const title = `${input.kind === "job" ? "Munka" : "Demó"}: ${who}`; // PROPOSAL copy
+  const p = lead.contact?.person;
+  const who = lead.company?.name ?? (p ? `${p.lastName} ${p.firstName}`.trim() : `Lead #${lead.id}`);
+  const title = `${work ? work.kind !== "demo" ? "Munka" : "Demó" : input.kind === "job" ? "Munka" : "Demó"}: ${who}`; // PROPOSAL copy
   // Check and write under one per-tenant lock: two clicks (or Áron and Péter at
   // once) must not both see a free machine. The check reads on the transaction's
   // connection; a second booking waits on the lock until the first commits.
   const write = async (tx: Tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('w8b_booking'), ${ctx.tenantId})`;
     await stampActor(tx, { userId: ctx.userId });
+    if (workId != null) {
+      const w = await lockWork(tx, ctx.tenantId, workId, new Date());
+      if (isFinished(w.facts) || w.facts.doneAt) return { error: "This job is over, refresh the page", status: 409 };
+    }
+    // A job and its sale do not share visits.
+    const of = { tenantId: ctx.tenantId, leadId: lead.id, workId: workId ?? null };
     const old = input.replaceTaskId == null ? null : await tx.task.findFirst({
-      where: { id: input.replaceTaskId, tenantId: ctx.tenantId, leadId: lead.id, type: "meeting", status: { in: ["created", "in_progress"] } }, select: { id: true },
+      where: { id: input.replaceTaskId, ...of, type: "meeting", status: { in: ["created", "in_progress"] } }, select: { id: true },
     });
     if (input.replaceTaskId != null && !old) return { error: "Az időpont időközben változott, frissítsd az oldalt", status: 409 }; // PROPOSAL copy
     // Under the lock, so of two bookings at once the second one sees the first. One whose time passed blocks nothing.
     const ahead = (await tx.task.findMany({
-      where: { tenantId: ctx.tenantId, leadId: lead.id, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { gt: new Date() } },
+      where: { ...of, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { gt: new Date() } },
       select: { id: true, startsAt: true, bookingKind: true },
-    })).filter((t) => (t.bookingKind === "job") === (input.kind === "job") && t.id !== old?.id);
+    })).filter((t) => (work != null || (t.bookingKind === "job") === (input.kind === "job")) && t.id !== old?.id);
     if (ahead.some((t) => !input.keepTaskIds?.includes(t.id))) return { error: "Ehhez a leadhez már van időpont, frissítsd az oldalt", status: 409 }; // PROPOSAL copy
     const check = await checkTimeFor(ctx.tenantId, {
       ...(old ? { excludeTaskId: old.id } : {}),
@@ -451,7 +467,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
     }
     const task = await tx.task.create({
       data: {
-        tenantId: ctx.tenantId, leadId: lead.id, companyId: lead.companyId, personId: lead.contact?.personId ?? null,
+        tenantId: ctx.tenantId, leadId: lead.id, workId, companyId: lead.companyId, personId: lead.contact?.personId ?? null,
         assignedToId, title, type: "meeting", category: "revenue_generating", status: "created",
         startsAt: input.startsAt, dueDate: input.startsAt, bookingKind: input.kind, estimatedMinutes: check.minutes,
         siteSettlementId: input.settlementId, siteAddress: input.siteAddress || null, siteSource: input.siteSource,
@@ -460,6 +476,10 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
       select: { id: true },
     });
     if (old) await tx.task.updateMany({ where: { id: old.id, tenantId: ctx.tenantId }, data: { status: "cancelled" } });
+    if (workId != null) {
+      const at = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", dateStyle: "medium", timeStyle: "short" }).format(input.startsAt);
+      await tx.workEvent.create({ data: { tenantId: ctx.tenantId, workId, event: "booked", note: at, actorUserId: ctx.userId } });
+    }
     return { task, check, machineId, overridden, replaced: old?.id ?? null, next: new Date(Math.min(input.startsAt.getTime(), ...ahead.map((t) => t.startsAt!.getTime()))) };
   };
   let out: Awaited<ReturnType<typeof write>>;
@@ -485,10 +505,11 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   const { task, check, machineId, overridden, replaced, next } = out;
   if (replaced) audit("task", replaced, "update", null, { status: "cancelled", replacedBy: task.id }, auditOpts);
   audit("task", task.id, "create", null, {
-    title, startsAt: input.startsAt.toISOString(), bookingKind: input.kind, leadId: lead.id,
+    title, startsAt: input.startsAt.toISOString(), bookingKind: input.kind, leadId: lead.id, ...(workId != null ? { workId } : {}),
     siteSettlementId: input.settlementId, equipmentId: machineId, overrideReason: overridden ? input.overrideReason : null,
   }, auditOpts);
-  try { await visitBooked(lead.id, ctx.tenantId, next, input.kind); } catch (err) { reportError("booking.visitBooked", err, { leadId: lead.id }); }
+  // The sale waits for its demo; the visits of any other job are nothing to it.
+  if (!work || work.kind === "demo") try { await visitBooked(lead.id, ctx.tenantId, next, input.kind); } catch (err) { reportError("booking.visitBooked", err, { leadId: lead.id }); }
   await syncLeadCallbackEvents(ctx.tenantId, lead.id); // the call to arrange it is done: its calendar event goes too
   // Off unless the tenant switched it on; the booking is already written, so a failure here changes nothing.
   try { await sendBookingConfirmation(ctx.tenantId, task.id); } catch { /* never fails the booking */ }

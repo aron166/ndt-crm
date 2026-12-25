@@ -39,11 +39,9 @@ export const CALL_OUTCOMES: CallOutcome[] = [
 ];
 
 /**
- * The calls still to be made on the company's lead stay open: nobody was reached, or they want no more calls while
- * their order is running (its appointment call was not this call).
+ * The calls still to be made on the company's lead stay open: nobody was reached.
  */
-export const leavesCallOpen = (key: string, leadStatus?: string | null): boolean =>
-  key === "no_answer" || key === "bad_number" || (key === "not_interested" && leadStatus === "ordered");
+export const leavesCallOpen = (key: string): boolean => key === "no_answer" || key === "bad_number";
 
 const OUTCOME_BY_KEY = new Map(CALL_OUTCOMES.map((o) => [o.key, o]));
 

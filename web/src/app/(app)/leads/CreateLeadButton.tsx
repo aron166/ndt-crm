@@ -16,15 +16,24 @@ const SOURCE_LABEL: Record<(typeof MANUAL_LEAD_SOURCES)[number], string> = {
   telefon: "Phone", "e-mail": "Email", személyes: "In person", egyéb: "Other",
 };
 
-/** "New opportunity": a user records a lead by hand (e.g. a phone call), then lands on the lead's page. */
 export function CreateLeadButton() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" onClick={() => setOpen(true)}>+ New opportunity</Button>
+      <CreateLeadDialog open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** "New opportunity": a user records a lead by hand (e.g. a phone call), then lands on the lead's page. */
+export function CreateLeadDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const router = useRouter();
   const [pending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const [dupe, setDupe] = useState<{ leadId: number; duplicateOf: number } | null>(null);
 
-  function close() { setOpen(false); setError(null); setDupe(null); }
+  function close() { onClose(); setError(null); setDupe(null); }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -51,8 +60,6 @@ export function CreateLeadButton() {
   }
 
   return (
-    <>
-      <Button type="button" onClick={() => setOpen(true)}>+ New opportunity</Button>
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
         <DialogContent className="sm:max-w-lg max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
@@ -83,7 +90,7 @@ export function CreateLeadButton() {
                 <p style={{ gridColumn: "1 / -1", fontSize: 14, color: "var(--ui-text-muted)", marginTop: -6 }}>
                   A phone number or an email is needed.
                 </p>
-                <FormField label="Company">
+                <FormField label="Company (empty for a private person)">
                   <Input name="company" />
                 </FormField>
                 <FormField label="Source">
@@ -106,6 +113,5 @@ export function CreateLeadButton() {
           )}
         </DialogContent>
       </Dialog>
-    </>
   );
 }

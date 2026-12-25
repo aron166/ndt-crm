@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
+import { OPEN_WORK } from "@/lib/work/read";
 import { NOT_A_CRM_USER, userLeadCtx } from "@/lib/actor";
 import { audit } from "@/lib/audit";
 import { openLeadForKnownCompany } from "@/lib/leads/from-call";
@@ -34,7 +35,7 @@ const AS_CALL: Record<PastOutcome, { outcome: string; keepStatus?: boolean; logA
  * "Van munka" opens the lead first, so the call is logged on it. "Ne keressük" also puts the contact's
  * e-mail addresses on the suppression list; that list holds only addresses, so `suppressed` is false when
  * the contact has none (the logged call keeps the company off this list and off /calls either way), and closes
- * the open lead with that reason. A running order is not closed by a tap: `keptLeadId` names it.
+ * the open lead with that reason. A running job is not closed by a tap: `keptLeadId` names it.
  * Safe to repeat: the same tap within a minute (a lost response) logs no second call.
  */
 export async function logPastCall(input: { companyId: number; contactId: number | null; outcome: PastOutcome }): Promise<
@@ -100,9 +101,10 @@ export async function logPastCall(input: { companyId: number; contactId: number 
 
     // Nobody is to call them again: no open lead and no open call task of the company may ask for it.
     const open = await db.lead.findMany({
-      where: { tenantId, companyId: company.id, outcome: "open", convertedDealId: null }, select: { id: true, status: true },
+      where: { tenantId, companyId: company.id, outcome: "open", convertedDealId: null }, select: { id: true },
     });
-    const kept = open.filter((l) => l.status === "ordered").map((l) => l.id);
+    // Only a job that is still running keeps its lead, and the calls about it.
+    const kept = [...new Set((await db.work.findMany({ where: { tenantId, companyId: company.id, ...OPEN_WORK }, select: { leadId: true } })).map((w) => w.leadId))];
     keptLeadId = kept[0] ?? null;
     for (const lead of open) {
       if (kept.includes(lead.id)) continue;
@@ -111,7 +113,7 @@ export async function logPastCall(input: { companyId: number; contactId: number 
       });
       if ("error" in closed) return { error: `The call is saved, but the lead stayed open: ${en(closed.error)}` };
     }
-    // Won and lost leads can hold open calls too. Only the running order keeps its own.
+    // Won and lost leads can hold open calls too. Only the running job keeps its own.
     const openCalls: Prisma.TaskWhereInput = {
       tenantId, type: "call", status: { in: ["created", "not_started", "in_progress"] },
       AND: [

@@ -3,7 +3,7 @@
 const WORDS: Record<string, string> = {
   // stages (seeded lead_statuses labels; a tenant's own name is not in here, so it shows as typed)
   "Új": "New", "Hívás alatt": "Calling", "Egyeztetés foglalva": "Meeting booked", "Minősítve": "Qualified", "Ajánlat kiküldve": "Offer sent",
-  "Demó foglalva": "Demo booked", "Demó kész": "Demo done", "Megrendelve": "Ordered", "Megnyert": "Won", "Visszahívás": "Call back", "Elveszett": "Lost",
+  "Demó foglalva": "Demo booked", "Demó kész": "Demo done", "Megrendelve": "Ordered", "Megnyert": "Accepted", "Visszahívás": "Call back", "Elveszett": "Lost",
   // next steps
   "Első hívás": "First call", "Első hívás (SLA)": "First call (SLA)", "Második hívás": "Second call", "Újrahívás": "Call again", "Egyeztetés": "Meeting",
   "Feltáró hívás": "Discovery call", "Ajánlat készítés": "Prepare the offer", "Ajánlat utánkövetés": "Follow up the offer", "Demó előkészítés": "Prepare the demo",
@@ -162,7 +162,7 @@ const WORDS: Record<string, string> = {
 // call result labels on the setup table
 "Minősített": "Qualified",
   // stored next steps and seeded texts
-  "Következő lépés megadása": "Set the next step", "Helyszíni munka": "On-site work", "Demó": "Demo", "SLA lejárt, hívd most": "SLA missed, call now", "Bejövő válasz: hívd vissza": "Incoming reply: call them back",
+  "Következő lépés megadása": "Set the next step", "Helyszíni munka": "On-site work", "Demó": "Demo", "Demó időpont egyeztetése": "Agree a time for the demo", "Elfogadta az ajánlatot: erősítsd meg": "They accepted the offer: confirm it", "SLA lejárt, hívd most": "SLA missed, call now", "Bejövő válasz: hívd vissza": "Incoming reply: call them back",
   "Küldd el a termékismertetőt": "Send the product brochure", "Névtelen lead": "Unnamed lead",
   "Ajánlat összeállítása és kiküldése": "Put the offer together and send it", "Demó riport kiküldése + döntési hívás": "Send the demo report and make the decision call",
   "Időpont-egyeztető hívás: üdvözlés és a helyszíni időpont rögzítése": "Scheduling call: welcome them and set the site time",
@@ -245,7 +245,7 @@ const WORDS: Record<string, string> = {
   "Nem sikerült kapcsolódni a Resendhez.": "Could not connect to Resend.",
   "Az email elment, de az utólagos CRM-naplózás nem sikerült.": "The email was sent, but logging it in the CRM failed.",
   // automation errors
-  "Megnyert státuszba automatizmus nem léptethet": "An automation cannot move a lead to won",
+  "Megnyert státuszba automatizmus nem léptethet": "An automation cannot accept for a customer",
 };
 
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [

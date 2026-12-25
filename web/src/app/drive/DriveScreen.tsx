@@ -6,8 +6,7 @@ import { useRouter } from "next/navigation";
 import { logLeadCall } from "@/app/actions/leads";
 import { queueCallTranscript } from "@/app/actions/calls";
 import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
-import { END_JOB_CONFIRM } from "@/lib/leads/next-move";
-import { callEndsJob, outcomesFor, CALL_OUTCOMES, CALL_OUTCOMES_NEEDING_DETAIL, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX, type CallOutcomeKey } from "@/lib/leads/outcomes";
+import { outcomesFor, CALL_OUTCOMES, CALL_OUTCOMES_NEEDING_DETAIL, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX, type CallOutcomeKey } from "@/lib/leads/outcomes";
 import { TIER_LABEL, isTier } from "@/lib/leads/tier";
 import type { DriveLead } from "@/lib/leads/drive";
 import type { ScriptVariant } from "@/lib/leads/scripts";
@@ -113,7 +112,6 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
 
   function submit(outcome: CallOutcomeKey) {
     if (!lead || submitting.current) return;
-    if (callEndsJob(lead.stage, outcome) && !confirm(END_JOB_CONFIRM)) return;
     submitting.current = true;
     setError(null);
     setConflictNotice(null);

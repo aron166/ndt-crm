@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { KINDS, KIND_LABEL, type Kind } from "@/lib/leads/kinds";
+import { PLACES, type Place } from "@/lib/work/work";
 import s from "./sale-line.module.css";
 
 /** The CRM's one picture: a sale is a line from the first call to won. Used wherever a sale is shown. */
@@ -9,6 +10,17 @@ export function StageMarks({ kind }: { kind: Kind }) {
   const at = (KINDS as readonly Kind[]).indexOf(kind);
   if (at < 0) return null;
   return <span className={s.marks} data-kind={kind} aria-hidden>{KINDS.map((k, i) => <i key={k} data-s={i < at ? "done" : i === at ? "here" : undefined} />)}</span>;
+}
+
+/** The same picture for a job: agreed, booked, done, invoiced, paid. A cancelled one has no marks. */
+export function WorkTrack({ place, label }: { place: Place; label: string }) {
+  const at = (PLACES as readonly Place[]).indexOf(place);
+  return (
+    <span className={s.track}>
+      {at >= 0 && <span className={s.marks} data-kind="work" aria-hidden>{PLACES.map((p, i) => <i key={p} data-s={i < at || (i === at && place === "paid") ? "done" : i === at ? "here" : undefined} />)}</span>}
+      <span className={s.trackLabel}>{label}</span>
+    </span>
+  );
 }
 
 /** Small: how far one sale is, in marks and in words. */

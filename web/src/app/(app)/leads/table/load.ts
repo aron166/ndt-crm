@@ -35,10 +35,10 @@ export async function loadLeadRows(tenantId: number): Promise<{ rows: LeadRow[];
   const rows = leads.map((l): LeadRow => {
     const base = toQueueRow(l);
     const check = checks.find((c) => c.id === l.id);
-    const { kind, job, offer } = standing.get(l.id)!;
+    const { kind, offer } = standing.get(l.id)!;
     return {
       id: l.id, name: base.name, person: base.personName === base.name ? null : base.personName, town: base.town, phone: base.phone,
-      kind, job,
+      kind,
       pausedUntil: l.status === PAUSED && l.outcome === "open" ? l.recallDate : null, title: null,
       conflict: contradicts(l), held: check != null && check.proposalId == null, saidNo: check?.proposalId != null,
       wants: l.offerType || l.intent ? OFFER_TYPE_LABEL[offerTypeOf(l)] : null,

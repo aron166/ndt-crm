@@ -10,8 +10,7 @@ import { nextQuoteNumber } from "@/lib/quotes/number";
 import { sendEmail } from "@/lib/integrations/resend";
 import { entryTasks, type OfferType } from "@/lib/leads/lifecycle";
 import { agreedAhead } from "@/lib/leads/agreed";
-import { changeLeadStatus, lockLead, settleOrder, LIFECYCLE_TASK_TAG, OFFER_OWED, type LeadCtx } from "@/lib/leads/service";
-import { jobOffers, jobStart } from "@/lib/leads/deal";
+import { changeLeadStatus, lockLead, LIFECYCLE_TASK_TAG, OFFER_OWED, type LeadCtx } from "@/lib/leads/service";
 import {
   buildOffer, offerConfigFromSettings, offerTotals, issuerMissing, OFFER_TYPE_BY_TEMPLATE, OFFER_TEMPLATE_LABEL, ACCEPTANCE_TEXT,
   type OfferInput, type OfferMeta, type OfferPdfDoc, type OfferLine,
@@ -25,8 +24,7 @@ const actorOf = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgent
 // Offers from a lead (raw60 D12/D13/D18). Creating an offer is a draft: it sends
 // nothing and moves no stage. The email to the lead is a separate, manual button
 // (sendLeadOffer), and only a successful send moves the lead to offer_sent through
-// the W2 transition table. Acceptance is logged by hand
-// ("Ajánlat elfogadva") and moves the lead to ordered.
+// the W2 transition table. The yes to it makes the job: acceptOffer in lib/leads/service.ts.
 
 type Result<T = object> = ({ success: true } & T) | { error: string };
 const DAY = 86_400_000;
@@ -44,8 +42,8 @@ function leadEmail(lead: { customFields: unknown; contact: { email: string | nul
 export interface CompanyMatch { id: number; name: string; city: string | null }
 
 /**
- * Create the draft offer document for a lead. A lead without a company gets the one named here: an offer, and later the deal,
- * needs it. Two customers can share a name, so companies that have it already come back as `matches` with nothing written, until
+ * Create the draft offer document for a lead: for its company, or for its person when there is none (a private customer). A lead
+ * with neither gets the company named here. Two customers can share a name, so companies that have it already come back as `matches` with nothing written, until
  * the call says which one (companyId) or that it is another (newCompany). No stage move: that happens when the offer is sent.
  */
 export async function createLeadOffer(leadId: number, input: OfferInput & { companyName?: string; companyId?: number; newCompany?: boolean }, ctx: LeadCtx): Promise<Result<{ quoteId: number; hasPlaceholders: boolean }> | { matches: CompanyMatch[] }> {
@@ -57,14 +55,17 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
   if (!lead) return { error: "Lead not found" };
   if (lead.outcome !== "open") return { error: "No offer can be made for a closed lead" };
   const companyName = input.companyName?.replace(/\s+/g, " ").trim().slice(0, 200) || null;
-  if (!lead.companyId && !companyName) return { error: "Enter the company name: no offer can be made without it" };
+  const person = lead.contact?.personId ?? null;
+  if (!lead.companyId && !companyName && person == null) return { error: "Enter the company name, or add a person to the opportunity first" };
   const status = lead.status ?? "new";
   // A demo often ends in a new price, so the offer can be made before and after it too.
   if (!["qualified", "offer_sent", "demo_booked", "demo_done"].includes(status) && !QUALIFY_EVENT[status]) {
     return { error: "No offer can be sent from this stage" };
   }
 
-  if (!lead.companyId && input.companyId) {
+  if (!lead.companyId && !companyName) {
+    // A private person.
+  } else if (!lead.companyId && input.companyId) {
     if (!(await db.company.findFirst({ where: { id: input.companyId, tenantId, deletedAt: null }, select: { id: true } }))) return { error: "This company is no longer in the CRM" };
   } else if (!lead.companyId && !input.newCompany) {
     // An insensitive "equals" is an ILIKE: % and _ in a name are letters here.
@@ -89,15 +90,15 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
       let companyId = lead.companyId;
       await stampActor(tx, actorOf(ctx));
       newCompanyId = null;
-      if (companyId == null) {
-        companyId = input.companyId ?? (newCompanyId = (await tx.company.create({ data: { tenantId, name: companyName!, accountType: "Lead" }, select: { id: true } })).id);
+      if (companyId == null && companyName) {
+        companyId = input.companyId ?? (newCompanyId = (await tx.company.create({ data: { tenantId, name: companyName, accountType: "Lead" }, select: { id: true } })).id);
         const { count } = await tx.lead.updateMany({ where: { id: leadId, tenantId, companyId: null }, data: { companyId } });
         if (count === 0) throw new Error("LEAD_GOT_COMPANY"); // a second click named it first
       }
       const existing = await tx.quote.findMany({ where: { tenantId, quoteNumber: { startsWith: `AJ-${year}-` } }, select: { quoteNumber: true } });
       const q = await tx.quote.create({
         data: {
-          tenantId, companyId, personId: lead.contact?.personId ?? null, leadId,
+          tenantId, companyId, personId: person, leadId,
           quoteNumber: nextQuoteNumber(existing.map((e) => e.quoteNumber), year),
           title: built.title, status: "draft", vatRate: built.vatRate,
           netAmount: totals.net, vatAmount: totals.vat, grossAmount: totals.gross,
@@ -396,36 +397,4 @@ export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<
   }
   audit("quote", quoteId, "update", { status: "draft" }, { status: "sent", by: "hand" }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
   return { success: true };
-}
-
-/**
- * "Elfogadta": the lead said yes to THIS offer. The offer, the stage (offer_accepted, or order_placed after a demo) and the
- * order document go together (lib/leads/service, one transaction), so there is nothing to undo here. No invoice (raw60 D13).
- */
-export async function acceptLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Result<{ warning?: string }>> {
-  const { tenantId } = ctx;
-  const load = () => db.quote.findFirst({
-    where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
-    select: { id: true, status: true, leadId: true, lead: { select: { status: true } } },
-  });
-  const q = await load();
-  if (!q?.leadId || !q.lead) return { error: "Offer not found" };
-  const done = (x: typeof q | null) => x?.status === "accepted" && (x.lead?.status === "ordered" || x.lead?.status === "won");
-  if (done(q)) return { success: true };
-  // Only an offer that went out can be accepted (the acceptance is the reply to it).
-  if (q.status !== "sent" && q.status !== "accepted") return { error: "Only a sent offer can be accepted" };
-  let warning: string | null | undefined;
-  if (q.lead.status === "ordered") {
-    // Ordered before its offer was in the CRM: the offer catches up, unless this job already has an accepted one.
-    const { out } = await jobOffers(db, tenantId, q.leadId, await jobStart(db, tenantId, q.leadId), true);
-    if (out?.id !== quoteId) return { error: "This job already has a different offer" };
-    await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: new Date() } }));
-    warning = await settleOrder(q.leadId, "ordered", ctx);
-  } else {
-    const r = await changeLeadStatus(q.leadId, "ordered", ctx, { event: q.lead.status === "demo_done" ? "order_placed" : "offer_accepted", acceptQuoteId: quoteId });
-    if ("error" in r) return done(await load()) ? { success: true } : r; // the other click got there first: this one succeeded too
-    warning = r.warning;
-  }
-  audit("quote", quoteId, "update", { status: q.status }, { status: "accepted" }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
-  return { success: true, ...(warning ? { warning } : {}) };
 }

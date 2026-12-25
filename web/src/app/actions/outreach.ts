@@ -361,7 +361,7 @@ export async function recordCall(
           type: "call", direction: "outbound", notes, outcome: interactionOutcome, occurredAt: now,
         },
       });
-      if (leadId != null && (!leavesCallOpen(outcome, lead?.status) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, tenantId, now);
+      if (leadId != null && (!leavesCallOpen(outcome) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, tenantId, now);
       if (!followupDate) await proposeLostAfterCall(tx, tenantId, lead, outcome, it.id, input.notes);
       if (leadId != null && outcome === "no_answer") await unanswered(tx, leadId);
       await tx.company.update({

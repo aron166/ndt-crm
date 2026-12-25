@@ -9,12 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Bell, CalendarDays, MoreHorizontal, PhoneCall } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Initials } from "@/components/ui/Initials";
-import { deleteLead, getWinOffer, setLeadOutcomeAction } from "@/app/actions/leads";
+import { deleteLead } from "@/app/actions/leads";
 import { DeleteCardDialog, type DeleteCascade } from "@/components/DeleteCardDialog";
 import { leadPhone } from "@/lib/leads/lead-phone";
 import { CallOutcomeModal } from "./CallOutcomeModal";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
-import { acceptOnWin, wonConfirm } from "@/lib/leads/next-move";
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { dueLabel } from "@/lib/due";
 import { en } from "@/lib/en";
@@ -24,7 +23,7 @@ import { moneyShort } from "@/lib/money";
 import { formatDateTime } from "@/lib/utils";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import {
-  LEAD_OUTCOMES, LEAD_OUTCOME_LABEL, callbackTone, daysSince, type LeadOutcome,
+  callbackTone, daysSince,
 } from "@/lib/leads/outcomes";
 import { isTier } from "@/lib/leads/tier";
 import { formatMinutesEn } from "@/lib/leads/first-contact";
@@ -89,14 +88,14 @@ function personNameOf(lead: Lead): string | null {
 
 /** One sheet: who, at which company, what is next and when, what it is worth. The rest is one quiet line or in the menu. */
 function LeadCard({
-  lead, onDragStart, onDragEnd, onDelete, onCall, onOutcome, dragging,
+  lead, onDragStart, onDragEnd, onDelete, onCall, onLost, dragging,
 }: {
   lead: Lead;
   onDragStart: (id: number) => void;
   onDragEnd: () => void;
   onDelete: (id: number) => void;
   onCall: (id: number) => void;
-  onOutcome: (id: number, outcome: LeadOutcome) => void;
+  onLost: (id: number) => void;
   dragging: boolean;
 }) {
   const router = useRouter();
@@ -161,9 +160,7 @@ function LeadCard({
         <DropdownMenu>
           <DropdownMenuTrigger className={s.more} aria-label="Lead actions" draggable={false}><MoreHorizontal size={18} aria-hidden /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto min-w-44">
-            {LEAD_OUTCOMES.filter((o) => o !== "open" && o !== lead.outcome).map((o) => (
-              <DropdownMenuItem key={o} onClick={() => onOutcome(lead.id, o)}>Mark as {LEAD_OUTCOME_LABEL[o].toLowerCase()}</DropdownMenuItem>
-            ))}
+            {lead.outcome === "open" && <DropdownMenuItem onClick={() => onLost(lead.id)}>Mark as lost</DropdownMenuItem>}
             {canDelete && <DropdownMenuSeparator />}
             {canDelete && <DropdownMenuItem variant="destructive" onClick={() => onDelete(lead.id)}>Delete the lead</DropdownMenuItem>}
           </DropdownMenuContent>
@@ -190,6 +187,8 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
     const id = draggingId;
     setDraggingId(null); setHoverCol(null);
     if (!lead || lead.status === statusKey) return;
+    // A yes needs its offer and its proof: that is asked on the opportunity.
+    if (statusKey === "won") { setError("To accept, open the opportunity and press “Accepted” on the offer."); return; }
     setMoving({ id, target: statusKey });
   }
 
@@ -204,24 +203,6 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
     setPendingDelete(null);
     setLeads((prev) => prev.filter((l) => l.id !== lead.id));
     startTransition(async () => { await deleteLead(lead.id, cascade); router.refresh(); });
-  }
-
-  function handleOutcome(id: number, outcome: LeadOutcome) {
-    if (outcome === "open") return;
-    // Lost opens the move dialog (reason picker) instead of a prompt.
-    if (outcome === "lost") { setMoving({ id, target: "lost" }); return; }
-    const snapshot = leads;
-    startTransition(async () => {
-      const win = await getWinOffer(id);
-      if ("error" in win) { setError(win.error); return; }
-      if (!confirm(wonConfirm(win.stage, win.out))) return;
-      // Won leaves the active board: optimistic remove, a failure puts it back.
-      setLeads((prev) => prev.filter((l) => l.id !== id));
-      const res = await setLeadOutcomeAction(id, outcome, null, acceptOnWin(win.stage, win.out));
-      if (res && "error" in res) { setLeads(snapshot); setError(res.error); return; }
-      if (res.warning) setError(en(res.warning));
-      router.refresh();
-    });
   }
 
   const colLeads = (statusKey: string) => leads.filter((l) => l.status === statusKey);
@@ -289,7 +270,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
               <span className={s.count} title={total > cards.length ? `The newest ${columnLimit} are shown` : undefined}>
                 {total > cards.length ? `${cards.length} of ${total}` : total}
               </span>
-              {status.isCommitment && status.key !== "ordered" && <span className={s.colSum} title="Booking this is the order">order</span>}
+              {status.isCommitment && <span className={s.colSum} title="Booking this is the order">order</span>}
               {sum > 0 && <span className={s.colSum}>{moneyShort(sum)}</span>}
             </header>
 
@@ -309,7 +290,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
                   onDragEnd={() => { setDraggingId(null); setHoverCol(null); }}
                   onDelete={handleDelete}
                   onCall={setCallingId}
-                  onOutcome={handleOutcome}
+                  onLost={(id) => setMoving({ id, target: "lost" })}
                   dragging={draggingId === lead.id}
                 />
               ))}

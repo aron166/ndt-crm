@@ -55,13 +55,13 @@ Owner
                 {p.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </label>
-            {/* Outcome is orthogonal to the stage. `won` is the door to the deal pipeline. */}
-            <label className={s.field}>
+            {/* "Won" is not chosen: an accepted offer makes it. */}
+            {p.outcome !== "won" && <label className={s.field}>
 Result
               <select className={s.select} value={p.outcome} disabled={p.outcomePending} onChange={(e) => p.onOutcome(e.target.value as LeadOutcome)}>
-                {LEAD_OUTCOMES.map((o) => <option key={o} value={o}>{LEAD_OUTCOME_LABEL[o]}</option>)}
+                {LEAD_OUTCOMES.filter((o) => o !== "won").map((o) => <option key={o} value={o}>{LEAD_OUTCOME_LABEL[o]}</option>)}
               </select>
-            </label>
+            </label>}
             {p.converted && <span className={s.link} style={{ color: "var(--ui-text)" }}><CheckCircle2 size={14} />Won job</span>}
             {p.website && <a href={p.website} target="_blank" rel="noopener noreferrer" className={s.link}><Globe size={14} />{p.website}</a>}
           </div>

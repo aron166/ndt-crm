@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { sessionClaims } from "@/lib/supabase/claims";
 import { AppShell } from "@/components/layout/AppShell";
 import { db } from "@/lib/db";
-import { serializeDates } from "@/lib/serialize";
+import { lateWorks } from "@/lib/work/read";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { countPendingForReviewer } from "@/lib/content/queries";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
@@ -35,13 +35,14 @@ export default async function AppLayout({
 
   // Replies waiting for a check are nobody's late call.
   const held = await doNotCallIds(tenantId);
-  const [overdueCount, overdueLeadCount, defaultPipeline, marketingReviewCount, permissions, business] = await Promise.all([
+  const [overdueCount, overdueLeadCount, lateWork, marketingReviewCount, permissions, business] = await Promise.all([
     db.task.count({
       where: {
         tenantId,
         status: { in: ["created", "not_started", "in_progress"] },
         dueDate: { lt: new Date(new Date().toDateString()) },
         parentTaskId: null,
+        workId: null, // counted with its job
         AND: [notHeldContact(held)],
       },
     }),
@@ -52,11 +53,7 @@ export default async function AppLayout({
         OR: [{ status: null }, { status: { notIn: [...SIDE_STAGES] } }],
       },
     }),
-    db.pipeline.findFirst({
-      where: { tenantId, isArchived: false },
-      include: { stages: { orderBy: { position: "asc" } }, customFields: { orderBy: { position: "asc" } } },
-      orderBy: { position: "asc" },
-    }),
+    lateWorks(tenantId, userId),
     countPendingForReviewer(tenantId, userId),
     userPermissions(tenantId, userId),
     db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
@@ -70,7 +67,7 @@ export default async function AppLayout({
       overdueCount={overdueCount}
       overdueLeadCount={overdueLeadCount}
       marketingReviewCount={marketingReviewCount}
-      defaultPipeline={defaultPipeline ? serializeDates(defaultPipeline) : null}
+      overdueWorkCount={lateWork}
     >
       {children}
     </AppShell>

@@ -20,7 +20,7 @@ export function Header(p: {
   role: string | null;
   /** The person named under the title is the main contact. */
   isMain?: boolean;
-  /** Said after the stage: paused until a date, or how far the job is. */
+  /** Said after the stage: paused until a date. */
   note?: string | null;
   town: string | null;
   phone: string | null;

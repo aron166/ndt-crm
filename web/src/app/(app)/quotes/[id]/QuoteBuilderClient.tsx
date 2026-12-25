@@ -189,7 +189,7 @@ export function QuoteBuilderClient({
   return (
     <div className="max-w-4xl">
       <Link href="/quotes" className={k.back}>
-        <ArrowLeft className="size-3.5" /> Quotes
+        <ArrowLeft className="size-3.5" /> Back to offers
       </Link>
 
       <PageHeader
@@ -202,7 +202,7 @@ export function QuoteBuilderClient({
           </>
         }
         eyebrow={
-          <Link href={`/companies/${quote.companyId}`} className="hover:underline">
+          <Link href={quote.companyId != null ? `/companies/${quote.companyId}` : `/persons/${quote.personId}`} className="hover:underline">
             {quote.companyName}
           </Link>
         }

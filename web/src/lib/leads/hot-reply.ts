@@ -41,10 +41,11 @@ export async function openLeadsWithAddress(tenantId: number, addresses: string[]
 /** Closed leads with exactly this address: a looser match would save a new person's reply where nobody looks. */
 export async function closedLeadsWithAddress(tenantId: number, email: string | null): Promise<ReplyLead[]> {
   if (!email) return [];
-  const rows = await db.lead.findMany({
-    where: { tenantId, contact: { email: { equals: email, mode: "insensitive" } } },
+  const same = { email: { equals: email, mode: "insensitive" as const } };
+  const rows = (await db.lead.findMany({
+    where: { tenantId, OR: [{ contact: same }, { people: { some: { isMain: true, person: same } } }] },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: REPLY_LEAD,
-  });
+  })).map(withMain);
   return rows.filter((l) => !isOpen(l));
 }
 
