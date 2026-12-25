@@ -4,6 +4,9 @@
 -- memberships  = that person in one business (tenant), with a role and personal exceptions.
 -- What a role may do lives in code (src/lib/access/permissions.ts); `allow` and `deny` hold the exceptions.
 
+-- The guards lock each table for a moment. If someone holds one for longer, give up and change nothing: run it again.
+SELECT set_config('lock_timeout', '5s', true);
+
 CREATE TABLE "memberships" (
   "id"         SERIAL PRIMARY KEY,
   "tenant_id"  INTEGER NOT NULL REFERENCES "tenants"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -30,7 +33,7 @@ BEGIN
   INSERT INTO "memberships" ("tenant_id", "user_id", "role") VALUES (NEW."tenant_id", NEW."id", r)
   ON CONFLICT ("tenant_id", "user_id") DO UPDATE SET "role" = EXCLUDED."role", "updated_at" = CURRENT_TIMESTAMP;
   RETURN NULL;
-END $$ LANGUAGE plpgsql;
+END $$ LANGUAGE plpgsql SET search_path FROM CURRENT;
 CREATE TRIGGER "users_home_membership_insert" AFTER INSERT ON "users" FOR EACH ROW EXECUTE FUNCTION "users_home_membership"();
 CREATE TRIGGER "users_home_membership_role" AFTER UPDATE OF "role" ON "users" FOR EACH ROW
   WHEN (OLD."role" IS DISTINCT FROM NEW."role") EXECUTE FUNCTION "users_home_membership"();
@@ -59,12 +62,18 @@ BEGIN
     RAISE EXCEPTION '%.% = % belongs to another tenant than this row (%)', TG_TABLE_NAME, TG_ARGV[0], ref, NEW."tenant_id" USING ERRCODE = 'foreign_key_violation';
   END IF;
   RETURN NULL;
-END $$ LANGUAGE plpgsql;
+END $$ LANGUAGE plpgsql SET search_path FROM CURRENT;
 
 CREATE FUNCTION "tenant_is_fixed"() RETURNS trigger AS $$
 BEGIN
   RAISE EXCEPTION '%: a record cannot move to another tenant', TG_TABLE_NAME USING ERRCODE = 'integrity_constraint_violation';
-END $$ LANGUAGE plpgsql;
+END $$ LANGUAGE plpgsql SET search_path FROM CURRENT;
+
+-- Ours: its tenant_id points at tenants. The log has no foreign keys on purpose. Other products may share the schema.
+CREATE FUNCTION "is_crm_table"("tab" OID) RETURNS boolean AS $$
+  SELECT tab = '"lead_events"'::regclass OR EXISTS (SELECT 1 FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+    WHERE k.conrelid = tab AND k.contype = 'f' AND k.confrelid = '"tenants"'::regclass AND a.attname = 'tenant_id');
+$$ LANGUAGE sql STABLE SET search_path FROM CURRENT;
 
 -- Puts both guards on every table that has a tenant_id. Safe to run again: a migration that adds a table or a foreign
 -- key ends with SELECT "attach_tenant_guards"(); (a database test fails if one is missing).
@@ -76,7 +85,7 @@ DECLARE
 BEGIN
   FOR r IN
     SELECT c.oid, c.relname AS tab FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
-    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = 'tenant_fixed')
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND "is_crm_table"(c.oid) AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = 'tenant_fixed')
   LOOP
     EXECUTE format('CREATE TRIGGER "tenant_fixed" BEFORE UPDATE OF "tenant_id" ON %I FOR EACH ROW WHEN (OLD."tenant_id" IS DISTINCT FROM NEW."tenant_id") EXECUTE FUNCTION "tenant_is_fixed"()', r.tab);
   END LOOP;
@@ -88,7 +97,7 @@ BEGIN
     JOIN pg_class pa ON pa.oid = k.confrelid
     JOIN pg_attribute a ON a.attrelid = ch.oid AND a.attnum = k.conkey[1]
     WHERE k.contype = 'f' AND ch.relnamespace = 'public'::regnamespace AND pa.relname NOT IN ('tenants') AND ch.relname <> 'memberships'
-      AND EXISTS (SELECT 1 FROM pg_attribute t WHERE t.attrelid = ch.oid AND t.attname = 'tenant_id' AND NOT t.attisdropped)
+      AND "is_crm_table"(ch.oid)
       AND (pa.relname = 'pipeline_stages' OR EXISTS (SELECT 1 FROM pg_attribute t WHERE t.attrelid = pa.oid AND t.attname = 'tenant_id' AND NOT t.attisdropped))
       AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = ch.oid AND t.tgname = 'tenant_ref_' || a.attname)
   LOOP
@@ -104,6 +113,15 @@ BEGIN
     EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OF %I ON %I FOR EACH ROW WHEN (NEW.%I IS NOT NULL) EXECUTE FUNCTION "tenant_ref_check"(%L, %L)',
       'tenant_ref_' || r.col, r.col, r.tab, r.col, r.col, r.parent);
   END LOOP;
-END $$ LANGUAGE plpgsql;
+END $$ LANGUAGE plpgsql SET search_path FROM CURRENT;
+
+REVOKE EXECUTE ON FUNCTION "attach_tenant_guards"(), "is_crm_table"(OID) FROM PUBLIC;
+DO $$ -- Supabase gives its API roles every new function by default
+DECLARE r TEXT;
+BEGIN
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated') LOOP
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION "attach_tenant_guards"(), "is_crm_table"(OID) FROM %I', r);
+  END LOOP;
+END $$;
 
 SELECT "attach_tenant_guards"();

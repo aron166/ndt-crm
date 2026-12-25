@@ -92,10 +92,10 @@ describe.skipIf(!enabled)("scheduled sending (integration)", () => {
   // spacing compare it with `now`.
   const go = async (slug: string, now = NOW) => {
     vi.setSystemTime(now);
-    const r = await run(now, { tenantId });
+    const r = await run(tenantId, now);
     return r.campaigns.find((x) => x.slug === slug);
   };
-  const goAll = async (now = NOW) => { vi.setSystemTime(now); return (await run(now, { tenantId })).campaigns; };
+  const goAll = async (now = NOW) => { vi.setSystemTime(now); return (await run(tenantId, now)).campaigns; };
   const mboxCalls = () => h.mbox.mock.calls.length;
   const sentCalls = () => h.send.mock.calls.length;
   const status = async (id: number) => (await db.emailDraft.findUniqueOrThrow({ where: { id } })).status;
@@ -147,7 +147,7 @@ describe.skipIf(!enabled)("scheduled sending (integration)", () => {
   });
 
   it("does nothing with no switched-on campaign, and with the switch off", async () => {
-    expect(await run(NOW, { tenantId })).toEqual({ ok: true, campaigns: [] });
+    expect(await run(tenantId, NOW)).toEqual({ ok: true, campaigns: [] });
     const c = await mk({ on: false });
     expect(await go(c.slug)).toBeUndefined();
     expect(sentCalls()).toBe(0);
@@ -206,7 +206,7 @@ describe.skipIf(!enabled)("scheduled sending (integration)", () => {
 
   it("two concurrent calls send two different drafts, never the same one twice", async () => {
     const c = await mk();
-    await Promise.all([run(NOW, { tenantId }), run(NOW, { tenantId })]);
+    await Promise.all([run(tenantId, NOW), run(tenantId, NOW)]);
     const keys = h.send.mock.calls.map((a) => (a[0] as { idempotencyKey: string }).idempotencyKey);
     expect(keys).toHaveLength(2);
     expect(new Set(keys).size).toBe(2);
@@ -215,7 +215,7 @@ describe.skipIf(!enabled)("scheduled sending (integration)", () => {
 
   it("with dailyCap 1, concurrent calls send exactly one", async () => {
     const c = await mk({ dailyCap: 1 });
-    await Promise.all([run(NOW, { tenantId }), run(NOW, { tenantId })]);
+    await Promise.all([run(tenantId, NOW), run(tenantId, NOW)]);
     expect(sentCalls()).toBe(1);
     expect((await Promise.all(c.draftIds.map(status))).filter((s) => s === "sent")).toHaveLength(1);
   });

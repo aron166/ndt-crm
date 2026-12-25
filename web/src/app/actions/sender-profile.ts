@@ -9,11 +9,12 @@ import { normalizeSenderProfile, normalizeSenderPhone } from "@/lib/sender-profi
 import { currentTenantId } from "@/lib/access/current";
 import { worksInTenant } from "@/lib/access/membership";
 
-/** Name of a running or paused campaign that sends as this user, else null. */
-async function lockedBy(userId: number): Promise<string | null> {
-  const tenantId = await currentTenantId();
-  const c = await db.campaign.findFirst({ where: { tenantId, senderUserId: userId, status: { in: ["running", "paused"] } }, select: { name: true } });
-  return c?.name ?? null;
+/** Why the sender details are locked: a running or paused campaign sends as this user, in this business or another. */
+async function lockedBy(tenantId: number, userId: number): Promise<string | null> {
+  const cs = await db.campaign.findMany({ where: { senderUserId: userId, status: { in: ["running", "paused"] } }, select: { name: true, tenantId: true } });
+  const own = cs.find((c) => c.tenantId === tenantId);
+  if (own) return lockedError(own.name);
+  return cs.length ? "A campaign of another business is running or paused with this sender. The name and phone cannot change until it ends." : null;
 }
 // There is no "back to draft" button: an edit of a step or the daily cap does it (service.ts BACK_TO_DRAFT).
 const lockedError = (name: string) =>
@@ -37,6 +38,9 @@ export async function saveSenderPhone(input: { userId: number; phone: string }) 
   if (actorId !== input.userId) {
     const denied = await requirePermission(tenantId, "members.manage");
     if (denied) return { error: denied };
+    // The phone belongs to the login, so it also goes on the letters of the other business.
+    const elsewhere = await db.membership.findFirst({ where: { userId: input.userId, tenantId: { not: tenantId }, status: "active" }, select: { id: true } });
+    if (elsewhere) return { error: "This person also works in another business, so only they can change their phone." };
   }
   const p = normalizeSenderPhone(input.phone);
   if (!p.ok) return { error: p.error };
@@ -44,8 +48,8 @@ export async function saveSenderPhone(input: { userId: number; phone: string }) 
   const current = phoneOf(target.settings);
   const changed = phone !== current;
   if (changed) {
-    const locked = await lockedBy(input.userId);
-    if (locked) return { error: lockedError(locked) };
+    const locked = await lockedBy(tenantId, input.userId);
+    if (locked) return { error: locked };
   }
   const rows = phone == null
     ? await db.$executeRaw`
@@ -58,9 +62,9 @@ export async function saveSenderPhone(input: { userId: number; phone: string }) 
            AND NOT EXISTS (SELECT 1 FROM "campaigns" c WHERE c."sender_user_id" = "users"."id" AND c."status" IN ('running', 'paused'))`;
   // 0 rows: gone, or a campaign of this sender was approved after the check above (the guard in the UPDATE, Vanda #216-1).
   if (rows === 0) {
-    const locked = await lockedBy(input.userId);
+    const locked = await lockedBy(tenantId, input.userId);
     if (!locked) return { error: "User not found" };
-    if (changed) return { error: lockedError(locked) };
+    if (changed) return { error: locked };
     return { ok: true as const, phone };
   }
   audit("user", input.userId, "update", { phone: current }, { phone });
@@ -84,8 +88,8 @@ export async function saveSenderProfile(input: { name: string; phone: string }) 
   const cur = await db.user.findFirst({ where: { id: userId }, select: { name: true, settings: true } });
   const changed = cur?.name !== p.name || phoneOf(cur?.settings) !== p.phone;
   if (changed) {
-    const locked = await lockedBy(userId);
-    if (locked) return { error: lockedError(locked) };
+    const locked = await lockedBy(tenantId, userId);
+    if (locked) return { error: locked };
   }
 
   const rows = p.phone == null
@@ -99,9 +103,9 @@ export async function saveSenderProfile(input: { name: string; phone: string }) 
          WHERE "id" = ${userId}
            AND NOT EXISTS (SELECT 1 FROM "campaigns" c WHERE c."sender_user_id" = "users"."id" AND c."status" IN ('running', 'paused'))`;
   if (rows === 0) {
-    const locked = await lockedBy(userId);
+    const locked = await lockedBy(tenantId, userId);
     if (!locked) return { error: NOT_A_CRM_USER };
-    if (changed) return { error: lockedError(locked) };
+    if (changed) return { error: locked };
     return { ok: true as const };
   }
 

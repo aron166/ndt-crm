@@ -1,3 +1,5 @@
+import { homeSetting } from "@/lib/access/home";
+
 // Approval webhook dispatch. On a content item reaching `approved`, if
 // CONTENT_WEBHOOK_URL is set we POST the full item + assets to it (n8n consumes
 // downstream). Fire-and-forget with ONE retry. A webhook failure must NEVER
@@ -65,9 +67,10 @@ async function postOnce(
  * CONTENT_WEBHOOK_URL lazily so tests can set/unset it per case.
  */
 export async function dispatchApprovalWebhook(
+  tenantId: number,
   payload: WebhookContentPayload,
 ): Promise<WebhookResult> {
-  const url = process.env.CONTENT_WEBHOOK_URL;
+  const url = homeSetting(tenantId, "CONTENT_WEBHOOK_URL");
   if (!url) return { attempted: false, ok: false };
 
   // Per live version: v1 and v2 going live are two different deliveries.

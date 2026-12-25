@@ -18,7 +18,7 @@ import { getActor } from "@/lib/actor";
 import { CALL_LOGGED, pendingProposal } from "@/lib/leads/proposals";
 import { ProposalAnswer } from "./v2/ProposalAnswer";
 import { currentTenantId } from "@/lib/access/current";
-import { worksInTenant } from "@/lib/access/membership";
+import { everInTenant, worksInTenant } from "@/lib/access/membership";
 
 /** One lead with everything that can be done on it: as its own page, or beside the table. Null = no such lead here. */
 export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeHref?: string }) {
@@ -39,7 +39,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, everyone, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -64,6 +64,8 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     getLeadStatuses(tenantId),
     // A lead already owned by a @system user keeps that owner in the select.
     db.user.findMany({ where: { OR: [{ ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, { assignedLeads: { some: { id: leadId, tenantId } } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    // Names for the history: also the people who no longer work here.
+    db.user.findMany({ where: everInTenant(tenantId), select: { id: true, name: true } }),
     db.task.findMany({
       where: { tenantId, leadId, status: { in: ["created", "in_progress"] } },
       select: { id: true, title: true, dueDate: true, startsAt: true, type: true, assignedTo: { select: { name: true } } },
@@ -164,6 +166,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         auditEntries={serializeDates(auditEntries)}
         statuses={statuses}
         users={users}
+        everyone={everyone}
         openTasks={serializeDates(openTasks)}
         questions={questionModel.questions}
         questionSets={questionModel.sets}

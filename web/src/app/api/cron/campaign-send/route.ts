@@ -1,4 +1,5 @@
 import { runScheduledSends } from "@/lib/campaigns/scheduled-send";
+import { HOME_TENANT_ID } from "@/lib/access/home";
 import { reportError } from "@/lib/report-error";
 
 // Sends the next due, approved campaign drafts of campaigns whose scheduled-sending switch is on.
@@ -11,7 +12,7 @@ async function handle(request: Request) {
   }
   if (process.env.SCHEDULED_SENDING !== "on") return Response.json({ ok: true, disabled: true });
   try {
-    return Response.json(await runScheduledSends());
+    return Response.json(await runScheduledSends(HOME_TENANT_ID));
   } catch (err) {
     reportError("cron.campaignSend", err);
     return Response.json({ ok: false, error: "Internal error" }, { status: 500 });

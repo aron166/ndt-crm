@@ -170,8 +170,7 @@ export async function whatsWaiting(): Promise<{ ok: true; waiting: WaitingView }
 }
 
 /** Never throws: a log failure after the write must not release a card that did run. */
-async function logExecuted(userId: number, action: string, itemId: number | null) {
-  const tenantId = await currentTenantId();
+async function logExecuted(tenantId: number, userId: number, action: string, itemId: number | null) {
   await db.assistantCall.create({
     data: {
       tenantId, userId, page: "/marketing", purpose: "execute", action, itemId,
@@ -188,8 +187,7 @@ async function logExecuted(userId: number, action: string, itemId: number | null
 type ExecResult = { ok: true; message: string; href?: string; state?: string } | { error: string };
 
 /** The item's stage after a write, for the panel's "new state" line. */
-async function withState(r: ExecResult, itemId: number): Promise<ExecResult> {
-  const tenantId = await currentTenantId();
+async function withState(tenantId: number, r: ExecResult, itemId: number): Promise<ExecResult> {
   if ("error" in r) return r;
   // Runs after the write: must never throw, or the caller would release a card that did run.
   const it = await db.contentItem.findFirst({ where: { id: itemId, tenantId }, select: { status: true } }).catch(() => null);
@@ -251,16 +249,16 @@ async function runAction(userId: number, raw: ActionProposal): Promise<ExecResul
     if (!v) return { error: NOT_FOUND };
     const r = await submitContentReview({ versionId: p.versionId, verdict: p.verdict, comment: p.comment, reason: p.reason });
     if (!r.ok) return { error: r.error };
-    await logExecuted(userId, "review", p.itemId);
-    return withState({ ok: true, message: r.wentLive ? "Recorded, the content is now live." : "Recorded.", href: `/marketing/${p.itemId}` }, p.itemId);
+    await logExecuted(tenantId, userId, "review", p.itemId);
+    return withState(tenantId, { ok: true, message: r.wentLive ? "Recorded, the content is now live." : "Recorded.", href: `/marketing/${p.itemId}` }, p.itemId);
   }
   if (p.type === "answer_decision") {
     const c = await db.contentCheck.findFirst({ where: { id: p.checkId, tenantId, state: "open" }, select: { itemId: true } });
     if (!c) return { error: NOT_FOUND };
     const r = await setContentCheck({ checkId: p.checkId, state: "resolved", text: p.answer });
     if (!r.ok) return { error: r.error };
-    await logExecuted(userId, "answer_decision", c.itemId);
-    return withState({ ok: true, message: "The answer is recorded.", href: `/marketing/${c.itemId}` }, c.itemId);
+    await logExecuted(tenantId, userId, "answer_decision", c.itemId);
+    return withState(tenantId, { ok: true, message: "The answer is recorded.", href: `/marketing/${c.itemId}` }, c.itemId);
   }
   if (p.type === "create_decision") {
     // Same gate as answering: only a reviewer may put a question on the Döntések page.
@@ -281,20 +279,20 @@ async function runAction(userId: number, raw: ActionProposal): Promise<ExecResul
       return { ok: false as const, error: MODEL_FAILED_WRITE };
     });
     if (!created.ok) return { error: created.error };
-    await logExecuted(userId, "create_decision", created.itemId);
+    await logExecuted(tenantId, userId, "create_decision", created.itemId);
     revalidatePath("/marketing");
     revalidatePath("/marketing/decisions");
-    return withState({ ok: true, message: "The decision is on the Decisions page.", href: `/marketing/${created.itemId}` }, created.itemId);
+    return withState(tenantId, { ok: true, message: "The decision is on the Decisions page.", href: `/marketing/${created.itemId}` }, created.itemId);
   }
   if (p.type === "note") {
     const r = await addItemNote({ itemId: p.itemId, body: p.body });
     if ("error" in r) return r;
-    await logExecuted(userId, "note", p.itemId);
+    await logExecuted(tenantId, userId, "note", p.itemId);
     return { ok: true, message: "Note saved.", href: `/marketing/${p.itemId}` };
   }
   if (p.type !== "ticket") return { error: BAD_INPUT };
   const r = await fileTicket(p.draft);
   if ("error" in r) return r;
-  await logExecuted(userId, "ticket", null);
+  await logExecuted(tenantId, userId, "ticket", null);
   return "url" in r ? { ok: true, message: "Issue created.", href: r.url } : { ok: true, message: "Open the filled in issue:", href: r.fallbackUrl };
 }

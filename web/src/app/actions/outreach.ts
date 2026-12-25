@@ -30,6 +30,7 @@ import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import type { Prisma } from "@prisma/client";
 import { leadPhone } from "@/lib/leads/lead-phone";
 import { currentTenantId } from "@/lib/access/current";
+import { homeSetting } from "@/lib/access/home";
 
 // Companies the cockpit will call: callable status, alive, not under liquidation.
 const callableWhere = (tenantId: number): Prisma.CompanyWhereInput => ({
@@ -196,7 +197,7 @@ export async function startCall(
   const tenantId = await currentTenantId();
   const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
-  const url = process.env.CALL_WEBHOOK_URL;
+  const url = homeSetting(tenantId, "CALL_WEBHOOK_URL");
   if (!url) return { error: "The call webhook is not set (CALL_WEBHOOK_URL)" };
 
   // Scope the company to the tenant before announcing a call for it.

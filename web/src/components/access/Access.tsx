@@ -17,13 +17,17 @@ export function useCan(permission: Permission): boolean {
   return mine === null || mine.includes(permission);
 }
 
-/** A settings screen: readable for everyone, its fields and buttons off for someone who may not change settings. */
+/** Fields and buttons that change a setting: off for someone who may not. What only shows or switches a view stays outside. */
+export function SettingsFields({ children }: { children: React.ReactNode }) {
+  return <fieldset disabled={!useCan("settings.manage")} className={s.set}>{children}</fieldset>;
+}
+
+/** Says once per screen why its fields are off. */
+export function SettingsNote() {
+  return useCan("settings.manage") ? null : <p className={s.note}>You can read these settings. An admin can change them.</p>;
+}
+
+/** A settings screen where everything changes something: the note and the fields in one. */
 export function SettingsGate({ children }: { children: React.ReactNode }) {
-  const can = useCan("settings.manage");
-  return (
-    <>
-      {!can && <p className={s.note}>You can read these settings. An admin can change them.</p>}
-      <fieldset disabled={!can} className={s.set}>{children}</fieldset>
-    </>
-  );
+  return <><SettingsNote /><SettingsFields>{children}</SettingsFields></>;
 }

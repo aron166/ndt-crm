@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFields } from "@/components/access/Access";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUp, ArrowDown, Plus, Trash2, AlertTriangle } from "lucide-react";
@@ -110,6 +111,7 @@ export function QualificationQuestionsClient({
         ))}
       </div>
 
+      <SettingsFields>
       <div className={m.list}>
         {visible.map(({ q, i }, pos) => {
           const noSets = (q.sets ?? []).length === 0;
@@ -266,6 +268,7 @@ export function QualificationQuestionsClient({
           {isPending ? "Saving…" : "Save"}
         </button>
       </div>
+      </SettingsFields>
     </section>
   );
 }

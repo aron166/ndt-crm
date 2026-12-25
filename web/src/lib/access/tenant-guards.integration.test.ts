@@ -32,6 +32,18 @@ describe.skipIf(!url)("two businesses in one database", () => {
     await expect(c.query(`UPDATE memberships SET role = 'king' WHERE user_id = $1`, [userB])).rejects.toThrow(/memberships_role_check/);
   });
 
+  it("a login can still be added by a writer with an empty search_path, as Supabase functions have", async () => {
+    await c.query("SET search_path = ''");
+    try {
+      await c.query(`INSERT INTO public.users (tenant_id, name, email, password_hash) VALUES (1, 'P', 'guard-path@x.test', 'x')`);
+      await c.query(`INSERT INTO public.leads (tenant_id, company_id) VALUES (1, $1)`, [companyA]);
+    } finally { await c.query("RESET search_path"); }
+  });
+
+  it("nobody but the owner may call the function that attaches the guards", async () => {
+    expect((await c.query(`SELECT has_function_privilege('public', 'attach_tenant_guards()', 'execute') AS may`)).rows[0].may).toBe(false);
+  });
+
   it("a record cannot point at another business's company, person or user, on insert or later", async () => {
     await expect(lead(1, "company_id", companyB)).rejects.toThrow(/another tenant/);
     await expect(lead(1, "assigned_to_id", userB)).rejects.toThrow(/another tenant/);
@@ -66,5 +78,8 @@ describe.skipIf(!url)("two businesses in one database", () => {
     await c.query(`SELECT attach_tenant_guards()`);
     expect(before).toBeGreaterThan(130);
     expect(await count()).toBe(before);
+    const bare = await c.query(`SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace
+      AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = 'tenant_fixed')`);
+    expect(bare.rows).toEqual([]);
   });
 });

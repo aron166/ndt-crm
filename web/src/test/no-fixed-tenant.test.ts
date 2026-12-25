@@ -5,7 +5,7 @@ import path from "node:path";
 // The business comes from the signed-in person's membership (lib/access/current.ts), from an app key, or, for the
 // server's own mailbox and daily jobs, from HOME_TENANT_ID. A typed-in 1 would serve one business's data to another.
 const ROOT = path.join(__dirname, "..");
-const FIXED = /TENANT_ID\s*=\s*\d|\btenantId\s*[:=]\s*\d|\b(getActor|requireCrmUser|requirePermission|userLeadCtx)\(\s*\d/;
+const FIXED = /TENANT_ID\s*=\s*\d|\btenantId\s*[:=]\s*\d|\btenantId\s*\?\?\s*\d|\b(getActor|requireCrmUser|requirePermission|userLeadCtx)\(\s*\d/;
 const HOME_USERS = ["app/api/cron/", "app/api/webhooks/resend/", "lib/access/home.ts"];
 
 const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

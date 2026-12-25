@@ -4,6 +4,7 @@ import { reportError } from "@/lib/report-error";
 import { createHash } from "node:crypto";
 import { sendEmail } from "@/lib/integrations/resend";
 import { slaDeadline } from "./lifecycle";
+import { homeSetting } from "@/lib/access/home";
 
 // Web-form intake notifications (Áron 2026-11-09, after the Fable review):
 //  1. an instant Telegram ping to sales (env TELEGRAM_BOT_TOKEN + TELEGRAM_LEADS_CHAT_ID;
@@ -234,8 +235,8 @@ async function loadFacts(tenantId: number, leadId: number) {
 
 /** Telegram ping to the sales chat. No-op (no event) when the env is not set. */
 export async function sendLeadPing(tenantId: number, leadId: number): Promise<{ ok: boolean }> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_LEADS_CHAT_ID;
+  const token = homeSetting(tenantId, "TELEGRAM_BOT_TOKEN");
+  const chatId = homeSetting(tenantId, "TELEGRAM_LEADS_CHAT_ID");
   if (!token || !chatId) return { ok: false };
   try {
     const loaded = await loadFacts(tenantId, leadId);

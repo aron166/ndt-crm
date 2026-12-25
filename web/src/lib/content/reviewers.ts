@@ -59,7 +59,7 @@ export async function getApprovalRule(
   const tenant = await client.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   const ids = reviewersFromSettings(tenant?.settings);
   const users = ids.length
-    ? await client.user.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true } })
+    ? await client.user.findMany({ where: { ...worksInTenant(tenantId), id: { in: ids } }, select: { id: true } })
     : [];
   const valid = new Set(users.map((u) => u.id));
   const reviewers = ids.filter((id) => valid.has(id));
@@ -68,10 +68,5 @@ export async function getApprovalRule(
 }
 
 export async function getContentReviewers(tenantId: number): Promise<number[]> {
-  const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
-  const ids = reviewersFromSettings(tenant?.settings);
-  if (ids.length === 0) return [];
-  const users = await db.user.findMany({ where: { ...worksInTenant(tenantId), id: { in: ids } }, select: { id: true } });
-  const valid = new Set(users.map((u) => u.id));
-  return ids.filter((id) => valid.has(id));
+  return (await getApprovalRule(tenantId, "")).reviewers;
 }

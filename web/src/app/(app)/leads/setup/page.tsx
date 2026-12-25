@@ -12,7 +12,7 @@ import { getTechnologyWordCounts } from "@/lib/leads/technology-words";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import { currentTenantId } from "@/lib/access/current";
-import { SettingsGate } from "@/components/access/Access";
+import { SettingsFields, SettingsNote } from "@/components/access/Access";
 
 export default async function LeadStatusSetupPage() {
   const tenantId = await currentTenantId();
@@ -45,12 +45,13 @@ Back to leads
         help="Columns of the lead board. Drag to reorder; mark the first column, where new leads arrive."
       />
 
-      <SettingsGate>
-      <LeadStatusSetupClient statuses={statuses} />
+      <SettingsNote />
+      <SettingsFields><LeadStatusSetupClient statuses={statuses} /></SettingsFields>
       <QualificationQuestionsClient questions={questionModel.questions} sets={questionModel.sets} introUrl={introUrl} />
-      <ScriptVariantsClient variants={scriptVariants} stats={scriptStats} />
-      <TechnologyWordsClient words={technologyWords} />
-      </SettingsGate>
+      <SettingsFields>
+        <ScriptVariantsClient variants={scriptVariants} stats={scriptStats} />
+        <TechnologyWordsClient words={technologyWords} />
+      </SettingsFields>
     </div>
   );
 }

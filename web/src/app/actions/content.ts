@@ -83,7 +83,7 @@ async function fireLiveWebhook(itemId: number) {
       include: { liveVersion: { select: { body: true, id: true } }, assets: { orderBy: { position: "asc" } } },
     });
     if (!full?.liveVersion) return;
-    const result = await dispatchApprovalWebhook({
+    const result = await dispatchApprovalWebhook(tenantId, {
       event: "content.approved",
       liveVersionId: full.liveVersion.id,
       item: {

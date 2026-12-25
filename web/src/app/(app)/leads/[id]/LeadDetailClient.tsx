@@ -119,7 +119,7 @@ function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () 
 const SAME_CALL_MS = 10 * 60_000;
 
 export function LeadDetailClient({
-  lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, openTasks,
+  lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, everyone, openTasks,
   questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller, edits,
 }: {
   edits?: { id: number; at: string | Date; changes: unknown; actorUserId: number | null; actorAgentId: string | null }[];
@@ -137,6 +137,8 @@ export function LeadDetailClient({
   documents: { id: number; kind: string; number: string; createdAt: string | Date }[];
   statuses: LeadStatusDef[];
   users: { id: number; name: string }[];
+  /** Everyone who works or worked here: names on old edits. */
+  everyone: { id: number; name: string }[];
   openTasks: OpenTask[];
   questions: QualificationQuestion[];
   qualification: Record<string, string>;
@@ -199,7 +201,7 @@ export function LeadDetailClient({
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
 
   const stageLabels = Object.fromEntries(statuses.map((x) => [x.key, x.label]));
-  const timeline = buildTimeline({ edits, users, interactions, auditEntries, statusHistory, tasks: datedTasks, offers, documents, lead, stageLabels });
+  const timeline = buildTimeline({ edits, users: everyone, interactions, auditEntries, statusHistory, tasks: datedTasks, offers, documents, lead, stageLabels });
   const autoPct: Record<string, number> = {};
   for (const r of interactions) if (r.leadId === lead.id && isAutoOutcome(r)) autoPct[`i-${r.id}`] = Math.round((r.autoConfidence ?? 0) * 100);
 

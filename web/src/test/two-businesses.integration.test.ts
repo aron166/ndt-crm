@@ -38,6 +38,7 @@ describe.skipIf(!url)("every server action, called from another business", () =>
   let tables: { name: string; tenant: boolean }[] = [];
   let seedSql: string[] = [];
   const seen: string[] = [];
+  let owner: string[] = [];
 
   /** One insert per table: every link points at ID, every text carries the mark. */
   async function buildSeed() {
@@ -82,6 +83,8 @@ describe.skipIf(!url)("every server action, called from another business", () =>
     await c.query(`UPDATE tenants SET settings = '{"outreachFooter": "${MARK}"}' WHERE id = 1`);
     await c.query(`INSERT INTO users (id, tenant_id, name, email, password_hash, role) VALUES (5, 2, 'Two', 'two@x.test', 'x', 'admin')`);
     await c.query(`INSERT INTO memberships (tenant_id, user_id, role) VALUES (2, 5, 'admin')`);
+    await c.query(`INSERT INTO users (id, tenant_id, name, email, password_hash) VALUES (6, 1, 'Three', 'member@x.test', 'x')`);
+    await c.query(`INSERT INTO memberships (tenant_id, user_id, role) VALUES (1, 6, 'member')`);
     await c.query("SET session_replication_role = origin");
   }
   /** Everything that belongs to business 1, as one text per table. */
@@ -135,5 +138,15 @@ describe.skipIf(!url)("every server action, called from another business", () =>
     if (process.env.BREAK_IN_LOG) writeFileSync(process.env.BREAK_IN_LOG, `${changed.length} changed\n${changed.join("\n")}\n${read.length} read: ${read.join(" ")}\nnever got through: ${seen.filter((n) => !read.includes(n) && !changed.some((x) => x.startsWith(`${n}:`))).join(" ")}`);
     expect(changed.length).toBeGreaterThan(40);
     expect(read.length).toBeGreaterThan(15);
+    owner = changed.map((x) => x.split(":")[0]);
+  });
+
+  it("an employee does the daily work, but deletes, exports and sets up nothing", { timeout: 170_000 }, async () => {
+    const mine = (await attack("member@x.test", true)).changed.map((x) => x.split(":")[0]);
+    expect(owner.filter((n) => !mine.includes(n)).sort()).toEqual([
+      "createLeadStatus", "createPipeline", "deleteAutomation", "deleteCompany", "deleteConversation", "deleteCustomField", "deleteDeal", "deletePerson", "deleteQuote", "deleteStage",
+      "exportCampaignCsvAction", "markExportedAction", "revokeAppApiKey", "saveSenderPhone", "toggleAutomation", "upsertCustomField", "upsertLeadStatus", "upsertStage",
+    ]); // deleteConversation and saveSenderPhone: only of someone else, their own works
+    expect(mine).toEqual(expect.arrayContaining(["createLead", "logLeadCall", "updateCompany", "completeTask"]));
   });
 });

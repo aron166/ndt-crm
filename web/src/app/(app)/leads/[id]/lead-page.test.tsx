@@ -27,7 +27,7 @@ const page = (status: string, deal: object) => {
       contact: { id: 1, role: null, email: "anna@example.test", phone: "+36300000001", person: null },
     },
     firstContactMin: null, interactions: [], auditEntries: [], statusHistory: [], datedTasks: [], offers: [], documents: [],
-    statuses: [{ key: "ordered", label: "Megrendelt" }, { key: "won", label: "Nyert" }], users: [], openTasks: [], questions: [], qualification: {}, answerSources: {}, questionSets: [],
+    statuses: [{ key: "ordered", label: "Megrendelt" }, { key: "won", label: "Nyert" }], users: [], everyone: [], openTasks: [], questions: [], qualification: {}, answerSources: {}, questionSets: [],
     scriptVariants: [], callTypeCounts: [], offersPanel: null, keyFacts: [], leadOpen: true, deal: { ...none, ...deal },
   } as unknown as React.ComponentProps<typeof LeadDetailClient>;
   return render(<LeadDetailClient {...props} />);

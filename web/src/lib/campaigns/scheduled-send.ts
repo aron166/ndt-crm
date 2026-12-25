@@ -27,8 +27,7 @@ const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const asRecord = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
-export async function runScheduledSends(now = new Date(), opts: { tenantId?: number } = {}) {
-  const tenantId = opts.tenantId ?? 1;
+export async function runScheduledSends(tenantId: number, now = new Date()) {
   const campaigns = await db.campaign.findMany({
     where: { tenantId, scheduledSending: true, status: "running", kind: { in: [...MEMBER_KINDS] as CampaignKind[] } },
     orderBy: { id: "asc" },
