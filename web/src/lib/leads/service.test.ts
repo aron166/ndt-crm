@@ -604,4 +604,11 @@ describe("a callback in the past", () => {
     // The minute just picked in the form is not the past.
     expect(await logLeadCallOutcome(10, { outcome: "callback_requested", note: "most", callbackAt: at(-1) }, { ...ctx, actor })).toMatchObject({ success: true });
   });
+  it("a note of an older call keeps the date that was agreed in it: it is late, so it must show, not vanish", async () => {
+    const at = (h: number) => new Date(Date.now() + h * 3_600_000);
+    const agent = { ...ctx, actor: "agent" as const };
+    expect(await logLeadCallOutcome(10, { outcome: "callback_requested", note: "holnap 10-re", occurredAt: at(-48), callbackAt: at(-24).toISOString() }, agent)).toMatchObject({ success: true });
+    // Before the call itself it is a wrong date, whenever it is sent.
+    expect(await logLeadCallOutcome(10, { outcome: "callback_requested", note: "elírás", occurredAt: at(-48), callbackAt: at(-72).toISOString() }, agent)).toMatchObject({ issues: { callbackAt: [expect.any(String)] } });
+  });
 });

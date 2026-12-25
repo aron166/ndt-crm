@@ -709,8 +709,9 @@ export async function logLeadCallOutcome(
   const bIssue = bookingIssue(input, ctx.actor, now);
   if (bIssue) return { error: bIssue.message, issues: { [bIssue.path]: [bIssue.message] } };
 
-  // A few minutes are allowed: the form knows only minutes, and it takes time to write the note.
-  if (input.outcome === "callback_requested" && input.callbackAt && input.callbackAt.getTime() < now.getTime() - 5 * 60_000) {
+  // A few minutes are allowed: the form knows only minutes, and it takes time to write the note. The note of an older call may
+  // name a date that has passed since: that call is late, so it is kept and shows as late.
+  if (input.outcome === "callback_requested" && input.callbackAt && input.callbackAt.getTime() < (input.occurredAt ?? now).getTime() - 5 * 60_000) {
     const message = "A hívás időpontja a jövőben legyen.";
     return { error: message, issues: { callbackAt: [message] } };
   }
