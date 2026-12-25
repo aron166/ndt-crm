@@ -4,7 +4,10 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit, diff } from "@/lib/audit";
 import { computeCostAmount } from "@/lib/tasks/costing";
-import { requireCrmUser } from "@/lib/actor";
+import { getActor, requireCrmUser } from "@/lib/actor";
+import { asActor } from "@/lib/leads/actor-stamp";
+import { atBudapest, budapestParts } from "@/lib/leads/lifecycle";
+import { isDayOnly } from "@/lib/day";
 import { syncCallbackEvent, removeCallbackEvent } from "@/lib/integrations/google-calendar";
 
 const TENANT_ID = 1;
@@ -27,6 +30,16 @@ function parseCostFields(formData: FormData) {
   const costUnitRate = num("costUnitRate");
   const costAmount = computeCostAmount(costQuantity, costUnitRate);
   return { costCode, costQuantity, costUnit, costUnitRate, costAmount };
+}
+
+/** The form knows only the day. The agreed hour stays: the same day changes nothing, another day keeps the hour. */
+function dueFromForm(day: string | null, before: Date | null | undefined): Date | null {
+  if (!day) return null;
+  const typed = new Date(day);
+  if (!before || isDayOnly(before)) return typed;
+  if (before.toISOString().slice(0, 10) === day) return before; // what the form showed
+  const { h, min } = budapestParts(before);
+  return atBudapest(typed.getUTCFullYear(), typed.getUTCMonth() + 1, typed.getUTCDate(), h, min);
 }
 
 export async function createTask(formData: FormData) {
@@ -83,11 +96,13 @@ export async function updateTask(id: number, formData: FormData) {
 
   const before = await db.task.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { title: true, status: true, type: true, dueDate: true,
+    select: { title: true, status: true, type: true, dueDate: true, startsAt: true, leadId: true,
               estimatedMinutes: true, description: true, companyId: true, personId: true,
               costCode: true, costAmount: true },
   });
 
+  const dueDate = dueFromForm(dueDateStr, before?.dueDate);
+  const moved = before?.dueDate != null && dueDate != null && dueDate.getTime() !== before.dueDate.getTime();
   const newStatus = (formData.get("status") as string) || "created";
   const cost = parseCostFields(formData);
 
@@ -99,13 +114,26 @@ export async function updateTask(id: number, formData: FormData) {
       category: (formData.get("category") as string) || null,
       status: newStatus,
       description: (formData.get("description") as string) || null,
-      dueDate: dueDateStr ? new Date(dueDateStr) : null,
+      dueDate,
+      // A visit is where its start says: the two never part.
+      ...(moved && before.startsAt?.getTime() === before.dueDate!.getTime() ? { startsAt: dueDate } : {}),
       estimatedMinutes: estStr ? parseInt(estStr, 10) : null,
       actualMinutes: actualStr ? parseInt(actualStr, 10) : null,
       ...cost,
       updatedAt: new Date(),
     },
   });
+  if (moved && before.leadId != null && (before.type === "call" || before.type === "meeting")) {
+    // The lead waited for this very call or visit, so its date moves with it (a parked one is read by its recall date).
+    const [lead, was] = [{ id: before.leadId, tenantId: TENANT_ID, outcome: "open" }, before.dueDate];
+    const { userId } = await getActor(TENANT_ID);
+    await asActor({ userId }, async (tx) => {
+      await tx.lead.updateMany({ where: { ...lead, nextDue: was }, data: { nextDue: dueDate } });
+      await tx.lead.updateMany({ where: { ...lead, status: "recall", recallDate: was }, data: { recallDate: dueDate } });
+    });
+    revalidatePath("/leads");
+    revalidatePath(`/leads/${before.leadId}`);
+  }
   // A callback's Google event follows its date and status; a failure only reports, never blocks.
   await syncCallbackEvent(TENANT_ID, id);
 
