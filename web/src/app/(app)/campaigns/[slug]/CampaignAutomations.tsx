@@ -99,7 +99,7 @@ export function CampaignAutomations({ campaignId, rules, outbound, leadStatuses,
         {!open && <button type="button" className={k.btn} onClick={() => setOpen(true)}>New rule</button>}
       </div>
       <p className={k.muted}>
-        These run only on this campaign's events. Internal actions: task, lead stage, owner, note.
+        These run only on this campaign&apos;s events. Internal actions: task, lead stage, owner, note.
         {outbound ? " Outbound automations are on (Áron): email and webhook can be picked." : " Outbound actions (email, webhook) only when Áron turns on the campaign's outbound automations."}
         {" "}There is no Telegram notice action yet. There is no opened event: we do not track opens.
       </p>

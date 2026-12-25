@@ -8,7 +8,7 @@ import m from "./setup.module.css";
 export function TechnologyWordsClient({ words }: { words: TechnologyWordCount[] }) {
   return (
     <section className={k.section}>
-      <h2 className={k.h2}>Customers' words for the technology</h2>
+      <h2 className={k.h2}>Customers&apos; words for the technology</h2>
       {words.length === 0 ? (
         <p className={k.muted}>No words recorded yet.</p>
       ) : (

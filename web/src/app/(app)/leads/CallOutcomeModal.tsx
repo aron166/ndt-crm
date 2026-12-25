@@ -125,7 +125,7 @@ export function CallOutcomeModal({
           <FormField label="Script">
             <select className="input-ds" value={scriptKey} onChange={(e) => setScriptKey(e.target.value)}>
               <option value="">No script</option>
-              {scriptVariants.map((v) => <option key={v.key} value={v.key}>{displayScriptLabel(v.label)}</option>)}
+              {scriptVariants.map((v) => <option key={v.key} value={v.key}>{en(displayScriptLabel(v.label))}</option>)}
             </select>
             {script && (script.body || script.liveMissing) && (
               <div style={{ marginTop: 8, fontSize: 13, color: "var(--ui-text)", whiteSpace: "pre-wrap", background: "var(--ui-page)", border: "1px solid var(--ui-border)", borderRadius: 6, padding: "8px 10px", lineHeight: 1.5, maxHeight: 220, overflowY: "auto" }}>

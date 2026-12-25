@@ -251,9 +251,9 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
   it("a revised offer from offer_sent: made, sent, and it is the one accepted", async () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     const v1 = await sent(id, { template: "big_service", netHuf: 480_000 });
-    expect(await buttons(id)).toContain("Új ajánlat");
+    expect(await buttons(id)).toContain("New offer");
     const v2 = await draft(id, { template: "big_service", netHuf: 390_000 });
-    expect((await buttons(id)).slice(0, 2)).toEqual(["Elküldtem", "Hívás"]);
+    expect((await buttons(id)).slice(0, 2)).toEqual(["I sent it", "Call"]);
     expect(await offers.markLeadOfferSentAction(v2.id)).toMatchObject({ success: true });
     expect(await get(id)).toMatchObject({ status: "offer_sent", nextAction: "Ajánlat utánkövetés" });
     // The page was drawn before the new one went out: the old amount is not accepted behind their back.
@@ -270,7 +270,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
       : await leads.logLeadCall(id, { outcome: "offer_accepted", note: "Mehet" });
     expect(r).toHaveProperty("error");
     expect(await get(id)).toMatchObject({ status });
-    expect(await buttons(id)).not.toContain("Elfogadta");
+    expect(await buttons(id)).not.toContain("Accepted");
   });
 
   it.each(["demo_booked", "demo_done"])("an offer can be made and sent in %s, and accepted after the demo", async (status) => {
@@ -292,10 +292,10 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await get(id)).toMatchObject({ offerType: type });
     const q = await sent(id, input);
     expect(await offers.acceptLeadOfferAction(q.id)).toEqual({ success: true });
-    expect((await buttons(id))[0]).toBe("Számla kiküldve");
+    expect((await buttons(id))[0]).toBe("Invoice sent");
     expect(await documents.markLeadInvoicedAction(id)).toMatchObject({ success: true });
     await db.lead.update({ where: { id }, data: { nextAction: "Ütemezett hívás", nextDue: new Date(Date.now() + 7 * DAY) } });
-    expect((await buttons(id))[0]).toBe("Kifizette, lezárás");
+    expect((await buttons(id))[0]).toBe("Paid, close it");
     expect(await leads.moveLead(id, "won", { event: "order_won" })).toMatchObject({ success: true });
     const won = await get(id);
     expect(await db.deal.findUniqueOrThrow({ where: { id: won.convertedDealId! } })).toMatchObject({ customFields: expect.objectContaining({ offerType: type }) });
@@ -309,22 +309,22 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     await documents.markLeadInvoicedAction(id);
     // The customer writes again: the lead is back at the calls.
     expect(await leads.moveLead(id, "contacting", { event: "inbound_received" })).toMatchObject({ success: true });
-    expect((await buttons(id))[0]).toBe("Hívás");
+    expect((await buttons(id))[0]).toBe("Call");
     const second = await sent(id, { template: "big_service", netHuf: 610_000 });
     expect(await offers.acceptLeadOfferAction(second.id)).toEqual({ success: true });
     expect([await state(first.id), await state(second.id)]).toEqual(["accepted", "accepted"]);
     expect(await docs(id, "order")).toBe(2);
-    expect((await buttons(id))[0]).toBe("Időpont foglalása");
+    expect((await buttons(id))[0]).toBe("Book a time");
     expect(await sign(id)).toMatchObject({ success: true });
     expect(await docs(id, "completion")).toBe(2);
-    expect((await buttons(id))[0]).toBe("Számla kiküldve");
+    expect((await buttons(id))[0]).toBe("Invoice sent");
   });
 
   it.each(["contacting", "qualified"])("an offer marked as sent elsewhere can still move its ownerless lead on from %s", async (status) => {
     const { id } = await make({ status, assignedToId: null, offerType: "service" });
     const q = await draft(id);
     await db.quote.update({ where: { id: q.id }, data: { status: "sent", sentAt: new Date() } }); // what the Ajánlatok page does
-    expect((await buttons(id))[0]).toBe("Az ajánlat már kiment");
+    expect((await buttons(id))[0]).toBe("The offer already went out");
     expect(await offers.markLeadOfferSentAction(q.id)).toEqual({ success: true });
     expect(await get(id)).toMatchObject({ status: "offer_sent", assignedToId: userId });
   });
@@ -344,15 +344,15 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await changeLeadStatus(a.id, "ordered", ctx, { event: "offer_accepted" })).toEqual({ success: true, changed: true });
     expect(await docs(a.id, "order")).toBe(1);
     const b = await make({ status: "offer_sent", offerType: "service" }); // from before offers were kept here
-    expect(await leads.moveLead(b.id, "ordered", { event: "offer_accepted" })).toMatchObject({ success: true, warning: expect.stringContaining("megrendelő") });
+    expect(await leads.moveLead(b.id, "ordered", { event: "offer_accepted" })).toMatchObject({ success: true, warning: expect.stringContaining("order form") });
   });
 
   it("a demo is not the job's visit", async () => {
     const { id } = await make({ status: "ordered", offerType: "service" });
     await visit(id, "single_machine_demo");
-    expect((await buttons(id))[0]).toBe("Időpont foglalása");
+    expect((await buttons(id))[0]).toBe("Book a time");
     await visit(id, "job");
-    expect((await buttons(id))[0]).toBe("Munka kész, aláíratás");
+    expect((await buttons(id))[0]).toBe("Job done, get signature");
   });
 
   it("'Új időpont' moves the visit: the old one is cancelled and frees the machine", async () => {
@@ -538,7 +538,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     const q = await sent(id);
     expect(await leads.moveLead(id, "recall", { event: "offer_expired" })).toMatchObject({ success: true });
-    expect(await leads.setLeadOutcomeAction(id, "won")).toMatchObject({ success: true, warning: expect.stringContaining("nincs elfogadva") });
+    expect(await leads.setLeadOutcomeAction(id, "won")).toMatchObject({ success: true, warning: expect.stringContaining("is not accepted") });
     expect(await get(id)).toMatchObject({ status: "won" });
     expect(await state(q.id)).toBe("sent");
     expect(await docs(id, "order")).toBe(0);
@@ -613,7 +613,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     const gone = await db.company.create({ data: { tenantId: 1, name: `${MARK} Törölt`, deletedAt: new Date() } });
     const id = await noCompany();
     for (const companyId of [gone.id, 2_000_000_000]) {
-      expect(await offers.createLeadOfferAction(id, { template: "demo", companyName: `${MARK} Törölt`, companyId })).toEqual({ error: expect.stringContaining("cég") });
+      expect(await offers.createLeadOfferAction(id, { template: "demo", companyName: `${MARK} Törölt`, companyId })).toEqual({ error: expect.stringContaining("company") });
     }
     expect(await get(id)).toMatchObject({ companyId: null });
     expect(await quote(id)).toBeNull();
@@ -634,14 +634,14 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     const q = await sent(id);
     await db.quote.update({ where: { id: q.id }, data: { status: "rejected" } });
-    expect(await leads.setLeadOutcomeAction(id, "won", null, q.id)).toEqual({ error: expect.stringContaining("időközben változott") });
+    expect(await leads.setLeadOutcomeAction(id, "won", null, q.id)).toEqual({ error: expect.stringContaining("changed in the meantime") });
     expect(await get(id)).toMatchObject({ status: "offer_sent", convertedDealId: null });
   });
 
   it("'Nyert' is refused when the question showed no offer and one went out since", async () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     const q = await sent(id);
-    expect(await leads.setLeadOutcomeAction(id, "won", null, null)).toEqual({ error: expect.stringContaining("időközben változott") });
+    expect(await leads.setLeadOutcomeAction(id, "won", null, null)).toEqual({ error: expect.stringContaining("changed in the meantime") });
     expect(await get(id)).toMatchObject({ status: "offer_sent", convertedDealId: null });
     expect(await state(q.id)).toBe("sent");
     const bare = await make({ status: "contacting" });
@@ -667,7 +667,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     const v1 = await sent(id);
     await db.quote.update({ where: { id: v1.id }, data: { status: "accepted", acceptedAt: new Date() } }); // what the Ajánlatok page does
     const v2 = await draft(id);
-    expect((await buttons(id))[0]).toBe("Elküldtem");
+    expect((await buttons(id))[0]).toBe("I sent it");
     expect(await offers.markLeadOfferSentAction(v2.id)).toEqual({ success: true });
     expect(await offers.acceptLeadOfferAction(v2.id)).toEqual({ success: true });
     expect(await db.leadDocument.count({ where: { leadId: id, kind: "order", quoteId: v2.id } })).toBe(1);
@@ -679,7 +679,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     const q = await sent(id);
     expect(await leads.logLeadCall(id, { outcome: "not_interested", note: "Drága", lostCode: "price", lostReason: "Drága" })).toMatchObject({ success: true });
     expect(await leads.setLeadOutcomeAction(id, "open")).toMatchObject({ success: true });
-    expect((await buttons(id))[0]).toBe("Hívás");
+    expect((await buttons(id))[0]).toBe("Call");
     expect(await leads.setLeadOutcomeAction(id, "won")).toMatchObject({ success: true });
     expect(await state(q.id)).toBe("sent");
   });
@@ -689,7 +689,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     await db.lead.update({ where: { id }, data: { statusEnteredAt: new Date(Date.now() - 5 * DAY) } });
     const past = await visit(id, "job");
     await db.task.update({ where: { id: past.id }, data: { startsAt: new Date(Date.now() - DAY) } });
-    expect((await buttons(id))[0]).toBe("Munka kész, aláíratás");
+    expect((await buttons(id))[0]).toBe("Job done, get signature");
     const page = (await leadPage({ params: Promise.resolve({ id: String(id) }) })) as { props: { children: { props: { deal: object } } } };
     expect(page.props.children.props.deal).toMatchObject({ visits: [{ id: past.id, at: expect.any(Number) }] });
     const r = await (await booker())(id, "job", { replaceTaskId: past.id });
@@ -711,16 +711,16 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
   it("an offer that is out, 'Demó foglalása', 'Demó megvolt', and the order", async () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     const q = await sent(id);
-    expect(await buttons(id)).toContain("Demó foglalása");
+    expect(await buttons(id)).toContain("Book a demo");
     const book = await booker();
     expect(await book(id, "single_machine_demo", { event: "demo_booked" })).toMatchObject({ success: true });
     expect(await get(id)).toMatchObject({ status: "demo_booked", nextAction: "Demó", nextDue: LEAVE });
-    expect((await buttons(id))[0]).toBe("Demó megvolt");
+    expect((await buttons(id))[0]).toBe("Demo held");
     const [demo] = await meetings(id);
     await startAt(demo.id, -1);
     expect(await leads.moveLead(id, "demo_done", { event: "demo_delivered", visitTaskId: demo.id })).toMatchObject({ success: true });
     expect(await meetings(id)).toMatchObject([{ status: "done", completedAt: expect.any(Date) }]);
-    expect(await buttons(id)).toContain("Elfogadta");
+    expect(await buttons(id)).toContain("Accepted");
     expect(await offers.acceptLeadOfferAction(q.id)).toEqual({ success: true });
     expect(await get(id)).toMatchObject({ status: "ordered" });
     expect(await docs(id, "order")).toBe(1);
@@ -824,8 +824,8 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
   it("'Elfogadta' is refused when the page showed no offer and one went out since", async () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     const q = await sent(id);
-    expect(await leads.moveLead(id, "ordered", { event: "offer_accepted", acceptQuoteId: null })).toEqual({ error: expect.stringContaining("időközben változott") });
-    expect(await leads.logLeadCall(id, { outcome: "offer_accepted", note: "Mehet", acceptQuoteId: null })).toEqual({ error: expect.stringContaining("időközben változott") });
+    expect(await leads.moveLead(id, "ordered", { event: "offer_accepted", acceptQuoteId: null })).toEqual({ error: expect.stringContaining("changed in the meantime") });
+    expect(await leads.logLeadCall(id, { outcome: "offer_accepted", note: "Mehet", acceptQuoteId: null })).toEqual({ error: expect.stringContaining("changed in the meantime") });
     expect(await get(id)).toMatchObject({ status: "offer_sent" });
     expect(await state(q.id)).toBe("sent");
     const bare = await make({ status: "offer_sent" }); // its offer was made outside the CRM

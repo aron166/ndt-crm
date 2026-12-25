@@ -46,7 +46,7 @@ export function SenderPicker({ campaignId, senderUserId, senders, phone }: {
       {senderUserId != null && (
         <form onSubmit={savePhone}>
           <label className={s.field}>
-            <span>Sender's phone number</span>
+            <span>Sender&apos;s phone number</span>
             <input className={s.input} value={value} onChange={(e) => setValue(e.target.value)} placeholder="+36 30 123 4567" disabled={pending} style={{ maxWidth: 320 }} />
           </label>
           <button type="submit" className={k.btn} disabled={pending}>Save</button>

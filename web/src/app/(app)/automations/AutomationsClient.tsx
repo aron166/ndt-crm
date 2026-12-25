@@ -601,7 +601,7 @@ function RuleForm({
                 </div>
                 <p className={k.muted}>
                   Placeholders: {"{company}"}, {"{message}"}, {"{sourceApp}"}. The recipient is the email of the
-                  lead or company's main contact. The Resend integration must be set up.
+                  lead or company&apos;s main contact. The Resend integration must be set up.
                 </p>
                 <label className={s.toggle}>
                   <input type="checkbox" checked={form.sendOnce} onChange={(e) => set("sendOnce", e.target.checked)} />

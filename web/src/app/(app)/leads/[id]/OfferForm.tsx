@@ -72,7 +72,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, onDone, onC
         <label className={s.field}>For how many months?<Input type="number" inputMode="numeric" required min={1} max={120} step={1} value={months} onChange={(e) => setMonths(e.target.value)} /></label>
       )}
       {needsCompany && (
-        <label className={s.field}>Company name (a private person's own name)<Input autoComplete="off" required minLength={2} maxLength={200} value={company} onChange={(e) => { setCompany(e.target.value); setMatches([]); }} /></label>
+        <label className={s.field}>Company name (a private person&apos;s own name)<Input autoComplete="off" required minLength={2} maxLength={200} value={company} onChange={(e) => { setCompany(e.target.value); setMatches([]); }} /></label>
       )}
       {matches.length > 0 && (
         <div className={s.ask} role="group" aria-label="A company with this name exists">

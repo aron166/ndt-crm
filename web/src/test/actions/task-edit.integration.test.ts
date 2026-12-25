@@ -137,7 +137,7 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
   it("an empty title is refused, and a task that is gone says so", async () => {
     const f = new FormData();
     f.set("title", " ");
-    expect(await updateTask((await task((await lead()).id)).id, f)).toEqual({ error: "Cím kötelező" });
+    expect(await updateTask((await task((await lead()).id)).id, f)).toEqual({ error: "Title is required" });
     f.set("title", "x");
     expect(await updateTask(2_000_000_000, f)).toEqual({ error: expect.any(String) });
   });
@@ -149,7 +149,7 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
     expect(await getTask(t.id)).toMatchObject({ companyId: company.id, personId: person.id, type: null });
     const f = new FormData();
     f.set("companyId", String(gone.id));
-    expect(await updateTask(t.id, f)).toEqual({ error: "Cég nem található" });
+    expect(await updateTask(t.id, f)).toEqual({ error: "Company not found" });
     await send(t.id, { companyId: "" });
     expect(await getTask(t.id)).toMatchObject({ companyId: null, personId: person.id });
     await db.task.delete({ where: { id: t.id } });
@@ -164,7 +164,7 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
       for (const [k, v] of Object.entries({ title: `${MARK} al`, companyId, parentTaskId: parent.id })) f.set(k, String(v));
       return createTask(f);
     };
-    expect(await sub(other.id)).toEqual({ error: "Cég nem található" });
+    expect(await sub(other.id)).toEqual({ error: "Company not found" });
     expect(await sub(own.id)).toEqual({ success: true });
     expect(await db.task.findFirst({ where: { parentTaskId: parent.id } })).toMatchObject({ companyId: own.id });
     await db.task.deleteMany({ where: { parentTaskId: parent.id } });

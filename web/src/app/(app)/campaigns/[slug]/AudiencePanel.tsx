@@ -82,7 +82,7 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
         <div className={k.actions}>
           <button type="button" className={k.btn} disabled={busy}
             onClick={() => run(() => draftEmailStepAction(slug) as Promise<{ error?: string; drafted?: number; noAddress?: number; noAsset?: number; unresolved?: number }>, (x) => `${x.drafted ?? 0} drafts in the Outreach queue (no address: ${x.noAddress ?? 0}, no live content: ${x.noAsset ?? 0}, empty field: ${x.unresolved ?? 0}). Sent only from there, after approval.`)}>
-            Draft today's email step
+            Draft today&apos;s email step
           </button>
         </div>
       )}

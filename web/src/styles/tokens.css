@@ -147,7 +147,7 @@
   /* the warm tile: what is due */
   --ui-warm-fill:
     radial-gradient(110% 120% at 0% 0%, light-dark(#c3cdee, #3a4a70) 0%, transparent 62%),
-    linear-gradient(160deg, light-dark(#d8c8de, #46415f) 10%, light-dark(#f2ccbb, #64465a) 100%);
+    linear-gradient(160deg, light-dark(#d8c8de, #46415f) 10%, light-dark(#f2ccbb, #5e4156) 100%);
   --ui-edge-late: light-dark(#dda59b, #8a5a58);
 
   /* a stage keeps its colour everywhere: line, dot, segment. Never a text colour. */

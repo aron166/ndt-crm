@@ -26,7 +26,7 @@ export function EmailPreview({ e, sender, editHref }: { e: StepEmail; sender: Qu
   if (!e.rendered) {
     return (
       <div className={s.mail}>
-        <p className={k.muted} style={{ margin: 0 }}>Step {e.position}: no email content for this member. Nothing is attached to the step (or to the member's segment).</p>
+        <p className={k.muted} style={{ margin: 0 }}>Step {e.position}: no email content for this member. Nothing is attached to the step (or to the member&apos;s segment).</p>
         <Link href={editHref} className={k.link}>Attach content to the steps</Link>
       </div>
     );

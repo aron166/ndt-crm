@@ -100,6 +100,8 @@ const WORDS: Record<string, string> = {
   "Kiszállási díj": "Call-out fee", "Minimális rendelkezésre állási díj": "Minimum availability fee", "Dokumentációs díj": "Documentation fee",
   "Személyzeti díj": "Staff fee", "Vizsgálati díj": "Inspection fee", "A címzett tiltólistán van, nem küldünk neki.": "The recipient is on the suppression list, we do not send to them.",
   "Az Explee nincs bekötve, vagy az API kulcs nem jó.": "Explee is not connected, or the API key is wrong.",
+  "A változat (kérdéssel nyit)": "Version A (opens with a question)",
+  "B változat (esettel nyit)": "Version B (opens with a case)",
   "Deal nem található": "Job not found", "Szakasz nem található": "Stage not found", "A szakasz másik pipeline-hoz tartozik": "The stage belongs to another pipeline",
   // errors from shared modules (the API answers with the Hungarian ones)
   "Lead nem található": "Lead not found", "Ismeretlen státusz": "Unknown stage",
