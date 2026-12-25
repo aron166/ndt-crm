@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { en } from "@/lib/en";
 import { interactionDirectionLabel, interactionOutcomeLabel, interactionTypeLabel } from "@/lib/interactions";
+import { callOutcomeLabel } from "@/lib/leads/outcomes";
 import { formatDateTime, fullName } from "@/lib/utils";
 import s from "@/app/(app)/leads/[id]/v2/lead2.module.css";
 
@@ -25,7 +26,7 @@ export function History({ items }: { items: HistoryItem[] }) {
             <span className={s.paperMain}>
               <strong>{[interactionTypeLabel(r.type), r.direction && interactionDirectionLabel(r.direction)].filter(Boolean).join(", ")}</strong>
               {r.notes && <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{en(r.notes)}</span>}
-              {r.outcome && <span>{en(interactionOutcomeLabel(r.outcome))}</span>}
+              {r.outcome && <span>{en(interactionOutcomeLabel(callOutcomeLabel(r.outcome)))}</span>}
               <span className={s.last}>{formatDateTime(r.occurredAt)}{r.person && <>{" · "}<Link href={`/persons/${r.person.id}`}>{fullName(r.person.firstName, r.person.lastName)}</Link></>}</span>
             </span>
           </li>

@@ -47,7 +47,7 @@ export function EditDetails<K extends string>({ fields, values, locked, onSave, 
                 {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             ) : f.type === "note" ? <textarea name={f.key} className="input-ds" rows={4} defaultValue={values[f.key]} />
-              : <Input name={f.key} type={f.type ?? "text"} required={f.required} defaultValue={values[f.key]} autoFocus={i === 0} autoComplete="off" />}
+              : <Input name={f.key} type={f.type === "url" ? "text" : f.type ?? "text"} inputMode={f.type === "url" ? "url" : undefined} required={f.required} defaultValue={values[f.key]} autoFocus={i === 0} autoComplete="off" />}
           </FormField>
         ))}
       </div>
