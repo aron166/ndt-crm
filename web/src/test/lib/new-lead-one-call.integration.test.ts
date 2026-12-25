@@ -29,7 +29,7 @@ describe.skipIf(!enabled)("a new lead has one first call (integration)", () => {
     userId = (await db.user.upsert({ where: { email: "it-one-call@example.test" }, update: {}, create: { tenantId: tenant, name: "Teszt", email: "it-one-call@example.test", passwordHash: "x" } })).id;
   });
   beforeEach(clean);
-  afterAll(async () => { await clean(); await db.user.deleteMany({ where: { id: userId } }); await db.tenant.deleteMany({ where: { slug: SLUG } }); await db.$disconnect(); });
+  afterAll(async () => { await clean(); await db.$disconnect(); });
 
   /** The seeded rule, as the migration writes it. */
   const SEEDED = { titleTemplate: "Lead megkeresése: {company}", type: "call", category: "revenue_generating", dueInDays: 1, descriptionTemplate: "Új lead a(z) {sourceApp} csatornán. {message}" };
