@@ -75,6 +75,18 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
     expect((await db.lead.findUniqueOrThrow({ where: { id: again } })).customFields).toMatchObject({ contact_phone: SECOND });
   });
 
+  it("Hívások dials the number of the person's newest lead too, and the known one when there is no lead", async () => {
+    const { getCallQueue } = await import("@/app/actions/outreach");
+    const onCard = async () => (await getCallQueue()).find((c) => c.name === MARK)?.contacts[0]?.phone;
+    await post(FIRST);
+    await db.company.updateMany({ where: { name: MARK }, data: { pipelineStatus: "1" } });
+    expect(await onCard()).toBe(FIRST);
+    await post(SECOND);
+    expect(await onCard()).toBe(SECOND);
+    await db.lead.deleteMany({ where: mine });
+    expect(await onCard()).toBe(FIRST);
+  });
+
   it("a number Explee looked up comes after the one we knew", async () => {
     await post(FIRST);
     const id = await post(SECOND, "explee");

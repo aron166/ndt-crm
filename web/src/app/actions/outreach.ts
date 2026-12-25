@@ -4,6 +4,7 @@ import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
 import { asActor } from "@/lib/leads/actor-stamp";
 import { withdrawProposals } from "@/lib/leads/proposals";
+import { leadPhone } from "@/lib/leads/lead-phone";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
 import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
@@ -126,6 +127,7 @@ export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> 
           person: {
             select: { id: true, firstName: true, lastName: true, phone: true, email: true },
           },
+          leads: { where: { outcome: { in: ["open", "lost"] } }, orderBy: { id: "desc" }, take: 1, select: { sourceApp: true, customFields: true } },
         },
       },
       interactions: {
@@ -144,7 +146,8 @@ export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> 
       personId: ct.person.id,
       name: `${ct.person.lastName} ${ct.person.firstName}`.trim(),
       role: ct.role,
-      phone: ct.phone ?? ct.person.phone,
+      // The number of their newest lead first, as on the lead itself.
+      phone: leadPhone({ sourceApp: ct.leads[0]?.sourceApp ?? null, customFields: ct.leads[0]?.customFields, contact: ct }),
       email: ct.email ?? ct.person.email,
     }));
     return {
