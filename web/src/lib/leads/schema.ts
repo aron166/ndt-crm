@@ -124,3 +124,6 @@ export type LeadIntake = z.infer<typeof leadIntakeSchema>;
 
 /** Sources a user can pick when entering a lead by hand (stored as lead.source, shown raw). PROPOSAL copy. */
 export const MANUAL_LEAD_SOURCES = ["telefon", "e-mail", "személyes", "egyéb"] as const;
+
+/** Which fields a refused intake failed on, without any value: safe to log. */
+export const refusedFields = (error: z.ZodError): string => [...new Set(error.issues.map((i) => i.path.join(".") || "body"))].join(", ");

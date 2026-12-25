@@ -37,6 +37,7 @@ import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { callOnHotReply } from "@/lib/leads/hot-reply";
 import { proposeLost } from "@/lib/leads/proposals";
 import { sendAutoReply, sendLeadPing } from "@/lib/leads/intake-notify";
+import { reportError } from "@/lib/report-error";
 import { ingestLead } from "@/lib/leads/ingest";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
@@ -364,5 +365,21 @@ describe("phoneFromReplies", () => {
   it("'ezt írta' in a sentence is not the head of a quoted mail", () => {
     expect(phoneFromReplies([msg("reply", "A kollégám ezt írta nekem tegnap, hívja őt.\n06 20/222-2222")])).toBe("06 20/222-2222");
     expect(phoneFromReplies([msg("reply", "Rendben.\nPéter <a@example.test> ezt írta (időpont: 2026. dec. 1., K,\n9:00):\nHívjon: +36 30 111 1111")])).toBeNull();
+  });
+});
+
+describe("a reply with a bad address", () => {
+  const withEmail = (email: string | null, phone: string | null = PROFILE.phone) => fakeExplee("hot_lead", true, (t) => ({ ...t, lead: { ...PROFILE, email, phone } }));
+  it.each([
+    ["two addresses in one field", "elek@pelda.example.test; iroda@pelda.example.test", "elek@pelda.example.test"],
+    ["the first one unusable", "elek@, iroda@pelda.example.test", "iroda@pelda.example.test"],
+    ["none usable, but a phone", "elek@", undefined],
+  ])("%s: still a lead", async (_n, email, want) => {
+    expect(await syncExplee(1, withEmail(email).fetchImpl)).toMatchObject({ created: 1, errors: 0 });
+    expect(ingest.mock.calls[0][0].contact_email).toBe(want);
+  });
+  it("no way to reach them: reported with the Explee id and no personal data", async () => {
+    expect(await syncExplee(1, withEmail(null, null).fetchImpl)).toMatchObject({ created: 0, skipped: 1, errors: 0 });
+    expect(reportError).toHaveBeenCalledWith("explee.sync.refused", expect.any(Error), { campaignId: 5, personId: "p1" });
   });
 });
