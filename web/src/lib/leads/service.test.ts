@@ -244,7 +244,7 @@ describe("changeLeadStatus: won converts the lead to a Deal", () => {
 describe("task → card: logging a call cannot leave two open callback tasks", () => {
   it("closes the old callback BEFORE creating the new one, in one transaction", async () => {
     const res = await logLeadCallOutcome(10, {
-      outcome: "callback_requested", note: "kedden", callbackAt: "2026-09-10T10:00:00Z",
+      outcome: "callback_requested", note: "kedden", callbackAt: "2099-09-10T10:00:00Z",
     }, ctx);
     // A callback with a table row (contacting -> recall) plans a recall task via the lifecycle writer, not a plain callback.
     expect(res).toMatchObject({ success: true, status: "recall", taskId: null });
@@ -534,7 +534,7 @@ describe("lost flow (fix/crm-lost-flow)", () => {
 
   it("a callback or booking on a lost lead is refused, so the auto paths file a confirm task (Vanda #159-1)", async () => {
     mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "lost", outcome: "lost", lostReason: "no_need" });
-    const res = await logLeadCallOutcome(10, { outcome: "callback_requested", note: "kérte", callbackAt: "2026-12-01T09:00:00Z" }, ctx);
+    const res = await logLeadCallOutcome(10, { outcome: "callback_requested", note: "kérte", callbackAt: "2099-12-01T09:00:00Z" }, ctx);
     expect(res).toMatchObject({ error: expect.stringContaining("előbb nyisd újra") });
     expect(mockDb.$transaction).not.toHaveBeenCalled();
   });
@@ -592,5 +592,16 @@ describe("one call-outcome writer (C1): a lead call advances the company's campa
     (advanceMembersForCall as unknown as M).mockRejectedValueOnce(new Error("boom"));
     const res = await logLeadCallOutcome(10, { outcome: "no_answer", note: "x" }, ctx);
     expect(res).toMatchObject({ success: true });
+  });
+});
+
+describe("a callback in the past", () => {
+  it.each(["user", "agent"] as const)("is refused before anything is written (%s)", async (actor) => {
+    const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+    const res = await logLeadCallOutcome(10, { outcome: "callback_requested", note: "tegnap", callbackAt: at(-24 * 60) }, { ...ctx, actor });
+    expect(res).toMatchObject({ error: expect.any(String), issues: { callbackAt: [expect.any(String)] } });
+    expect(mockDb.$transaction).not.toHaveBeenCalled();
+    // The minute just picked in the form is not the past.
+    expect(await logLeadCallOutcome(10, { outcome: "callback_requested", note: "most", callbackAt: at(-1) }, { ...ctx, actor })).toMatchObject({ success: true });
   });
 });

@@ -12,7 +12,7 @@ import { asActor } from "./actor-stamp";
 import { sourceLabel } from "./sources";
 import { mailCallId, proposeLost, withdrawAnswered } from "./proposals";
 import { ingestLead, appThreadKey, resolveParty } from "./ingest";
-import { leadIntakeSchema } from "./schema";
+import { leadIntakeSchema, refusedFields } from "./schema";
 import {
   expleeClient, getExpleeCreds, getAllPages, ExpleeError,
   type ExpleeHotLead, type ExpleeInboxContact, type ExpleeThread, type ExpleeMessage,
@@ -216,15 +216,22 @@ export async function syncExplee(
       if (lead) {
         leadId = lead.id; companyId = lead.companyId ?? null; personId = lead.contact?.personId ?? null;
       } else {
+        // The field can hold several addresses, or something that is none: one bad value must not lose the person.
+        const address = addresses.find((a) => leadIntakeSchema.shape.contact_email.safeParse(a).success);
         const name = p.name?.trim() || email || item.personId;
         const intake = leadIntakeSchema.safeParse({
           company_name: p.company_name?.trim() || `(érdeklődő) ${name.slice(0, 200)} (${email ?? phone ?? ""})`,
-          contact_name: p.name ?? undefined, contact_email: email ?? undefined, contact_phone: phone ?? undefined,
+          contact_name: p.name ?? undefined, contact_email: address, contact_phone: phone ?? undefined,
           message: (meta.whyHot ?? lastInbound ?? "").slice(0, 2000) || undefined,
           source: "explee", channel: "cold_email", campaign: meta.campaignName ?? undefined,
           idempotency_key: key,
         });
-        if (!intake.success) { res.skipped++; continue; }
+        if (!intake.success) {
+          // Not read again unless they write again, so somebody has to look: the id finds them in Explee, no personal data here.
+          reportError("explee.sync.refused", new Error(`reply not saved: ${refusedFields(intake.error)}`), { campaignId: item.campaignId, personId: item.personId });
+          res.skipped++;
+          continue;
+        }
         // Their last word is the no. A neutral mail after one ("and how much is it?") waits for a check instead: somebody has to see it.
         const lastReal = replies.findLast((m) => !NOT_A_REPLY.has(m.intent ?? ""))?.intent ?? "";
         if (!item.hot && (negative || (NOT_A_REPLY.has(intent ?? "") && NEGATIVE_INTENTS.has(lastReal)))) {

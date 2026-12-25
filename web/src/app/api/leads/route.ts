@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 import { reportError } from "@/lib/report-error";
 import { validateAppKey, rateLimit } from "@/lib/app-key-auth";
-import { leadIntakeSchema } from "@/lib/leads/schema";
+import { leadIntakeSchema, refusedFields } from "@/lib/leads/schema";
 import { ingestLead, appThreadKey, type IngestResult } from "@/lib/leads/ingest";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { sendFormAlert } from "@/lib/leads/form-alert";
@@ -71,10 +71,14 @@ export async function POST(request: Request) {
     return json({ error: "Rate limit exceeded (30 req/min)" }, 429);
   }
 
+  // A refused post may be a customer: it leaves a trace, with the field names only.
+  const refused = (why: string) => reportError("api.leads.refused", new Error(why), { sourceApp: key.appSlug });
+
   let raw: unknown;
   try {
     raw = await request.json();
   } catch {
+    refused("invalid JSON");
     return json({ error: "Invalid JSON" }, 400);
   }
 
@@ -82,12 +86,14 @@ export async function POST(request: Request) {
   const header = request.headers.get("idempotency-key")?.trim().toLowerCase();
   const field = raw && typeof raw === "object" ? (raw as Record<string, unknown>).idempotency_key : undefined;
   if (header && typeof field === "string" && field.trim() && field.trim().toLowerCase() !== header) {
+    refused("idempotency keys differ");
     return json({ error: "Idempotency-Key header and idempotency_key differ" }, 400);
   }
   if (header && raw && typeof raw === "object") raw = { ...(raw as object), idempotency_key: header };
 
   const parsed = leadIntakeSchema.safeParse(raw);
   if (!parsed.success) {
+    refused(`validation: ${refusedFields(parsed.error)}`);
     return json(
       { error: "Validation failed", details: parsed.error.flatten() },
       400,

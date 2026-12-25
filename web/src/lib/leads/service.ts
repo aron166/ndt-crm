@@ -709,6 +709,12 @@ export async function logLeadCallOutcome(
   const bIssue = bookingIssue(input, ctx.actor, now);
   if (bIssue) return { error: bIssue.message, issues: { [bIssue.path]: [bIssue.message] } };
 
+  // A few minutes are allowed: the form knows only minutes, and it takes time to write the note.
+  if (input.outcome === "callback_requested" && input.callbackAt && input.callbackAt.getTime() < now.getTime() - 5 * 60_000) {
+    const message = "A hívás időpontja a jövőben legyen.";
+    return { error: message, issues: { callbackAt: [message] } };
+  }
+
   const lead = await loadLead(leadId, ctx.tenantId);
   if (!lead) return { error: "Lead nem található" };
   // A converted (won) lead is tracked on its deal. A LOST lead may still log a

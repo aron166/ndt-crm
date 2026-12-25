@@ -172,3 +172,20 @@ describe("POST /api/leads external_id", () => {
     expect(ingest).not.toHaveBeenCalled();
   });
 });
+
+describe("a refused post leaves a trace, without personal data", () => {
+  it.each([
+    [{ company_name: "Minta Kft.", contact_email: "rossz cím", contact_phone: "+36301111111" }, "contact_email"],
+    [{ contact_phone: "+36301111111" }, "company_name"],
+  ])("%j", async (b, field) => {
+    expect((await post(b)).status).toBe(400);
+    expect(reportErrorMock).toHaveBeenCalledWith("api.leads.refused", expect.any(Error), { sourceApp: "betonscan_landing" });
+    const said = String(reportErrorMock.mock.calls[0][1]);
+    expect(said).toContain(field);
+    for (const secret of ["rossz", "3630", "Minta"]) expect(said).not.toContain(secret);
+  });
+  it("a body that is not JSON", async () => {
+    expect((await POST(new Request("http://x/api/leads", { method: "POST", headers: { authorization: "Bearer k" }, body: "{" }))).status).toBe(400);
+    expect(reportErrorMock).toHaveBeenCalledTimes(1);
+  });
+});

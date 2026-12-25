@@ -12,6 +12,7 @@ import type { CallOutcomeKey as CampaignCallOutcomeKey } from "@/lib/campaigns/r
 import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
+import { budapestDay } from "@/lib/day";
 import { reportError } from "@/lib/report-error";
 import {
   CALLABLE_STATUSES,
@@ -287,6 +288,8 @@ export async function recordCall(
   if (followupDate && Number.isNaN(followupDate.getTime())) {
     return { error: "Érvénytelen visszahívási dátum" };
   }
+  // The form gives a day: today is still fine.
+  if (followupDate && budapestDay(followupDate) < budapestDay(new Date())) return { error: "A hívás időpontja a jövőben legyen." };
 
   const meta = outcomeMeta(input.outcome)!;
   const logAs = input.logAs === "reached" && outcome === "note_only" ? "reached" as const : undefined;
