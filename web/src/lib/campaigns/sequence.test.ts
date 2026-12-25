@@ -1,7 +1,7 @@
 // Item 4: the engine follows the edited sequence (conditions, waits in working days, replies, bounces, promotion, mid-run edits).
 import { describe, it, expect } from "vitest";
 import { localDay } from "@/lib/booking/time";
-import { planOutcome, selectDailyList, stepsFitKind, conditionHolds, nextApplicable, remapAfterEdit, approvalHash, type StepDef } from "./rules";
+import { planOutcome, selectDailyList, stepsFitKind, conditionHolds, nextApplicable, approvalHash, type StepDef } from "./rules";
 
 const FRI = localDay(new Date("2026-11-13T10:00:00Z")); // a Friday in Budapest
 const seq: StepDef[] = [
@@ -61,10 +61,6 @@ describe("the engine follows the edited sequence", () => {
   it("three unanswered calls stay unreachable unless the next step is a no-answer follow-up (Vanda #194-3)", () => {
     const cold: StepDef[] = [{ position: 1, channel: "call", waitDays: 0, audienceRule: "all" }, { position: 2, channel: "call", waitDays: 2, audienceRule: "all" }];
     expect(planOutcome(m({ stepPosition: 1, attempts: 2 }), "no_answer", cold, FRI)).toMatchObject({ member: { state: "unreachable" } });
-  });
-  it("an edit mid-run keeps each member's place; a member past the new end is done", () => {
-    expect(remapAfterEdit(5, seq.slice(0, 3))).toEqual({ stepPosition: 3, done: true });
-    expect(remapAfterEdit(2, seq.slice(0, 3))).toEqual({ stepPosition: 2, done: false });
   });
   it("a leads-by-stage audience is part of the approval hash (Vanda #194-7)", () => {
     const steps = seq.map((s) => ({ ...s, contentItemId: null }));

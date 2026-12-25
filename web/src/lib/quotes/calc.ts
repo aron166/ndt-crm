@@ -101,20 +101,3 @@ export function quoteTotals(
   const vat = Math.round((net * rate) / 100);
   return { subtotal, discount: disc, net, vat, gross: net + vat };
 }
-
-/**
- * Net subtotals grouped by cost code (KID/MRD/DOD/SZD/VIZSGALAT), preserving the
- * order lines appear in. Lines without a code fall under an empty-string bucket.
- * Useful for the quote document's per-method breakdown.
- */
-export function subtotalsByCode(
-  lines: ReadonlyArray<QuoteLineInput>,
-): { code: string; amount: number }[] {
-  const totals = new Map<string, number>();
-  for (const line of lines) {
-    if (line.included === false) continue;
-    const code = line.costCode ?? "";
-    totals.set(code, (totals.get(code) ?? 0) + lineAmount(line));
-  }
-  return [...totals.entries()].map(([code, amount]) => ({ code, amount }));
-}

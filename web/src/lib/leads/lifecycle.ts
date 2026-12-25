@@ -76,7 +76,6 @@ export const RECALL_REASON_LABEL: Record<RecallReason, string> = {
   unreachable: "Nem elérhető",
   no_show: "Nem jelent meg",
 };
-export const isRecallReason = (s: unknown): s is RecallReason => (RECALL_REASONS as readonly unknown[]).includes(s);
 
 export const BUYER_TYPES = ["company", "private"] as const;
 export const INTENTS = ["service_concrete", "service_vague", "rental", "purchase", "unknown"] as const;

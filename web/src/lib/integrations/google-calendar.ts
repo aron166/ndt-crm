@@ -40,10 +40,6 @@ async function loadApp(tenantId: number): Promise<GcalApp | null> {
   return clientId && clientSecret ? { clientId, clientSecret, creds } : null;
 }
 
-export async function gcalConfigured(tenantId: number): Promise<boolean> {
-  return (await loadApp(tenantId)) !== null;
-}
-
 export async function isCalendarConnected(tenantId: number, userId: number): Promise<boolean> {
   const app = await loadApp(tenantId);
   return Boolean(app && plain(app.creds[userKey(userId)]));
