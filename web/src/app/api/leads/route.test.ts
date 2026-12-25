@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const ingest = vi.fn();
+// What the platform runs after the answer: started here at once, and `post` waits for it, as the function would.
+const later = vi.hoisted(() => ({ jobs: [] as Promise<unknown>[] }));
+vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: (f: () => Promise<unknown>) => { later.jobs.push(f()); } }));
 vi.mock("@/lib/app-key-auth", () => ({ validateAppKey: vi.fn(async () => ({ keyId: 1, tenantId: 1, appSlug: "betonscan_landing" })), rateLimit: vi.fn(() => true) }));
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const dbm = vi.hoisted(() => ({ $transaction: async (f: (tx: unknown) => unknown) => f({}), $executeRaw: vi.fn(), lead: { findFirst: vi.fn(), findMany: vi.fn(async (_a: { where: Record<string, any> }): Promise<unknown[]> => []), count: vi.fn(async (_a: { where: Record<string, any> }) => 0) } }));
@@ -20,10 +23,12 @@ import { POST, GET, OPTIONS } from "./route";
 import { LEAD_API_SELECT } from "@/lib/leads/api";
 
 const body = { company_name: "Minta Kft.", contact_email: "a@minta.hu", send_intro: true };
-const post = (b: unknown, h: Record<string, string> = {}) =>
+const answer = (b: unknown, h: Record<string, string> = {}) =>
   POST(new Request("http://x/api/leads", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer k", ...h }, body: JSON.stringify(b) }));
 
-beforeEach(() => { reportErrorMock.mockReset(); ingest.mockReset(); dbm.$executeRaw.mockReset(); dbm.lead.findFirst.mockReset(); Object.values(side).forEach((f) => f.mockReset()); });
+const post = async (...a: Parameters<typeof answer>) => { const r = await answer(...a); await Promise.all(later.jobs.splice(0)); return r; };
+
+beforeEach(() => { later.jobs.length = 0; reportErrorMock.mockReset(); ingest.mockReset(); dbm.$executeRaw.mockReset(); dbm.lead.findFirst.mockReset(); Object.values(side).forEach((f) => f.mockReset()); });
 
 describe("POST /api/leads Idempotency-Key", () => {
   it("the header reaches ingest as idempotency_key; CORS allows the header", async () => {
@@ -101,6 +106,35 @@ describe("Idempotency-Key: post-commit effects are recoverable", () => {
     ingest.mockResolvedValue({ leadId: 5, deduped: true, companyId: 1 });
     await post(body);
     expect(fired()).toEqual([]);
+  });
+});
+
+describe("a slow mail service", () => {
+  const created = { leadId: 6, deduped: false, companyId: 1, personId: 2, tier: null };
+  it("the answer does not wait for it, and the first call was saved before any mail", async () => {
+    vi.useFakeTimers();
+    try {
+      ingest.mockResolvedValue(created);
+      const nineSeconds = () => new Promise((r) => setTimeout(r, 9_000, "email"));
+      side.intro.mockImplementation(nineSeconds);
+      side.alert.mockImplementation(nineSeconds);
+      let r: Response | undefined;
+      void answer({ ...body, channel: "landing" }, { "Idempotency-Key": "k" }).then((x) => { r = x; });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(r?.status).toBe(201);
+      expect(await r!.json()).not.toHaveProperty("intro"); // not known yet
+      expect(side.life).toHaveBeenCalledTimes(1);
+      expect(side.life.mock.invocationCallOrder[0]).toBeLessThan(side.intro.mock.invocationCallOrder[0]);
+      expect(dbm.$executeRaw).not.toHaveBeenCalled(); // not marked done while it still runs
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(fired()).toEqual(ALL);
+      expect(dbm.$executeRaw).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+  it("a quick intro is still named in the answer", async () => {
+    ingest.mockResolvedValue(created);
+    side.intro.mockResolvedValue("email");
+    expect(await (await post(body)).json()).toMatchObject({ ok: true, leadId: 6, intro: "email" });
   });
 });
 
