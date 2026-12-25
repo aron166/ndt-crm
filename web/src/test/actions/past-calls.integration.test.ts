@@ -228,7 +228,7 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
     expect(row?.lastCall?.outcome).toBe("interested");
   });
 
-  it.each(["no_answer", "bad_number"] as const)("%s keeps the callback booked for today, also in a campaign", async (outcome) => {
+  it.each(["no_answer", "bad_number"] as const)("%s keeps the booked callback open, also in a campaign: an unanswered one is tried again on a later day", async (outcome) => {
     const lead = await openLead({ status: "recall", nextDue: new Date(Date.now() + 60 * DAY) });
     const task = await callTask(lead.id, new Date(), ["callback"]);
     await logPastCall({ companyId, contactId, outcome });
@@ -236,8 +236,10 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
     await db.interaction.updateMany({ where: { companyId }, data: { occurredAt: new Date(Date.now() - 3_600_000) } });
     await logPastCall({ companyId, contactId, outcome });
     expect(await calls()).toHaveLength(2);
-    expect(await db.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({ status: "created" });
-    expect((await getToday(userId, new Date())).callbacks.map((c) => c.taskId)).toContain(task.id);
+    const kept = await db.task.findUniqueOrThrow({ where: { id: task.id } });
+    expect(kept.status).toBe("created");
+    const onMa = (await getToday(userId, new Date())).callbacks.map((c) => c.taskId).includes(task.id);
+    expect([onMa, kept.dueDate! > task.dueDate!]).toEqual(outcome === "no_answer" ? [false, true] : [true, false]);
   });
 
   it("several addresses in one e-mail field are all listed", async () => {

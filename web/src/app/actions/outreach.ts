@@ -2,11 +2,12 @@
 
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
-import { asActor } from "@/lib/leads/actor-stamp";
+import { asActor, stampActor } from "@/lib/leads/actor-stamp";
 import { proposeLostAfterCall, withdrawProposals } from "@/lib/leads/proposals";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
-import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
+import { completeOpenLeadCallTasks, keepLeadDated, retryUnanswered } from "@/lib/leads/service";
+import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import { advanceMembersForCall, findCallableMembers, findOpenLead, recordOutcome } from "@/lib/campaigns/service";
 import type { CallOutcomeKey as CampaignCallOutcomeKey } from "@/lib/campaigns/rules";
 import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
@@ -296,6 +297,13 @@ export async function recordCall(
   const now = new Date();
   const campaignCtx = { tenantId: TENANT_ID, userId: ctx.userId };
   let leadId: number | null = null;
+  /** Nobody answered: the try is counted on a lead being chased, and the lead is not due today any more, as on the lead page. */
+  const unanswered = async (tx: Prisma.TransactionClient, id: number) => {
+    await tx.lead.updateMany({
+      where: { id, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
+    });
+    if (!followupDate) await retryUnanswered(tx, TENANT_ID, id, now);
+  };
 
   // The member of the CALLED person gets the full touch (no person picked: the first member).
   // Calling someone else of the company logs the call on that person and still advances the
@@ -331,6 +339,9 @@ export async function recordCall(
 
     // Core write is atomic: the call log, the lead's call tasks and the status/freshness move land together.
     const interaction = await db.$transaction(async (tx) => {
+      await stampActor(tx, { userId: ctx.userId });
+      // The lead before its tasks and calls, as everywhere: two saves at once must not wait for each other.
+      if (leadId != null) await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${TENANT_ID} FOR UPDATE`;
       const it = await tx.interaction.create({
         data: {
           tenantId: TENANT_ID, companyId: company.id, personId, leadId, userId: ctx.userId,
@@ -339,6 +350,7 @@ export async function recordCall(
       });
       if (leadId != null && (!leavesCallOpen(outcome, lead?.status) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, TENANT_ID, now);
       if (!followupDate) await proposeLostAfterCall(tx, TENANT_ID, lead, outcome, it.id, input.notes);
+      if (leadId != null && outcome === "no_answer") await unanswered(tx, leadId);
       await tx.company.update({
         where: { id: company.id },
         data: { lastInteractionDate: now, updatedAt: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) },
@@ -383,14 +395,14 @@ export async function recordCall(
   }
 
   if (leadId != null) {
-    // The attempt counter of a lead being chased counts every unanswered call, wherever it was logged: "Nem vette fel" never stands next to 0/8.
-    if (outcome === "no_answer") {
+    // Logged by the campaign: that call is saved already, so the lead follows here.
+    if (outcome === "no_answer" && logged) {
       const id = leadId;
-      await asActor({ userId: ctx.userId }, (tx) => tx.lead.updateMany({
-        where: { id, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
-      }));
+      await asActor({ userId: ctx.userId }, (tx) => unanswered(tx, id));
     }
     await keepLeadDated(leadId, TENANT_ID, now);
+    // A call that moved takes its calendar entry along. Never throws.
+    await syncLeadCallbackEvents(TENANT_ID, leadId);
   }
 
   revalidatePath("/calls");

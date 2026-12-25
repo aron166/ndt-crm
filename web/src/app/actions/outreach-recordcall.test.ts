@@ -5,7 +5,8 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/enrichment/recompute", () => ({ recomputeCloseness: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/actor", () => ({ userLeadCtx: vi.fn(), requireCrmUser: vi.fn().mockResolvedValue(null) }));
-vi.mock("@/lib/leads/service", () => ({ completeOpenLeadCallTasks: vi.fn().mockResolvedValue(1), keepLeadDated: vi.fn() }));
+vi.mock("@/lib/leads/service", () => ({ completeOpenLeadCallTasks: vi.fn().mockResolvedValue(1), keepLeadDated: vi.fn(), retryUnanswered: vi.fn() }));
+vi.mock("@/lib/integrations/google-calendar", () => ({ syncLeadCallbackEvents: vi.fn() }));
 vi.mock("@/lib/campaigns/service", () => ({
   findOpenLead: vi.fn(async (_t: unknown, tenantId: number, companyId: number) => (await import("@/lib/db")).db.lead.findFirst({ where: { tenantId, companyId } })),
   findCallableMembers: vi.fn(), recordOutcome: vi.fn(), advanceMembersForCall: vi.fn().mockResolvedValue(0),
@@ -21,6 +22,8 @@ vi.mock("@/lib/db", () => {
     interaction: { create: m() },
     task: { create: m(), updateMany: m() },
     $transaction: vi.fn(),
+    $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
   };
   return { db };
 });
@@ -114,7 +117,7 @@ describe("recordCall: one call-outcome writer", () => {
     expect(d.interaction.create.mock.calls[0][0].data).toMatchObject({ userId: 5, leadId: 250, companyId: 7, type: "call" });
     expect(completeOpenLeadCallTasks).toHaveBeenCalledWith(expect.anything(), 250, 1, expect.any(Date));
     expect(d.task.create.mock.calls[0][0].data).toMatchObject({ leadId: 250 });
-    expect(d.lead.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 250, tenantId: 1 }, data: { nextAction: "Visszahívás" } });
+    expect(d.lead.updateMany.mock.calls.at(-1)![0]).toMatchObject({ where: { id: 250, tenantId: 1 }, data: { nextAction: "Visszahívás" } });
     expect(mk(completeOpenLeadCallTasks).mock.invocationCallOrder[0]).toBeLessThan(d.task.create.mock.invocationCallOrder[0]);
   });
 

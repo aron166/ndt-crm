@@ -87,4 +87,57 @@ describe.skipIf(!enabled)("a no logged on a company with an open lead (integrati
     await recordCall({ companyId, outcome: "not_interested", followupDate: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) });
     expect(await asked(ordered.id)).toEqual([]);
   });
+
+  describe("nobody answered", () => {
+    const get = (id: number) => db.lead.findUniqueOrThrow({ where: { id } });
+    const tomorrow = () => new Date(Date.now() + 12 * 3_600_000);
+
+    it.each(["contacting", "offer_sent", "qualified", "recall"])("the lead in %s is due on a later day, with its step", async (status) => {
+      const { id } = await lead(status);
+      if (status === "recall") await db.lead.update({ where: { id }, data: { recallDate: new Date(Date.now() - 86_400_000) } });
+      const call = await db.task.create({ data: { tenantId: 1, companyId, leadId: id, title: "Hívás: Teszt", type: "call", status: "created", dueDate: new Date(Date.now() - 86_400_000), setMembership: ["w2_lifecycle"] } });
+      expect(await recordCall({ companyId, outcome: "no_answer" })).toMatchObject({ success: true });
+      const after = await get(id);
+      expect(after).toMatchObject({ status, nextAction: "Hívás" });
+      expect(after.nextDue!.getTime()).toBeGreaterThan(tomorrow().getTime());
+      if (status === "recall") expect(after.recallDate).toEqual(after.nextDue);
+      expect(await db.task.findUniqueOrThrow({ where: { id: call.id } })).toMatchObject({ status: "created", dueDate: after.nextDue });
+      expect((await getToday(userId, new Date())).leads.map((l) => l.id)).not.toContain(id);
+    });
+
+    it("also when the call belongs to a campaign", async () => {
+      const { id } = await lead("contacting");
+      const c = await db.campaign.create({ data: { tenantId: 1, slug: SLUG, name: MARK, status: "running", steps: { create: { tenantId: 1, position: 1, channel: "call", waitDays: 0 } } } });
+      await db.campaignMember.create({ data: { tenantId: 1, campaignId: c.id, companyId, state: "queued", stepPosition: 1 } });
+      expect(await recordCall({ companyId, outcome: "no_answer" })).toMatchObject({ success: true });
+      const after = await get(id);
+      expect(after.attempts).toBe(1);
+      expect(after.nextDue!.getTime()).toBeGreaterThan(tomorrow().getTime());
+    });
+
+    it("a later date stands, and a next call typed with the result wins", async () => {
+      const { id } = await lead("offer_sent");
+      const later = new Date(Date.now() + 9 * 86_400_000);
+      await db.lead.update({ where: { id }, data: { nextDue: later } });
+      await recordCall({ companyId, outcome: "no_answer" });
+      expect((await get(id)).nextDue).toEqual(later);
+      const day = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+      await recordCall({ companyId, outcome: "no_answer", followupDate: day });
+      expect(await get(id)).toMatchObject({ nextAction: "Visszahívás", nextDue: new Date(day) });
+    });
+
+    it("the call and the lead's date are saved together or not at all, so a second tap logs it once", async () => {
+      const { id } = await lead("offer_sent");
+      await db.$executeRawUnsafe(`CREATE FUNCTION it_company_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = ${id} THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN NEW; END $$`);
+      await db.$executeRawUnsafe(`CREATE TRIGGER it_company_refuse BEFORE UPDATE ON leads FOR EACH ROW EXECUTE FUNCTION it_company_refuse()`);
+      try { await expect(recordCall({ companyId, outcome: "no_answer" })).rejects.toThrow(); }
+      finally {
+        await db.$executeRawUnsafe(`DROP TRIGGER it_company_refuse ON leads`);
+        await db.$executeRawUnsafe(`DROP FUNCTION it_company_refuse()`);
+      }
+      expect(await db.interaction.count({ where: { companyId } })).toBe(0);
+      expect(await recordCall({ companyId, outcome: "no_answer" })).toMatchObject({ success: true });
+      expect(await db.interaction.count({ where: { companyId } })).toBe(1);
+    });
+  });
 });
