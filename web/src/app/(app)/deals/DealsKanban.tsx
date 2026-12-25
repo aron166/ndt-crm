@@ -189,6 +189,9 @@ function DealCard({
 export function DealsKanban({ pipeline, deals: initialDeals }: DealsKanbanProps) {
   const router = useRouter();
   const [deals, setDeals] = useState<Deal[]>(initialDeals);
+  // The local copy is for the drag only: whatever the server sends next replaces it, or the window would open with old values.
+  const [fromServer, setFromServer] = useState(initialDeals);
+  if (fromServer !== initialDeals) { setFromServer(initialDeals); setDeals(initialDeals); }
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [hoverStage, setHoverStage] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
