@@ -15,6 +15,7 @@ import { createTask, updateTask } from "@/app/actions/tasks";
 import { COST_CODES, computeCostAmount, costCodeUnitHint } from "@/lib/tasks/costing";
 import { getCostRates, type CostRateEntry } from "@/app/actions/cost-rates";
 import { formatHUF } from "@/lib/utils";
+import { onlyChanged } from "@/lib/form-changes";
 import { FormField } from "@/components/ui/FormField";
 
 interface TaskFormData {
@@ -25,7 +26,6 @@ interface TaskFormData {
   status?: string | null;
   dueDate?: string;
   estimatedMinutes?: number | null;
-  actualMinutes?: number | null;
   description?: string | null;
   companyId?: number | null;
   companyName?: string | null;
@@ -116,21 +116,34 @@ function TaskForm({ onClose, initial }: Omit<TaskModalProps, "open">) {
     if (!costUnitRate.trim() && rate.unitRate != null) setCostUnitRate(String(rate.unitRate));
   }
 
+  /** The whole form as it stands now, the parts outside plain inputs included. */
+  function readForm(form: HTMLFormElement) {
+    const data = new FormData(form);
+    data.set("type", type ?? "internal");
+    data.set("status", status ?? "created");
+    data.set("companyId", company ? String(company.id) : "");
+    data.set("personId", person ? String(person.id) : "");
+    data.set("costCode", costCode);
+    data.set("costQuantity", costQuantity);
+    data.set("costUnit", costUnit);
+    data.set("costUnitRate", costUnitRate);
+    return data;
+  }
+
+  // What the form held when it opened: an edit sends only what differs (lib/form-changes.ts).
+  const opened = useRef<FormData | null>(null);
+  useEffect(() => {
+    if (formRef.current) opened.current = readForm(formRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the window opens
+  }, []);
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const form = formRef.current;
     if (!form) return;
 
-    const data = new FormData(form);
-    data.set("type", type ?? "internal");
-    data.set("status", status ?? "created");
-    if (company) data.set("companyId", String(company.id));
-    if (person)  data.set("personId", String(person.id));
+    const data = isEdit ? onlyChanged(readForm(form), opened.current) : readForm(form);
     if (initial?.parentTaskId) data.set("parentTaskId", String(initial.parentTaskId));
-    data.set("costCode", costCode);
-    data.set("costQuantity", costQuantity);
-    data.set("costUnit", costUnit);
-    data.set("costUnitRate", costUnitRate);
 
     startTransition(async () => {
       const result = isEdit
@@ -157,9 +170,6 @@ function TaskForm({ onClose, initial }: Omit<TaskModalProps, "open">) {
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-          {/* Not shown, but a save writes the whole task: without these it would empty them. */}
-          <input type="hidden" name="category" value={initial?.category ?? ""} />
-          <input type="hidden" name="actualMinutes" value={initial?.actualMinutes ?? ""} />
           <FormField label="Cím" required>
             <Input
               name="title"
