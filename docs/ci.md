@@ -13,6 +13,12 @@ runners, ~5-6 min total wall time across jobs (they run in parallel).
 | `eslint` | New lint errors (a fixed baseline of pre-existing ones is allowed) | `cd web && npx eslint src --max-warnings 9999` |
 | `bundle` | Client JS bundle regressions on the heaviest routes | `cd web && npx next build && node scripts/check-bundle.mjs` |
 
+## check: unit and integration tests
+
+`npm test` runs two steps. `test:unit` runs everything but `*.integration.test.*`, in parallel. `test:integration` runs
+the files that write to a real Postgres, one file at a time: they share one database and tenant 1, and side by side they
+saw each other's rows and settings, so a different one failed on each run.
+
 ## style: `scripts/check-style.mjs`
 
 Scans `web/src/**/*.{ts,tsx}`, `web/prisma/seed*.ts` and

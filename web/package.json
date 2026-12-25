@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "check:design": "node scripts/check-design.mjs",
-    "test": "vitest run",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "vitest run --exclude \"**/*.integration.test.*\"",
+    "test:integration": "vitest run --no-file-parallelism .integration.test.",
     "test:watch": "vitest"
   },
   "dependencies": {
