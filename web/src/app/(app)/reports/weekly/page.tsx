@@ -13,8 +13,7 @@ import { en } from "@/lib/en";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./weekly.module.css";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 /** A segment revenue line carries the Hungarian segment name in brackets. */
 const revenueLabel = (label: string) => label.replace(/\((.+)\)$/, (_, seg: string) => `(${en(seg)})`);
@@ -128,14 +127,15 @@ function Window({ title, r, statuses }: { title: string; r: WeeklyReport; status
 }
 
 export default async function WeeklyReportPage() {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) notFound();
 
   const [r7, r28, statuses, assistant] = await Promise.all([
-    getWeeklyReport(TENANT_ID, lastDays(7)),
-    getWeeklyReport(TENANT_ID, lastDays(28)),
-    getLeadStatuses(TENANT_ID),
-    monthUsage(TENANT_ID),
+    getWeeklyReport(tenantId, lastDays(7)),
+    getWeeklyReport(tenantId, lastDays(28)),
+    getLeadStatuses(tenantId),
+    monthUsage(tenantId),
   ]);
 
   return (

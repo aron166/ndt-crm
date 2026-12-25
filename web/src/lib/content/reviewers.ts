@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { worksInTenant } from "@/lib/access/membership";
 
 /**
  * Who reviews content: `tenants.settings.contentReviewers` = one or two users.id
@@ -70,7 +71,7 @@ export async function getContentReviewers(tenantId: number): Promise<number[]> {
   const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   const ids = reviewersFromSettings(tenant?.settings);
   if (ids.length === 0) return [];
-  const users = await db.user.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true } });
+  const users = await db.user.findMany({ where: { ...worksInTenant(tenantId), id: { in: ids } }, select: { id: true } });
   const valid = new Set(users.map((u) => u.id));
   return ids.filter((id) => valid.has(id));
 }

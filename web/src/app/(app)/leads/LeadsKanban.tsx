@@ -31,6 +31,7 @@ import { formatMinutesEn } from "@/lib/leads/first-contact";
 import type { ScriptVariant } from "@/lib/leads/scripts";
 import { displayScriptText, isPlaceholderText } from "@/lib/leads/placeholder";
 import s from "./board.module.css";
+import { useCan } from "@/components/access/Access";
 
 interface Lead {
   id: number;
@@ -98,6 +99,7 @@ function LeadCard({
   dragging: boolean;
 }) {
   const router = useRouter();
+  const canDelete = useCan("records.delete");
   const href = `/leads/${lead.id}?${boardParams(useSearchParams())}`;
   const personName = personNameOf(lead);
   const phone = leadPhone(lead);
@@ -161,8 +163,8 @@ function LeadCard({
             {LEAD_OUTCOMES.filter((o) => o !== "open" && o !== lead.outcome).map((o) => (
               <DropdownMenuItem key={o} onClick={() => onOutcome(lead.id, o)}>Mark as {LEAD_OUTCOME_LABEL[o].toLowerCase()}</DropdownMenuItem>
             ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => onDelete(lead.id)}>Delete the lead</DropdownMenuItem>
+            {canDelete && <DropdownMenuSeparator />}
+            {canDelete && <DropdownMenuItem variant="destructive" onClick={() => onDelete(lead.id)}>Delete the lead</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

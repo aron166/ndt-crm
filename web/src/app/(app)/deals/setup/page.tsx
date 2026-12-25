@@ -5,12 +5,13 @@ import { PipelineSetupClient } from "./PipelineSetupClient";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import { serializeDates } from "@/lib/serialize";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
+import { SettingsGate } from "@/components/access/Access";
 
 export default async function PipelineSetupPage() {
+  const tenantId = await currentTenantId();
   const pipelines = await db.pipeline.findMany({
-    where: { tenantId: TENANT_ID },
+    where: { tenantId },
     include: {
       stages: { orderBy: { position: "asc" } },
       customFields: { orderBy: { position: "asc" } },
@@ -27,7 +28,7 @@ export default async function PipelineSetupPage() {
 
       <PageHeader title="Pipeline setup" help="Pipelines, stages and probabilities." />
 
-      <PipelineSetupClient pipelines={serializeDates(pipelines)} />
+      <SettingsGate><PipelineSetupClient pipelines={serializeDates(pipelines)} /></SettingsGate>
     </div>
   );
 }

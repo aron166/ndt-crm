@@ -19,6 +19,7 @@ import { FormField } from "@/components/ui/FormField";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../../marketing.module.css";
+import { useCan } from "@/components/access/Access";
 
 interface Campaign {
   id: number;
@@ -49,6 +50,7 @@ export function CampaignDetailClient({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const canExport = useCan("records.export");
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState(campaign.name);
   const [description, setDescription] = useState(campaign.description ?? "");
@@ -171,7 +173,7 @@ export function CampaignDetailClient({
               </Link>
             </div>
           )}
-          {campaign.audienceViewId !== null && audience.count > 0 && (
+          {canExport && campaign.audienceViewId !== null && audience.count > 0 && (
             <a
               href={`/marketing/campaigns/${campaign.id}/export`}
               className={k.btn}

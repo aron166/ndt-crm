@@ -12,8 +12,7 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import h from "./home.module.css";
 import { UI } from "@/lib/content/labels";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 const FRESHNESS_COLOR: Record<string, string> = {
   mint: "var(--ui-success-text)", mute: "var(--ui-text-muted)", amber: "var(--ui-warning-text)", coral: "var(--ui-danger-text)",
@@ -27,15 +26,16 @@ const INTERACTION_COLOR: Record<string, string> = {
 };
 
 export default async function DashboardPage() {
+  const tenantId = await currentTenantId();
   const now = new Date();
   const todayStart = new Date(now.toDateString());
   const weekStart = new Date(todayStart.getTime() - now.getDay() * 86400000);
   const weekEnd = new Date(todayStart.getTime() + 7 * 86400000);
 
-  const { userId } = await getActor(TENANT_ID);
+  const { userId } = await getActor(tenantId);
   // The call of a reply that waits for a check is not owed yet.
-  const calls = { AND: [notHeldContact(await doNotCallIds(TENANT_ID))] };
-  const contentPending = userId == null ? 0 : await countPendingForReviewer(TENANT_ID, userId);
+  const calls = { AND: [notHeldContact(await doNotCallIds(tenantId))] };
+  const contentPending = userId == null ? 0 : await countPendingForReviewer(tenantId, userId);
 
   const [
     overdueTasks,
@@ -50,22 +50,22 @@ export default async function DashboardPage() {
     statInteractionsWeek,
   ] = await Promise.all([
     db.task.findMany({
-      where: { tenantId: TENANT_ID, status: { in: ["created", "in_progress"] }, dueDate: { lt: todayStart }, parentTaskId: null, ...calls },
+      where: { tenantId, status: { in: ["created", "in_progress"] }, dueDate: { lt: todayStart }, parentTaskId: null, ...calls },
       include: { company: { select: { id: true, name: true } } },
       orderBy: { dueDate: "asc" },
       take: 8,
     }),
     db.task.findMany({
-      where: { tenantId: TENANT_ID, status: { in: ["created", "in_progress"] }, dueDate: { gte: todayStart, lt: new Date(todayStart.getTime() + 86400000) }, parentTaskId: null, ...calls },
+      where: { tenantId, status: { in: ["created", "in_progress"] }, dueDate: { gte: todayStart, lt: new Date(todayStart.getTime() + 86400000) }, parentTaskId: null, ...calls },
       include: { company: { select: { id: true, name: true } } },
       orderBy: { dueDate: "asc" },
       take: 10,
     }),
     db.task.count({
-      where: { tenantId: TENANT_ID, status: { in: ["created", "in_progress"] }, dueDate: { gte: todayStart, lt: weekEnd }, parentTaskId: null, ...calls },
+      where: { tenantId, status: { in: ["created", "in_progress"] }, dueDate: { gte: todayStart, lt: weekEnd }, parentTaskId: null, ...calls },
     }),
     db.interaction.findMany({
-      where: { tenantId: TENANT_ID },
+      where: { tenantId },
       include: {
         company: { select: { id: true, name: true } },
         person:  { select: { id: true, firstName: true, lastName: true } },
@@ -75,7 +75,7 @@ export default async function DashboardPage() {
     }),
     db.company.findMany({
       where: {
-        tenantId: TENANT_ID,
+        tenantId,
         OR: [{ lastInteractionDate: null }, { lastInteractionDate: { lt: new Date(now.getTime() - 90 * 86400000) } }],
         pipelineStatus: { in: ["1", "2", "3", "5"] },
         AND: [NOT_FA],
@@ -89,15 +89,15 @@ export default async function DashboardPage() {
              COALESCE(SUM(d.value::numeric), 0)::float as total_value
       FROM deals d
       JOIN pipeline_stages ps ON ps.id = d.stage_id
-      WHERE d.tenant_id = ${TENANT_ID}
+      WHERE d.tenant_id = ${tenantId}
         AND ps.is_terminal_won = false AND ps.is_terminal_lost = false
       GROUP BY ps.id, ps.name, ps.color, ps.position
       ORDER BY ps.position
     `,
-    db.company.count({ where: { tenantId: TENANT_ID, AND: [NOT_FA] } }),
-    db.deal.count({ where: { tenantId: TENANT_ID, stage: { isTerminalWon: false, isTerminalLost: false } } }),
-    db.task.count({ where: { tenantId: TENANT_ID, status: { in: ["created", "in_progress"] }, parentTaskId: null, ...calls } }),
-    db.interaction.count({ where: { tenantId: TENANT_ID, occurredAt: { gte: weekStart } } }),
+    db.company.count({ where: { tenantId, AND: [NOT_FA] } }),
+    db.deal.count({ where: { tenantId, stage: { isTerminalWon: false, isTerminalLost: false } } }),
+    db.task.count({ where: { tenantId, status: { in: ["created", "in_progress"] }, parentTaskId: null, ...calls } }),
+    db.interaction.count({ where: { tenantId, occurredAt: { gte: weekStart } } }),
   ]);
 
   const weekday = now.toLocaleDateString("en-GB", { weekday: "long" });

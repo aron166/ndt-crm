@@ -6,15 +6,15 @@ import { audit, diff } from "@/lib/audit";
 import { clearedCustomFields, customFieldsFromForm, moveDealToStage } from "@/lib/deals/service";
 import { deleteCompany } from "@/app/actions/companies";
 import { deletePerson } from "@/app/actions/persons";
-import { requireCrmUser } from "@/lib/actor";
+import { requireCrmUser, requirePermission } from "@/lib/actor";
 import { foreignIdError } from "@/lib/foreign-ids";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { en } from "@/lib/en";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export async function createDeal(formData: FormData) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const title      = (formData.get("title") as string)?.trim();
   const companyIdStr = formData.get("companyId") as string;
@@ -30,7 +30,7 @@ export async function createDeal(formData: FormData) {
   // collect custom field values (prefixed cf_)
   const customFields = customFieldsFromForm(formData);
 
-  const refErr = await foreignIdError(TENANT_ID, {
+  const refErr = await foreignIdError(tenantId, {
     companyId: parseInt(companyIdStr),
     personId: personIdStr ? parseInt(personIdStr) : null,
     pipelineId: pipelineIdStr ? parseInt(pipelineIdStr) : null,
@@ -40,13 +40,13 @@ export async function createDeal(formData: FormData) {
 
   // position = max existing + 1
   const maxPos = await db.deal.aggregate({
-    where: { tenantId: TENANT_ID, stageId: stageIdStr ? parseInt(stageIdStr) : null },
+    where: { tenantId, stageId: stageIdStr ? parseInt(stageIdStr) : null },
     _max: { position: true },
   });
 
   const deal = await db.deal.create({
     data: {
-      tenantId: TENANT_ID,
+      tenantId,
       title,
       companyId: parseInt(companyIdStr),
       pipelineId: pipelineIdStr ? parseInt(pipelineIdStr) : null,
@@ -68,7 +68,8 @@ export async function createDeal(formData: FormData) {
 
 /** Writes only the fields the form sent: an absent one stays as it is, an empty one is emptied. */
 export async function updateDeal(id: number, formData: FormData) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const title = formData.has("title") ? String(formData.get("title")).trim() : undefined;
   if (title === "") return { error: "Title is required" };
@@ -83,7 +84,7 @@ export async function updateDeal(id: number, formData: FormData) {
   const customFields = customFieldsFromForm(formData);
   const cleared = clearedCustomFields(formData);
 
-  const refErr = await foreignIdError(TENANT_ID, {
+  const refErr = await foreignIdError(tenantId, {
     companyId: companyIdStr ? parseInt(companyIdStr) : null,
     personId: personIdStr ? parseInt(personIdStr) : null,
     stageId: stageIdStr ? parseInt(stageIdStr) : null,
@@ -91,7 +92,7 @@ export async function updateDeal(id: number, formData: FormData) {
   if (refErr) return { error: refErr };
 
   const before = await db.deal.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { title: true, stageId: true, companyId: true, personId: true, value: true, expectedCloseDate: true, customFields: true },
   });
 
@@ -114,14 +115,14 @@ export async function updateDeal(id: number, formData: FormData) {
     ...(stageMove || stageIdStr === null ? {} : { stageId }),
     ...(Object.keys(customFields).length + cleared.length > 0 ? { customFields: nextFields } : {}),
   };
-  await db.deal.updateMany({ where: { id, tenantId: TENANT_ID }, data: { ...data, updatedAt: new Date() } });
+  await db.deal.updateMany({ where: { id, tenantId }, data: { ...data, updatedAt: new Date() } });
 
   const was = { ...before, value: before.value != null ? Number(before.value) : null };
   const d = diff(Object.fromEntries(Object.keys(data).map((key) => [key, was[key as keyof typeof was]])), data);
   if (Object.keys(d.after).length > 0) audit("deal", id, "update", d.before, d.after);
   // "Fázis" in the modal = a drag on the board: stage clock, audit with the stages, deal_stage_changed.
   if (stageMove && stageId != null) {
-    const moved = await moveDealToStage(TENANT_ID, id, stageId);
+    const moved = await moveDealToStage(tenantId, id, stageId);
     if ("error" in moved) return { error: en(moved.error) };
   }
   revalidatePath("/deals");
@@ -133,10 +134,11 @@ export async function moveDeal(
   newStageId: number,
   newPosition: number
 ) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   // Shared with PATCH /api/deals/:id (lib/deals/service.ts): idle clock, audit, deal_stage_changed.
-  const res = await moveDealToStage(TENANT_ID, dealId, newStageId, { position: newPosition });
+  const res = await moveDealToStage(tenantId, dealId, newStageId, { position: newPosition });
   // A deal deleted in another tab stays a silent no-op, as before the shared path; a bad stage throws, as before.
   if ("error" in res && res.error !== "Deal nem található") throw new Error(res.error);
   revalidatePath("/deals");
@@ -148,14 +150,15 @@ export async function deleteDeal(
   // recoverable (deletedAt + restore), so this stays non-destructive.
   cascade?: { company?: boolean; person?: boolean },
 ) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "records.delete");
   if (denied) throw new Error(denied);
   const before = await db.deal.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { title: true, stageId: true, value: true, companyId: true, personId: true },
   });
 
-  await db.deal.deleteMany({ where: { id, tenantId: TENANT_ID } });
+  await db.deal.deleteMany({ where: { id, tenantId } });
 
   if (before) audit("deal", id, "delete", before, null);
 
@@ -168,20 +171,22 @@ export async function deleteDeal(
 // ── Pipeline management ────────────────────────────────────────
 
 export async function createPipeline(formData: FormData) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) return { error: denied };
   const name = (formData.get("name") as string)?.trim();
   if (!name) return { error: "Name is required" };
 
   const pipeline = await db.pipeline.create({
-    data: { tenantId: TENANT_ID, name, position: 0 },
+    data: { tenantId, name, position: 0 },
   });
   revalidatePath("/deals");
   return { success: true, pipelineId: pipeline.id };
 }
 
 export async function upsertStage(formData: FormData) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) return { error: denied };
   const pipelineId  = parseInt(formData.get("pipelineId") as string);
   const stageIdStr  = formData.get("stageId") as string | null;
@@ -197,12 +202,12 @@ export async function upsertStage(formData: FormData) {
 
   if (stageIdStr) {
     await db.pipelineStage.updateMany({
-      where: { id: parseInt(stageIdStr), pipeline: { tenantId: TENANT_ID } },
+      where: { id: parseInt(stageIdStr), pipeline: { tenantId } },
       data: { name, color, probability, position, isTerminalWon, isTerminalLost },
     });
   } else {
     const pipeline = await db.pipeline.findFirst({
-      where: { id: pipelineId, tenantId: TENANT_ID },
+      where: { id: pipelineId, tenantId },
       select: { id: true },
     });
     if (!pipeline) return { error: "Pipeline not found" };
@@ -216,12 +221,13 @@ export async function upsertStage(formData: FormData) {
 }
 
 export async function reorderStages(pipelineId: number, orderedIds: number[]) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) return { error: denied };
   // Verify the pipeline belongs to this tenant before touching its stages —
   // app-level scoping is the only multi-tenant guard (ADR/002).
   const pipeline = await db.pipeline.findFirst({
-    where: { id: pipelineId, tenantId: TENANT_ID },
+    where: { id: pipelineId, tenantId },
     select: { id: true },
   });
   if (!pipeline) return { error: "Pipeline not found" };
@@ -242,17 +248,18 @@ export async function reorderStages(pipelineId: number, orderedIds: number[]) {
 }
 
 export async function deleteStage(stageId: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) throw new Error(denied);
   const stage = await db.pipelineStage.findFirst({
-    where: { id: stageId, pipeline: { tenantId: TENANT_ID } },
+    where: { id: stageId, pipeline: { tenantId } },
     select: { id: true },
   });
   if (!stage) return;
 
   // Move deals in this stage to null stage first
   await db.deal.updateMany({
-    where: { stageId, tenantId: TENANT_ID },
+    where: { stageId, tenantId },
     data: { stageId: null },
   });
   await db.pipelineStage.delete({ where: { id: stageId } });

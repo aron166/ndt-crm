@@ -22,6 +22,7 @@ model Tenant {
   companies              Company[]
   persons                Person[]
   users                  User[]
+  memberships            Membership[]
   contacts               Contact[]
   leads                  Lead[]
   deals                  Deal[]
@@ -276,7 +277,29 @@ model Contact {
   @@map("contacts")
 }
 
-// User = Controllabor employee using the system
+// A person in one business: their role there and their personal exceptions. What a role may do is
+// code (lib/access/permissions.ts). A person who leaves is disabled, never deleted.
+model Membership {
+  id        Int      @id @default(autoincrement())
+  tenantId  Int      @map("tenant_id")
+  userId    Int      @map("user_id")
+  role      String   @default("member") // admin, manager, member
+  allow     String[] @default([])
+  deny      String[] @default([])
+  status    String   @default("active") // active, disabled
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+// User = a login. tenantId and role are the old single-business fields: read the membership instead
+// (lib/access/membership.ts). A trigger keeps a hand-written users row and its membership in step.
 model User {
   id           Int      @id @default(autoincrement())
   tenantId     Int      @map("tenant_id")
@@ -291,6 +314,7 @@ model User {
   settings     Json?
 
   tenant                 Tenant                  @relation(fields: [tenantId], references: [id])
+  memberships            Membership[]
   assignedTasks          Task[]                  @relation("TaskAssignee")
   loggedInteractions     Interaction[]
   assignedLeads          Lead[]                  @relation("LeadAssignee")

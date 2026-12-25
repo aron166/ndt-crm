@@ -8,9 +8,8 @@ import { quoteTotals, lineAmount, netTotal, discountError, templateQuoteEditErro
 import { readQuoteMeta } from "@/lib/quotes/document";
 import { nextQuoteNumber } from "@/lib/quotes/number";
 import { QUOTE_STATUSES, type QuoteStatus, OPEN_QUOTE, isFinalQuote } from "@/lib/quotes/status";
-import { requireCrmUser } from "@/lib/actor";
-
-const TENANT_ID = 1;
+import { requireCrmUser, requirePermission } from "@/lib/actor";
+import { currentTenantId } from "@/lib/access/current";
 
 // NOTE: QuoteStatus / QUOTE_STATUSES live in lib/quotes/status (pure module) — a
 // "use server" file may only export async functions, and Next's action transform
@@ -184,18 +183,20 @@ function toDTO(q: {
 
 // Person, lead and deal ids from input must belong to this tenant.
 async function linkedIdError(input: QuoteInput): Promise<string | null> {
+  const tenantId = await currentTenantId();
   const { personId, leadId, dealId } = input;
-  if (personId != null && !(await db.person.findFirst({ where: { id: personId, tenantId: TENANT_ID }, select: { id: true } }))) return "Person not found";
-  if (leadId != null && !(await db.lead.findFirst({ where: { id: leadId, tenantId: TENANT_ID }, select: { id: true } }))) return "Lead not found";
-  if (dealId != null && !(await db.deal.findFirst({ where: { id: dealId, tenantId: TENANT_ID }, select: { id: true } }))) return "Job not found";
+  if (personId != null && !(await db.person.findFirst({ where: { id: personId, tenantId }, select: { id: true } }))) return "Person not found";
+  if (leadId != null && !(await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { id: true } }))) return "Lead not found";
+  if (dealId != null && !(await db.deal.findFirst({ where: { id: dealId, tenantId }, select: { id: true } }))) return "Job not found";
   return null;
 }
 
 export async function getQuotes(): Promise<QuoteListItem[]> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   const rows = await db.quote.findMany({
-    where: { tenantId: TENANT_ID },
+    where: { tenantId },
     include: { company: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
   });
@@ -215,10 +216,11 @@ export async function getQuotes(): Promise<QuoteListItem[]> {
 }
 
 export async function getQuote(id: number): Promise<QuoteDTO | null> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   const q = await db.quote.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     include: quoteInclude,
   });
   return q ? toDTO(q) : null;
@@ -227,13 +229,14 @@ export async function getQuote(id: number): Promise<QuoteDTO | null> {
 export async function createQuote(
   input: QuoteInput,
 ): Promise<{ id: number } | { error: string }> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const err = validateInput(input);
   if (err) return { error: err };
 
   const company = await db.company.findFirst({
-    where: { id: input.companyId, tenantId: TENANT_ID },
+    where: { id: input.companyId, tenantId },
     select: { id: true },
   });
   if (!company) return { error: "Company not found" };
@@ -250,7 +253,7 @@ export async function createQuote(
   // P2002; recompute and retry rather than surfacing a generic failure.
   for (let attempt = 0; attempt < 5; attempt++) {
     const existing = await db.quote.findMany({
-      where: { tenantId: TENANT_ID, quoteNumber: { startsWith: `AJ-${year}-` } },
+      where: { tenantId, quoteNumber: { startsWith: `AJ-${year}-` } },
       select: { quoteNumber: true },
     });
     const quoteNumber = nextQuoteNumber(existing.map((e) => e.quoteNumber), year);
@@ -258,7 +261,7 @@ export async function createQuote(
     try {
       const created = await db.quote.create({
         data: {
-          tenantId: TENANT_ID,
+          tenantId,
           companyId: input.companyId,
           personId: input.personId ?? null,
           leadId: input.leadId ?? null,
@@ -273,11 +276,11 @@ export async function createQuote(
           validUntil: input.validUntil ? new Date(input.validUntil) : null,
           notes: input.notes?.trim() || null,
           meta,
-          items: { create: rows.map((l) => ({ ...l, tenantId: TENANT_ID })) },
+          items: { create: rows.map((l) => ({ ...l, tenantId })) },
         },
       });
 
-      audit("quote", created.id, "create", null, { quoteNumber, title: created.title, grossAmount: totals.gross }, { tenantId: TENANT_ID });
+      audit("quote", created.id, "create", null, { quoteNumber, title: created.title, grossAmount: totals.gross }, { tenantId });
       revalidatePath("/quotes");
       return { id: created.id };
     } catch (e) {
@@ -294,13 +297,14 @@ export async function updateQuote(
   id: number,
   input: QuoteInput,
 ): Promise<{ success: true } | { error: string }> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const err = validateInput(input);
   if (err) return { error: err };
 
   const existing = await db.quote.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { id: true, status: true, sentAt: true, acceptedAt: true, grossAmount: true, meta: true, template: true },
   });
   if (!existing) return { error: "Offer not found" };
@@ -318,7 +322,7 @@ export async function updateQuote(
   // source of truth and the totals are recomputed from it.
   const saved = await db.$transaction(async (tx) => {
     // It may have gone out since it was read; this also locks the row until we are done.
-    const { count } = await tx.quote.updateMany({ where: { id, tenantId: TENANT_ID, ...OPEN_QUOTE }, data: { title: input.title.trim() } });
+    const { count } = await tx.quote.updateMany({ where: { id, tenantId, ...OPEN_QUOTE }, data: { title: input.title.trim() } });
     if (count === 0) return false;
     await tx.quoteLineItem.deleteMany({ where: { quoteId: id } });
     await tx.quote.update({
@@ -335,14 +339,14 @@ export async function updateQuote(
         validUntil: input.validUntil ? new Date(input.validUntil) : null,
         notes: input.notes?.trim() || null,
         meta,
-        items: { create: rows.map((l) => ({ ...l, tenantId: TENANT_ID })) },
+        items: { create: rows.map((l) => ({ ...l, tenantId })) },
       },
     });
     return true;
   });
   if (!saved) return { error: FINAL_QUOTE };
 
-  audit("quote", id, "update", { grossAmount: num(existing.grossAmount) }, { grossAmount: totals.gross }, { tenantId: TENANT_ID });
+  audit("quote", id, "update", { grossAmount: num(existing.grossAmount) }, { grossAmount: totals.gross }, { tenantId });
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
   return { success: true };
@@ -352,12 +356,13 @@ export async function setQuoteStatus(
   id: number,
   status: QuoteStatus,
 ): Promise<{ success: true } | { error: string }> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   if (!QUOTE_STATUSES.includes(status)) return { error: "Unknown state" };
 
   const existing = await db.quote.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { status: true, sentAt: true, acceptedAt: true },
   });
   if (!existing) return { error: "Offer not found" };
@@ -369,7 +374,7 @@ export async function setQuoteStatus(
   const now = new Date();
   // Only from the state just read: a send may have started since.
   const { count } = await db.quote.updateMany({
-    where: { id, tenantId: TENANT_ID, status: existing.status, ...(status === "draft" ? OPEN_QUOTE : {}) },
+    where: { id, tenantId, status: existing.status, ...(status === "draft" ? OPEN_QUOTE : {}) },
     data: {
       status,
       // Stamp the milestone the first time it happens; keep the original date on re-entry.
@@ -379,7 +384,7 @@ export async function setQuoteStatus(
   });
   if (count === 0) return { error: "The offer changed in the meantime, refresh the page" };
 
-  audit("quote", id, "update", { status: existing.status }, { status }, { tenantId: TENANT_ID });
+  audit("quote", id, "update", { status: existing.status }, { status }, { tenantId });
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
   return { success: true };
@@ -389,12 +394,13 @@ export async function setQuoteStatus(
 export async function searchCompaniesForQuote(
   query: string,
 ): Promise<Array<{ id: number; name: string; city: string | null }>> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   const q = query.trim();
   if (q.length < 1) return [];
   return db.company.findMany({
-    where: { tenantId: TENANT_ID, deletedAt: null, name: { contains: q, mode: "insensitive" } },
+    where: { tenantId, deletedAt: null, name: { contains: q, mode: "insensitive" } },
     select: { id: true, name: true, city: true },
     orderBy: { name: "asc" },
     take: 8,
@@ -402,18 +408,19 @@ export async function searchCompaniesForQuote(
 }
 
 export async function deleteQuote(id: number): Promise<{ success: true } | { error: string }> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "records.delete");
   if (denied) return { error: denied };
   const existing = await db.quote.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { quoteNumber: true },
   });
   if (!existing) return { error: "Offer not found" };
 
   // Line items cascade on the FK.
-  const { count } = await db.quote.deleteMany({ where: { id, tenantId: TENANT_ID, ...OPEN_QUOTE } });
+  const { count } = await db.quote.deleteMany({ where: { id, tenantId, ...OPEN_QUOTE } });
   if (count === 0) return { error: FINAL_QUOTE };
-  audit("quote", id, "delete", { quoteNumber: existing.quoteNumber }, null, { tenantId: TENANT_ID });
+  audit("quote", id, "delete", { quoteNumber: existing.quoteNumber }, null, { tenantId });
   revalidatePath("/quotes");
   return { success: true };
 }

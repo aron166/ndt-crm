@@ -2,8 +2,7 @@ import { db } from "@/lib/db";
 import { loadOfferPdfDoc } from "@/lib/offers/service";
 import { renderOfferPdf } from "@/lib/offers/pdf";
 import { reportError } from "@/lib/report-error";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 /**
  * GET /leads/[id]/offers/[quoteId]/pdf: download the offer as a PDF.
@@ -13,16 +12,17 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string; quoteId: string }> },
 ) {
+  const tenantId = await currentTenantId();
   const { id, quoteId } = await params;
   if (!/^\d+$/.test(id) || !/^\d+$/.test(quoteId)) return new Response("Not found", { status: 404 });
 
   const owned = await db.quote.findFirst({
-    where: { id: parseInt(quoteId, 10), tenantId: TENANT_ID, leadId: parseInt(id, 10) },
+    where: { id: parseInt(quoteId, 10), tenantId, leadId: parseInt(id, 10) },
     select: { id: true },
   });
   if (!owned) return new Response("Not found", { status: 404 });
 
-  const doc = await loadOfferPdfDoc(owned.id, TENANT_ID);
+  const doc = await loadOfferPdfDoc(owned.id, tenantId);
   if (!doc) return new Response("Not found", { status: 404 });
 
   try {

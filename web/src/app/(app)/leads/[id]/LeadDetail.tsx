@@ -17,13 +17,14 @@ import { offerTypeOf } from "@/lib/leads/lifecycle";
 import { getActor } from "@/lib/actor";
 import { CALL_LOGGED, pendingProposal } from "@/lib/leads/proposals";
 import { ProposalAnswer } from "./v2/ProposalAnswer";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
+import { worksInTenant } from "@/lib/access/membership";
 
 /** One lead with everything that can be done on it: as its own page, or beside the table. Null = no such lead here. */
 export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeHref?: string }) {
+  const tenantId = await currentTenantId();
   const lead = await db.lead.findFirst({
-    where: { id: leadId, tenantId: TENANT_ID },
+    where: { id: leadId, tenantId },
     include: {
       company: { select: { id: true, name: true, city: true, website: true } },
       contact: {
@@ -43,7 +44,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
       where: {
-        tenantId: TENANT_ID,
+        tenantId,
         OR: [
           { leadId },
           ...(lead.companyId ? [{ companyId: lead.companyId }] : []),
@@ -60,51 +61,51 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
       take: 50,
     }),
     getEntityHistory("lead", leadId),
-    getLeadStatuses(TENANT_ID),
+    getLeadStatuses(tenantId),
     // A lead already owned by a @system user keeps that owner in the select.
-    db.user.findMany({ where: { tenantId: TENANT_ID, OR: [{ email: { not: { endsWith: "@system" } } }, { assignedLeads: { some: { id: leadId, tenantId: TENANT_ID } } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { OR: [{ ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, { assignedLeads: { some: { id: leadId, tenantId } } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.task.findMany({
-      where: { tenantId: TENANT_ID, leadId, status: { in: ["created", "in_progress"] } },
+      where: { tenantId, leadId, status: { in: ["created", "in_progress"] } },
       select: { id: true, title: true, dueDate: true, startsAt: true, type: true, assignedTo: { select: { name: true } } },
       orderBy: { dueDate: "asc" },
       take: 20,
     }),
-    getQuestionModel(TENANT_ID),
-    getScriptVariants(TENANT_ID),
+    getQuestionModel(tenantId),
+    getScriptVariants(tenantId),
     db.interaction.groupBy({
       by: ["callType"],
-      where: { tenantId: TENANT_ID, leadId, type: "call", supersededBy: { none: {} } },
+      where: { tenantId, leadId, type: "call", supersededBy: { none: {} } },
       _count: { _all: true },
     }),
     db.quote.findMany({
-      where: { tenantId: TENANT_ID, leadId, template: { not: null } },
+      where: { tenantId, leadId, template: { not: null } },
       select: { id: true, quoteNumber: true, template: true, status: true, netAmount: true, createdAt: true, sentAt: true, acceptedAt: true },
       orderBy: { id: "desc" },
     }),
     db.leadDocument.findMany({
-      where: { tenantId: TENANT_ID, leadId },
+      where: { tenantId, leadId },
       orderBy: { createdAt: "desc" },
       select: { id: true, kind: true, number: true, createdAt: true },
     }),
     // Read-only inputs for the single timeline.
     db.leadStatusHistory.findMany({
-      where: { tenantId: TENANT_ID, leadId },
+      where: { tenantId, leadId },
       select: { id: true, fromStatus: true, toStatus: true, event: true, at: true, actorUser: { select: { name: true } } },
       orderBy: { at: "desc" },
       take: 50,
     }),
     db.task.findMany({
-      where: { tenantId: TENANT_ID, leadId, dueDate: { not: null }, OR: [{ status: { in: ["created", "in_progress"] } }, { type: "meeting" }] },
+      where: { tenantId, leadId, dueDate: { not: null }, OR: [{ status: { in: ["created", "in_progress"] } }, { type: "meeting" }] },
       select: { id: true, title: true, type: true, status: true, dueDate: true },
       orderBy: { dueDate: "desc" },
       take: 30,
     }),
-    loadDeal(TENANT_ID, lead),
-    openChecks(TENANT_ID),
-    getActor(TENANT_ID),
-    pendingProposal(TENANT_ID, leadId),
+    loadDeal(tenantId, lead),
+    openChecks(tenantId),
+    getActor(tenantId),
+    pendingProposal(tenantId, leadId),
     db.leadEvent.findMany({
-      where: { tenantId: TENANT_ID, leadId, kind: "changed" },
+      where: { tenantId, leadId, kind: "changed" },
       select: { id: true, at: true, changes: true, actorUserId: true, actorAgentId: true }, orderBy: { at: "desc" }, take: 100,
     }),
   ]);
@@ -113,7 +114,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
 
   const firstContactMin = minutesToFirstContact(
     lead.createdAt,
-    (await firstContactByLead(TENANT_ID, [{ id: leadId, companyId: lead.companyId, personId, createdAt: lead.createdAt }])).get(leadId) ?? null,
+    (await firstContactByLead(tenantId, [{ id: leadId, companyId: lead.companyId, personId, createdAt: lead.createdAt }])).get(leadId) ?? null,
   );
 
   const qa = answersFrom(lead.qualification);

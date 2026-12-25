@@ -1,11 +1,10 @@
 import { db } from "@/lib/db";
 import { decrypt, isEncrypted } from "@/lib/crypto";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 async function getApiKey(): Promise<string | null> {
   const cred = await db.integrationCredential.findUnique({
-    where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: "google_maps" } },
+    where: { tenantId_integrationSlug: { tenantId: await currentTenantId(), integrationSlug: "google_maps" } },
   });
   if (!cred?.isActive) return null;
   const raw = (cred.credentials as Record<string, string>).apiKey;

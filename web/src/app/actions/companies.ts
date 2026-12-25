@@ -6,9 +6,8 @@ import { geocode } from "@/lib/integrations/google_maps";
 import { audit } from "@/lib/audit";
 import { normalizeAccountType, normalizeStatus } from "@/lib/import/normalize";
 
-import { requireCrmUser } from "@/lib/actor";
-
-const TENANT_ID = 1;
+import { requireCrmUser, requirePermission } from "@/lib/actor";
+import { currentTenantId } from "@/lib/access/current";
 
 export async function createCompany(data: {
   name: string;
@@ -22,7 +21,8 @@ export async function createCompany(data: {
   country?: string;
   website?: string;
 }) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const name = data.name.trim();
   if (!name) return { error: "The company name is required" };
@@ -36,7 +36,7 @@ export async function createCompany(data: {
 
   if (vatNumber) {
     const existing = await db.company.findFirst({
-      where: { tenantId: TENANT_ID, vatNumber, deletedAt: null },
+      where: { tenantId, vatNumber, deletedAt: null },
       select: { id: true, name: true },
     });
     if (existing) return { error: `This tax number already exists: ${existing.name}` };
@@ -44,7 +44,7 @@ export async function createCompany(data: {
 
   const company = await db.company.create({
     data: {
-      tenantId: TENANT_ID,
+      tenantId,
       name,
       vatNumber,
       status:      status ?? "active",
@@ -79,10 +79,11 @@ export async function updateCompany(
     pipelineStatus?: string;
   }
 ) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const company = await db.company.findFirst({
-    where: { id, tenantId: TENANT_ID, deletedAt: null },
+    where: { id, tenantId, deletedAt: null },
   });
   if (!company) return { error: "Company not found" };
 
@@ -124,10 +125,11 @@ export async function updateCompany(
 }
 
 export async function deleteCompany(id: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "records.delete");
   if (denied) return { error: denied };
   const company = await db.company.findFirst({
-    where: { id, tenantId: TENANT_ID, deletedAt: null },
+    where: { id, tenantId, deletedAt: null },
     select: { name: true },
   });
   if (!company) return { error: "Company not found" };
@@ -140,10 +142,11 @@ export async function deleteCompany(id: number) {
 }
 
 export async function restoreCompany(id: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const company = await db.company.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { name: true, deletedAt: true },
   });
   if (!company) return { error: "Company not found" };
@@ -158,10 +161,11 @@ export async function restoreCompany(id: number) {
 }
 
 export async function geocodeCompany(companyId: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const company = await db.company.findFirst({
-    where: { id: companyId, tenantId: TENANT_ID },
+    where: { id: companyId, tenantId },
     select: { address: true, city: true, zipCode: true, county: true, country: true },
   });
   if (!company) return { error: "Company not found" };

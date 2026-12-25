@@ -12,8 +12,7 @@ import { serializeTaskCost } from "@/lib/tasks/costing";
 import { isConnected } from "@/lib/integrations/google_maps";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 // One neutral avatar style (taste rules): no per-name colours.
 
@@ -22,19 +21,20 @@ export default async function CompanyDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   const companyId = parseInt(id, 10);
   if (isNaN(companyId)) notFound();
 
   const [company, contacts, interactions, tasks, invoices, appEvents, initialTags, auditEntries, attributes] = await Promise.all([
-    db.company.findFirst({ where: { id: companyId, tenantId: TENANT_ID } }),
+    db.company.findFirst({ where: { id: companyId, tenantId } }),
     db.contact.findMany({
-      where: { companyId, tenantId: TENANT_ID },
+      where: { companyId, tenantId },
       include: { person: true },
       orderBy: [{ endedAt: "asc" }, { startedAt: "desc" }],
     }),
     db.interaction.findMany({
-      where: { companyId, tenantId: TENANT_ID },
+      where: { companyId, tenantId },
       select: {
         id: true, type: true, direction: true, outcome: true, notes: true, occurredAt: true,
         person: { select: { id: true, firstName: true, lastName: true } },
@@ -43,18 +43,18 @@ export default async function CompanyDetailPage({
       take: 50,
     }),
     db.task.findMany({
-      where: { companyId, tenantId: TENANT_ID, parentTaskId: null },
+      where: { companyId, tenantId, parentTaskId: null },
       include: { _count: { select: { subTasks: true } } },
       orderBy: [{ status: "asc" }, { dueDate: "asc" }],
     }),
     db.invoice.findMany({
-      where: { companyId, tenantId: TENANT_ID },
+      where: { companyId, tenantId },
       select: { netAmount: true, issuedDate: true },
       orderBy: { issuedDate: "asc" },
       take: 24,
     }),
     db.appEvent.findMany({
-      where: { companyId, tenantId: TENANT_ID },
+      where: { companyId, tenantId },
       include: { agent: { select: { id: true, name: true, owner: true } } },
       orderBy: { createdAt: "desc" },
       take: 30,

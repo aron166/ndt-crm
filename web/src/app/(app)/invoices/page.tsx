@@ -4,8 +4,8 @@ import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import q from "../quotes/quotes.module.css";
 import { formatDate } from "@/lib/utils";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
 const PAGE_SIZE = 50;
 
 interface SearchParams { year?: string; search?: string; page?: string; }
@@ -19,6 +19,7 @@ export default async function InvoicesPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const yearFilter = params.year ? parseInt(params.year, 10) : null;
   const search = params.search?.trim() ?? "";
@@ -26,13 +27,13 @@ export default async function InvoicesPage({
 
   const yearRows = await db.$queryRaw<{ year: number }[]>`
     SELECT DISTINCT EXTRACT(YEAR FROM issued_date)::int AS year
-    FROM invoices WHERE tenant_id = ${TENANT_ID} AND issued_date IS NOT NULL
+    FROM invoices WHERE tenant_id = ${tenantId} AND issued_date IS NOT NULL
     ORDER BY year DESC
   `;
   const availableYears: number[] = (yearRows as Array<{ year: number }>).map(r => r.year);
 
   const where = {
-    tenantId: TENANT_ID,
+    tenantId,
     ...(yearFilter ? { year: yearFilter } : {}),
     ...(search ? { companyName: { contains: search, mode: "insensitive" as const } } : {}),
   };

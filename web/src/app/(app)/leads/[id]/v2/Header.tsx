@@ -9,6 +9,7 @@ import type { Move } from "@/lib/leads/next-move";
 import { SaleTrack } from "@/components/sale-line/SaleLine";
 import type { Kind } from "@/lib/leads/kinds";
 import s from "./lead2.module.css";
+import { useCan } from "@/components/access/Access";
 
 /** Who this is and how to reach them. The stage is said here and nowhere else on the page. */
 export function Header(p: {
@@ -38,6 +39,7 @@ export function Header(p: {
   const contact = p.contactName && p.contactName !== p.name ? (p.personHref ? <Link href={p.personHref}>{p.contactName}</Link> : p.contactName) : null;
   const subParts = [contact, p.role, p.town].filter(Boolean);
   const tel = telHref(p.phone);
+  const canDelete = useCan("records.delete");
   return (
     <div className={s.who}>
       <div className={s.chips}>
@@ -55,7 +57,7 @@ export function Header(p: {
               {p.canMove && <DropdownMenuItem onClick={p.onStage}>Change stage</DropdownMenuItem>}
               {p.canClose && <DropdownMenuItem onClick={p.onClose}>Close lead</DropdownMenuItem>}
               <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Deleting…" : "Delete"}</DropdownMenuItem>
+              {canDelete && <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Deleting…" : "Delete"}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </span>

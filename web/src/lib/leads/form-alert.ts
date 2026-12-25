@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { getResendConfig, sendEmail } from "@/lib/integrations/resend";
 import { demoHostsFromSettings } from "@/lib/booking/queries";
+import { worksInTenant } from "@/lib/access/membership";
 
 // raw60: every new web-form lead emails SALES (Péter + Áron, the tenant's
 // demoHosts users) with the answers. INTERNAL ONLY: recipients are CRM users,
@@ -71,7 +72,7 @@ export async function sendFormAlert(tenantId: number, leadId: number): Promise<{
     if (!lead) return { sent: 0 };
     const hostIds = Object.values(demoHostsFromSettings(tenant?.settings)).filter((x): x is number => typeof x === "number");
     const users = hostIds.length
-      ? await db.user.findMany({ where: { tenantId, id: { in: hostIds } }, select: { id: true, email: true } })
+      ? await db.user.findMany({ where: { ...worksInTenant(tenantId), id: { in: hostIds } }, select: { id: true, email: true } })
       : [];
     const cf = (lead.customFields ?? {}) as Record<string, unknown>;
     const q = (lead.qualification ?? {}) as Record<string, unknown>;

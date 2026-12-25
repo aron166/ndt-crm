@@ -19,9 +19,9 @@ import { MoreFilters } from "@/components/MoreFilters";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./companies.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
 const PAGE_SIZE = 30;
-const TENANT_ID = 1;
 
 const FRESHNESS_COLOR: Record<string, string> = {
   mint:   "var(--ui-success-text)",
@@ -39,7 +39,8 @@ const PIPELINE_LABELS: Record<string, string> = {
 /** Fixed-enum facets come from config; free-value facets (industry/teaor/county)
  * are the distinct values actually present in the tenant's data. */
 async function loadFacets(): Promise<CompanyFacets> {
-  const base = { tenantId: TENANT_ID, deletedAt: null };
+  const tenantId = await currentTenantId();
+  const base = { tenantId, deletedAt: null };
   const [industries, teaors, counties] = await Promise.all([
     db.company.findMany({
       where: { ...base, industryCode: { not: null } },
@@ -50,7 +51,7 @@ async function loadFacets(): Promise<CompanyFacets> {
     // TEÁOR facets from company_attributes — the SAME source the resolver filters
     // on — so secondary-only current TEÁOR codes are selectable, not just primaries.
     db.companyAttribute.findMany({
-      where: { tenantId: TENANT_ID, attrType: "teaor", validTo: null },
+      where: { tenantId, attrType: "teaor", validTo: null },
       distinct: ["value"],
       select: { value: true, label: true },
       orderBy: { value: "asc" },
@@ -127,13 +128,14 @@ export default async function CompaniesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
   const parsedPage = Number.parseInt(rawPage ?? "1", 10);
   const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
   const filters = parseCompanyFilters(params);
 
-  const where = await resolveCompanyWhere(filters, TENANT_ID);
+  const where = await resolveCompanyWhere(filters, tenantId);
 
   const [companies, total, savedViews, facets] = await Promise.all([
     db.company.findMany({

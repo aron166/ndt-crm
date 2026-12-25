@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
+import { currentTenantId } from "@/lib/access/current";
+import { worksInTenant } from "@/lib/access/membership";
 
 // A campaign row is the ONE campaign identity: the marketing content queue AND
 // the cold-email batch. `slug` is the key stored in email_drafts.campaign /
@@ -14,8 +16,6 @@ import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 // so the (app) layout's login redirect is not an authorization check. These
 // four had no check at all before 2026-09-20.
 
-const TENANT_ID = 1;
-
 /**
  * Every action returns this one shape. Declared, not inferred: the callers read
  * `res.error` and `res.id` off the value directly, which a union of disjoint
@@ -24,7 +24,8 @@ const TENANT_ID = 1;
 type CampaignResult = { error?: string; success?: true; id?: number; slug?: string };
 
 async function requireUser(): Promise<{ error: string } | null> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   return userId == null ? { error: NOT_A_CRM_USER } : null;
 }
 
@@ -39,10 +40,11 @@ function slugify(name: string): string {
 
 /** A tenant-unique slug: base, then base-2, base-3… (the table enforces uniqueness). */
 async function uniqueSlug(base: string): Promise<string> {
+  const tenantId = await currentTenantId();
   const root = base || "kampany";
   const taken = new Set(
     (await db.campaign.findMany({
-      where: { tenantId: TENANT_ID, slug: { startsWith: root } },
+      where: { tenantId, slug: { startsWith: root } },
       select: { slug: true },
     })).map((c) => c.slug),
   );
@@ -60,13 +62,14 @@ async function uniqueSlug(base: string): Promise<string> {
  * are the rows whose `campaign` value a campaign has to match to mean anything.
  */
 async function existingOutreachKey(typed: string): Promise<string | null> {
+  const tenantId = await currentTenantId();
   const row = await db.emailDraft.findFirst({
-    where: { tenantId: TENANT_ID, campaign: { equals: typed, mode: "insensitive" } },
+    where: { tenantId, campaign: { equals: typed, mode: "insensitive" } },
     select: { campaign: true },
   });
   if (!row) return null;
   const taken = await db.campaign.findFirst({
-    where: { tenantId: TENANT_ID, slug: row.campaign },
+    where: { tenantId, slug: row.campaign },
     select: { id: true },
   });
   // Already adopted by another campaign: fall through to the normal path
@@ -91,8 +94,9 @@ const outreachSchema = z.object({
 
 /** A sender must be a user of THIS tenant; anything else is refused, not dropped. */
 async function checkSender(senderUserId: number | null | undefined): Promise<string | null> {
+  const tenantId = await currentTenantId();
   if (senderUserId == null) return null;
-  const u = await db.user.findFirst({ where: { id: senderUserId, tenantId: TENANT_ID }, select: { id: true } });
+  const u = await db.user.findFirst({ where: { id: senderUserId, ...worksInTenant(tenantId) }, select: { id: true } });
   return u ? null : "User not found";
 }
 
@@ -104,6 +108,7 @@ export async function createCampaign(input: {
   senderUserId?: number | null;
   currentWave?: number | null;
 }): Promise<CampaignResult> {
+  const tenantId = await currentTenantId();
   const denied = await requireUser();
   if (denied) return denied;
 
@@ -128,7 +133,7 @@ export async function createCampaign(input: {
   const adopted = typed ? await existingOutreachKey(typed) : null;
   const slug = adopted ?? (await uniqueSlug(slugify(typed || name)));
   const data = {
-    tenantId: TENANT_ID,
+    tenantId,
     name,
     slug,
     description: input.description?.trim() || null,
@@ -161,11 +166,12 @@ export async function setCampaignOutreach(id: number, input: {
   senderUserId?: number | null;
   currentWave?: number | null;
 }): Promise<CampaignResult> {
+  const tenantId = await currentTenantId();
   const denied = await requireUser();
   if (denied) return denied;
 
   const campaign = await db.campaign.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { id: true, status: true, senderUserId: true, currentWave: true },
   });
   if (!campaign) return { error: "Campaign not found" };
@@ -193,11 +199,12 @@ export async function setCampaignOutreach(id: number, input: {
 }
 
 export async function updateCampaign(id: number, input: { name: string; description?: string }): Promise<CampaignResult> {
+  const tenantId = await currentTenantId();
   const denied = await requireUser();
   if (denied) return denied;
 
   const campaign = await db.campaign.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { id: true, name: true, description: true },
   });
   if (!campaign) return { error: "Campaign not found" };
@@ -217,11 +224,12 @@ export async function updateCampaign(id: number, input: { name: string; descript
 
 /** Set (or clear, when viewId is null) the campaign's target audience segment. */
 export async function setCampaignAudience(id: number, viewId: number | null): Promise<CampaignResult> {
+  const tenantId = await currentTenantId();
   const denied = await requireUser();
   if (denied) return denied;
 
   const campaign = await db.campaign.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { id: true, audienceViewId: true },
   });
   if (!campaign) return { error: "Campaign not found" };
@@ -229,7 +237,7 @@ export async function setCampaignAudience(id: number, viewId: number | null): Pr
   if (viewId !== null) {
     // Only a COMPANY saved view of the same tenant can be an audience.
     const view = await db.savedView.findFirst({
-      where: { id: viewId, tenantId: TENANT_ID, entityType: "company" },
+      where: { id: viewId, tenantId, entityType: "company" },
       select: { id: true },
     });
     if (!view) return { error: "The chosen segment is not valid" };
@@ -245,11 +253,12 @@ export async function setCampaignAudience(id: number, viewId: number | null): Pr
 }
 
 export async function setCampaignArchived(id: number, isArchived: boolean): Promise<CampaignResult> {
+  const tenantId = await currentTenantId();
   const denied = await requireUser();
   if (denied) return denied;
 
   const campaign = await db.campaign.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { id: true, isArchived: true },
   });
   if (!campaign) return { error: "Campaign not found" };

@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../settings.module.css";
 import { OfferIssuerForm } from "./OfferIssuerForm";
+import { SettingsGate } from "@/components/access/Access";
 
 export const metadata = { title: "Issuer details: Helm CRM" };
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function OfferIssuerPage() {
         help="These details appear on every offer. Company details go on the document only when filled in."
       />
       <section className={k.card}>
-        <OfferIssuerForm initial={init} />
+        <SettingsGate><OfferIssuerForm initial={init} /></SettingsGate>
       </section>
     </div>
   );

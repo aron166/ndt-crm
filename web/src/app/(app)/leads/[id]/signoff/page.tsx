@@ -3,15 +3,15 @@ import { notFound } from "next/navigation";
 import { heldVisit, visitLabelHu } from "@/lib/leads/next-move";
 import { jobStart, loadDeal, sinceJob } from "@/lib/leads/deal";
 import { SignOffForm } from "./SignOffForm";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export default async function SignOffPage({ params }: { params: Promise<{ id: string }> }) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const leadId = parseInt(id, 10);
   const lead = await db.lead.findFirst({
-    where: { id: leadId, tenantId: TENANT_ID },
+    where: { id: leadId, tenantId },
     include: {
       company: { select: { name: true } },
       contact: { select: { person: { select: { firstName: true, lastName: true } } } },
@@ -19,11 +19,11 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
   });
   if (!lead) notFound();
   const order = await db.leadDocument.findFirst({
-    where: { tenantId: TENANT_ID, leadId, kind: "order", ...sinceJob(await jobStart(db, TENANT_ID, leadId)) },
+    where: { tenantId, leadId, kind: "order", ...sinceJob(await jobStart(db, tenantId, leadId)) },
     orderBy: { createdAt: "desc" },
     select: { number: true },
   });
-  const held = heldVisit((await loadDeal(TENANT_ID, lead)).visits, new Date().getTime());
+  const held = heldVisit((await loadDeal(tenantId, lead)).visits, new Date().getTime());
   const p = lead.contact?.person;
   const contactName = p ? `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() : "";
 

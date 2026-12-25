@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const getActor = vi.fn();
-vi.mock("@/lib/actor", () => ({ getActor: (...a: unknown[]) => getActor(...a), NOT_A_CRM_USER: "nem CRM felhasználó" }));
+vi.mock("@/lib/actor", () => ({
+  getActor: (...a: unknown[]) => getActor(...a), NOT_A_CRM_USER: "nem CRM felhasználó",
+  requirePermission: async (_t: number, p: string) => (p === "members.manage" && USERS[(await getActor()).userId]?.role === "admin" ? null : "no"),
+}));
 const exec = vi.fn();
 const userFind = vi.hoisted(() => vi.fn());
 const campaignFind = vi.hoisted(() => vi.fn());
@@ -20,7 +23,7 @@ const USERS: Record<number, { id: number; role: string; name: string; settings: 
 };
 beforeEach(() => {
   getActor.mockReset(); exec.mockReset().mockResolvedValue(1);
-  userFind.mockReset().mockImplementation(async ({ where }: { where: { id: number; tenantId: number } }) => (where.tenantId === 1 ? USERS[where.id] ?? null : null));
+  userFind.mockReset().mockImplementation(async ({ where }: { where: { id: number; memberships?: { some: { tenantId: number } } } }) => ((where.memberships?.some.tenantId ?? 1) === 1 ? USERS[where.id] ?? null : null));
   campaignFind.mockReset().mockResolvedValue(null);
 });
 
@@ -35,11 +38,11 @@ describe("saveSenderProfile", () => {
     expect(await saveSenderProfile({ name: "A B", phone: "123" })).toMatchObject({ error: expect.any(String) });
     expect(exec).not.toHaveBeenCalled();
   });
-  it("writes the signed-in user's own row only, tenant scoped, phone normalised", async () => {
+  it("writes the signed-in user's own row only, phone normalised", async () => {
     getActor.mockResolvedValue({ userId: 5, email: "a@b.hu" });
     expect(await saveSenderProfile({ name: " Nagy Péter ", phone: "06301234567" })).toEqual({ ok: true });
     const sql = exec.mock.calls[0];
-    expect(sql.slice(1)).toEqual(["Nagy Péter", JSON.stringify("+36 30 123 4567"), 5, 1]);
+    expect(sql.slice(1)).toEqual(["Nagy Péter", JSON.stringify("+36 30 123 4567"), 5]);
   });
   it("revalidates the profile page and the campaign hub after saving", async () => {
     getActor.mockResolvedValue({ userId: 5, email: "a@b.hu" });
@@ -60,10 +63,10 @@ describe("saveSenderPhone: the hub's phone field (AC3)", () => {
     expect(await saveSenderPhone({ userId: 9, phone: "06301234567" })).toEqual({ error: "nem CRM felhasználó" });
     expect(exec).not.toHaveBeenCalled();
   });
-  it("the sender may set their own phone: normalised, own row, tenant scoped", async () => {
+  it("the sender may set their own phone: normalised, own row", async () => {
     getActor.mockResolvedValue({ userId: 9, email: "p@b.hu" });
     expect(await saveSenderPhone({ userId: 9, phone: "06 30 765 4321" })).toEqual({ ok: true, phone: "+36 30 765 4321" });
-    expect(exec.mock.calls[0].slice(1)).toEqual([JSON.stringify("+36 30 765 4321"), 9, 1]);
+    expect(exec.mock.calls[0].slice(1)).toEqual([JSON.stringify("+36 30 765 4321"), 9]);
   });
   it("a tenant admin may set another user's phone", async () => {
     getActor.mockResolvedValue({ userId: 6, email: "a@b.hu" });
@@ -78,7 +81,7 @@ describe("saveSenderPhone: the hub's phone field (AC3)", () => {
   it("a user of another tenant (or no such user) is not found, even for an admin", async () => {
     getActor.mockResolvedValue({ userId: 6, email: "a@b.hu" });
     expect(await saveSenderPhone({ userId: 77, phone: "06301234567" })).toMatchObject({ error: expect.any(String) });
-    expect(userFind.mock.calls.some((c) => c[0].where.id === 77 && c[0].where.tenantId === 1)).toBe(true);
+    expect(userFind.mock.calls.some((c) => c[0].where.id === 77 && c[0].where.memberships.some.tenantId === 1)).toBe(true);
     expect(exec).not.toHaveBeenCalled();
   });
   it("a bad phone is refused with a message and nothing is written", async () => {

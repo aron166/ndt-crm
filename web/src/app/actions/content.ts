@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
+import { getActor, NOT_A_CRM_USER, requirePermission } from "@/lib/actor";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { dispatchApprovalWebhook } from "@/lib/marketing/webhook";
 import { reportError } from "@/lib/report-error";
@@ -24,18 +24,20 @@ import {
 } from "@/lib/content/storage";
 import { generateThumbnail } from "@/lib/content/thumbnails";
 import type { NewAssetInput } from "@/lib/content/service";
+import { currentTenantId } from "@/lib/access/current";
+import { worksInTenant } from "@/lib/access/membership";
 
 // Content approval — human side (spec 2026-09-17). Every action resolves the
 // CRM user itself; review writes are additionally gated on the configured
 // reviewer list inside the service. There is deliberately no action that sets
 // `live` directly: live is only ever the result of two approvals.
 
-const TENANT_ID = 1;
 type Fail = { ok: false; error: string };
 
 async function userActor(): Promise<UserActor | Fail> {
-  const { userId } = await getActor(TENANT_ID);
-  return userId == null ? { ok: false, error: NOT_A_CRM_USER } : { tenantId: TENANT_ID, kind: "user", userId };
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
+  return userId == null ? { ok: false, error: NOT_A_CRM_USER } : { tenantId, kind: "user", userId };
 }
 
 function revalidateContent(itemId?: number) {
@@ -55,6 +57,7 @@ const reviewInput = z.object({
 export async function submitContentReview(
   input: z.input<typeof reviewInput>,
 ): Promise<{ ok: true; status: string; wentLive: boolean } | Fail> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = reviewInput.safeParse(input);
@@ -64,7 +67,7 @@ export async function submitContentReview(
   if (!res.ok) return { ok: false, error: res.error };
 
   const version = await db.contentVersion.findFirst({
-    where: { id: parsed.data.versionId, tenantId: TENANT_ID }, select: { itemId: true },
+    where: { id: parsed.data.versionId, tenantId }, select: { itemId: true },
   });
   if (res.wentLive && version) await fireLiveWebhook(version.itemId);
   revalidateContent(version?.itemId);
@@ -73,9 +76,10 @@ export async function submitContentReview(
 
 /** The downstream hand-off that used to fire on "approved" now fires on live. */
 async function fireLiveWebhook(itemId: number) {
+  const tenantId = await currentTenantId();
   try {
     const full = await db.contentItem.findFirst({
-      where: { id: itemId, tenantId: TENANT_ID },
+      where: { id: itemId, tenantId },
       include: { liveVersion: { select: { body: true, id: true } }, assets: { orderBy: { position: "asc" } } },
     });
     if (!full?.liveVersion) return;
@@ -126,6 +130,7 @@ const versionInput = z.object({
 export async function requestAssetUpload(input: {
   itemId: number; fileName: string; mimeType: string; sizeBytes: number;
 }): Promise<{ ok: true; path: string; signedUrl: string; token: string } | Fail> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = z.object({
@@ -138,14 +143,14 @@ export async function requestAssetUpload(input: {
   const { itemId, fileName, mimeType, sizeBytes } = parsed.data;
   if (!ALLOWED_MIME[mimeType]) return { ok: false, error: "This file type cannot be uploaded (image, mp4/webm video or PDF)" };
   if (sizeBytes > MAX_ASSET_BYTES) return { ok: false, error: "The file can be 50 MB at most" };
-  const item = await db.contentItem.findFirst({ where: { id: itemId, tenantId: TENANT_ID }, select: { id: true, status: true } });
+  const item = await db.contentItem.findFirst({ where: { id: itemId, tenantId }, select: { id: true, status: true } });
   if (!item) return { ok: false, error: "Not found" };
   if (item.status === "archived") return { ok: false, error: "Files cannot be uploaded to archived content" };
   // ponytail: staging objects of abandoned edits are never deleted. Add a sweep of
   // `staging/` objects no content_assets.storage_path references (> 1 day old) when
   // the bucket grows.
   try {
-    const path = stagingPath(TENANT_ID, itemId, fileName);
+    const path = stagingPath(tenantId, itemId, fileName);
     const { signedUrl, token } = await createUploadUrl(path);
     return { ok: true, path, signedUrl, token };
   } catch (err) {
@@ -165,16 +170,17 @@ async function resolveAssets(
   uploads: { path: string; caption?: string }[] | undefined,
   links: { url: string; caption?: string }[] | undefined,
 ): Promise<NewAssetInput[] | undefined | Fail> {
+  const tenantId = await currentTenantId();
   if (keepAssetIds === undefined && !uploads?.length && !links?.length) return undefined; // carry forward all
   const base = await db.contentAsset.findMany({
-    where: { tenantId: TENANT_ID, contentItemId: itemId, versionId: basedOnVersionId },
+    where: { tenantId, contentItemId: itemId, versionId: basedOnVersionId },
     orderBy: { position: "asc" },
     select: { id: true, kind: true, url: true, storagePath: true, mimeType: true, sizeBytes: true, caption: true },
   });
   const keep = keepAssetIds === undefined ? base : base.filter((a) => keepAssetIds.includes(a.id));
   const out: NewAssetInput[] = keep.map(({ id: _id, ...a }) => a);
   for (const u of uploads ?? []) {
-    if (!isPathForItem(u.path, TENANT_ID, itemId)) return { ok: false, error: "Invalid file" };
+    if (!isPathForItem(u.path, tenantId, itemId)) return { ok: false, error: "Invalid file" };
     // ponytail: size is the stored object's real size, but the MIME type is the
     // Content-Type the browser sent — a renamed file keeps a wrong label. Files are
     // served from the Supabase origin via signed URLs, so no XSS on the CRM origin.
@@ -229,14 +235,15 @@ export async function archiveContent(itemId: number): Promise<{ ok: true } | Fai
 export interface ReviewerOption { id: number; name: string; email: string; selected: boolean }
 
 export async function getContentReviewerOptions(): Promise<ReviewerOption[]> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return [];
   const [users, selected] = await Promise.all([
     db.user.findMany({
-      where: { tenantId: TENANT_ID, passwordHash: "supabase-auth" },
+      where: { ...worksInTenant(tenantId), passwordHash: "supabase-auth" },
       select: { id: true, name: true, email: true }, orderBy: { id: "asc" },
     }),
-    getContentReviewers(TENANT_ID),
+    getContentReviewers(tenantId),
   ]);
   return users.map((u) => ({ ...u, selected: selected.includes(u.id) }));
 }
@@ -247,12 +254,13 @@ export async function getContentReviewerOptions(): Promise<ReviewerOption[]> {
  * someone else). How many approvals an item needs is a separate setting.
  */
 export async function saveContentReviewers(userIds: number[]): Promise<{ ok: true } | Fail> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return actor;
   // Only a CURRENT reviewer may change who reviews. Without this any CRM user
   // could make themselves the sole reviewer, drop the category to one approval
   // and publish alone (Vanda, #104 critical).
-  const current = await getContentReviewers(TENANT_ID);
+  const current = await getContentReviewers(tenantId);
   if (current.length > 0 && !current.includes(actor.userId)) {
     return { ok: false, error: "Only a reviewer can change the reviewer list" };
   }
@@ -270,21 +278,22 @@ export async function saveContentReviewers(userIds: number[]): Promise<{ ok: tru
   // (take themselves off), but may never take the OTHER reviewer off (Vanda, #104).
   const dropped = current.filter((id) => !ids.includes(id) && id !== actor.userId);
   if (dropped.length > 0) return { ok: false, error: "You cannot remove another reviewer from the list" };
-  const found = await db.user.count({ where: { tenantId: TENANT_ID, id: { in: ids }, passwordHash: "supabase-auth" } });
+  const found = await db.user.count({ where: { ...worksInTenant(tenantId), id: { in: ids }, passwordHash: "supabase-auth" } });
   if (found !== ids.length) return { ok: false, error: "Unknown user" };
-  const before = await setTenantSettings(TENANT_ID, { contentReviewers: ids });
-  audit("tenant", TENANT_ID, "update", before, { contentReviewers: ids }, { tenantId: TENANT_ID });
+  const before = await setTenantSettings(tenantId, { contentReviewers: ids });
+  audit("tenant", tenantId, "update", before, { contentReviewers: ids }, { tenantId });
   revalidateContent();
   return { ok: true };
 }
 
 /** ReviewerSettings toggle: whether the caller currently gets the daily digest (spec §5). */
 export async function getMyDigestSetting(): Promise<{ enabled: boolean; isReviewer: boolean }> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return { enabled: false, isReviewer: false };
   const [reviewers, tenant] = await Promise.all([
-    getContentReviewers(TENANT_ID),
-    db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } }),
+    getContentReviewers(tenantId),
+    db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } }),
   ]);
   const isReviewer = reviewers.includes(actor.userId);
   const optOut = digestOptOutFromSettings(tenant?.settings);
@@ -299,14 +308,15 @@ export async function getMyDigestSetting(): Promise<{ enabled: boolean; isReview
  * isn't used here because it runs on the global client, outside the tx.
  */
 export async function setMyDigestEnabled(enabled: boolean): Promise<{ ok: true } | Fail> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = z.boolean().safeParse(enabled);
   if (!parsed.success) return { ok: false, error: "Invalid data" };
 
   const { before, next } = await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT "id" FROM "tenants" WHERE "id" = ${TENANT_ID} FOR UPDATE`;
-    const tenant = await tx.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
+    await tx.$executeRaw`SELECT "id" FROM "tenants" WHERE "id" = ${tenantId} FOR UPDATE`;
+    const tenant = await tx.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
     const before = digestOptOutFromSettings(tenant?.settings);
     const next = parsed.data
       ? before.filter((id) => id !== actor.userId)
@@ -314,14 +324,13 @@ export async function setMyDigestEnabled(enabled: boolean): Promise<{ ok: true }
     await tx.$executeRaw`
       UPDATE "tenants"
          SET "settings" = jsonb_set(COALESCE("settings", '{}'::jsonb), '{contentDigestOptOut}', ${JSON.stringify(next)}::jsonb, true)
-       WHERE "id" = ${TENANT_ID}`;
+       WHERE "id" = ${tenantId}`;
     return { before, next };
   });
 
-  audit("tenant", TENANT_ID, "update", { contentDigestOptOut: before }, { contentDigestOptOut: next }, { tenantId: TENANT_ID });
+  audit("tenant", tenantId, "update", { contentDigestOptOut: before }, { contentDigestOptOut: next }, { tenantId });
   return { ok: true };
 }
-
 
 // ── §6c: ⚠ checks, archive/restore, hard delete, bulk ───────────────────────
 
@@ -390,10 +399,11 @@ export async function setContentOutreachSlot(input: {
 
 /** The campaign keys a reviewer can pick from: whatever the drafts already use. */
 export async function listOutreachCampaignKeys(): Promise<string[]> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return [];
   const rows = await db.emailDraft.findMany({
-    where: { tenantId: TENANT_ID },
+    where: { tenantId },
     select: { campaign: true },
     distinct: ["campaign"],
     orderBy: { campaign: "asc" },
@@ -413,11 +423,12 @@ export async function restoreContent(itemId: number): Promise<{ ok: true; status
 
 /** Which of these items may be hard-deleted (the rest can only be archived). */
 export async function checkContentDeletable(itemIds: number[]): Promise<{ itemId: number; deletable: boolean; reason?: string }[]> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return [];
   const parsed = z.array(z.number().int().positive()).max(200).safeParse(itemIds);
   if (!parsed.success) return [];
-  return canHardDelete(TENANT_ID, parsed.data);
+  return canHardDelete(tenantId, parsed.data);
 }
 
 /**
@@ -428,6 +439,8 @@ export async function checkContentDeletable(itemIds: number[]): Promise<{ itemId
 export async function deleteContent(itemIds: number[]): Promise<{ ok: true; deleted: number[]; refused: { itemId: number; reason: string }[] } | Fail> {
   const actor = await userActor();
   if ("ok" in actor) return actor;
+  const denied = await requirePermission(actor.tenantId, "records.delete");
+  if (denied) return { ok: false, error: denied };
   const parsed = z.array(z.number().int().positive()).min(1).max(50).safeParse(itemIds);
   if (!parsed.success) return { ok: false, error: "Invalid data" };
 
@@ -479,12 +492,12 @@ export async function restoreContentBulk(itemIds: number[]): Promise<{ ok: true;
   return { ok: true, restored };
 }
 
-
 /** How many approvals each category needs (1 or 2). Audited; default stays 2. */
 export async function getContentApprovals(): Promise<{ default: number; byCategory: Record<string, number> }> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return { default: 2, byCategory: {} };
-  const tenant = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
+  const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   const cfg = approvalsFromSettings(tenant?.settings);
   const byCategory: Record<string, number> = {};
   for (const c of CONTENT_CATEGORIES) byCategory[c] = requiredApprovalsFor(tenant?.settings, c);
@@ -494,10 +507,11 @@ export async function getContentApprovals(): Promise<{ default: number; byCatego
 export async function saveContentApprovals(input: {
   default?: number; byCategory?: Record<string, number>;
 }): Promise<{ ok: true } | Fail> {
+  const tenantId = await currentTenantId();
   const actor = await userActor();
   if ("ok" in actor) return actor;
   // How many approvals are needed is a reviewer decision, not any user's.
-  const currentReviewers = await getContentReviewers(TENANT_ID);
+  const currentReviewers = await getContentReviewers(tenantId);
   if (currentReviewers.length > 0 && !currentReviewers.includes(actor.userId)) {
     return { ok: false, error: "Only a reviewer can change the approval rule" };
   }
@@ -515,7 +529,7 @@ export async function saveContentApprovals(input: {
     if (unknown.length > 0) return { ok: false, error: "Unknown category" };
   }
   if (!parsed.success) return { ok: false, error: "One or two approvals can be set" };
-  const tenant = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
+  const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   const before = approvalsFromSettings(tenant?.settings);
   // Merge, do not replace: sending {default: 1} must not silently drop the
   // per-category rules (every category would loosen to 1) and vice versa.
@@ -523,8 +537,8 @@ export async function saveContentApprovals(input: {
     default: parsed.data.default ?? before.default,
     byCategory: { ...before.byCategory, ...(parsed.data.byCategory ?? {}) },
   };
-  await setTenantSettings(TENANT_ID, { contentApprovals: next });
-  audit("tenant", TENANT_ID, "update", { contentApprovals: before }, { contentApprovals: next }, { tenantId: TENANT_ID });
+  await setTenantSettings(tenantId, { contentApprovals: next });
+  audit("tenant", tenantId, "update", { contentApprovals: before }, { contentApprovals: next }, { tenantId });
   revalidateContent();
   return { ok: true };
 }

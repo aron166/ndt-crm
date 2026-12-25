@@ -34,6 +34,7 @@ import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
 import { CALLBACK_TAG, syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import { DEFAULT_BOOKING_MINUTES, conflictsFor } from "@/lib/booking/conflicts";
 import { loadBookings, resolveDemoHost } from "@/lib/booking/queries";
+import { worksInTenant } from "@/lib/access/membership";
 
 // The ONE write path for lead process changes — used by the server actions (UI)
 // and the public /api/leads routes alike, so the rules can't drift between the
@@ -463,7 +464,7 @@ export async function changeLeadStatus(
     return { error: "Előbb küldd el az ajánlatot: a lead lapján „Elküldtem” vagy „Küldés e-mailben”." }; // PROPOSAL copy
   }
   if (opts.ownerId != null) {
-    const user = await db.user.findFirst({ where: { id: opts.ownerId, tenantId: ctx.tenantId }, select: { id: true } });
+    const user = await db.user.findFirst({ where: { id: opts.ownerId, ...worksInTenant(ctx.tenantId) }, select: { id: true } });
     if (!user) return { error: "Felhasználó nem található" };
   }
   if (opts.lostReason != null && !isLostReason(opts.lostReason)) return { error: "Ismeretlen elvesztési ok" };
@@ -547,7 +548,7 @@ export async function assignLead(
   const before = await loadLead(leadId, ctx.tenantId);
   if (!before) return { error: "Lead nem található" };
   if (assignedToId != null) {
-    const user = await db.user.findFirst({ where: { id: assignedToId, tenantId: ctx.tenantId }, select: { id: true } });
+    const user = await db.user.findFirst({ where: { id: assignedToId, ...worksInTenant(ctx.tenantId) }, select: { id: true } });
     if (!user) return { error: "Felhasználó nem található" };
   }
   if (before.assignedToId === assignedToId) return { success: true };
@@ -898,7 +899,7 @@ export async function logLeadCallOutcome(
   /** When the call was made: a correction, or a transcript read later, says nothing about what was agreed since. */
   const calledAt = input.occurredAt ?? corrected?.occurredAt ?? now;
   if (input.assignedToId != null) {
-    const user = await db.user.findFirst({ where: { id: input.assignedToId, tenantId: ctx.tenantId }, select: { id: true } });
+    const user = await db.user.findFirst({ where: { id: input.assignedToId, ...worksInTenant(ctx.tenantId) }, select: { id: true } });
     if (!user) return { error: "Felhasználó nem található" };
   }
 

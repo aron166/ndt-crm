@@ -3,23 +3,24 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import { ProposalActions } from "./ProposalsClient";
 import { en } from "@/lib/en";
+import { currentTenantId } from "@/lib/access/current";
 
 // PROPOSAL copy, not approved
-const TENANT_ID = 1;
 
 export default async function ProposalsPage() {
+  const tenantId = await currentTenantId();
   const [pending, decided] = await Promise.all([
-    db.dealStageProposal.findMany({ where: { tenantId: TENANT_ID, status: "pending" }, orderBy: { id: "desc" } }),
-    db.dealStageProposal.findMany({ where: { tenantId: TENANT_ID, status: { not: "pending" } }, orderBy: { id: "desc" }, take: 20 }),
+    db.dealStageProposal.findMany({ where: { tenantId, status: "pending" }, orderBy: { id: "desc" } }),
+    db.dealStageProposal.findMany({ where: { tenantId, status: { not: "pending" } }, orderBy: { id: "desc" }, take: 20 }),
   ]);
   const all = [...pending, ...decided];
   const stageIds = [...new Set(all.flatMap((p) => [p.fromStageId, p.toStageId].filter((x): x is number => x != null)))];
   const [deals, stages] = await Promise.all([
-    db.deal.findMany({ where: { tenantId: TENANT_ID, id: { in: all.map((p) => p.dealId) } }, select: { id: true, title: true, companyId: true } }),
-    db.pipelineStage.findMany({ where: { id: { in: stageIds }, pipeline: { tenantId: TENANT_ID } }, select: { id: true, name: true } }),
+    db.deal.findMany({ where: { tenantId, id: { in: all.map((p) => p.dealId) } }, select: { id: true, title: true, companyId: true } }),
+    db.pipelineStage.findMany({ where: { id: { in: stageIds }, pipeline: { tenantId } }, select: { id: true, name: true } }),
   ]);
   const companies = await db.company.findMany({
-    where: { tenantId: TENANT_ID, id: { in: deals.map((d) => d.companyId).filter((x): x is number => x != null) } },
+    where: { tenantId, id: { in: deals.map((d) => d.companyId).filter((x): x is number => x != null) } },
     select: { id: true, name: true },
   });
   const dealById = new Map(deals.map((d) => [d.id, d]));

@@ -14,8 +14,7 @@ import s from "./analytics.module.css";
 import { AnalyticsClient } from "./AnalyticsClient";
 import { RunningStrip } from "@/components/campaigns/RunningStrip";
 import { campaignAnalytics } from "@/lib/campaigns/analytics";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 const PIPELINE_COLORS: Record<number, string> = {
   0: "var(--ui-text-muted)",
@@ -45,6 +44,7 @@ export default async function AnalyticsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const range = params.range ?? "ytd";
 
@@ -57,7 +57,7 @@ export default async function AnalyticsPage({
     new Date(now.getFullYear(), 0, 1); // YTD
 
   // The call of a reply that waits for a check is not owed yet.
-  const held = await doNotCallIds(TENANT_ID);
+  const held = await doNotCallIds(tenantId);
   // ── KPI queries ────────────────────────────────────────────
   const [
     totalCompanies,
@@ -70,20 +70,20 @@ export default async function AnalyticsPage({
     pipelineDistribution,
     runningCampaigns,
   ] = await Promise.all([
-    db.company.count({ where: { tenantId: TENANT_ID } }),
-    db.person.count({ where: { tenantId: TENANT_ID } }),
+    db.company.count({ where: { tenantId } }),
+    db.person.count({ where: { tenantId } }),
     db.company.count({
-      where: { tenantId: TENANT_ID, lastInteractionDate: { not: null } },
+      where: { tenantId, lastInteractionDate: { not: null } },
     }),
     db.company.count({
-      where: { tenantId: TENANT_ID, lastInteractionDate: null },
+      where: { tenantId, lastInteractionDate: null },
     }),
     db.interaction.count({
-      where: { tenantId: TENANT_ID, occurredAt: { gte: rangeStart } },
+      where: { tenantId, occurredAt: { gte: rangeStart } },
     }),
     db.task.count({
       where: {
-        tenantId: TENANT_ID,
+        tenantId,
         status: { in: ["created", "in_progress"] },
         parentTaskId: null,
         AND: [notHeldContact(held)],
@@ -91,16 +91,16 @@ export default async function AnalyticsPage({
     }),
     db.deal.count({
       where: {
-        tenantId: TENANT_ID,
+        tenantId,
         stage: { isTerminalWon: false, isTerminalLost: false },
       },
     }),
     db.$queryRaw<{ status: string | null; count: bigint }[]>`
       SELECT pipeline_status as status, COUNT(*) as count
-      FROM companies WHERE tenant_id = ${TENANT_ID}
+      FROM companies WHERE tenant_id = ${tenantId}
       GROUP BY pipeline_status ORDER BY pipeline_status
     `,
-    campaignAnalytics(TENANT_ID),
+    campaignAnalytics(tenantId),
   ]);
 
   // ── Revenue by year ────────────────────────────────────────
@@ -109,7 +109,7 @@ export default async function AnalyticsPage({
       EXTRACT(YEAR FROM issued_date)::int AS year,
       SUM(net_amount::numeric)::float AS total
     FROM invoices
-    WHERE tenant_id = ${TENANT_ID} AND issued_date IS NOT NULL AND net_amount IS NOT NULL
+    WHERE tenant_id = ${tenantId} AND issued_date IS NOT NULL AND net_amount IS NOT NULL
     GROUP BY EXTRACT(YEAR FROM issued_date)
     ORDER BY year
   `;
@@ -120,7 +120,7 @@ export default async function AnalyticsPage({
       TO_CHAR(issued_date, 'YYYY-MM') AS month,
       SUM(net_amount::numeric)::float AS total
     FROM invoices
-    WHERE tenant_id = ${TENANT_ID}
+    WHERE tenant_id = ${tenantId}
       AND issued_date >= NOW() - INTERVAL '24 months'
       AND net_amount IS NOT NULL
     GROUP BY TO_CHAR(issued_date, 'YYYY-MM')
@@ -133,7 +133,7 @@ export default async function AnalyticsPage({
   }[]>`
     SELECT company_id, company_name, SUM(net_amount::numeric)::float AS total
     FROM invoices
-    WHERE tenant_id = ${TENANT_ID} AND net_amount IS NOT NULL
+    WHERE tenant_id = ${tenantId} AND net_amount IS NOT NULL
     GROUP BY company_id, company_name
     ORDER BY total DESC LIMIT 10
   `;
@@ -141,7 +141,7 @@ export default async function AnalyticsPage({
   // ── Companies needing contact (never or >90 days ago) ─────
   const coldCompanies = await db.company.findMany({
     where: {
-      tenantId: TENANT_ID,
+      tenantId,
       OR: [
         { lastInteractionDate: null },
         { lastInteractionDate: { lt: new Date(now.getTime() - 90 * 86400000) } },

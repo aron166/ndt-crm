@@ -4,26 +4,28 @@ import { getLeadStatuses } from "@/lib/leads/queries";
 import { serializeDates } from "@/lib/serialize";
 import { AutomationsClient } from "./AutomationsClient";
 import { CAMPAIGN_TRIGGERS } from "@/lib/automations/types";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
+import { worksInTenant } from "@/lib/access/membership";
+import { SettingsGate } from "@/components/access/Access";
 
 export default async function AutomationsPage() {
+  const tenantId = await currentTenantId();
   const [rules, leadStatuses, pipelines, users] = await Promise.all([
     db.automationRule.findMany({
       // Campaign rules live on their campaign's Automations tab (item 5).
-      where: { tenantId: TENANT_ID, triggerType: { notIn: [...CAMPAIGN_TRIGGERS] } },
+      where: { tenantId, triggerType: { notIn: [...CAMPAIGN_TRIGGERS] } },
       orderBy: { createdAt: "asc" },
     }),
-    getLeadStatuses(TENANT_ID),
+    getLeadStatuses(tenantId),
     db.pipeline.findMany({
-      where: { tenantId: TENANT_ID, isArchived: false },
+      where: { tenantId, isArchived: false },
       orderBy: { position: "asc" },
       select: {
         name: true,
         stages: { orderBy: { position: "asc" }, select: { id: true, name: true } },
       },
     }),
-    db.user.findMany({ where: { tenantId: TENANT_ID, email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
 
   // Flatten stages across pipelines for the stage selects (label keeps the
@@ -34,12 +36,12 @@ export default async function AutomationsPage() {
 
   return (
     <div className="mount">
-      <AutomationsClient
+      <SettingsGate><AutomationsClient
         rules={serializeDates(rules)}
         leadStatuses={leadStatuses.map((s) => ({ key: s.key, label: en(s.label) }))}
         stages={stages}
         users={users}
-      />
+      /></SettingsGate>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { validateAppKey, rateLimit } from "@/lib/app-key-auth";
 import { draftsUpsertSchema, canEdit, type DraftStatus } from "@/lib/outreach/drafts";
 import { validTemplateVersion } from "@/lib/outreach/template";
 import { campaignsBySlugs, outreachDefaults } from "@/lib/outreach/registry";
+import { worksInTenant } from "@/lib/access/membership";
 
 // Bulk draft upsert for the outreach drafting agent skill (addendum item 1).
 // Can only ever create/update rows in `draft` status — approving and sending
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
   ].filter((u): u is number => typeof u === "number"))];
   const validSenders = new Set(
     wantedSenders.length
-      ? (await db.user.findMany({ where: { tenantId: key.tenantId, id: { in: wantedSenders } }, select: { id: true } })).map((u) => u.id)
+      ? (await db.user.findMany({ where: { ...worksInTenant(key.tenantId), id: { in: wantedSenders } }, select: { id: true } })).map((u) => u.id)
       : [],
   );
   // §6b: a claimed template version must really be a version of the item that

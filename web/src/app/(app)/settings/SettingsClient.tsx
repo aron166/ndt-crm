@@ -14,6 +14,7 @@ import { formatRelativeTime } from "@/lib/utils";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./settings.module.css";
+import { SettingsGate } from "@/components/access/Access";
 
 interface Integration {
   slug: string;
@@ -594,6 +595,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
             API keys are stored encrypted. Integrations are extensible: each new one needs only a <code className={s.code}>/lib/integrations/&lt;slug&gt;.ts</code> file.
           </div>
 
+          <SettingsGate>
           {categories.map((cat) => (
             <div key={cat}>
               <div className={s.catTitle}>
@@ -611,6 +613,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
               </div>
             </div>
           ))}
+          </SettingsGate>
         </div>
       )}
     </div>

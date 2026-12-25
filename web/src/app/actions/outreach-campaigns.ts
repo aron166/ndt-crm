@@ -22,27 +22,28 @@ import { recordDraftReply } from "@/lib/outreach/record-reply";
 import { campaignBySlug, resolveAudience } from "@/lib/outreach/registry";
 import { countAudience } from "@/lib/marketing/audience-query";
 import { CALLABLE_STATUSES } from "@/lib/outreach/queue";
+import { currentTenantId } from "@/lib/access/current";
+import { worksInTenant } from "@/lib/access/membership";
 
 // Campaign tracking (Kai/Áron P0, 2026-09-17). Round one is sent BY HAND from
 // Gmail; these actions are how the CRM is told. Every action checks the CRM
 // user itself — the proxy's login redirect is not an authorization check.
 
-const TENANT_ID = 1;
 type Fail = { ok: false; error: string };
 
 async function requireUser(): Promise<{ userId: number } | Fail> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   return userId == null ? { ok: false, error: NOT_A_CRM_USER } : { userId };
 }
 
-const auditOpts = { tenantId: TENANT_ID, actor: "user" as const };
-
 /** The two senders (and anyone else who is a CRM user) for the sender pickers. */
 export async function listSenders(): Promise<{ id: number; name: string }[]> {
+  const tenantId = await currentTenantId();
   const me = await requireUser();
   if ("ok" in me) return [];
   return db.user.findMany({
-    where: { tenantId: TENANT_ID, passwordHash: "supabase-auth" },
+    where: { ...worksInTenant(tenantId), passwordHash: "supabase-auth" },
     select: { id: true, name: true },
     orderBy: { id: "asc" },
   });
@@ -55,6 +56,7 @@ export async function listSenders(): Promise<{ id: number; name: string }[]> {
 export async function setCampaignTarget(input: {
   campaign: string; companyId: number; senderUserId?: number | null; wave?: number | null;
 }): Promise<{ ok: true; count: number } | Fail> {
+  const tenantId = await currentTenantId();
   const me = await requireUser();
   if ("ok" in me) return me;
   const parsed = z.object({
@@ -67,7 +69,7 @@ export async function setCampaignTarget(input: {
   const { campaign, companyId, senderUserId, wave } = parsed.data;
 
   if (senderUserId != null) {
-    const u = await db.user.findFirst({ where: { id: senderUserId, tenantId: TENANT_ID }, select: { id: true } });
+    const u = await db.user.findFirst({ where: { id: senderUserId, ...worksInTenant(tenantId) }, select: { id: true } });
     if (!u) return { ok: false, error: "User not found" };
   }
   const data: { senderUserId?: number | null; wave?: number | null } = {};
@@ -75,12 +77,12 @@ export async function setCampaignTarget(input: {
   if (wave !== undefined) data.wave = wave;
   if (Object.keys(data).length === 0) return { ok: true, count: 0 };
 
-  const where = { tenantId: TENANT_ID, campaign, companyId, status: { in: ["draft", "approved", "failed"] } };
+  const where = { tenantId, campaign, companyId, status: { in: ["draft", "approved", "failed"] } };
   const rows = await db.emailDraft.findMany({ where, select: { id: true, senderUserId: true, wave: true } });
   if (rows.length === 0) return { ok: true, count: 0 };
   await db.emailDraft.updateMany({ where: { ...where, id: { in: rows.map((r) => r.id) } }, data });
   for (const r of rows) {
-    audit("email_draft", r.id, "update", { senderUserId: r.senderUserId, wave: r.wave }, data, auditOpts);
+    audit("email_draft", r.id, "update", { senderUserId: r.senderUserId, wave: r.wave }, data, { tenantId });
   }
   revalidatePath("/outreach");
   return { ok: true, count: rows.length };
@@ -95,43 +97,44 @@ export async function setCampaignTarget(input: {
 export async function markDraftSentManually(
   input: z.input<typeof markSentSchema>,
 ): Promise<{ ok: true; nextDueAt: string | null } | Fail> {
+  const tenantId = await currentTenantId();
   const me = await requireUser();
   if ("ok" in me) return me;
   const parsed = markSentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { draftId, externalThreadId } = parsed.data;
 
-  const row = await db.emailDraft.findFirst({ where: { id: draftId, tenantId: TENANT_ID } });
+  const row = await db.emailDraft.findFirst({ where: { id: draftId, tenantId } });
   if (!row) return { ok: false, error: "Draft not found" };
-  if (await isAddressSuppressed(TENANT_ID, await resolveDraftRecipient(TENANT_ID, row))) return { ok: false, error: en(SUPPRESSED_ERROR) };
+  if (await isAddressSuppressed(tenantId, await resolveDraftRecipient(tenantId, row))) return { ok: false, error: en(SUPPRESSED_ERROR) };
   if (!MANUAL_SENDABLE_STATUSES.includes(row.status as DraftStatus)) {
     return { ok: false, error: "Approve it first, or this touch has already gone" };
   }
 
   // §6b: a step whose template exists but is not approved cannot be booked as
   // sent, the same gate the copy button and the Resend path use.
-  const gate = await gateDraft(TENANT_ID, row.campaign, row.step);
+  const gate = await gateDraft(tenantId, row.campaign, row.step);
   if (!gate.ok) return { ok: false, error: en(gate.error) };
 
   // Same rule as the Resend path: no unsubscribe line, no cold email. The copy
   // button appends it; this refuses to book a send while none is configured.
-  const tenant = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
+  const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   const footer = (tenant?.settings as Record<string, unknown> | null)?.outreachFooter;
   if (typeof footer !== "string" || !footer.trim()) {
     return { ok: false, error: "Unsubscribe footer missing: fill it in under settings" };
   }
-  const blocked = await campaignSendBlock(TENANT_ID, row.campaign);
+  const blocked = await campaignSendBlock(tenantId, row.campaign);
   if (blocked) return { ok: false, error: en(blocked) };
 
   const now = new Date();
   const lead = await db.lead.findFirst({
-    where: { tenantId: TENANT_ID, companyId: row.companyId, campaign: row.campaign },
+    where: { tenantId, companyId: row.companyId, campaign: row.campaign },
     select: { id: true },
   });
 
   const nextDueAt = await db.$transaction(async (tx) => {
     const claim = await tx.emailDraft.updateMany({
-      where: { id: draftId, tenantId: TENANT_ID, status: { in: MANUAL_SENDABLE_STATUSES } },
+      where: { id: draftId, tenantId, status: { in: MANUAL_SENDABLE_STATUSES } },
       data: {
         status: "sent", sentAt: now, sentVia: "manual",
         senderUserId: row.senderUserId ?? me.userId,
@@ -144,7 +147,7 @@ export async function markDraftSentManually(
 
     await tx.interaction.create({
       data: {
-        tenantId: TENANT_ID, companyId: row.companyId, personId: row.personId, leadId: lead?.id ?? null,
+        tenantId, companyId: row.companyId, personId: row.personId, leadId: lead?.id ?? null,
         userId: row.senderUserId ?? me.userId,
         type: "email", direction: "outbound", outcome: "sent",
         notes: `${row.subject}\n\n(${row.campaign} · ${row.step}. érintés · kézzel, Gmail)`,
@@ -152,7 +155,7 @@ export async function markDraftSentManually(
       },
     });
     await tx.company.updateMany({
-      where: { id: row.companyId, tenantId: TENANT_ID },
+      where: { id: row.companyId, tenantId },
       data: { lastInteractionDate: now },
     });
 
@@ -165,9 +168,9 @@ export async function markDraftSentManually(
 
   audit("email_draft", draftId, "update", { status: row.status },
     { status: "sent", sentVia: "manual", externalThreadId: externalThreadId ?? null, nextDueAt: nextDueAt?.toISOString() ?? null },
-    auditOpts);
+    { tenantId });
   // A campaign e-mail step's draft went out by hand: its member moves on in the sequence (item 4).
-  await advanceOnSent({ tenantId: TENANT_ID, userId: me.userId }, row.campaign, row.companyId, row.step)
+  await advanceOnSent({ tenantId, userId: me.userId }, row.campaign, row.companyId, row.step)
     .catch((err) => reportError("outreach.markSent.campaignAdvance", err, { draftId }));
   revalidatePath("/outreach");
   return { ok: true, nextDueAt: nextDueAt?.toISOString() ?? null };
@@ -181,12 +184,13 @@ export async function markDraftSentManually(
 export async function markDraftReplied(
   input: { draftId: number; replyType: ReplyType; note?: string },
 ): Promise<{ ok: true; leadId: number; deduped: boolean } | Fail> {
+  const tenantId = await currentTenantId();
   const me = await requireUser();
   if ("ok" in me) return me;
   const parsed = markRepliedSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { draftId, replyType, note } = parsed.data;
-  const res = await recordDraftReply(TENANT_ID, { draftId, replyType, note, appSlug: "crm-ui" });
+  const res = await recordDraftReply(tenantId, { draftId, replyType, note, appSlug: "crm-ui" });
   if (res.ok) {
     revalidatePath("/outreach");
     revalidatePath("/leads");
@@ -217,6 +221,7 @@ export interface DueTouch {
  * A company that already answered is excluded even if a row escaped that.
  */
 export async function getDueTouches(campaign?: string): Promise<DueTouch[]> {
+  const tenantId = await currentTenantId();
   const me = await requireUser();
   if ("ok" in me) return [];
   const endOfToday = new Date();
@@ -224,7 +229,7 @@ export async function getDueTouches(campaign?: string): Promise<DueTouch[]> {
 
   const rows = await db.emailDraft.findMany({
     where: {
-      tenantId: TENANT_ID,
+      tenantId,
       status: { in: ["draft", "approved", "failed"] },
       dueAt: { lte: endOfToday },
       ...(campaign ? { campaign } : {}),
@@ -239,25 +244,25 @@ export async function getDueTouches(campaign?: string): Promise<DueTouch[]> {
   });
   const answered = await db.emailDraft.findMany({
     where: {
-      tenantId: TENANT_ID, status: "replied",
+      tenantId, status: "replied",
       companyId: { in: [...new Set(rows.map((r) => r.companyId))] },
     },
     select: { companyId: true, campaign: true },
   });
   const answeredKey = new Set(answered.map((a) => `${a.campaign}:${a.companyId}`));
 
-  const suppressed = await loadSuppressionSet(TENANT_ID);
+  const suppressed = await loadSuppressionSet(tenantId);
   const visible: typeof rows = [];
   for (const r of rows) {
     if (answeredKey.has(`${r.campaign}:${r.companyId}`)) continue;
     // ponytail: one lookup per row; batch when the due list is hundreds
-    if (isSuppressed(await resolveDraftRecipient(TENANT_ID, r), suppressed)) continue;
+    if (isSuppressed(await resolveDraftRecipient(tenantId, r), suppressed)) continue;
     visible.push(r);
   }
 
   // §6b: ONE query for every campaign on this screen, never one per row.
   const templatesByCampaign = await templatesForCampaigns(
-    TENANT_ID,
+    tenantId,
     [...new Set(visible.map((r) => r.campaign))],
   );
 
@@ -283,17 +288,18 @@ export async function getDueTouches(campaign?: string): Promise<DueTouch[]> {
 
 /** Every campaign key the CRM has seen — drafts, leads and tagged interactions. */
 export async function listCampaignKeys(): Promise<string[]> {
+  const tenantId = await currentTenantId();
   const me = await requireUser();
   if ("ok" in me) return [];
   const [d, l, i, c] = await Promise.all([
-    db.emailDraft.findMany({ where: { tenantId: TENANT_ID }, distinct: ["campaign"], select: { campaign: true } }),
-    db.lead.findMany({ where: { tenantId: TENANT_ID, campaign: { not: null } }, distinct: ["campaign"], select: { campaign: true } }),
-    db.interaction.findMany({ where: { tenantId: TENANT_ID, campaign: { not: null } }, distinct: ["campaign"], select: { campaign: true } }),
+    db.emailDraft.findMany({ where: { tenantId }, distinct: ["campaign"], select: { campaign: true } }),
+    db.lead.findMany({ where: { tenantId, campaign: { not: null } }, distinct: ["campaign"], select: { campaign: true } }),
+    db.interaction.findMany({ where: { tenantId, campaign: { not: null } }, distinct: ["campaign"], select: { campaign: true } }),
     // A campaign created in the UI has a slug before any draft/lead/interaction
     // ever names it - without this a fresh campaign would be invisible in the
     // dashboard picker until the first touch went out. Archived ones don't
     // clutter a picker meant for active outreach.
-    db.campaign.findMany({ where: { tenantId: TENANT_ID, isArchived: false }, select: { slug: true } }),
+    db.campaign.findMany({ where: { tenantId, isArchived: false }, select: { slug: true } }),
   ]);
   return [...new Set([...d, ...l, ...i].map((r) => r.campaign!).filter(Boolean).concat(c.map((r) => r.slug)))].sort();
 }
@@ -315,6 +321,7 @@ export interface CampaignStats extends CampaignFunnel {
 export async function getCampaignStats(input: {
   campaign: string; senderUserId?: number | null; wave?: number | null;
 }): Promise<CampaignStats | Fail> {
+  const tenantId = await currentTenantId();
   const me = await requireUser();
   if ("ok" in me) return me;
   const parsed = z.object({
@@ -326,7 +333,7 @@ export async function getCampaignStats(input: {
   const { campaign, senderUserId, wave } = parsed.data;
 
   const allDrafts = await db.emailDraft.findMany({
-    where: { tenantId: TENANT_ID, campaign },
+    where: { tenantId, campaign },
     select: { companyId: true, step: true, status: true, sentAt: true, replyType: true, senderUserId: true, wave: true },
   });
   const waves = [...new Set(allDrafts.map((d) => d.wave).filter((w): w is number => w != null))].sort((a, b) => a - b);
@@ -348,13 +355,13 @@ export async function getCampaignStats(input: {
       ? (senderUserId != null && wave == null ? { owner: senderUserId } : { none: true })
       : { companies: companyIds };
   const leadWhere: Prisma.LeadWhereInput = {
-    tenantId: TENANT_ID, campaign,
+    tenantId, campaign,
     ...("companies" in scope ? { companyId: { in: scope.companies } } : {}),
     ...("owner" in scope ? { assignedToId: scope.owner } : {}),
     ...("none" in scope ? { id: -1 } : {}),
   };
   const interactionWhere: Prisma.InteractionWhereInput = {
-    tenantId: TENANT_ID, campaign, type: { not: "email" },
+    tenantId, campaign, type: { not: "email" },
     ...("companies" in scope ? { companyId: { in: scope.companies } } : {}),
     ...("owner" in scope ? { userId: scope.owner } : {}),
     ...("none" in scope ? { id: -1 } : {}),
@@ -380,8 +387,8 @@ export async function getCampaignStats(input: {
   // doesn't split a segment definition, so there's nothing to compute there.
   let audienceTotal: number | null = null;
   if (!scoped) {
-    const reg = await campaignBySlug(TENANT_ID, campaign);
-    const resolution = await resolveAudience(TENANT_ID, reg);
+    const reg = await campaignBySlug(tenantId, campaign);
+    const resolution = await resolveAudience(tenantId, reg);
     if (resolution.kind === "ok") {
       audienceTotal = await countAudience({
         AND: [resolution.where, { pipelineStatus: { in: [...CALLABLE_STATUSES] } }],
@@ -412,6 +419,7 @@ export interface CampaignStepTemplate {
  * Rows cover 1..MAX_STEP plus any step actually used by a template or a draft.
  */
 export async function getCampaignStepTemplates(campaign: string): Promise<CampaignStepTemplate[]> {
+  const tenantId = await currentTenantId();
   const me = await requireUser();
   if ("ok" in me) return [];
   const parsed = z.string().trim().min(1).max(80).safeParse(campaign);
@@ -422,10 +430,10 @@ export async function getCampaignStepTemplates(campaign: string): Promise<Campai
   // the page is force-dynamic and a large campaign would ship thousands of
   // rows on every render just to count them (Vanda, #105).
   const [templates, groups] = await Promise.all([
-    templatesForCampaign(TENANT_ID, key),
+    templatesForCampaign(tenantId, key),
     db.emailDraft.groupBy({
       by: ["step", "templateVersionId"],
-      where: { tenantId: TENANT_ID, campaign: key, sentAt: null },
+      where: { tenantId, campaign: key, sentAt: null },
       _count: { _all: true },
     }),
   ]);

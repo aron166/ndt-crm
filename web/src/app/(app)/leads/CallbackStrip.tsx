@@ -5,19 +5,19 @@ import { notHeldContact } from "@/lib/leads/reply-check";
 import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { budapestMidnight } from "@/lib/reports/weekly";
 import { en } from "@/lib/en";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 /** Due and overdue callbacks of the signed-in user, on top of the leads page. Renders nothing when none. */
 export async function CallbackStrip({ userId }: { userId: number | null }) {
+  const tenantId = await currentTenantId();
   if (userId == null) return null;
   const at = new Date();
   const endOfToday = new Date(budapestMidnight(at).getTime() + 86_400_000);
   const rows = await db.task.findMany({
     where: {
-      tenantId: TENANT_ID, assignedToId: userId, status: { in: ["created", "in_progress"] },
+      tenantId, assignedToId: userId, status: { in: ["created", "in_progress"] },
       setMembership: { has: CALLBACK_TAG }, dueDate: { lt: endOfToday },
-      AND: [notHeldContact(await doNotCallIds(TENANT_ID))],
+      AND: [notHeldContact(await doNotCallIds(tenantId))],
     },
     orderBy: { dueDate: "asc" }, take: 20,
     select: { id: true, title: true, dueDate: true, leadId: true },

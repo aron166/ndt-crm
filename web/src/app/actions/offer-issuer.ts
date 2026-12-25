@@ -3,11 +3,10 @@
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
+import { getActor, NOT_A_CRM_USER, requirePermission } from "@/lib/actor";
 import { audit } from "@/lib/audit";
 import { offerConfigFromSettings, type OfferConfig } from "@/lib/offers/offer";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export type OfferIssuer = OfferConfig["issuer"];
 const FIELDS = ["brand", "website", "email", "phone", "legalName", "address", "taxNumber", "companyRegNo", "bankAccount"] as const;
@@ -15,9 +14,10 @@ const issuerInput = z.object(Object.fromEntries(FIELDS.map((f) => [f, z.string()
 
 /** The issuer printed on every árajánlat: tenants.settings.offers.issuer over the code defaults. */
 export async function getOfferIssuer(): Promise<OfferIssuer> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) throw new Error(NOT_A_CRM_USER);
-  const t = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
+  const t = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   return offerConfigFromSettings(t?.settings).issuer;
 }
 
@@ -27,20 +27,19 @@ export async function getOfferIssuer(): Promise<OfferIssuer> {
  * (brand, website, e-mail) or stops printing (legal facts).
  */
 export async function saveOfferIssuer(input: Record<(typeof FIELDS)[number], string>) {
-  const { userId } = await getActor(TENANT_ID);
-  if (userId == null) return { error: NOT_A_CRM_USER };
-  const actor = await db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { role: true } });
-  if (actor?.role !== "admin") return { error: "Only an admin can change the issuer details" };
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
+  if (denied) return { error: denied };
   const parsed = issuerInput.safeParse(input);
   if (!parsed.success) return { error: "Invalid data" };
   const issuer = Object.fromEntries(FIELDS.map((f) => [f, parsed.data[f].trim()]).filter(([, v]) => v !== ""));
-  const before = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
+  const before = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   await db.$executeRaw`
     UPDATE "tenants"
        SET "settings" = jsonb_set(COALESCE("settings", '{}'::jsonb), ARRAY['offers'],
              COALESCE("settings"->'offers', '{}'::jsonb) || jsonb_build_object('issuer', ${JSON.stringify(issuer)}::jsonb), true)
-     WHERE "id" = ${TENANT_ID}`;
-  audit("tenant", TENANT_ID, "update", { issuer: offerConfigFromSettings(before?.settings).issuer }, { issuer }, { tenantId: TENANT_ID });
+     WHERE "id" = ${tenantId}`;
+  audit("tenant", tenantId, "update", { issuer: offerConfigFromSettings(before?.settings).issuer }, { issuer }, { tenantId });
   revalidatePath("/settings/issuer");
   return { ok: true as const };
 }

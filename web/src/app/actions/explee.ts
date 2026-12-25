@@ -1,27 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { db } from "@/lib/db";
-import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
+import { requirePermission } from "@/lib/actor";
 import { expleeClient, getExpleeCreds } from "@/lib/integrations/explee";
 import { en } from "@/lib/en";
 import { syncExplee } from "@/lib/leads/explee-sync";
 import { reportError } from "@/lib/report-error";
-
-const TENANT_ID = 1;
-
-
-async function isAdmin(userId: number): Promise<boolean> {
-  const me = await db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { role: true } });
-  return me?.role === "admin";
-}
+import { currentTenantId } from "@/lib/access/current";
 
 /** Teszt: one read (campaign list) with the stored key. */
 export async function testExpleeConnection() {
-  const { userId } = await getActor(TENANT_ID);
-  if (userId == null) return { error: NOT_A_CRM_USER };
-  if (!(await isAdmin(userId))) return { error: "Admins only." };
-  const creds = await getExpleeCreds(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
+  if (denied) return { error: denied };
+  const creds = await getExpleeCreds(tenantId);
   if (!creds) return { error: "No saved Explee API key or project ID." };
   try {
     const r = await expleeClient(creds.apiKey).get<{ campaigns: unknown[] }>("/autogtm/campaigns", { project_id: creds.projectId });
@@ -34,11 +26,11 @@ export async function testExpleeConnection() {
 
 /** Explee szinkron button. Admin only: it writes leads for the whole tenant. */
 export async function runExpleeSync() {
-  const { userId } = await getActor(TENANT_ID);
-  if (userId == null) return { error: NOT_A_CRM_USER };
-  if (!(await isAdmin(userId))) return { error: "Only an admin can start a sync." };
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
+  if (denied) return { error: denied };
   try {
-    const r = await syncExplee(TENANT_ID, fetch, true);
+    const r = await syncExplee(tenantId, fetch, true);
     if ("error" in r) return { error: en(r.error) };
     revalidatePath("/leads");
     return {

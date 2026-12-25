@@ -4,13 +4,15 @@ import { fullName, formatRelativeTime } from "@/lib/utils";
 import { LEAD_OUTCOME_LABEL, type LeadOutcome } from "@/lib/leads/outcomes";
 import { lostReasonLabel } from "@/lib/leads/lifecycle";
 import s from "../queue/queue.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
 const PAGE_SIZE = 30;
-export const CLOSED_WHERE = { tenantId: 1, OR: [{ outcome: { not: "open" } }, { convertedDealId: { not: null } }] };
+export const closedWhere = (tenantId: number) => ({ tenantId, OR: [{ outcome: { not: "open" } }, { convertedDealId: { not: null } }] });
 
 export async function ClosedList({ page, total }: { page: number; total: number }) {
+  const tenantId = await currentTenantId();
   const rows = await db.lead.findMany({
-    where: CLOSED_WHERE,
+    where: closedWhere(tenantId),
     include: {
       company: { select: { id: true, name: true } },
       contact: { select: { person: { select: { firstName: true, lastName: true } } } },

@@ -8,8 +8,7 @@ import { TasksKanban } from "./TasksKanban";
 import { NewTaskButton } from "./NewTaskButton";
 import { ViewToggle } from "./ViewToggle";
 import { serializeTaskCost } from "@/lib/tasks/costing";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 interface SearchParams {
   status?: string;
@@ -22,6 +21,7 @@ export default async function TasksPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const view = params.view === "kanban" ? "kanban" : "list";
   const statusFilter = params.status ?? "open";
@@ -51,10 +51,10 @@ export default async function TasksPage({
           : {};
 
   // The call of a reply that waits for a check is not owed yet.
-  const calls = { AND: [notHeldContact(await doNotCallIds(TENANT_ID))] };
+  const calls = { AND: [notHeldContact(await doNotCallIds(tenantId))] };
   const tasks = await db.task.findMany({
     where: {
-      tenantId: TENANT_ID,
+      tenantId,
       parentTaskId: null, ...calls,
       ...statusWhere,
       ...(view === "list" ? dueWhere : {}),
@@ -71,7 +71,7 @@ export default async function TasksPage({
 
   const openCount = await db.task.count({
     where: {
-      tenantId: TENANT_ID,
+      tenantId,
       status: { in: ["created", "not_started", "in_progress"] },
       parentTaskId: null, ...calls,
     },
@@ -79,7 +79,7 @@ export default async function TasksPage({
 
   const overdueCount = await db.task.count({
     where: {
-      tenantId: TENANT_ID,
+      tenantId,
       status: { in: ["created", "not_started", "in_progress"] },
       dueDate: { lt: todayStart },
       parentTaskId: null, ...calls,

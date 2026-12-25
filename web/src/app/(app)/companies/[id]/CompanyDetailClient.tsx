@@ -29,6 +29,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
 import { en } from "@/lib/en";
+import { useCan } from "@/components/access/Access";
 
 interface Contact {
   id: number; personId: number; role: string | null;
@@ -138,6 +139,7 @@ export function CompanyDetailClient({
   const [geocoding, startGeocode] = useTransition();
   const [geocodeMsg, setGeocodeMsg] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
+  const canDelete = useCan("records.delete");
   const [editing, setEditing] = useState(false);
   const activeContact = contacts.find((c) => !c.endedAt) ?? null;
   const [form, setForm] = useState({
@@ -182,7 +184,8 @@ export function CompanyDetailClient({
   function handleDelete() {
     if (!confirm(`Delete the company "${company.name}"?\nThis cannot be undone.`)) return;
     startDelete(async () => {
-      await deleteCompany(company.id);
+      const res = await deleteCompany(company.id);
+      if (res && "error" in res) { alert(res.error); return; }
       router.push("/companies");
     });
   }
@@ -292,7 +295,7 @@ export function CompanyDetailClient({
               <Loader2 size={14} aria-hidden="true" style={{ animation: enriching ? "spin 1.2s linear infinite" : "none" }} />
               {enriching ? "Analysing..." : "Refresh data"}
             </button>
-            <button
+            {canDelete && <button
               className={`${k.btn} ${k.btnIcon}`}
               aria-label="Delete company"
               style={{ color: "var(--ui-danger-text)" }}
@@ -301,7 +304,7 @@ export function CompanyDetailClient({
               title="Delete company"
             >
               <Trash2 style={{ width: 11, height: 11 }} />
-            </button>
+            </button>}
           </>
         }
       />

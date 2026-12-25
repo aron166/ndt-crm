@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { exportCampaignCsvAction, markExportedAction } from "@/app/actions/campaign-hub";
+import { useCan } from "@/components/access/Access";
 import k from "@/components/astryx/page.module.css";
 
 export function ExportPanel({ slug, queued }: { slug: string; queued: number }) {
   const router = useRouter();
+  const canExport = useCan("records.export");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -38,6 +40,7 @@ export function ExportPanel({ slug, queued }: { slug: string; queued: number }) 
     router.refresh();
   });
 
+  if (!canExport) return <p className={k.muted}>Your role cannot download lists. Ask an admin.</p>;
   return (
     <section aria-label="Export">
       <h2>Export to a cold mail tool</h2>

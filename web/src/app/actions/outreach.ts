@@ -29,16 +29,15 @@ import { audienceWhere } from "@/lib/marketing/audience-query";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import type { Prisma } from "@prisma/client";
 import { leadPhone } from "@/lib/leads/lead-phone";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 // Companies the cockpit will call: callable status, alive, not under liquidation.
-const CALLABLE_WHERE: Prisma.CompanyWhereInput = {
-  tenantId: TENANT_ID,
+const callableWhere = (tenantId: number): Prisma.CompanyWhereInput => ({
+  tenantId,
   deletedAt: null,
   pipelineStatus: { in: [...CALLABLE_STATUSES] },
   AND: [NOT_FA],
-};
+});
 
 export interface CallCardContact {
   personId: number;
@@ -76,10 +75,11 @@ export interface CallSegment {
 
 /** Company saved views, offered as ready-made calling rounds (marketing → calls). */
 export async function getCallSegments(): Promise<CallSegment[]> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   const views = await db.savedView.findMany({
-    where: { tenantId: TENANT_ID, entityType: "company" },
+    where: { tenantId, entityType: "company" },
     select: { id: true, name: true },
     orderBy: [{ position: "asc" }, { name: "asc" }],
   });
@@ -92,20 +92,21 @@ export async function getCallSegments(): Promise<CallSegment[]> {
  * callable set — so a marketing segment becomes a calling round.
  */
 export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
-  let where: Prisma.CompanyWhereInput = CALLABLE_WHERE;
+  let where: Prisma.CompanyWhereInput = callableWhere(tenantId);
 
   if (viewId) {
     const view = await db.savedView.findFirst({
-      where: { id: viewId, tenantId: TENANT_ID, entityType: "company" },
+      where: { id: viewId, tenantId, entityType: "company" },
       select: { filters: true },
     });
     if (view) {
-      const resolved = await audienceWhere(view.filters, TENANT_ID);
+      const resolved = await audienceWhere(view.filters, tenantId);
       // Intersect the segment with the base callable/alive guardrails so a
       // segment can only ever NARROW the queue, never bypass the contract.
-      where = { AND: [CALLABLE_WHERE, resolved] };
+      where = { AND: [callableWhere(tenantId), resolved] };
     }
   }
 
@@ -143,7 +144,7 @@ export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> 
     },
   });
 
-  const suppressed = await loadSuppressionSet(TENANT_ID);
+  const suppressed = await loadSuppressionSet(tenantId);
   return rows.map((c) => {
     const contacts: CallCardContact[] = c.contacts
       .filter((ct) => !isSuppressed(ct.email ?? ct.person.email, suppressed) && !isSuppressed(ct.person.email, suppressed))
@@ -192,21 +193,22 @@ export interface CallStartInput {
 export async function startCall(
   input: CallStartInput,
 ): Promise<{ callId: string } | { error: string }> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const url = process.env.CALL_WEBHOOK_URL;
   if (!url) return { error: "The call webhook is not set (CALL_WEBHOOK_URL)" };
 
   // Scope the company to the tenant before announcing a call for it.
   const company = await db.company.findFirst({
-    where: { id: input.companyId, tenantId: TENANT_ID, deletedAt: null },
+    where: { id: input.companyId, tenantId, deletedAt: null },
     select: { id: true, name: true },
   });
   if (!company) return { error: "Company not found" };
 
   if (input.personId != null) {
     const person = await db.person.findFirst({
-      where: { id: input.personId, tenantId: TENANT_ID },
+      where: { id: input.personId, tenantId },
       select: { id: true },
     });
     if (!person) return { error: "Person not found" };
@@ -216,7 +218,7 @@ export async function startCall(
   const payload = {
     event: "call_started",
     callId,
-    tenantId: TENANT_ID,
+    tenantId,
     companyId: company.id,
     company: company.name,
     personId: input.personId ?? null,
@@ -271,20 +273,21 @@ export interface RecordCallResult {
 export async function recordCall(
   input: RecordCallInput,
 ): Promise<RecordCallResult | { error: string }> {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return { error: en(ctx.error) };
   if (!isCallOutcome(input.outcome)) return { error: "Unknown outcome" };
   const outcome = input.outcome as CampaignCallOutcomeKey;
 
   const company = await db.company.findFirst({
-    where: { id: input.companyId, tenantId: TENANT_ID, deletedAt: null },
+    where: { id: input.companyId, tenantId, deletedAt: null },
     select: { id: true, name: true, pipelineStatus: true },
   });
   if (!company) return { error: "Company not found" };
 
   if (input.personId != null) {
     const person = await db.person.findFirst({
-      where: { id: input.personId, tenantId: TENANT_ID },
+      where: { id: input.personId, tenantId },
       select: { id: true },
     });
     if (!person) return { error: "Person not found" };
@@ -304,21 +307,21 @@ export async function recordCall(
   const newStatus = input.keepStatus ? null : nextStatusFor(input.outcome, company.pipelineStatus);
   const personId = input.personId ?? null;
   const now = new Date();
-  const campaignCtx = { tenantId: TENANT_ID, userId: ctx.userId };
+  const campaignCtx = { tenantId, userId: ctx.userId };
   let leadId: number | null = null;
   /** Nobody answered: the try is counted on a lead being chased, and the lead is not due today any more, as on the lead page. */
   const unanswered = async (tx: Prisma.TransactionClient, id: number) => {
     await tx.lead.updateMany({
-      where: { id, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
+      where: { id, tenantId, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
     });
-    if (!followupDate) await retryUnanswered(tx, TENANT_ID, id, now);
+    if (!followupDate) await retryUnanswered(tx, tenantId, id, now);
   };
 
   // The member of the CALLED person gets the full touch (no person picked: the first member).
   // Calling someone else of the company logs the call on that person and still advances the
   // company's members; a member that refuses (stale, raced) never loses the call: it is logged
   // below and the member error is returned (Vanda #205-a, b).
-  const members = await findCallableMembers(TENANT_ID, company.id);
+  const members = await findCallableMembers(tenantId, company.id);
   const first = members.find((m) => input.personId == null || m.personId === input.personId);
   let memberError: string | undefined;
   let logged = false;
@@ -334,7 +337,7 @@ export async function recordCall(
       reportError("outreach.recordCall.member", new Error(r.error), { companyId: company.id, memberId: first.memberId });
     } else {
       logged = true;
-      leadId = r.lead?.id ?? (await findOpenLead(db, TENANT_ID, company.id, personId ?? first.personId))?.id ?? null;
+      leadId = r.lead?.id ?? (await findOpenLead(db, tenantId, company.id, personId ?? first.personId))?.id ?? null;
     }
   }
   if (!logged) {
@@ -343,22 +346,22 @@ export async function recordCall(
     const base = input.notes?.trim() || meta.label;
     const dur = input.durationSec && input.durationSec > 0 ? Math.round(input.durationSec) : null;
     const notes = dur ? `${base} · ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, "0")}` : base;
-    const lead = await findOpenLead(db, TENANT_ID, company.id, personId);
+    const lead = await findOpenLead(db, tenantId, company.id, personId);
     leadId = lead?.id ?? null;
 
     // Core write is atomic: the call log, the lead's call tasks and the status/freshness move land together.
     const interaction = await db.$transaction(async (tx) => {
       await stampActor(tx, { userId: ctx.userId });
       // The lead before its tasks and calls, as everywhere: two saves at once must not wait for each other.
-      if (leadId != null) await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${TENANT_ID} FOR UPDATE`;
+      if (leadId != null) await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
       const it = await tx.interaction.create({
         data: {
-          tenantId: TENANT_ID, companyId: company.id, personId, leadId, userId: ctx.userId,
+          tenantId, companyId: company.id, personId, leadId, userId: ctx.userId,
           type: "call", direction: "outbound", notes, outcome: interactionOutcome, occurredAt: now,
         },
       });
-      if (leadId != null && (!leavesCallOpen(outcome, lead?.status) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, TENANT_ID, now);
-      if (!followupDate) await proposeLostAfterCall(tx, TENANT_ID, lead, outcome, it.id, input.notes);
+      if (leadId != null && (!leavesCallOpen(outcome, lead?.status) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, tenantId, now);
+      if (!followupDate) await proposeLostAfterCall(tx, tenantId, lead, outcome, it.id, input.notes);
       if (leadId != null && outcome === "no_answer") await unanswered(tx, leadId);
       await tx.company.update({
         where: { id: company.id },
@@ -366,7 +369,7 @@ export async function recordCall(
       });
       return it;
     });
-    await recomputeCloseness({ tenantId: TENANT_ID, companyId: company.id, personId });
+    await recomputeCloseness({ tenantId, companyId: company.id, personId });
     await audit("interaction", interaction.id, "create", null, {
       type: "call", outcome: interactionOutcome, companyId: company.id, personId, leadId,
     });
@@ -382,19 +385,19 @@ export async function recordCall(
   const task = followupDate
     ? await db.task.create({
         data: {
-          tenantId: TENANT_ID, companyId: company.id, personId, leadId, assignedToId: ctx.userId,
+          tenantId, companyId: company.id, personId, leadId, assignedToId: ctx.userId,
           title: `Visszahívás: ${company.name}`, type: "call", category: "revenue_generating",
           status: "created", dueDate: followupDate,
         },
       })
     : null;
   // They were reached and did not say no: an older "close it?" on the lead is over, whichever way the call was logged.
-  if (leadId != null && (outcome === "interested" || outcome === "wants")) await withdrawProposals(db, TENANT_ID, leadId);
+  if (leadId != null && (outcome === "interested" || outcome === "wants")) await withdrawProposals(db, tenantId, leadId);
   if (followupDate && leadId != null) {
     // Same as a plain callback on the lead page: the lead's next step is this call. After a campaign touch the lead has its
     // own next step, unless it is parked: then nothing else would keep it parked until this date.
     const id = leadId;
-    await asActor({ userId: ctx.userId }, (tx) => setNextCall(tx, TENANT_ID, id, "Visszahívás", followupDate, { onlyParked: logged }));
+    await asActor({ userId: ctx.userId }, (tx) => setNextCall(tx, tenantId, id, "Visszahívás", followupDate, { onlyParked: logged }));
   }
   if (task) {
     await audit("task", task.id, "create", null, {
@@ -410,9 +413,9 @@ export async function recordCall(
       const id = leadId;
       await asActor({ userId: ctx.userId }, (tx) => unanswered(tx, id));
     }
-    await keepLeadDated(leadId, TENANT_ID, now);
+    await keepLeadDated(leadId, tenantId, now);
     // A call that moved takes its calendar entry along. Never throws.
-    await syncLeadCallbackEvents(TENANT_ID, leadId);
+    await syncLeadCallbackEvents(tenantId, leadId);
   }
 
   revalidatePath("/calls");

@@ -11,6 +11,8 @@ import { BottomNav } from "./BottomNav";
 import { RoomBar } from "./RoomBar";
 import nav from "./bottom-nav.module.css";
 import { CommandPalette } from "@/components/CommandPalette";
+import { AccessProvider } from "@/components/access/Access";
+import type { Permission } from "@/lib/access/permissions";
 
 // The modals pull in EntitySearch, Select, the costing lib and two server
 // actions (~520 lines + deps). They load after hydration, never on the
@@ -34,6 +36,7 @@ interface PipelineStub {
 interface AppShellProps {
   children: React.ReactNode;
   email: string;
+  permissions: readonly Permission[];
   overdueCount?: number;
   overdueLeadCount?: number;
   marketingReviewCount?: number;
@@ -41,7 +44,7 @@ interface AppShellProps {
 }
 
 export function AppShell({
-  children, email, overdueCount = 0, overdueLeadCount = 0, marketingReviewCount = 0, defaultPipeline,
+  children, email, permissions, overdueCount = 0, overdueLeadCount = 0, marketingReviewCount = 0, defaultPipeline,
 }: AppShellProps) {
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -71,6 +74,7 @@ export function AppShell({
   const late = { "/leads": overdueLeadCount, "/tasks": overdueCount };
 
   return (
+    <AccessProvider permissions={permissions}>
     <AstryxProviders>
       {/* Toasts and menus stay clear of the phone bar; Astryx adds the notch space itself. */}
       <LayerProvider inset={{ blockEnd: "var(--bottom-nav-bar, 0px)" }}>
@@ -107,5 +111,6 @@ export function AppShell({
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       </LayerProvider>
     </AstryxProviders>
+    </AccessProvider>
   );
 }

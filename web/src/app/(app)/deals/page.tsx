@@ -6,8 +6,7 @@ import { Settings } from "lucide-react";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import { en } from "@/lib/en";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 interface SearchParams { pipeline?: string; }
 
@@ -16,11 +15,12 @@ export default async function DealsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
-  const proposalCount = await db.dealStageProposal.count({ where: { tenantId: TENANT_ID, status: "pending" } });
+  const proposalCount = await db.dealStageProposal.count({ where: { tenantId, status: "pending" } });
 
   const pipelines = await db.pipeline.findMany({
-    where: { tenantId: TENANT_ID, isArchived: false },
+    where: { tenantId, isArchived: false },
     include: {
       stages: { orderBy: { position: "asc" } },
       customFields: { orderBy: { position: "asc" } },
@@ -51,7 +51,7 @@ export default async function DealsPage({
 
   // Fetch deals for this pipeline, including open-task check for stale warning
   const deals = await db.deal.findMany({
-    where: { tenantId: TENANT_ID, pipelineId: activePipeline.id },
+    where: { tenantId, pipelineId: activePipeline.id },
     include: {
       company: { select: { id: true, name: true } },
       person:  { select: { id: true, firstName: true, lastName: true } },

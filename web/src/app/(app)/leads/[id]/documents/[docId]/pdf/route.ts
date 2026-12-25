@@ -2,8 +2,7 @@ import { loadDocument } from "@/lib/documents/service";
 import { renderDocumentPdf } from "@/lib/documents/pdf";
 import type { DocumentData } from "@/lib/documents/document";
 import { reportError } from "@/lib/report-error";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 /**
  * GET /leads/[id]/documents/[docId]/pdf: download a Megrendelő or teljesítésigazolás.
@@ -13,10 +12,11 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string; docId: string }> },
 ) {
+  const tenantId = await currentTenantId();
   const { id, docId } = await params;
   if (!/^\d+$/.test(id) || !/^\d+$/.test(docId)) return new Response("Not found", { status: 404 });
 
-  const doc = await loadDocument(parseInt(id, 10), parseInt(docId, 10), TENANT_ID);
+  const doc = await loadDocument(parseInt(id, 10), parseInt(docId, 10), tenantId);
   if (!doc) return new Response("Not found", { status: 404 });
 
   try {

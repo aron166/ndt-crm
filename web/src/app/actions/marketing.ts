@@ -5,22 +5,23 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { parseMetrics } from "@/lib/content/metrics";
+import { currentTenantId } from "@/lib/access/current";
 
 // Legacy marketing actions (pre content-approval). Approve / reject / back to
 // edit are GONE — status now only changes through lib/content/service.ts
 // (reviews, versions). What remains: edit (= a new version), and recording a
 // manual publication of a LIVE item, which no longer changes its status.
 
-const TENANT_ID = 1;
-
 async function requireUser(): Promise<{ userId: number } | { error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   return userId == null ? { error: NOT_A_CRM_USER } : { userId };
 }
 
 async function loadItem(id: number) {
+  const tenantId = await currentTenantId();
   return db.contentItem.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: {
       id: true, status: true, internal: true, title: true, body: true,
       currentVersionId: true, liveVersionId: true, publishedAt: true,

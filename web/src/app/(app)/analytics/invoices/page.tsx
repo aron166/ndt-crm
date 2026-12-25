@@ -4,8 +4,8 @@ import { formatDate } from "@/lib/utils";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../analytics.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
 const YEAR_LABEL = "Year";
 
 interface SearchParams {
@@ -22,6 +22,7 @@ export default async function InvoicesDrillPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const yearFilter = params.year ? parseInt(params.year, 10) : null;
   const search = params.search?.trim() ?? "";
@@ -30,13 +31,13 @@ export default async function InvoicesDrillPage({
   const yearRows = await db.$queryRaw<{ year: number }[]>`
     SELECT DISTINCT EXTRACT(YEAR FROM issued_date)::int AS year
     FROM invoices
-    WHERE tenant_id = ${TENANT_ID} AND issued_date IS NOT NULL
+    WHERE tenant_id = ${tenantId} AND issued_date IS NOT NULL
     ORDER BY year DESC
   `;
   const availableYears: number[] = (yearRows as Array<{ year: number }>).map(r => r.year);
 
   const summaryWhere = {
-    tenantId: TENANT_ID,
+    tenantId,
     netAmount: { not: null },
     ...(yearFilter ? { year: yearFilter } : {}),
     ...(search ? {

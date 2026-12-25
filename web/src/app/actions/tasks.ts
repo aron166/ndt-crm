@@ -11,8 +11,7 @@ import { atBudapest, budapestParts } from "@/lib/leads/lifecycle";
 import { foreignIdError } from "@/lib/foreign-ids";
 import { isDayOnly } from "@/lib/day";
 import { syncCallbackEvent, removeCallbackEvent } from "@/lib/integrations/google-calendar";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 /**
  * Parse the optional cost-line fields off a task form. Cost code carries a
@@ -49,19 +48,21 @@ function dueFromForm(day: string | null, before: Date | null | undefined): Date 
  * another open task of the lead, that one is the next step now: it must not wait behind the moved one.
  */
 async function moveLeadWithTask(tx: Prisma.TransactionClient, leadId: number, taskId: number, was: Date, due: Date): Promise<void> {
+  const tenantId = await currentTenantId();
   const sooner = await tx.task.findFirst({
-    where: { tenantId: TENANT_ID, leadId, id: { not: taskId }, status: { in: ["created", "in_progress"] }, dueDate: { gte: was, lt: due } },
+    where: { tenantId, leadId, id: { not: taskId }, status: { in: ["created", "in_progress"] }, dueDate: { gte: was, lt: due } },
     orderBy: [{ dueDate: "asc" }, { id: "asc" }], select: { title: true, dueDate: true },
   });
   const next = sooner?.dueDate ?? due;
   const step = sooner ? { nextAction: sooner.title.split(": ")[0] } : {}; // our own tasks are titled "step: who"
-  const lead = { id: leadId, tenantId: TENANT_ID, outcome: "open" };
+  const lead = { id: leadId, tenantId, outcome: "open" };
   await tx.lead.updateMany({ where: { ...lead, status: "recall", recallDate: was }, data: { recallDate: next, recallReason: "timing" } }); // as setNextCall: a day somebody picked
   await tx.lead.updateMany({ where: { ...lead, nextDue: was }, data: { nextDue: next, ...step } });
 }
 
 export async function createTask(formData: FormData) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const title = formData.get("title") as string;
   if (!title?.trim()) return { error: "Title is required" };
@@ -76,9 +77,9 @@ export async function createTask(formData: FormData) {
   const personId = personIdStr ? parseInt(personIdStr, 10) : null;
   const parentTaskId = parentIdStr ? parseInt(parentIdStr, 10) : null;
   const parent = parentTaskId == null ? null
-    : await db.task.findFirst({ where: { id: parentTaskId, tenantId: TENANT_ID }, select: { companyId: true, personId: true } });
+    : await db.task.findFirst({ where: { id: parentTaskId, tenantId }, select: { companyId: true, personId: true } });
   // A subtask takes its parent's company and person as they are, deleted since or not: the window locks them.
-  const refErr = await foreignIdError(TENANT_ID, {
+  const refErr = await foreignIdError(tenantId, {
     companyId: companyId === parent?.companyId ? null : companyId, personId: personId === parent?.personId ? null : personId,
   });
   if (refErr) return { error: refErr };
@@ -87,7 +88,7 @@ export async function createTask(formData: FormData) {
 
   const task = await db.task.create({
     data: {
-      tenantId: TENANT_ID,
+      tenantId,
       title: title.trim(),
       type: (formData.get("type") as string) || "internal",
       category: (formData.get("category") as string) || null,
@@ -115,7 +116,8 @@ export async function createTask(formData: FormData) {
 
 /** Writes only the fields the form sent: an absent one stays as it is, an empty one is emptied. */
 export async function updateTask(id: number, formData: FormData) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const text = (key: string) => (formData.has(key) ? String(formData.get(key)).trim() || null : undefined);
   const int = (key: string) => { const v = text(key); return v == null ? v : parseInt(v, 10); };
@@ -123,14 +125,14 @@ export async function updateTask(id: number, formData: FormData) {
   if (title === null) return { error: "Title is required" };
 
   const before = await db.task.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { title: true, status: true, type: true, category: true, dueDate: true, startsAt: true, leadId: true,
               estimatedMinutes: true, actualMinutes: true, description: true, companyId: true, personId: true,
               costCode: true, costQuantity: true, costUnit: true, costUnitRate: true, costAmount: true },
   });
   if (!before) return { error: "Task not found" };
   const companyId = int("companyId"), personId = int("personId");
-  const refErr = await foreignIdError(TENANT_ID, { companyId, personId });
+  const refErr = await foreignIdError(tenantId, { companyId, personId });
   if (refErr) return { error: refErr };
 
   const dueDate = formData.has("dueDate") ? dueFromForm(formData.get("dueDate") as string, before.dueDate) : before.dueDate;
@@ -160,12 +162,12 @@ export async function updateTask(id: number, formData: FormData) {
       ? { costQuantity, costUnitRate, costAmount: computeCostAmount(costQuantity, costUnitRate) } : {}),
   };
   const leadId = moved && !["done", "cancelled"].includes(newStatus) && (before.type === "call" || before.type === "meeting") ? before.leadId : null;
-  const { userId } = await getActor(TENANT_ID);
+  const { userId } = await getActor(tenantId);
   // Both or neither: saved without its lead, a second try would see the new date already there and leave the lead behind for good.
   await asActor({ userId }, async (tx) => {
     // The lead's row first, as everywhere: two saves at once must not wait for each other.
-    if (leadId != null) await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${TENANT_ID} FOR UPDATE`;
-    await tx.task.updateMany({ where: { id, tenantId: TENANT_ID }, data: { ...data, updatedAt: new Date() } });
+    if (leadId != null) await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
+    await tx.task.updateMany({ where: { id, tenantId }, data: { ...data, updatedAt: new Date() } });
     if (leadId != null) await moveLeadWithTask(tx, leadId, id, before.dueDate!, dueDate!);
   });
   if (leadId != null) {
@@ -173,7 +175,7 @@ export async function updateTask(id: number, formData: FormData) {
     revalidatePath(`/leads/${leadId}`);
   }
   // A callback's Google event follows its date and status; a failure only reports, never blocks.
-  await syncCallbackEvent(TENANT_ID, id);
+  await syncCallbackEvent(tenantId, id);
 
   const sent = Object.entries(data).filter(([, v]) => v !== undefined);
   const was = Object.fromEntries(sent.map(([k]) => {
@@ -191,17 +193,18 @@ export async function updateTask(id: number, formData: FormData) {
 }
 
 export async function completeTask(id: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const before = await db.task.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { status: true, companyId: true, personId: true },
   });
   await db.task.updateMany({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     data: { status: "done", completedAt: new Date(), updatedAt: new Date() },
   });
-  await syncCallbackEvent(TENANT_ID, id);
+  await syncCallbackEvent(tenantId, id);
   await audit("task", id, "update", { status: before?.status }, { status: "done" });
   revalidatePath("/tasks");
   if (before?.companyId) revalidatePath(`/companies/${before.companyId}`);
@@ -209,17 +212,18 @@ export async function completeTask(id: number) {
 }
 
 export async function reopenTask(id: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const before = await db.task.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { status: true, companyId: true, personId: true },
   });
   await db.task.updateMany({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     data: { status: "created", completedAt: null, updatedAt: new Date() },
   });
-  await syncCallbackEvent(TENANT_ID, id);
+  await syncCallbackEvent(tenantId, id);
   await audit("task", id, "update", { status: before?.status }, { status: "created" });
   revalidatePath("/tasks");
   if (before?.companyId) revalidatePath(`/companies/${before.companyId}`);
@@ -227,23 +231,24 @@ export async function reopenTask(id: number) {
 }
 
 export async function moveTask(id: number, newStatus: string) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const task = await db.task.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { status: true, companyId: true, personId: true },
   });
   if (!task) return;
 
   await db.task.updateMany({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     data: {
       status: newStatus,
       completedAt: newStatus === "done" ? new Date() : null,
       updatedAt: new Date(),
     },
   });
-  await syncCallbackEvent(TENANT_ID, id);
+  await syncCallbackEvent(tenantId, id);
   await audit("task", id, "update", { status: task.status }, { status: newStatus });
   revalidatePath("/tasks");
   if (task.companyId) revalidatePath(`/companies/${task.companyId}`);
@@ -251,14 +256,15 @@ export async function moveTask(id: number, newStatus: string) {
 }
 
 export async function deleteTask(id: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const task = await db.task.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { title: true, status: true, setMembership: true },
   });
-  if (task) await removeCallbackEvent(TENANT_ID, task.setMembership);
-  await db.task.deleteMany({ where: { id, tenantId: TENANT_ID } });
+  if (task) await removeCallbackEvent(tenantId, task.setMembership);
+  await db.task.deleteMany({ where: { id, tenantId } });
   await audit("task", id, "delete", { title: task?.title, status: task?.status }, null);
   revalidatePath("/tasks");
 }

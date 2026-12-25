@@ -10,6 +10,7 @@ import {
   fieldLabel, pickAsset, renderEmail, segmentOf, SEGMENTS, variantTag,
   type MergeValues, type Rendered, type SegmentKey, type StepVariant,
 } from "./email-preview";
+import { worksInTenant } from "@/lib/access/membership";
 
 /** The segment variants of a campaign's e-mail steps, with their pipeline state. */
 export async function campaignVariants(tenantId: number, campaignId: number, client: Pick<typeof db, "contentItem"> = db) {
@@ -19,7 +20,6 @@ export async function campaignVariants(tenantId: number, campaignId: number, cli
     return tag ? [{ step: tag.step, segment: tag.segment, itemId: r.id, status: r.status, createdAt: r.createdAt }] : [];
   });
 }
-
 
 /** The address a draft would go to: the member's person, then its contacts at the company, then any contact. Same order as draftEmailStep. */
 export function memberAddress(m: { companyId: number; personId: number | null; person: { email: string | null } | null }, contacts: readonly { companyId: number; personId: number; email: string | null; person: { email: string | null } | null }[]): string | null {
@@ -56,7 +56,7 @@ export async function emailContext(tenantId: number, campaignId: number, senderU
   const [steps, tagged, sender, tenant, resend] = await Promise.all([
     db.campaignStep.findMany({ where: { tenantId, campaignId, channel: "email" }, orderBy: { position: "asc" }, select: { position: true, contentItemId: true } }),
     campaignVariants(tenantId, campaignId),
-    senderUserId != null ? db.user.findFirst({ where: { tenantId, id: senderUserId }, select: { name: true, settings: true } }) : null,
+    senderUserId != null ? db.user.findFirst({ where: { ...worksInTenant(tenantId), id: senderUserId }, select: { name: true, settings: true } }) : null,
     db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } }),
     getResendConfig(tenantId),
   ]);

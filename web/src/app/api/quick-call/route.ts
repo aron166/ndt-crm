@@ -3,8 +3,7 @@ import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { reportError } from "@/lib/report-error";
 import { logLeadCall } from "@/app/actions/leads";
 import { logPastCall } from "@/app/actions/past-calls";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 // Only the results that are saved a few seconds after the tap (useDeferredCall); every other one waits for its answer.
 const id = z.number().int().positive();
@@ -21,7 +20,8 @@ const jsonError = (error: string, status: number) => Response.json({ error }, { 
  * own; they also hold the tenant. JSON only: a form on another site cannot send that.
  */
 export async function POST(request: Request) {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return jsonError(NOT_A_CRM_USER, 403);
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return jsonError("Érvénytelen kérés.", 415);
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));

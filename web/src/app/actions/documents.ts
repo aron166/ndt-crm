@@ -5,10 +5,9 @@ import { z } from "zod";
 import { userLeadCtx } from "@/lib/actor";
 import { markLeadInvoiced, signOffLead } from "@/lib/documents/service";
 import { SIGNATURE_MAX_BYTES, SIGNOFF_TEXT_MAX } from "@/lib/documents/document";
+import { currentTenantId } from "@/lib/access/current";
 
 // On-site sign-off (teljesítésigazolás). Gated like every action: a signed-in CRM user.
-
-const TENANT_ID = 1;
 
 const signOffSchema = z.object({
   signerName: z.string().trim().min(2).max(200),
@@ -25,7 +24,8 @@ const signOffSchema = z.object({
 export type SignOffActionInput = z.input<typeof signOffSchema>;
 
 export async function signOffLeadAction(leadId: number, input: SignOffActionInput) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
   if (!Number.isInteger(leadId) || leadId <= 0) return { error: "Invalid lead" };
   const parsed = signOffSchema.safeParse(input);
@@ -38,7 +38,8 @@ export async function signOffLeadAction(leadId: number, input: SignOffActionInpu
 }
 
 export async function markLeadInvoicedAction(leadId: number) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
   if (!Number.isInteger(leadId) || leadId <= 0) return { error: "Invalid lead" };
   const r = await markLeadInvoiced(leadId, ctx);

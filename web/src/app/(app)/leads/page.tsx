@@ -19,9 +19,10 @@ import { LeadsHeader } from "./queue/LeadsHeader";
 import { getQueueTotal } from "./queue/queue-data";
 import { LeadTable } from "./table/LeadTable";
 import { parseQuery } from "./table/rows";
-import { ClosedList, CLOSED_WHERE } from "./closed/ClosedList";
+import { ClosedList, closedWhere } from "./closed/ClosedList";
+import { currentTenantId } from "@/lib/access/current";
+import { worksInTenant } from "@/lib/access/membership";
 
-const TENANT_ID = 1;
 // ponytail: per-column cap (newest first) + "N / total" badge: a kanban has no
 // natural page; add per-column "load more" when a column actually exceeds this.
 const COLUMN_LIMIT = 50;
@@ -34,9 +35,10 @@ export default async function LeadsPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const { view, page: rawPage, tier: rawTier, owner: rawOwner } = params;
-  if (opensAsList(view)) return <LeadTable tenantId={TENANT_ID} query={parseQuery(params)} />;
+  if (opensAsList(view)) return <LeadTable tenantId={tenantId} query={parseQuery(params)} />;
   const showConverted = view === "closed" || view === "converted";
   const sideView = view === "recall" || view === "lost" ? view : null;
   const parsedPage = Number.parseInt(rawPage ?? "1", 10);
@@ -47,9 +49,9 @@ export default async function LeadsPage({
   // Counts power the toggle. Won (= converted to a deal) and lost leads leave
   // the active board: the "Closed" list keeps them for history.
   const [actor, users, convertedCount] = await Promise.all([
-    getActor(TENANT_ID),
-    db.user.findMany({ where: { tenantId: TENANT_ID, email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db.lead.count({ where: CLOSED_WHERE }),
+    getActor(tenantId),
+    db.user.findMany({ where: { ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.lead.count({ where: closedWhere(tenantId) }),
   ]);
 
   const explicitOwner = rawOwner === "all" || users.some((u) => String(u.id) === rawOwner);
@@ -88,8 +90,8 @@ export default async function LeadsPage({
   }
 
   const [statuses, scriptVariants] = await Promise.all([
-    getLeadStatuses(TENANT_ID),
-    getScriptVariants(TENANT_ID),
+    getLeadStatuses(tenantId),
+    getScriptVariants(tenantId),
   ]);
   // Fall back to the first configured column, never to a key with no column:
   // a tenant can end up with zero isInitial statuses (unchecking it at /leads/setup
@@ -105,7 +107,7 @@ export default async function LeadsPage({
   const boardStatuses = sideDef ? [sideDef] : mainStatuses;
   const initialKey = mainStatuses.find((s) => s.isInitial)?.key ?? mainStatuses[0]?.key ?? "new";
   const ACTIVE = {
-    tenantId: TENANT_ID, convertedDealId: null,
+    tenantId, convertedDealId: null,
     outcome: sideView === "lost" ? "lost" : "open",
     ...(tier ? { tier } : {}),
     ...(assignedToId != null ? { assignedToId } : {}),
@@ -119,7 +121,7 @@ export default async function LeadsPage({
     : sideView ? { ...ACTIVE, status: key }
     // Won leads are closed (outcome won, converted to a Deal) but keep their column.
     // Last 30 days only, so the column does not fill with old deals; older ones live in Closed.
-    : key === "won" ? { tenantId: TENANT_ID, status: "won", closedAt: { gte: wonSince() }, ...(tier ? { tier } : {}), ...(assignedToId != null ? { assignedToId } : {}) }
+    : key === "won" ? { tenantId, status: "won", closedAt: { gte: wonSince() }, ...(tier ? { tier } : {}), ...(assignedToId != null ? { assignedToId } : {}) }
     : key === initialKey
       ? { ...ACTIVE, OR: [{ status: key }, { status: null }, { status: { notIn: knownKeys } }] }
       : { ...ACTIVE, status: key };
@@ -154,9 +156,9 @@ export default async function LeadsPage({
   const columnTotals = Object.fromEntries(perColumn.map((c) => [c.key, c.total]));
   const leadRefs = leads.map((l) => ({ id: l.id, companyId: l.companyId, personId: l.contact?.person?.id ?? null, createdAt: l.createdAt }));
   const [extras, firstContacts, held] = await Promise.all([
-    getLeadExtras(TENANT_ID, leadRefs),
-    firstContactByLead(TENANT_ID, leadRefs),
-    doNotCallIds(TENANT_ID),
+    getLeadExtras(tenantId, leadRefs),
+    firstContactByLead(tenantId, leadRefs),
+    doNotCallIds(tenantId),
   ]);
   const now = new Date();
 

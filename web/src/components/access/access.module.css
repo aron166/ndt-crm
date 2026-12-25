@@ -1,0 +1,10 @@
+/* The fieldset only switches its fields off; it draws nothing and takes no part in the layout. */
+.set { display: contents; }
+.note {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  font-size: 14px;
+}

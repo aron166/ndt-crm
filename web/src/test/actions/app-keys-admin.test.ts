@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // App-key screen actions against an in-memory app_api_keys table that the REAL
 // app-key-auth reads too, so "revoke answers 401 at once" and "a scope edit
 // applies on the next call" are proven end to end, not asserted on mocks.
-// The REAL requireAdmin/getActor run; only the Supabase session and tables are faked.
+// The REAL requirePermission/getActor run; only the Supabase session and tables are faked.
 
 const h = vi.hoisted(() => {
   type Row = {
@@ -13,7 +13,7 @@ const h = vi.hoisted(() => {
   return {
     rows: [] as Row[],
     session: { email: null as string | null },
-    users: [] as { id: number; tenantId: number; email: string; role: string }[],
+    users: [] as { id: number; tenantId: number; email: string; role: string; status: string; allow: string[] }[],
     audit: vi.fn(),
     auditFind: vi.fn(),
   };
@@ -24,11 +24,14 @@ const match = (r: (typeof h.rows)[number], w: Record<string, unknown>) =>
 
 vi.mock("@/lib/db", () => ({
   db: {
-    user: {
-      findMany: async ({ where }: { where: { tenantId: number } }) => h.users.filter((u) => u.tenantId === where.tenantId),
-      findFirst: async ({ where }: { where: { id: number; tenantId: number } }) =>
-        h.users.find((u) => u.id === where.id && u.tenantId === where.tenantId) ?? null,
+    membership: {
+      findMany: async () => h.users.filter((u) => u.status === "active").map((u) => ({ tenantId: u.tenantId, userId: u.id, user: { email: u.email } })),
+      findFirst: async ({ where }: { where: { userId: number; tenantId: number } }) => {
+        const u = h.users.find((x) => x.id === where.userId && x.tenantId === where.tenantId && x.status === "active");
+        return u ? { role: u.role, allow: u.allow, deny: [] } : null;
+      },
     },
+    user: { findMany: async ({ where }: { where: { id: { in: number[] } } }) => h.users.filter((u) => where.id.in.includes(u.id)) },
     auditLog: { findMany: h.auditFind },
     appApiKey: {
       findMany: async ({ where, select }: { where: Record<string, unknown>; select: Record<string, boolean> }) =>
@@ -68,10 +71,10 @@ import { resolveAppKey } from "@/lib/app-key-auth";
 import { CORVID_PRESET } from "@/lib/app-key-scopes";
 
 let n = 0;
-/** Sign in as a fresh user (unique email: crm-user caches by email for 60 s). */
+/** Sign in as a fresh user (unique email: lib/access/membership caches by email for 60 s). */
 function signIn(tenantId: number, role: string) {
   const email = `u${++n}@t${tenantId}.test`;
-  h.users.push({ id: 100 + n, tenantId, email, role });
+  h.users.push({ id: 100 + n, tenantId, email, role, status: "active", allow: [] });
   h.session.email = email;
   return email;
 }
@@ -237,8 +240,9 @@ describe("review findings", () => {
     expect(h.audit).not.toHaveBeenCalled();
   });
 
-  it("accepts a role written with other case or spaces", async () => {
-    signIn(1, " Admin ");
+  it("accepts a member who was given this one permission", async () => {
+    signIn(1, "member");
+    h.users[h.users.length - 1].allow = ["api_keys.manage"];
     expect(await listAppApiKeys()).toEqual([]);
   });
 });

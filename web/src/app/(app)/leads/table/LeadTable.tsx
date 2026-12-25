@@ -23,6 +23,7 @@ import { CallCell } from "./CallCell";
 import { LeadFilters } from "./LeadFilters";
 import { inScope, perKind, SHOWS, sortRows, tableHref, type LeadRow, type Show, type Sort, type TableQuery } from "./rows";
 import s from "./table.module.css";
+import { worksInTenant } from "@/lib/access/membership";
 
 const SHOW_LABEL: Record<Show, string> = { open: "Open", today: "Due today", check: "To check", closed: "Closed", all: "All" };
 const PANEL_LABEL: Record<Show, string> = { open: "Open pipeline", today: "Due today", check: "To check", closed: "Closed leads", all: "All leads" };
@@ -42,7 +43,7 @@ export async function LeadTable({ tenantId, query }: { tenantId: number; query: 
   const now = new Date();
   const [{ rows: all, total }, users, views] = await Promise.all([
     loadLeadRows(tenantId),
-    db.user.findMany({ where: { tenantId, email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     getSavedViews("lead"),
   ]);
   const scope = inScope(all, query, now);

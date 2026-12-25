@@ -8,9 +8,10 @@ import { resolveDemoHost } from "@/lib/booking/queries";
 import { addDays, atLocal, localDay } from "@/lib/booking/time";
 import { campaignAnalytics } from "./analytics";
 import { approvalHash, type StepDef } from "./rules";
-import { dailyList, getCampaign, listCampaigns, OPERATOR_ROLES } from "./service";
+import { dailyList, getCampaign, listCampaigns } from "./service";
 import { campaignVariants } from "./preview";
 import { segmentOf } from "./email-preview";
+import { everInTenant, userCan } from "@/lib/access/membership";
 
 /** Monday 00:00 Budapest of the week `now` is in. */
 export function weekStart(now: Date): Date {
@@ -29,7 +30,7 @@ export async function hubList(tenantId: number, now: Date = new Date()) {
   const slugs = rows.map((r) => r.slug);
   const ids = rows.map((r) => r.id);
   const [users, leads, review] = await Promise.all([
-    db.user.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+    db.user.findMany({ where: { ...everInTenant(tenantId) }, select: { id: true, name: true } }),
     db.lead.groupBy({ by: ["campaign"], where: { tenantId, campaign: { in: slugs }, createdAt: { gte: weekStart(now) } }, _count: { _all: true } }),
     db.contentItem.groupBy({ by: ["campaignId"], where: { tenantId, campaignId: { in: ids }, status: "in_review" }, _count: { _all: true } }),
   ]);
@@ -91,7 +92,7 @@ export async function campaignPage(tenantId: number, slug: string, userId: numbe
     ...c.steps.map((s) => s.contentItemId).filter((v): v is number => v != null),
     ...(proposal?.assets ?? []).map((a) => a.item_id),
   ])];
-  const [items, counts, batches, me, aron, stats, owner, memberIds, openSpec, variants] = await Promise.all([
+  const [items, counts, batches, canOperate, aron, stats, owner, memberIds, openSpec, variants] = await Promise.all([
     db.contentItem.findMany({
       where: { tenantId, OR: [{ id: { in: assetIds } }, { campaignId: c.id }] },
       select: { id: true, title: true, status: true, metrics: true, publishedAt: true, currentVersion: { select: { number: true } } },
@@ -99,10 +100,10 @@ export async function campaignPage(tenantId: number, slug: string, userId: numbe
     }),
     db.campaignMember.groupBy({ by: ["state"], where: { tenantId, campaignId: c.id }, _count: { _all: true } }),
     memberBatches(tenantId, c.id),
-    db.user.findFirst({ where: { tenantId, id: userId }, select: { role: true } }),
+    userCan(tenantId, userId, "campaigns.operate"),
     resolveDemoHost(tenantId, "aron"),
     campaignAnalytics(tenantId, { slug }),
-    c.ownerUserId != null ? db.user.findFirst({ where: { tenantId, id: c.ownerUserId }, select: { name: true } }) : null,
+    c.ownerUserId != null ? db.user.findFirst({ where: { ...everInTenant(tenantId), id: c.ownerUserId }, select: { name: true } }) : null,
     db.campaignMember.findMany({ where: { tenantId, campaignId: c.id }, select: { companyId: true } }),
     db.task.findFirst({ where: { tenantId, status: { in: ["created", "in_progress"] }, setMembership: { hasEvery: specRequestTags(slug) } }, select: { id: true } }),
     campaignVariants(tenantId, c.id),
@@ -128,7 +129,7 @@ export async function campaignPage(tenantId: number, slug: string, userId: numbe
     previewHash,
     variants,
     isAron: aron != null && aron === userId,
-    canOperate: me != null && OPERATOR_ROLES.includes(me.role),
+    canOperate,
   };
 }
 

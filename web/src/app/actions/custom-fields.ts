@@ -4,9 +4,8 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { audit } from "@/lib/audit";
-import { requireCrmUser } from "@/lib/actor";
-
-const TENANT_ID = 1;
+import { requirePermission } from "@/lib/actor";
+import { currentTenantId } from "@/lib/access/current";
 
 /** A stable key from the label, once per pipeline (the table enforces it): "Mérés helye" is meres_helye, the next one meres_helye_2. */
 function newKey(label: string, taken: string[]): string {
@@ -17,7 +16,8 @@ function newKey(label: string, taken: string[]): string {
 }
 
 export async function upsertCustomField(formData: FormData) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) return { error: denied };
   const pipelineId = parseInt(formData.get("pipelineId") as string);
   const fieldId    = formData.get("fieldId") as string | null;
@@ -39,7 +39,7 @@ export async function upsertCustomField(formData: FormData) {
   if (fieldId) {
     const id = parseInt(fieldId);
     const before = await db.pipelineCustomField.findFirst({
-      where: { id, pipeline: { tenantId: TENANT_ID } },
+      where: { id, pipeline: { tenantId } },
       select: { label: true, type: true, required: true, position: true },
     });
     if (!before) return { error: "Field not found" };
@@ -53,7 +53,7 @@ export async function upsertCustomField(formData: FormData) {
     audit("custom_field", id, "update", before, { label, type, required, position });
   } else {
     const pipeline = await db.pipeline.findFirst({
-      where: { id: pipelineId, tenantId: TENANT_ID },
+      where: { id: pipelineId, tenantId },
       select: { id: true, customFields: { select: { key: true } } },
     });
     if (!pipeline) return { error: "Pipeline not found" };
@@ -73,10 +73,11 @@ export async function upsertCustomField(formData: FormData) {
 }
 
 export async function deleteCustomField(fieldId: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) throw new Error(denied);
   const before = await db.pipelineCustomField.findFirst({
-    where: { id: fieldId, pipeline: { tenantId: TENANT_ID } },
+    where: { id: fieldId, pipeline: { tenantId } },
     select: { pipelineId: true, key: true, label: true, type: true },
   });
   if (!before) return;

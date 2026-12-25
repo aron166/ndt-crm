@@ -6,6 +6,7 @@ import { getDriveQueue } from "@/lib/leads/drive";
 import { getScriptVariants } from "@/lib/leads/queries";
 import { DriveScreen } from "./DriveScreen";
 import { AstryxProviders } from "@/components/layout/AstryxProviders";
+import { currentTenantId } from "@/lib/access/current";
 
 // /drive — in-car, single-screen lead caller. Deliberately OUTSIDE the
 // (app) route group: no sidebar, no AppShell, own auth check (same pattern
@@ -19,10 +20,11 @@ export default async function DrivePage() {
   if (!claims) redirect("/login");
   // A session only proves a Supabase login — logLeadCall additionally
   // requires a CRM users row (userLeadCtx), so the read gate should match.
-  const { userId } = await getActor(1);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) redirect("/login");
 
-  const [queue, scriptVariants] = await Promise.all([getDriveQueue(1, 25), getScriptVariants(1)]);
+  const [queue, scriptVariants] = await Promise.all([getDriveQueue(tenantId, 25), getScriptVariants(tenantId)]);
 
   return (
     <AstryxProviders>

@@ -53,7 +53,7 @@ function assertReadOnlyAndScoped() {
       for (const call of ((m as Record<string, M>)[k]?.mock.calls ?? [])) {
         const where = (call[0] as { where?: Record<string, unknown> })?.where ?? {};
         // tenant.findUnique is keyed by the tenant id itself.
-        expect(name === "tenant" ? where.id : where.tenantId, `${name}.${k} scoped`).toBe(T);
+        expect(name === "tenant" ? where.id : name === "user" ? (where.memberships as { some: { tenantId: number } } | undefined)?.some.tenantId : where.tenantId, `${name}.${k} scoped`).toBe(T);
       }
     }
   }

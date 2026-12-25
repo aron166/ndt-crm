@@ -26,6 +26,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import k from "@/components/astryx/page.module.css";
 import s from "../persons.module.css";
 import { en } from "@/lib/en";
+import { useCan } from "@/components/access/Access";
 
 interface Contact {
   id: number; companyId: number; role: string | null;
@@ -95,6 +96,7 @@ export function PersonDetailClient({
   const [taskOpen, setTaskOpen] = useState(false);
   const [employerOpen, setEmployerOpen] = useState(false);
   const [deleting, startDelete] = useTransition();
+  const canDelete = useCan("records.delete");
   const [form, setForm] = useState({
     firstName:   person.firstName   ?? "",
     lastName:    person.lastName    ?? "",
@@ -115,7 +117,8 @@ export function PersonDetailClient({
     const name = `${person.lastName ?? ""} ${person.firstName ?? ""}`.trim();
     if (!confirm(`Delete ${name}?\nThis cannot be undone.`)) return;
     startDelete(async () => {
-      await deletePerson(person.id);
+      const res = await deletePerson(person.id);
+      if (res && "error" in res) { alert(res.error); return; }
       router.push("/persons");
     });
   }
@@ -235,7 +238,7 @@ export function PersonDetailClient({
               <Loader2 size={14} aria-hidden="true" style={{ animation: enriching ? "spin 1.2s linear infinite" : "none" }} />
               {enriching ? "Analysing..." : "Refresh data"}
             </button>
-            <button
+            {canDelete && <button
               className={`${k.btn} ${k.btnIcon}`}
               style={{ color: "var(--ui-danger-text)" }}
               onClick={handleDelete}
@@ -244,7 +247,7 @@ export function PersonDetailClient({
               aria-label="Delete person"
             >
               <Trash2 style={{ width: 14, height: 14 }} />
-            </button>
+            </button>}
           </>
         }
       />

@@ -14,8 +14,9 @@ import { STATUS_LABELS } from "@/lib/marketing/types";
 import type { ContentStatus } from "@/lib/content/types";
 import { RECENT_CONVERSATIONS, type ChatTurn, type ConversationSummary, type ConversationView } from "@/lib/assistant/chat-types";
 import { TicketDraftSchema, createGithubIssue, type TicketDraft } from "@/lib/assistant/ticket";
+import { currentTenantId } from "@/lib/access/current";
+import { everInTenant } from "@/lib/access/membership";
 
-const TENANT_ID = 1;
 const NOT_FOUND = "Not found";
 const BAD_INPUT = "Invalid request.";
 const MODEL_FAILED_WRITE = "Could not save. Please try again.";
@@ -41,30 +42,31 @@ const convView = (c: { id: number; title: string; updatedAt: Date; page: string;
   messages: Array.isArray(c.messages) ? (c.messages as ChatTurn[]) : [],
 });
 /** Owner scope for every conversation read and write: this tenant, this user, not deleted. */
-const ownConv = (userId: number, id?: number) => ({ tenantId: TENANT_ID, userId, deletedAt: null, ...(id ? { id } : {}) });
+const ownConv = (tenantId: number, userId: number, id?: number) => ({ tenantId, userId, deletedAt: null, ...(id ? { id } : {}) });
 
 /** One request per drawer open: item title, notes, recent conversations and the remembered one. */
 export async function openAssistant(input: { itemId: number | null; conversationId: number | null }): Promise<OpenResult | { error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return { error: NOT_A_CRM_USER };
   if (input?.itemId !== null && !validId(input?.itemId)) return { error: BAD_INPUT };
   if (input?.conversationId != null && !validId(input.conversationId)) return { error: BAD_INPUT };
 
   const [item, rows, conversations, conversation] = await Promise.all([
-    input.itemId !== null ? db.contentItem.findFirst({ where: { id: input.itemId, tenantId: TENANT_ID }, select: { id: true, title: true } }) : null,
+    input.itemId !== null ? db.contentItem.findFirst({ where: { id: input.itemId, tenantId }, select: { id: true, title: true } }) : null,
     input.itemId !== null
       ? db.contentNote.findMany({
-          where: { tenantId: TENANT_ID, itemId: input.itemId },
+          where: { tenantId, itemId: input.itemId },
           orderBy: { createdAt: "desc" },
           take: 50,
           select: { id: true, body: true, createdAt: true, user: { select: { name: true } } },
         })
       : [],
     db.assistantConversation.findMany({
-      where: ownConv(userId), orderBy: { updatedAt: "desc" }, take: RECENT_CONVERSATIONS,
+      where: ownConv(tenantId, userId), orderBy: { updatedAt: "desc" }, take: RECENT_CONVERSATIONS,
       select: { id: true, title: true, updatedAt: true },
     }),
-    input.conversationId ? db.assistantConversation.findFirst({ where: ownConv(userId, input.conversationId), select: CONV_SELECT }) : null,
+    input.conversationId ? db.assistantConversation.findFirst({ where: ownConv(tenantId, userId, input.conversationId), select: CONV_SELECT }) : null,
   ]);
   if (input.itemId !== null && !item) return { error: NOT_FOUND };
   return {
@@ -75,23 +77,25 @@ export async function openAssistant(input: { itemId: number | null; conversation
 }
 
 export async function getConversation(id: number): Promise<{ ok: true; conversation: ConversationView } | { error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return { error: NOT_A_CRM_USER };
   if (!validId(id)) return { error: BAD_INPUT };
-  const c = await db.assistantConversation.findFirst({ where: ownConv(userId, id), select: CONV_SELECT });
+  const c = await db.assistantConversation.findFirst({ where: ownConv(tenantId, userId, id), select: CONV_SELECT });
   return c ? { ok: true, conversation: convView(c) } : { error: NOT_FOUND };
 }
 
 /** Soft delete; logged in assistant_calls (purpose conversation, action delete). */
 export async function deleteConversation(id: number): Promise<{ ok: true } | { error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return { error: NOT_A_CRM_USER };
   if (!validId(id)) return { error: BAD_INPUT };
-  const r = await db.assistantConversation.updateMany({ where: ownConv(userId, id), data: { deletedAt: new Date() } });
+  const r = await db.assistantConversation.updateMany({ where: ownConv(tenantId, userId, id), data: { deletedAt: new Date() } });
   if (r.count === 0) return { error: NOT_FOUND };
   await db.assistantCall.create({
     data: {
-      tenantId: TENANT_ID, userId, page: "/marketing", purpose: "conversation", action: "delete", conversationId: id,
+      tenantId, userId, page: "/marketing", purpose: "conversation", action: "delete", conversationId: id,
       model: "-", promptTokens: 0, completionTokens: 0, costUsd: 0,
     },
   });
@@ -99,26 +103,28 @@ export async function deleteConversation(id: number): Promise<{ ok: true } | { e
 }
 
 export async function fileTicket(draft: TicketDraft): Promise<{ ok: true; url: string } | { ok: true; fallbackUrl: string } | { error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return { error: NOT_A_CRM_USER };
   const parsed = TicketDraftSchema.safeParse(draft);
   if (!parsed.success) return { error: BAD_INPUT };
   // Provenance appended server-side: the body is client-edited, the author is not.
-  const user = await db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { name: true } });
+  const user = await db.user.findFirst({ where: { id: userId, ...everInTenant(tenantId) }, select: { name: true } });
   const body = `${parsed.data.body}\n\n---\nBeküldve a CRM asszisztensből, beküldő: ${user?.name ?? `user ${userId}`}`;
   const r = await createGithubIssue({ ...parsed.data, body });
   return r.ok ? { ok: true, url: r.url } : { ok: true, fallbackUrl: r.fallbackUrl };
 }
 
 export async function addItemNote(input: { itemId: number; body: string }): Promise<{ ok: true; note: NoteView } | { error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return { error: NOT_A_CRM_USER };
   const body = typeof input?.body === "string" ? input.body.trim() : "";
   if (!validId(input?.itemId) || body.length < 1 || body.length > 4000) return { error: BAD_INPUT };
-  const item = await db.contentItem.findFirst({ where: { id: input.itemId, tenantId: TENANT_ID }, select: { id: true } });
+  const item = await db.contentItem.findFirst({ where: { id: input.itemId, tenantId }, select: { id: true } });
   if (!item) return { error: NOT_FOUND };
   const note = await db.contentNote.create({
-    data: { tenantId: TENANT_ID, itemId: item.id, userId, body },
+    data: { tenantId, itemId: item.id, userId, body },
     select: { id: true, body: true, createdAt: true, user: { select: { name: true } } },
   });
   return { ok: true, note: noteView(note) };
@@ -133,14 +139,15 @@ export type WaitingView = {
 
 /** "Mi vár rám?": deterministic, no model call, so it works without a key and costs nothing. */
 export async function whatsWaiting(): Promise<{ ok: true; waiting: WaitingView } | { error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return { error: NOT_A_CRM_USER };
   const [reviewers, user] = await Promise.all([
-    getContentReviewers(TENANT_ID),
-    db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { name: true } }),
+    getContentReviewers(tenantId),
+    db.user.findFirst({ where: { id: userId, ...everInTenant(tenantId) }, select: { name: true } }),
   ]);
   if (!reviewers.includes(userId)) return { ok: true, waiting: { items: [], decisions: [] } };
-  const d = await loadPageData(TENANT_ID, userId);
+  const d = await loadPageData(tenantId, userId);
   const now = d.now.getTime();
   // ponytail: forWhom is aron|peter|either with no user mapping in the schema; match on the
   // first name, and show every open decision when the name matches neither.
@@ -164,9 +171,10 @@ export async function whatsWaiting(): Promise<{ ok: true; waiting: WaitingView }
 
 /** Never throws: a log failure after the write must not release a card that did run. */
 async function logExecuted(userId: number, action: string, itemId: number | null) {
+  const tenantId = await currentTenantId();
   await db.assistantCall.create({
     data: {
-      tenantId: TENANT_ID, userId, page: "/marketing", purpose: "execute", action, itemId,
+      tenantId, userId, page: "/marketing", purpose: "execute", action, itemId,
       model: "-", promptTokens: 0, completionTokens: 0, costUsd: 0,
     },
   }).catch((e: unknown) => reportError("assistant.logExecuted", e, { userId, action }));
@@ -181,9 +189,10 @@ type ExecResult = { ok: true; message: string; href?: string; state?: string } |
 
 /** The item's stage after a write, for the panel's "new state" line. */
 async function withState(r: ExecResult, itemId: number): Promise<ExecResult> {
+  const tenantId = await currentTenantId();
   if ("error" in r) return r;
   // Runs after the write: must never throw, or the caller would release a card that did run.
-  const it = await db.contentItem.findFirst({ where: { id: itemId, tenantId: TENANT_ID }, select: { status: true } }).catch(() => null);
+  const it = await db.contentItem.findFirst({ where: { id: itemId, tenantId }, select: { status: true } }).catch(() => null);
   return it ? { ...r, state: STATUS_LABELS[it.status as ContentStatus] ?? it.status } : r;
 }
 
@@ -193,11 +202,12 @@ async function withState(r: ExecResult, itemId: number): Promise<ExecResult> {
  * `executedAt` so a reload or a second click cannot run it twice.
  */
 export async function executeAction(raw: ActionProposal, ref?: { conversationId: number; key: string }): Promise<ExecResult> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return { error: NOT_A_CRM_USER };
   if (ref === undefined) return runAction(userId, raw);
   if (!validId(ref?.conversationId) || typeof ref.key !== "string" || ref.key.length > 40) return { error: BAD_INPUT };
-  const conv = await db.assistantConversation.findFirst({ where: ownConv(userId, ref.conversationId), select: { messages: true, updatedAt: true } });
+  const conv = await db.assistantConversation.findFirst({ where: ownConv(tenantId, userId, ref.conversationId), select: { messages: true, updatedAt: true } });
   const turns = Array.isArray(conv?.messages) ? (conv!.messages as ChatTurn[]) : [];
   const card = turns.flatMap((t) => (t.role === "assistant" ? t.actions : [])).find((a) => a.key === ref.key);
   if (!card) return { error: NOT_FOUND };
@@ -206,15 +216,15 @@ export async function executeAction(raw: ActionProposal, ref?: { conversationId:
   const at = new Date().toISOString();
   const stamped = turns.map((t) => (t.role === "assistant" ? { ...t, actions: t.actions.map((a) => (a.key === ref.key ? { ...a, executedAt: at } : a)) } : t));
   const claim = await db.assistantConversation.updateMany({
-    where: { ...ownConv(userId, ref.conversationId), updatedAt: conv!.updatedAt },
+    where: { ...ownConv(tenantId, userId, ref.conversationId), updatedAt: conv!.updatedAt },
     data: { messages: stamped, updatedAt: new Date() },
   });
   if (claim.count === 0) return { error: "The chat changed meanwhile. Please try again." };
   // Not executed (error result or a throw before the write): release the stamp so the user can retry.
   const release = async () => {
-    const cur = await db.assistantConversation.findFirst({ where: ownConv(userId, ref.conversationId), select: { messages: true } });
+    const cur = await db.assistantConversation.findFirst({ where: ownConv(tenantId, userId, ref.conversationId), select: { messages: true } });
     const back = (Array.isArray(cur?.messages) ? (cur!.messages as ChatTurn[]) : []).map((t) => (t.role === "assistant" ? { ...t, actions: t.actions.map((a) => (a.key === ref.key ? { ...a, executedAt: undefined } : a)) } : t));
-    await db.assistantConversation.updateMany({ where: ownConv(userId, ref.conversationId), data: { messages: back } });
+    await db.assistantConversation.updateMany({ where: ownConv(tenantId, userId, ref.conversationId), data: { messages: back } });
   };
   let r: ExecResult;
   try {
@@ -228,6 +238,7 @@ export async function executeAction(raw: ActionProposal, ref?: { conversationId:
 }
 
 async function runAction(userId: number, raw: ActionProposal): Promise<ExecResult> {
+  const tenantId = await currentTenantId();
   const parsed = ActionProposalSchema.safeParse(raw);
   // Client-side actions (open, navigate, waiting) never reach the server.
   if (!parsed.success || parsed.data.type === "none" || (CLIENT_ACTIONS as readonly string[]).includes(parsed.data.type)) return { error: BAD_INPUT };
@@ -236,7 +247,7 @@ async function runAction(userId: number, raw: ActionProposal): Promise<ExecResul
   if (p.type === "review") {
     // The version the user confirmed: a newer one landing since makes the service answer 409.
     if (p.versionId == null) return { error: BAD_INPUT };
-    const v = await db.contentVersion.findFirst({ where: { id: p.versionId, itemId: p.itemId, tenantId: TENANT_ID }, select: { id: true } });
+    const v = await db.contentVersion.findFirst({ where: { id: p.versionId, itemId: p.itemId, tenantId }, select: { id: true } });
     if (!v) return { error: NOT_FOUND };
     const r = await submitContentReview({ versionId: p.versionId, verdict: p.verdict, comment: p.comment, reason: p.reason });
     if (!r.ok) return { error: r.error };
@@ -244,7 +255,7 @@ async function runAction(userId: number, raw: ActionProposal): Promise<ExecResul
     return withState({ ok: true, message: r.wentLive ? "Recorded, the content is now live." : "Recorded.", href: `/marketing/${p.itemId}` }, p.itemId);
   }
   if (p.type === "answer_decision") {
-    const c = await db.contentCheck.findFirst({ where: { id: p.checkId, tenantId: TENANT_ID, state: "open" }, select: { itemId: true } });
+    const c = await db.contentCheck.findFirst({ where: { id: p.checkId, tenantId, state: "open" }, select: { itemId: true } });
     if (!c) return { error: NOT_FOUND };
     const r = await setContentCheck({ checkId: p.checkId, state: "resolved", text: p.answer });
     if (!r.ok) return { error: r.error };
@@ -253,8 +264,8 @@ async function runAction(userId: number, raw: ActionProposal): Promise<ExecResul
   }
   if (p.type === "create_decision") {
     // Same gate as answering: only a reviewer may put a question on the Döntések page.
-    if (!(await getContentReviewers(TENANT_ID)).includes(userId)) return { error: "Only a reviewer can create a decision." };
-    const actor = { tenantId: TENANT_ID, kind: "user" as const, userId };
+    if (!(await getContentReviewers(tenantId)).includes(userId)) return { error: "Only a reviewer can create a decision." };
+    const actor = { tenantId, kind: "user" as const, userId };
     const created = await db.$transaction(async (tx) => {
       const c = await createItem(actor, {
         title: p.question, body: decisionBody(p), category: "decision", channel: "other", contentType: "other",

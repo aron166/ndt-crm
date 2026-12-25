@@ -2,18 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireCrmUser } from "@/lib/actor";
 import { runImport } from "@/lib/import/commit";
 import type { RawRow, Mapping } from "@/lib/import/build";
+import { currentTenantId } from "@/lib/access/current";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // Single tenant today (decisions.md #12 — kept as a transport-layer literal; the
 // import lib itself takes tenantId as input, so it's ctx-ready).
-const TENANT_ID = 1;
 const MAX_ROWS = 10000;
 
 export async function POST(req: NextRequest) {
+  const tenantId = await currentTenantId();
   // A session is not enough: the proxy only proves login. Import writes tenant data.
-  const denied = await requireCrmUser(TENANT_ID);
+  const denied = await requireCrmUser(tenantId);
   if (denied) return NextResponse.json({ error: denied }, { status: 403 });
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
 
   const result = await runImport(entity, rows as RawRow[], mapping as Mapping, {
     dryRun: Boolean(dryRun),
-    tenantId: TENANT_ID,
+    tenantId,
     fileName: safeFileName,
   });
   return NextResponse.json(result);

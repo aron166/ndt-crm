@@ -9,6 +9,7 @@ import { firstName } from "@/lib/content/digest";
 import { REPORT_UI_HU, formatMinutesOrDash, revenueLines, revenueNote } from "./labels";
 import { formatHUFHu as formatHUF } from "@/lib/utils";
 import { getWeeklyReport, previousBudapestWeek, type WeeklyReport } from "./weekly";
+import { worksInTenant } from "@/lib/access/membership";
 
 /**
  * Monday weekly report email. Same split as lib/content/digest: the builder and
@@ -142,7 +143,7 @@ export async function sendWeeklyReports(
   for (const id of recipientIds) {
     try {
       const user = await db.user.findFirst({
-        where: { id, tenantId },
+        where: { id, ...worksInTenant(tenantId) },
         select: { name: true, email: true },
       });
       if (!user) {

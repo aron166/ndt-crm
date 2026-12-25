@@ -9,9 +9,10 @@ import ts from "typescript";
 // guard name in a comment, a string or a nested function does not count):
 // the FIRST statement of every exported function must await a guard call, e.g.
 //   const denied = await requireCrmUser(TENANT_ID);
-// Guards: requireCrmUser (lib/actor.ts), getActor, userLeadCtx, and the few
+// Only `const tenantId = await currentTenantId();` may stand before it: it names the business, it does not let anyone in.
+// Guards: requireCrmUser, requirePermission (lib/actor.ts), getActor, userLeadCtx, and the few
 // local wrappers below that call getActor first thing.
-const GUARDS = new Set(["requireCrmUser", "requireAdmin", "getActor", "userLeadCtx", "requireUser", "userActor", "isCrmUser"]);
+const GUARDS = new Set(["requireCrmUser", "requirePermission", "getActor", "userLeadCtx", "requireUser", "userActor", "isCrmUser"]);
 
 const ROOT = path.join(__dirname, "..", "..", "..");
 
@@ -51,8 +52,10 @@ function isGuardStatement(st: ts.Statement | undefined): boolean {
   return false;
 }
 
+/** The statement that must be the guard: the first one, or the second after exactly `const tenantId = await currentTenantId();`. */
 function firstStatement(body: ts.ConciseBody | undefined): ts.Statement | undefined {
-  return body && ts.isBlock(body) ? body.statements[0] : undefined;
+  if (!body || !ts.isBlock(body)) return undefined;
+  return body.statements[0]?.getText() === "const tenantId = await currentTenantId();" ? body.statements[1] : body.statements[0];
 }
 
 const hasExport = (n: ts.Node) =>
@@ -103,5 +106,8 @@ describe("server action auth guard", () => {
     expect(src(`export async function a() { const d = await requireCrmUser(1); if (d) return; }`)).toEqual([]);
     expect(src(`export async function a() { if (!(await isCrmUser())) return null; return 1; }`)).toEqual([]);
     expect(src(`export async function a() { if (x) await requireCrmUser(1); }`)).toEqual(["a"]);
+    expect(src(`export async function a() { const tenantId = await currentTenantId(); const d = await requirePermission(tenantId, "x"); }`)).toEqual([]);
+    expect(src(`export async function a() { const tenantId = await currentTenantId(); return db.x(); }`)).toEqual(["a"]);
+    expect(src(`export async function a() { const tenantId = await leak(); const d = await requireCrmUser(tenantId); }`)).toEqual(["a"]);
   });
 });

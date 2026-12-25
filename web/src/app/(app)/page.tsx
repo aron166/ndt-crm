@@ -10,15 +10,16 @@ import { getToday } from "./_today/queries";
 import { callOrder, dueLabel } from "./_today/today";
 import s from "./_today/today.module.css";
 import { en } from "@/lib/en";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
 const TASKS_SHOWN = 10;
 
 /** Today: one call at a time. The next one is large, the rest wait beside it. */
 export default async function TodayPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const tenantId = await currentTenantId();
   const now = new Date();
-  const { userId } = await getActor(TENANT_ID);
-  const [today, statuses] = await Promise.all([getToday(userId, now, (await searchParams).checks === "all"), getLeadStatuses(TENANT_ID)]);
+  const { userId } = await getActor(tenantId);
+  const [today, statuses] = await Promise.all([getToday(userId, now, (await searchParams).checks === "all"), getLeadStatuses(tenantId)]);
   const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls, checks, moreChecks } = today;
 
   const date = new Intl.DateTimeFormat("en-GB", {

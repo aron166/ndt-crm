@@ -30,17 +30,19 @@ import { CAMPAIGN_TRIGGERS } from "@/lib/automations/types";
 import { MetricsCells } from "./MetricsCells";
 import { METRIC_KEYS, METRIC_LABEL } from "@/lib/content/metrics";
 import s from "../campaigns.module.css";
+import { currentTenantId } from "@/lib/access/current";
+import { worksInTenant } from "@/lib/access/membership";
+import { SettingsGate } from "@/components/access/Access";
 
 export const dynamic = "force-dynamic";
-const TENANT_ID = 1;
-
 
 export default async function CampaignPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; m?: string }> }) {
+  const tenantId = await currentTenantId();
   const { slug } = await params;
   const { tab: rawTab, m: rawMember } = await searchParams;
-  const { userId } = await getActor(TENANT_ID);
+  const { userId } = await getActor(tenantId);
   if (userId == null) notFound(); // the (app) layout already refuses; keeps the type narrow
-  const d = await campaignPage(TENANT_ID, slug, userId);
+  const d = await campaignPage(tenantId, slug, userId);
   if (!d) notFound();
   const c = d.campaign;
   const contentOnly = isContentOnly(c.kind);
@@ -76,11 +78,11 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           steps: c.steps, assets: d.assets, members: d.members, variants: d.variants, route, prospectEmail,
         }} />
       )}
-      {tab === "launch" && <EmailCheck slug={c.slug} c={await campaignEmailCheck(TENANT_ID, c.id, c.senderUserId)} campaignId={c.id} senderUserId={c.senderUserId} senders={await listSenders()}
+      {tab === "launch" && <EmailCheck slug={c.slug} c={await campaignEmailCheck(tenantId, c.id, c.senderUserId)} campaignId={c.id} senderUserId={c.senderUserId} senders={await listSenders()}
         route={route} prospectEmail={prospectEmail} mailbox={mailbox} queued={d.members.queued ?? 0} status={c.status} />}
       {tab === "automations" && await automationsTab(c.id, c.outboundAutomations)}
       {tab === "members" && (
-        <MemberList slug={c.slug} rows={await memberRows(TENANT_ID, c.id)} openId={Number(rawMember) > 0 ? Number(rawMember) : null} />
+        <MemberList slug={c.slug} rows={await memberRows(tenantId, c.id)} openId={Number(rawMember) > 0 ? Number(rawMember) : null} />
       )}
       {tab === "members" && (
         <MemberLoad slug={c.slug} status={c.status} canOperate={d.canOperate} closed={c.status === "stopped" || c.status === "done"}
@@ -126,7 +128,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           ) : (
             <>
               <AudiencePanel slug={c.slug} status={c.status} source={aud.source} stages={aud.stages} canOperate={d.canOperate}
-                hasEmailStep={c.steps.some((x) => x.channel === "email")} leadStatuses={(await getLeadStatuses(TENANT_ID)).map((x) => ({ key: x.key, label: en(x.label) }))} />
+                hasEmailStep={c.steps.some((x) => x.channel === "email")} leadStatuses={(await getLeadStatuses(tenantId)).map((x) => ({ key: x.key, label: en(x.label) }))} />
               <StepsSection slug={c.slug} kind={c.kind as CampaignKind} status={c.status} steps={c.steps} assets={d.assets} emailFirst={aud.source === "prospect_list"} />
             </>
           )}
@@ -142,18 +144,19 @@ export default async function CampaignPage({ params, searchParams }: { params: P
 
 /** Rules scoped to this campaign (trigger_config.campaignId), item 5. Loaded only on the open tab. */
 async function automationsTab(campaignId: number, outbound: boolean) {
+  const tenantId = await currentTenantId();
   const [rules, leadStatuses, users] = await Promise.all([
     db.automationRule.findMany({
-      where: { tenantId: TENANT_ID, triggerType: { in: [...CAMPAIGN_TRIGGERS] }, triggerConfig: { path: ["campaignId"], equals: campaignId } },
+      where: { tenantId, triggerType: { in: [...CAMPAIGN_TRIGGERS] }, triggerConfig: { path: ["campaignId"], equals: campaignId } },
       orderBy: { createdAt: "asc" },
       select: { id: true, name: true, isActive: true, triggerType: true, actionType: true, triggerConfig: true, actionConfig: true, lastRunAt: true },
     }),
-    getLeadStatuses(TENANT_ID),
-    db.user.findMany({ where: { tenantId: TENANT_ID, email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    getLeadStatuses(tenantId),
+    db.user.findMany({ where: { ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   return (
-    <CampaignAutomations campaignId={campaignId} outbound={outbound} users={users}
+    <SettingsGate><CampaignAutomations campaignId={campaignId} outbound={outbound} users={users}
       leadStatuses={leadStatuses.map((x) => ({ key: x.key, label: en(x.label) }))}
-      rules={rules.map((r) => ({ ...r, triggerConfig: r.triggerConfig as Record<string, unknown> | null, actionConfig: r.actionConfig as Record<string, unknown>, lastRunAt: r.lastRunAt ? r.lastRunAt.toISOString() : null }))} />
+      rules={rules.map((r) => ({ ...r, triggerConfig: r.triggerConfig as Record<string, unknown> | null, actionConfig: r.actionConfig as Record<string, unknown>, lastRunAt: r.lastRunAt ? r.lastRunAt.toISOString() : null }))} /></SettingsGate>
   );
 }

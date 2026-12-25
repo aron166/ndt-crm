@@ -9,8 +9,7 @@ import s from "./marketing.module.css";
 import { InboxClient } from "./InboxClient";
 import { BoardClient } from "./BoardClient";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export const dynamic = "force-dynamic";
 
@@ -29,8 +28,9 @@ export default async function MarketingPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
-  const { userId } = await getActor(TENANT_ID);
+  const { userId } = await getActor(tenantId);
 
   if (userId == null) {
     return (
@@ -55,8 +55,8 @@ export default async function MarketingPage({
   const onlyMine = params.mine !== "0";
 
   const [sections, filterOptions] = await Promise.all([
-    getInbox(TENANT_ID, userId, filter),
-    getFilterOptions(TENANT_ID),
+    getInbox(tenantId, userId, filter),
+    getFilterOptions(tenantId),
   ]);
 
   // Preserve the existing filters when flipping view/onlyMine.

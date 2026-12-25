@@ -8,8 +8,7 @@ import { getEntityHistory } from "@/app/actions/audit";
 import { serializeDates } from "@/lib/serialize";
 import { serializeTaskCost } from "@/lib/tasks/costing";
 import k from "@/components/astryx/page.module.css";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 // One neutral avatar style (taste rules): no per-name colours.
 
@@ -18,19 +17,20 @@ export default async function PersonDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   const personId = parseInt(id, 10);
   if (isNaN(personId)) notFound();
 
   const [person, contacts, interactions, tasks, conversations, initialTags, auditEntries] = await Promise.all([
-    db.person.findFirst({ where: { id: personId, tenantId: TENANT_ID } }),
+    db.person.findFirst({ where: { id: personId, tenantId } }),
     db.contact.findMany({
-      where: { personId, tenantId: TENANT_ID },
+      where: { personId, tenantId },
       include: { company: true },
       orderBy: [{ endedAt: "asc" }, { startedAt: "desc" }],
     }),
     db.interaction.findMany({
-      where: { personId, tenantId: TENANT_ID },
+      where: { personId, tenantId },
       select: {
         id: true, type: true, direction: true, outcome: true, notes: true, occurredAt: true,
       },
@@ -38,12 +38,12 @@ export default async function PersonDetailPage({
       take: 50,
     }),
     db.task.findMany({
-      where: { personId, tenantId: TENANT_ID, parentTaskId: null },
+      where: { personId, tenantId, parentTaskId: null },
       include: { _count: { select: { subTasks: true } } },
       orderBy: [{ status: "asc" }, { dueDate: "asc" }],
     }),
     db.conversation.findMany({
-      where: { personId, tenantId: TENANT_ID },
+      where: { personId, tenantId },
       include: {
         agent: { select: { id: true, name: true, role: true, owner: true } },
         messages: { orderBy: { createdAt: "asc" } },

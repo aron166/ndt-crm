@@ -1,5 +1,6 @@
 import { syncExplee } from "@/lib/leads/explee-sync";
 import { reportError } from "@/lib/report-error";
+import { HOME_TENANT_ID } from "@/lib/access/home";
 
 // One GET per replied contact, serially: give it the same headroom as reply-intake.
 export const maxDuration = 60;
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
   try {
-    const r = await syncExplee(1);
+    const r = await syncExplee(HOME_TENANT_ID);
     return Response.json("error" in r ? { ok: false, error: r.error } : { ok: true, ...r });
   } catch (err) {
     reportError("cron.explee-sync", err);

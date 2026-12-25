@@ -1,5 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
-import { isCrmUserEmail } from "@/lib/crm-user";
+import { membershipsOf } from "@/lib/access/membership";
 import { sessionClaims } from "@/lib/supabase/claims";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -11,8 +11,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * Its absence is therefore NOT evidence that a route is unauthenticated. Every
  * path runs through the session gate below unless `isServiceApiPath` lists it,
  * so an app route or an `/api/...` route that is NOT on that list already
- * requires a Supabase session AND a `users` row: no session redirects to
- * /login, a session without a row gets 403 on /api and a redirect elsewhere.
+ * requires a Supabase session AND an active membership: no session redirects to
+ * /login, a session without one gets 403 on /api and a redirect elsewhere.
  *
  * Written down because a reviewer concluded "no middleware.ts, so
  * /api/search/persons is public" and filed it as a finding (PR #116). It is
@@ -117,11 +117,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // A session is not a CRM user (signups are open; `users` is the allow-list).
+  // A session is not a CRM user (signups are open; an active membership is the allow-list).
   // Gate here, not only in the (app) layout: a layout does not run for an RSC
   // request of a page segment (Vanda, #100). Service APIs authenticate themselves.
   const needsCrmUser = Boolean(user) && !isServiceApi && !isAuthRoute;
-  const isCrmUser = needsCrmUser ? await isCrmUserEmail(1, user!.email) : false;
+  const isCrmUser = needsCrmUser && (await membershipsOf(user!.email)).length > 0;
 
   if (needsCrmUser && !isCrmUser && !isLoginPage) {
     if (request.nextUrl.pathname.startsWith("/api/")) {

@@ -64,7 +64,7 @@ beforeEach(() => {
   mock(capState).mockResolvedValue({ used: 0, cap: 100, exceeded: false });
   mock(loadHubData).mockResolvedValue({});
   mock(loadItemContext).mockReset().mockResolvedValue({ id: 5, title: "Hírlevél", category: "email", purpose: null, status: "draft", body: "szöveg", checks: [] });
-  db.user.findFirst.mockResolvedValue({ name: "Péter", role: "admin", settings: {} });
+  db.user.findFirst.mockResolvedValue({ name: "Péter", memberships: [{ role: "admin" }], settings: {} });
   db.assistantConversation.create.mockResolvedValue({ id: 7, page: "/marketing/5", itemId: 5, messages: [] });
   db.assistantConversation.updateMany.mockResolvedValue({ count: 1 });
   // Persist re-reads the stored turns; default: an empty conversation.

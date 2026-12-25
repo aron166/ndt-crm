@@ -7,8 +7,7 @@ import { signedViewUrls } from "@/lib/content/storage";
 import { listOutreachCampaignKeys } from "@/app/actions/content";
 import { ReviewClient } from "./ReviewClient";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +16,13 @@ export default async function ContentReviewPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const itemId = parseInt(id, 10);
 
-  const { userId } = await getActor(TENANT_ID);
-  const data = await getReviewPage(TENANT_ID, itemId, userId ?? -1);
+  const { userId } = await getActor(tenantId);
+  const data = await getReviewPage(tenantId, itemId, userId ?? -1);
   if (!data) notFound();
 
   const paths = data.versions.flatMap((v) =>

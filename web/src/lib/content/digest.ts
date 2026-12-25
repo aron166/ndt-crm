@@ -6,6 +6,7 @@ import { getContentReviewers } from "./reviewers";
 import { countOpenDecisions, pendingForReviewerWhere } from "./queries";
 import { CATEGORY_LABEL_HU, UI_HU } from "./labels";
 import { STALE_REVIEW_MS, type ContentCategory } from "./types";
+import { worksInTenant } from "@/lib/access/membership";
 
 /**
  * Daily digest email to reviewers (spec §5): "N anyag vár Önre", oldest first,
@@ -164,7 +165,7 @@ export async function sendContentDigests(
         continue;
       }
       const user = await db.user.findFirst({
-        where: { id: reviewerId, tenantId },
+        where: { id: reviewerId, ...worksInTenant(tenantId) },
         select: { name: true, email: true },
       });
       if (!user) {

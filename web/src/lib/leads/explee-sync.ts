@@ -18,6 +18,7 @@ import {
   expleeClient, getExpleeCreds, getAllPages, ExpleeError,
   type ExpleeHotLead, type ExpleeInboxContact, type ExpleeThread, type ExpleeMessage,
 } from "@/lib/integrations/explee";
+import { worksInTenant } from "@/lib/access/membership";
 
 // Explee replies into the CRM (Áron 2026-12-15: everyone who replied, owner Péter).
 // Reads Explee only; writes leads, interactions and suppressions here. Nothing is sent
@@ -55,7 +56,7 @@ async function saveToRead(tenantId: number, done: string[], open: Record<string,
 
 async function findPeter(tenantId: number): Promise<number | null> {
   const u = await db.user.findFirst({
-    where: { tenantId, OR: PETER_EMAILS.map((e) => ({ email: { equals: e, mode: "insensitive" as const } })) },
+    where: { ...worksInTenant(tenantId), OR: PETER_EMAILS.map((e) => ({ email: { equals: e, mode: "insensitive" as const } })) },
     select: { id: true },
   });
   return u?.id ?? null;

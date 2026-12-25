@@ -7,8 +7,7 @@ import { logLeadCallOutcome } from "@/lib/leads/service";
 import { audit } from "@/lib/audit";
 import { NOTE_PREVIEW_LEN, validateTranscript } from "@/lib/calls/transcript";
 import { en, enError } from "@/lib/en";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 /**
  * Store a dictated call transcript as ONE append-only Interaction. This is a
@@ -16,21 +15,22 @@ const TENANT_ID = 1;
  * the (external) parse queue — no lead state changes here.
  */
 export async function queueCallTranscript(leadId: number, transcript: string) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
 
   const validated = validateTranscript(transcript);
   if ("error" in validated) return enError(validated);
 
   const lead = await db.lead.findFirst({
-    where: { id: leadId, tenantId: TENANT_ID },
+    where: { id: leadId, tenantId },
     select: { companyId: true, campaign: true, contact: { select: { personId: true } } },
   });
   if (!lead) return { error: "Lead not found" };
 
   const interaction = await db.interaction.create({
     data: {
-      tenantId: TENANT_ID,
+      tenantId,
       leadId,
       companyId: lead.companyId,
       personId: lead.contact?.personId ?? null,
@@ -68,11 +68,12 @@ export async function correctCallOutcome(interactionId: number, leadId: number, 
   lostReason?: string | null; scriptVariant?: string | null; technologyWord?: string | null;
   callType?: string | null;
 }) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
 
   const original = await db.interaction.findFirst({
-    where: { id: interactionId, tenantId: TENANT_ID },
+    where: { id: interactionId, tenantId },
     select: { leadId: true, technologyWord: true, scriptVariant: true, callType: true },
   });
   if (!original) return { error: "Interaction not found" };

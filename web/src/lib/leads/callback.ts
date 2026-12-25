@@ -72,7 +72,7 @@ export async function scheduleCallback(
   if (open) {
     taskId = open.id;
     await db.task.updateMany({ where: { id: taskId, tenantId }, data: { title, description, dueDate: due, assignedToId } });
-    audit("task", taskId, "update", null, { dueDate: due.toISOString(), callback: true });
+    audit("task", taskId, "update", null, { dueDate: due.toISOString(), callback: true }, { tenantId });
   } else {
     const t = await db.task.create({
       data: {
@@ -83,7 +83,7 @@ export async function scheduleCallback(
       select: { id: true },
     });
     taskId = t.id;
-    audit("task", taskId, "create", null, { title, leadId, dueDate: due.toISOString(), callback: true });
+    audit("task", taskId, "create", null, { title, leadId, dueDate: due.toISOString(), callback: true }, { tenantId });
   }
 
   // The asked-for date replaces the automatic first-call deadline (Áron 12-15: a lead who wrote

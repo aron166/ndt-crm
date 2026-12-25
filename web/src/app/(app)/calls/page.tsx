@@ -6,23 +6,24 @@ import { serializeDates } from "@/lib/serialize";
 import CallCockpit from "./CallCockpit";
 import { CampaignCallView, type CallViewData } from "./CampaignCallView";
 import s from "../campaigns/campaigns.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
 // The queue is live (pipeline status + freshness change as you work it).
 export const dynamic = "force-dynamic";
-const TENANT_ID = 1;
 
 export default async function CallsPage({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
+  const tenantId = await currentTenantId();
   const { campaign } = await searchParams;
   // Campaign tabs (Kampányok hub, variant A): running campaigns with a call step, each with
   // today's capped list computed on read. The page name and the segment cockpit stay.
   const running = await db.campaign.findMany({
-    where: { tenantId: TENANT_ID, status: "running", steps: { some: { channel: "call" } } },
+    where: { tenantId, status: "running", steps: { some: { channel: "call" } } },
     select: { slug: true, name: true },
     orderBy: { createdAt: "asc" },
   });
   // Only the open tab computes its list (Vanda #191-4); the others show their name.
   const wanted = running.find((c) => c.slug === campaign) ?? null;
-  const list = wanted ? await dailyList(TENANT_ID, wanted.slug) : null;
+  const list = wanted ? await dailyList(tenantId, wanted.slug) : null;
   const active = list && !("error" in list) ? wanted!.slug : null;
   const tabs = running.map((c) => ({
     key: c.slug,

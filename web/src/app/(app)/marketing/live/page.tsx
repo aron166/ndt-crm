@@ -1,8 +1,7 @@
 import { getLibrary, getFilterOptions } from "@/lib/content/queries";
 import { MarketingHeader } from "../MarketingTabs";
 import { LibraryClient } from "./LibraryClient";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +17,7 @@ export default async function MarketingLivePage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const filter = {
     category: params.category,
@@ -26,8 +26,8 @@ export default async function MarketingLivePage({
     page: params.page ? Number(params.page) : undefined,
   };
   const [library, filterOptions] = await Promise.all([
-    getLibrary(TENANT_ID, filter),
-    getFilterOptions(TENANT_ID),
+    getLibrary(tenantId, filter),
+    getFilterOptions(tenantId),
   ]);
 
   return (

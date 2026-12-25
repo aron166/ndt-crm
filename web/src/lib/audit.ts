@@ -3,12 +3,7 @@ import { db } from "./db";
 import { reportError } from "./report-error";
 import { createClient } from "./supabase/server";
 import { sessionClaims } from "./supabase/claims";
-
-// TODO(ctx): tenant should come from the request context (AppContext) once the
-// ctx system lands (ADR/002 item 1 / current-sprint Platform Foundations #1).
-// Until then, callers may pass an explicit tenantId via AuditOptions; this is the
-// pragmatic default for the single-tenant (Controllabor) deployment.
-const DEFAULT_TENANT_ID = 1;
+import { currentTenantId, NO_TENANT } from "./access/current";
 
 export type AuditAction = "create" | "update" | "delete";
 
@@ -32,8 +27,8 @@ export type AuditEntityType =
 export type AuditActor = "user" | "agent" | "system";
 
 export interface AuditOptions {
-  // Tenant the mutated entity belongs to. Defaults to DEFAULT_TENANT_ID.
-  // TODO(ctx): derive from AppContext instead of accepting per-call.
+  // Business the changed record belongs to. A signed-in person's change defaults to the business they work in; an
+  // agent or system caller has no session and must say it.
   tenantId?: number;
   // Set when the caller is an agent/system actor rather than a Supabase user.
   // Populates the audit_log.actor_agent_id column.
@@ -57,8 +52,9 @@ interface WriteAuditInput {
 // This is the single write path for the audit trail — keep it that way.
 export async function writeAuditLog(input: WriteAuditInput): Promise<void> {
   const { entityType, entityId, action, before, after: after_data, options } = input;
-  const tenantId = options.tenantId ?? DEFAULT_TENANT_ID;
   const actor = options.actor ?? "user";
+  const tenantId = options.tenantId ?? (actor === "user" ? await currentTenantId() : NO_TENANT);
+  if (tenantId === NO_TENANT) throw new Error("audit: no tenant for this change");
 
   let actorUserId: string | null = null;
   // Only consult the Supabase session for user-initiated mutations. Agent/system
@@ -101,7 +97,7 @@ export async function auditNow(
       entityType,
       entityId,
       action,
-      tenantId: options.tenantId ?? DEFAULT_TENANT_ID,
+      tenantId: options.tenantId ?? null,
       actorAgentId: options.actorAgentId ?? null,
     });
   }

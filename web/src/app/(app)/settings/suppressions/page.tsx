@@ -3,16 +3,17 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../settings.module.css";
 import { SuppressionForm } from "./SuppressionForm";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
 export const metadata = { title: "Suppression list: Helm CRM" };
 export const dynamic = "force-dynamic";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function SuppressionsPage() {
+  const tenantId = await currentTenantId();
   const rows = await db.suppression.findMany({
-    where: { tenantId: TENANT_ID },
+    where: { tenantId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
 

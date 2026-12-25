@@ -29,8 +29,7 @@ import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import { en, enError } from "@/lib/en";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export async function deleteLead(
   id: number,
@@ -38,10 +37,11 @@ export async function deleteLead(
   // recoverable (deletedAt + restore), so this stays non-destructive.
   cascade?: { company?: boolean; person?: boolean },
 ) {
-  const auth = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const auth = await userLeadCtx(tenantId, "records.delete");
   if ("error" in auth) return { error: auth.error };
   const lead = await db.lead.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: {
       subject: true, serviceInterest: true, status: true,
       companyId: true, contact: { select: { personId: true } },
@@ -52,7 +52,7 @@ export async function deleteLead(
   // Leads are thin process trackers — deleting one removes the tracker only;
   // the company, person/contact, interactions and any converted deal persist
   // unless the caller opts into the cascade below.
-  await asActor(auth, (tx) => tx.lead.deleteMany({ where: { id, tenantId: TENANT_ID } }));
+  await asActor(auth, (tx) => tx.lead.deleteMany({ where: { id, tenantId } }));
   await audit("lead", id, "delete",
     { subject: lead.subject, serviceInterest: lead.serviceInterest, status: lead.status }, null);
 
@@ -81,13 +81,14 @@ const moveDetailsSchema = z.object({
 export type MoveLeadDetails = z.input<typeof moveDetailsSchema>;
 
 export async function moveLead(leadId: number, newStatus: string, details: MoveLeadDetails = {}) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
   const parsed = moveDetailsSchema.safeParse(details);
   if (!parsed.success) return { error: en(parsed.error.issues[0]?.message ?? "Invalid data") };
   const res = await changeLeadStatus(leadId, newStatus, ctx, parsed.data);
   if ("error" in res) return enError(res);
-  await syncLeadCallbackEvents(TENANT_ID, leadId);
+  await syncLeadCallbackEvents(tenantId, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   // Moving the card completes the lead's open callback task and creates the
@@ -98,22 +99,24 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
 
 /** The offer that closing this lead as won is about: the board names it before it asks. Read only. */
 export async function getWinOffer(leadId: number): Promise<{ stage: string | null; out: OfferRef | null } | { error: string }> {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
-  const lead = await db.lead.findFirst({ where: { id: leadId, tenantId: TENANT_ID }, select: { status: true } });
+  const lead = await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { status: true } });
   if (!lead) return { error: "Lead not found" };
-  const { out } = await jobOffers(db, TENANT_ID, leadId, await jobStart(db, TENANT_ID, leadId), lead.status === "ordered");
+  const { out } = await jobOffers(db, tenantId, leadId, await jobStart(db, tenantId, leadId), lead.status === "ordered");
   return { stage: lead.status, out: offerRef(out) };
 }
 
 /** open | won | lost from the card / detail dropdown. */
 export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null, acceptQuoteId?: number | null) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
   if (acceptQuoteId != null && !Number.isInteger(acceptQuoteId)) return { error: "Offer not found" };
   const res = await setLeadOutcome(leadId, outcome, ctx, lostReason, acceptQuoteId);
   if ("error" in res) return enError(res);
-  await syncLeadCallbackEvents(TENANT_ID, leadId);
+  await syncLeadCallbackEvents(tenantId, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   if (outcome === "won") { revalidatePath("/deals"); revalidatePath("/tasks"); }
@@ -121,7 +124,8 @@ export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome,
 }
 
 export async function assignLeadAction(leadId: number, assignedToId: number | null) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
   const res = await assignLead(leadId, assignedToId, ctx);
   if ("error" in res) return enError(res);
@@ -148,11 +152,12 @@ export async function logLeadCall(leadId: number, input: {
   /** One tap, sent again after a lost answer: the call is logged once, and the repeat is told it is saved. */
   tapId?: string;
 }) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
   const callId = typeof input.tapId === "string" ? `tap~${leadId}~${input.tapId}` : null;
   const saved = async (): Promise<{ success: true; repeated: true; interactionId: number; bookingConflicts: []; warning?: string } | null> => {
-    const call = callId && await db.interaction.findFirst({ where: { tenantId: TENANT_ID, leadId, callId }, select: { id: true } });
+    const call = callId && await db.interaction.findFirst({ where: { tenantId, leadId, callId }, select: { id: true } });
     return call ? { success: true, repeated: true, interactionId: call.id, bookingConflicts: [] } : null;
   };
   const before = await saved();
@@ -196,10 +201,11 @@ export async function logLeadCall(leadId: number, input: {
  * always keep a company so it can still be converted, so clearing it is rejected.
  */
 export async function updateLead(id: number, formData: FormData) {
-  const auth = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const auth = await userLeadCtx(tenantId);
   if ("error" in auth) return { error: auth.error };
   const before = await db.lead.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: {
       subject: true, serviceInterest: true, source: true,
       estimatedValue: true, message: true, lostReason: true, companyId: true, outcome: true,
@@ -252,7 +258,7 @@ export async function updateLead(id: number, formData: FormData) {
     if (!Number.isInteger(parsed)) return { error: "Invalid company" };
     if (parsed !== before.companyId) {
       const company = await db.company.findFirst({
-        where: { id: parsed, tenantId: TENANT_ID }, select: { id: true },
+        where: { id: parsed, tenantId }, select: { id: true },
       });
       if (!company) return { error: "Company not found" };
     }
@@ -260,7 +266,7 @@ export async function updateLead(id: number, formData: FormData) {
   }
 
   await asActor(auth, (tx) => tx.lead.updateMany({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     data: {
       ...(subject !== undefined ? { subject } : {}),
       ...(serviceInterest !== undefined ? { serviceInterest } : {}),
@@ -312,7 +318,8 @@ function slugifyStatusKey(s: string): string {
 }
 
 export async function createLeadStatus(formData: FormData) {
-  const auth = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const auth = await userLeadCtx(tenantId, "settings.manage");
   if ("error" in auth) return { error: auth.error };
   const label = (formData.get("label") as string)?.trim();
   const color = (formData.get("color") as string) || DEFAULT_DATA_COLOR;
@@ -322,18 +329,18 @@ export async function createLeadStatus(formData: FormData) {
   const base = slugifyStatusKey(label);
   let key = base;
   let n = 1;
-  while (await db.leadStatus.findFirst({ where: { tenantId: TENANT_ID, key } })) {
+  while (await db.leadStatus.findFirst({ where: { tenantId, key } })) {
     key = `${base}_${++n}`;
   }
 
   const max = await db.leadStatus.aggregate({
-    where: { tenantId: TENANT_ID },
+    where: { tenantId },
     _max: { position: true },
   });
 
   await db.leadStatus.create({
     data: {
-      tenantId: TENANT_ID, key, label, color,
+      tenantId, key, label, color,
       position: (max._max.position ?? -1) + 1,
       isInitial: false, isTerminal: false, isCommitment: false,
       description: STAGE_DESCRIPTION_PLACEHOLDER,
@@ -345,7 +352,8 @@ export async function createLeadStatus(formData: FormData) {
 }
 
 export async function upsertLeadStatus(formData: FormData) {
-  const auth = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const auth = await userLeadCtx(tenantId, "settings.manage");
   if ("error" in auth) return { error: auth.error };
   const id = parseInt(formData.get("id") as string);
   const label = (formData.get("label") as string)?.trim();
@@ -359,7 +367,7 @@ export async function upsertLeadStatus(formData: FormData) {
   if (!id) return { error: "Missing ID" };
   if (!label) return { error: "Name is required" };
 
-  const existing = await db.leadStatus.findFirst({ where: { id, tenantId: TENANT_ID } });
+  const existing = await db.leadStatus.findFirst({ where: { id, tenantId } });
   if (!existing) return { error: "Stage not found" };
   // Same guard as deleteLeadStatus: the tenant must never end up with zero initial
   // statuses. Without this, un-checking the flag here silently leaves the board with
@@ -374,10 +382,10 @@ export async function upsertLeadStatus(formData: FormData) {
   // never terminal/initial.
   await db.$transaction([
     ...(isInitial
-      ? [db.leadStatus.updateMany({ where: { tenantId: TENANT_ID, isInitial: true, NOT: { id } }, data: { isInitial: false } })]
+      ? [db.leadStatus.updateMany({ where: { tenantId, isInitial: true, NOT: { id } }, data: { isInitial: false } })]
       : []),
     ...(isCommitment
-      ? [db.leadStatus.updateMany({ where: { tenantId: TENANT_ID, isCommitment: true, NOT: { id } }, data: { isCommitment: false } })]
+      ? [db.leadStatus.updateMany({ where: { tenantId, isCommitment: true, NOT: { id } }, data: { isCommitment: false } })]
       : []),
     db.leadStatus.update({
       where: { id },
@@ -397,20 +405,21 @@ export async function upsertLeadStatus(formData: FormData) {
 }
 
 export async function deleteLeadStatus(id: number) {
-  const auth = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const auth = await userLeadCtx(tenantId, "settings.manage");
   if ("error" in auth) return { error: auth.error };
-  const status = await db.leadStatus.findFirst({ where: { id, tenantId: TENANT_ID } });
+  const status = await db.leadStatus.findFirst({ where: { id, tenantId } });
   if (!status) return { error: "Stage not found" };
   if (status.isInitial) return { error: "The first stage cannot be deleted: mark another one first." };
 
-  const remaining = await db.leadStatus.count({ where: { tenantId: TENANT_ID } });
+  const remaining = await db.leadStatus.count({ where: { tenantId } });
   if (remaining <= 1) return { error: "At least one stage must remain." };
 
   // Reassign any leads in this column to the initial status so none are orphaned.
-  const initial = await db.leadStatus.findFirst({ where: { tenantId: TENANT_ID, isInitial: true } });
+  const initial = await db.leadStatus.findFirst({ where: { tenantId, isInitial: true } });
   const fallbackKey = initial?.key ?? "new";
   await asActor(auth, (tx) => tx.lead.updateMany({
-    where: { tenantId: TENANT_ID, status: status.key },
+    where: { tenantId, status: status.key },
     data: { status: fallbackKey },
   }));
   await db.leadStatus.delete({ where: { id } });
@@ -420,12 +429,13 @@ export async function deleteLeadStatus(id: number) {
 }
 
 export async function seedDefaultLeadStatuses() {
-  const auth = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const auth = await userLeadCtx(tenantId, "settings.manage");
   if ("error" in auth) return { error: auth.error };
-  const count = await db.leadStatus.count({ where: { tenantId: TENANT_ID } });
+  const count = await db.leadStatus.count({ where: { tenantId } });
   if (count > 0) return { error: "Stages already exist" };
   await db.leadStatus.createMany({
-    data: DEFAULT_LEAD_STATUSES.map((s) => ({ tenantId: TENANT_ID, ...s })),
+    data: DEFAULT_LEAD_STATUSES.map((s) => ({ tenantId, ...s })),
   });
   revalidatePath("/leads/setup");
   revalidatePath("/leads");
@@ -433,18 +443,19 @@ export async function seedDefaultLeadStatuses() {
 }
 
 export async function reorderLeadStatuses(orderedIds: number[]) {
-  const auth = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const auth = await userLeadCtx(tenantId, "settings.manage");
   if ("error" in auth) return { error: auth.error };
   // All ids must belong to this tenant (app-level scoping is the only guard).
   const owned = await db.leadStatus.count({
-    where: { tenantId: TENANT_ID, id: { in: orderedIds } },
+    where: { tenantId, id: { in: orderedIds } },
   });
   if (owned !== orderedIds.length) return { error: "Invalid order" };
 
   await db.$transaction(
     orderedIds.map((id, index) =>
       db.leadStatus.updateMany({
-        where: { id, tenantId: TENANT_ID },
+        where: { id, tenantId },
         data: { position: index },
       }),
     ),
@@ -454,12 +465,12 @@ export async function reorderLeadStatuses(orderedIds: number[]) {
   return { success: true };
 }
 
-
 // ── Setter tab: qualification answers + the tenant's question list ──
 
 /** Setter answers — the logic lives in the shared lib/leads/service.ts. */
 export async function saveLeadQualification(leadId: number, answers: Record<string, string>) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
   const res = await setLeadQualification(leadId, answers, ctx);
   if ("error" in res) return enError(res);
@@ -482,10 +493,11 @@ export async function saveQualificationQuestions(
   sets: unknown,
   introUrl?: string,
 ) {
+  const tenantId = await currentTenantId();
   // Server actions are callable by id — the (app) layout's session redirect
   // gates RENDERING, not this POST. Tenant config needs the same gate as every
   // other lead mutation.
-  const ctx = await userLeadCtx(TENANT_ID);
+  const ctx = await userLeadCtx(tenantId, "settings.manage");
   if ("error" in ctx) return ctx;
 
   const parsed = parseQuestionList(questions);
@@ -512,8 +524,8 @@ export async function saveQualificationQuestions(
     qualificationSets: parsedSets,
     introMaterialUrl: url || null,
   };
-  const before = await setTenantSettings(TENANT_ID, next);
-  await audit("tenant", TENANT_ID, "update", before, next);
+  const before = await setTenantSettings(tenantId, next);
+  await audit("tenant", tenantId, "update", before, next);
 
   revalidatePath("/leads/setup");
   revalidatePath("/leads");
@@ -522,14 +534,15 @@ export async function saveQualificationQuestions(
 
 /** Replace the tenant's call-script A/B variants (block format, see scripts.ts). */
 export async function saveScriptVariants(text: string) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId, "settings.manage");
   if ("error" in ctx) return ctx;
 
   const parsed = parseScriptBlocks(text);
   if ("error" in parsed) return enError(parsed);
 
-  const before = await setTenantSettings(TENANT_ID, { scriptVariants: parsed });
-  await audit("tenant", TENANT_ID, "update", before, { scriptVariants: parsed });
+  const before = await setTenantSettings(tenantId, { scriptVariants: parsed });
+  await audit("tenant", tenantId, "update", before, { scriptVariants: parsed });
 
   // The variants ride as a prop on every call surface — a deleted one must stop
   // being offered, or the next call fails validation AFTER it was made.
@@ -552,19 +565,20 @@ export async function saveScriptVariants(text: string) {
  * `type === "call"` ticking that task off asked nothing at all.
  */
 export async function getLeadStagePrompt(taskId: number) {
+  const tenantId = await currentTenantId();
   // Server actions are publicly callable by id — this one reads lead/contact
   // metadata, so it needs the same auth gate as every other lead action.
-  const ctx = await userLeadCtx(TENANT_ID);
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return null;
 
   const task = await db.task.findFirst({
-    where: { id: taskId, tenantId: TENANT_ID },
+    where: { id: taskId, tenantId },
     select: { leadId: true },
   });
   if (!task?.leadId) return null;
 
   const lead = await db.lead.findFirst({
-    where: { id: task.leadId, tenantId: TENANT_ID },
+    where: { id: task.leadId, tenantId },
     select: {
       id: true, status: true, outcome: true, convertedDealId: true,
       company: { select: { name: true } },
@@ -577,7 +591,7 @@ export async function getLeadStagePrompt(taskId: number) {
 
   const p = lead.contact?.person;
   const who = p ? `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() : null;
-  const statuses = await getLeadStatuses(TENANT_ID);
+  const statuses = await getLeadStatuses(tenantId);
   return {
     leadId: lead.id,
     currentStatus: lead.status,
@@ -607,7 +621,8 @@ export type ManualLeadInput = z.input<typeof manualLeadSchema>;
  * ping: the user entering the lead is the one they would tell.
  */
 export async function createLead(input: ManualLeadInput) {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return { error: ctx.error };
   const parsed = manualLeadSchema.safeParse(input);
   if (!parsed.success) return { error: en(parsed.error.issues[0]?.message ?? "Invalid data") };
@@ -626,26 +641,26 @@ export async function createLead(input: ManualLeadInput) {
   const phoneTail = phone ? phone.replace(/\D/g, "").slice(-9) : "";
   const byEmail = email
     ? await db.lead.findFirst({
-        where: { tenantId: TENANT_ID, contact: { email: { equals: email, mode: "insensitive" } } },
+        where: { tenantId, contact: { email: { equals: email, mode: "insensitive" } } },
         orderBy: { createdAt: "desc" }, select: { id: true },
       })
     : null;
   const byPhone = !byEmail && phoneTail.length >= 6
     ? (await db.$queryRaw<{ id: number }[]>`
         SELECT l."id" FROM "leads" l JOIN "contacts" c ON c."id" = l."contact_id" AND c."tenant_id" = l."tenant_id"
-         WHERE l."tenant_id" = ${TENANT_ID} AND right(regexp_replace(c."phone", '\\D', '', 'g'), 9) = ${phoneTail}
+         WHERE l."tenant_id" = ${tenantId} AND right(regexp_replace(c."phone", '\\D', '', 'g'), 9) = ${phoneTail}
          ORDER BY l."created_at" DESC LIMIT 1`)[0] ?? null
     : null;
   const existing = byEmail ?? byPhone;
 
-  const result = await db.$transaction((tx) => ingestLead(intake.data, { tenantId: TENANT_ID, appSlug: "ndt-crm", userId: ctx.userId }, tx));
+  const result = await db.$transaction((tx) => ingestLead(intake.data, { tenantId, appSlug: "ndt-crm", userId: ctx.userId }, tx));
   // The user who took the call owns the lead, so the first-call task is theirs, not the default host's.
-  await asActor(ctx, (tx) => tx.lead.updateMany({ where: { id: result.leadId, tenantId: TENANT_ID }, data: { assignedToId: ctx.userId } }));
+  await asActor(ctx, (tx) => tx.lead.updateMany({ where: { id: result.leadId, tenantId }, data: { assignedToId: ctx.userId } }));
   await audit("lead", result.leadId, "update", { assignedToId: null },
     { assignedToId: ctx.userId, enteredByUserId: ctx.userId, channel: "manual", source });
-  await startLeadLifecycle(TENANT_ID, result.leadId);
+  await startLeadLifecycle(tenantId, result.leadId);
   await runAutomations({
-    type: "lead_created", tenantId: TENANT_ID, leadId: result.leadId, companyId: result.companyId,
+    type: "lead_created", tenantId, leadId: result.leadId, companyId: result.companyId,
     personId: result.personId, companyName: intake.data.company_name,
     skipActionTypes: OUTBOUND_ACTION_TYPES,
     fields: {

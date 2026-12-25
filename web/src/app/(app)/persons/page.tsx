@@ -10,9 +10,9 @@ import { MoreFilters } from "@/components/MoreFilters";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./persons.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
 const PAGE_SIZE = 30;
-const TENANT_ID = 1;
 
 interface SearchParams {
   search?: string;
@@ -25,6 +25,7 @@ export default async function PersonsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const search = params.search?.trim() ?? "";
   const page = Math.max(1, parseInt(params.page ?? "1", 10));
@@ -33,14 +34,14 @@ export default async function PersonsPage({
   let tagFilterIds: number[] | undefined;
   if (tagName) {
     const tag = await db.tag.findFirst({
-      where: { tenantId: TENANT_ID, name: { equals: tagName, mode: "insensitive" } },
+      where: { tenantId, name: { equals: tagName, mode: "insensitive" } },
       include: { taggings: { where: { taggableType: "person" }, select: { taggableId: true } } },
     });
     tagFilterIds = tag?.taggings.map((t) => t.taggableId) ?? [];
   }
 
   const where = {
-    tenantId: TENANT_ID,
+    tenantId,
     deletedAt: null,
     ...(tagFilterIds !== undefined ? { id: { in: tagFilterIds } } : {}),
     ...(search

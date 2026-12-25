@@ -16,8 +16,7 @@ import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
 import { splitAddresses } from "@/lib/suppression/match";
 import { PAST_OUTCOMES, type PastOutcome } from "@/app/(app)/companies/past/past";
 import { en, enError } from "@/lib/en";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 const RETRY_MS = 60_000;
 
@@ -41,7 +40,8 @@ const AS_CALL: Record<PastOutcome, { outcome: string; keepStatus?: boolean; logA
 export async function logPastCall(input: { companyId: number; contactId: number | null; outcome: PastOutcome }): Promise<
   { success: true; leadId: number | null; suppressed: boolean; keptLeadId: number | null } | { error: string }
 > {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return { error: ctx.error };
   const userId = ctx.userId;
   if (userId == null) return { error: NOT_A_CRM_USER };
@@ -49,18 +49,18 @@ export async function logPastCall(input: { companyId: number; contactId: number 
   if (!button) return { error: "Unknown outcome" };
   if (!Number.isInteger(input.companyId)) return { error: "Company not found" };
   const company = await db.company.findFirst({
-    where: { id: input.companyId, tenantId: TENANT_ID, deletedAt: null }, select: { id: true, name: true },
+    where: { id: input.companyId, tenantId, deletedAt: null }, select: { id: true, name: true },
   });
   if (!company) return { error: "Company not found" };
   const contact = input.contactId == null ? null : await db.contact.findFirst({
-    where: { id: input.contactId, tenantId: TENANT_ID, companyId: company.id },
+    where: { id: input.contactId, tenantId, companyId: company.id },
     select: { id: true, email: true, person: { select: { id: true, email: true } } },
   });
   if (input.contactId != null && !contact) return { error: "Contact not found" };
 
   let leadId: number | null = null;
   if (input.outcome === "work") {
-    ({ leadId } = await openLeadForKnownCompany({ tenantId: TENANT_ID, userId }, {
+    ({ leadId } = await openLeadForKnownCompany({ tenantId, userId }, {
       companyId: company.id, companyName: company.name, contactId: contact?.id ?? null, personId: contact?.person.id ?? null,
     }));
   }
@@ -68,7 +68,7 @@ export async function logPastCall(input: { companyId: number; contactId: number 
   const { outcome, keepStatus, logAs } = AS_CALL[input.outcome];
   const repeated = await db.interaction.findFirst({
     where: {
-      tenantId: TENANT_ID, companyId: company.id, userId, type: "call", outcome: logAs ?? outcomeMeta(outcome)!.interactionOutcome,
+      tenantId, companyId: company.id, userId, type: "call", outcome: logAs ?? outcomeMeta(outcome)!.interactionOutcome,
       occurredAt: { gte: new Date(Date.now() - RETRY_MS) },
     },
     select: { id: true },
@@ -83,7 +83,7 @@ export async function logPastCall(input: { companyId: number; contactId: number 
   if (input.outcome === "do_not_call") {
     // A bare "@ceg.hu" would list the whole domain.
     const emails = splitAddresses(contact?.email, contact?.person.email).filter((e) => /^[^@\s]+@[^@\s]+$/.test(e));
-    const already = await loadSuppressionSet(TENANT_ID);
+    const already = await loadSuppressionSet(tenantId);
     for (const email of emails) {
       if (isSuppressed(email, already)) continue;
       const form = new FormData();
@@ -95,12 +95,12 @@ export async function logPastCall(input: { companyId: number; contactId: number 
       if ("error" in r) reportError("pastCalls.suppress", new Error(r.error), { companyId: company.id });
     }
     // Read back instead of trusting the write: an address that was already listed counts too.
-    const set = emails.length ? await loadSuppressionSet(TENANT_ID) : null;
+    const set = emails.length ? await loadSuppressionSet(tenantId) : null;
     suppressed = set != null && emails.every((e) => isSuppressed(e, set));
 
     // Nobody is to call them again: no open lead and no open call task of the company may ask for it.
     const open = await db.lead.findMany({
-      where: { tenantId: TENANT_ID, companyId: company.id, outcome: "open", convertedDealId: null }, select: { id: true, status: true },
+      where: { tenantId, companyId: company.id, outcome: "open", convertedDealId: null }, select: { id: true, status: true },
     });
     const kept = open.filter((l) => l.status === "ordered").map((l) => l.id);
     keptLeadId = kept[0] ?? null;
@@ -113,7 +113,7 @@ export async function logPastCall(input: { companyId: number; contactId: number 
     }
     // Won and lost leads can hold open calls too. Only the running order keeps its own.
     const openCalls: Prisma.TaskWhereInput = {
-      tenantId: TENANT_ID, type: "call", status: { in: ["created", "not_started", "in_progress"] },
+      tenantId, type: "call", status: { in: ["created", "not_started", "in_progress"] },
       AND: [
         { OR: [{ companyId: company.id }, { lead: { companyId: company.id } }] },
         // NOT IN alone drops the calls that have no lead.
@@ -122,7 +122,7 @@ export async function logPastCall(input: { companyId: number; contactId: number 
     };
     for (const task of await db.task.findMany({ where: openCalls, select: { id: true, status: true } })) {
       const { count } = await db.task.updateMany({ where: { ...openCalls, id: task.id }, data: { status: "cancelled" } });
-      if (count) await audit("task", task.id, "update", { status: task.status }, { status: "cancelled", reason: `${button.label} (Régi ügyfelek)` }, { tenantId: TENANT_ID });
+      if (count) await audit("task", task.id, "update", { status: task.status }, { status: "cancelled", reason: `${button.label} (Régi ügyfelek)` }, { tenantId });
     }
   }
 

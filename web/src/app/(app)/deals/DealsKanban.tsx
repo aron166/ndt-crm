@@ -11,6 +11,7 @@ import k from "@/components/astryx/page.module.css";
 import { formatDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { en } from "@/lib/en";
+import { useCan } from "@/components/access/Access";
 
 interface Stage {
   id: number; name: string; color: string;
@@ -71,6 +72,7 @@ function DealCard({
   onEdit: (deal: Deal) => void;
   onDelete: (id: number) => void;
 }) {
+  const canDelete = useCan("records.delete");
   const isStale = !deal.stage?.isTerminalWon && !deal.stage?.isTerminalLost && deal.tasks.length === 0;
   const formattedValue = formatValue(deal.value);
   const personName = deal.person
@@ -111,7 +113,7 @@ function DealCard({
         e.currentTarget.style.transform = "none";
       }}
     >
-      <button
+      {canDelete && <button
         type="button"
         title="Delete job"
         aria-label="Delete job"
@@ -126,7 +128,7 @@ function DealCard({
         onMouseOut={(e) => { e.currentTarget.style.color = "var(--ui-text-muted)"; }}
       >
         <Trash2 style={{ width: 12, height: 12 }} />
-      </button>
+      </button>}
 
       {/* Stale warning */}
       {isStale && (

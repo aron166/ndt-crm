@@ -7,16 +7,16 @@ import k from "@/components/astryx/page.module.css";
 import s from "../marketing.module.css";
 import { DecisionsClient } from "./DecisionsClient";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export const dynamic = "force-dynamic";
 
 export default async function DecisionsPage() {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   // setCheckState requires a reviewer, so a non-reviewer must not see the
   // answer box — every submit would 403 (Vanda F5).
-  const reviewers = userId == null ? [] : await getContentReviewers(TENANT_ID);
+  const reviewers = userId == null ? [] : await getContentReviewers(tenantId);
 
   if (userId == null || !reviewers.includes(userId)) {
     return (
@@ -27,7 +27,7 @@ export default async function DecisionsPage() {
     );
   }
 
-  const queue = await getDecisionQueue(TENANT_ID);
+  const queue = await getDecisionQueue(tenantId);
 
   return (
     <div className="mount">

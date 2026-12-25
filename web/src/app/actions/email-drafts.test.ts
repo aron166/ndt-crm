@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { db } from "@/lib/db";
 import { getDraftBody, sendDraft, settleStuckDraftAction } from "./email-drafts";
-import { getActor } from "@/lib/actor";
+import { getActor, requirePermission } from "@/lib/actor";
 import { sendEmail } from "@/lib/integrations/resend";
 import { resolveDraftRecipient } from "@/lib/outreach/recipient";
 import { SUPPRESSED_ERROR } from "@/lib/suppression";
 import { en } from "@/lib/en";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/actor", () => ({ getActor: vi.fn().mockResolvedValue({ userId: 2 }), isCrmUser: vi.fn().mockResolvedValue(true), NOT_A_CRM_USER: "x" }));
+vi.mock("@/lib/actor", () => ({ getActor: vi.fn().mockResolvedValue({ userId: 2 }), requirePermission: vi.fn().mockResolvedValue(null), NOT_A_CRM_USER: "x" }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
@@ -96,15 +96,15 @@ describe("settleStuckDraftAction", () => {
     expect(m.emailDraft.updateMany).not.toHaveBeenCalled();
   });
   it("refuses role member", async () => {
-    m.user.findFirst.mockResolvedValue({ role: "member" });
-    expect(await settleStuckDraftAction(7, "not_sent")).toEqual({ ok: false, error: "This needs the admin or manager role" });
+    vi.mocked(requirePermission).mockResolvedValueOnce("no");
+    expect(await settleStuckDraftAction(7, "not_sent")).toEqual({ ok: false, error: "no" });
     expect(m.emailDraft.updateMany).not.toHaveBeenCalled();
   });
   it("rejects an invalid outcome", async () => {
     expect(await settleStuckDraftAction(7, "x" as never)).toEqual({ ok: false, error: "Invalid data" });
   });
   it("admin + not_sent reaches the update", async () => {
-    m.user.findFirst.mockResolvedValue({ role: "admin" });
+    vi.mocked(requirePermission).mockResolvedValueOnce(null);
     expect(await settleStuckDraftAction(7, "not_sent")).toEqual({ ok: true });
     expect(m.emailDraft.updateMany).toHaveBeenCalled();
   });

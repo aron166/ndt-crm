@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import q from "../quotes.module.css";
 import { en } from "@/lib/en";
+import { useCan } from "@/components/access/Access";
 
 interface EditableLine {
   costCode: string;
@@ -60,6 +61,7 @@ export function QuoteBuilderClient({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const canDelete = useCan("records.delete");
   const final = isFinalQuote(quote);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -364,7 +366,7 @@ export function QuoteBuilderClient({
 
       {/* Action bar */}
       <div className="flex items-center justify-between">
-        {final ? <span /> : <button className={k.btn} disabled={pending} onClick={handleDelete} style={{ color: "var(--ui-danger-text)" }}>
+        {final || !canDelete ? <span /> : <button className={k.btn} disabled={pending} onClick={handleDelete} style={{ color: "var(--ui-danger-text)" }}>
           Delete
         </button>}
         <div className="flex items-center gap-3">

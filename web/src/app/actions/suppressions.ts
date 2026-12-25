@@ -7,18 +7,20 @@ import { audit } from "@/lib/audit";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { parseSuppressionTarget } from "@/lib/suppression";
 import { cancelQueuedDraftsFor } from "@/lib/suppression/cancel";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
 const CHANNELS = ["email", "phone", "linkedin", "in_person"];
 
 // Same gate as tasks.ts: message only, each action builds its own literal.
 async function requireUser(): Promise<{ denied: string | null; userId: number | null }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   return { denied: userId == null ? NOT_A_CRM_USER : null, userId };
 }
 
 // Add-only by spec: there is deliberately no edit or delete action.
 export async function addSuppression(formData: FormData) {
+  const tenantId = await currentTenantId();
   const { denied, userId } = await requireUser();
   if (denied) return { error: denied };
 
@@ -49,7 +51,7 @@ export async function addSuppression(formData: FormData) {
   let row;
   try {
     row = await db.suppression.create({
-      data: { tenantId: TENANT_ID, email, domain, requestedAt, channel, source, note, createdById: userId },
+      data: { tenantId, email, domain, requestedAt, channel, source, note, createdById: userId },
     });
   } catch (e) {
     if ((e as { code?: string }).code === "P2002") return { error: "This address or domain is already on the suppression list." };
@@ -59,7 +61,7 @@ export async function addSuppression(formData: FormData) {
   await audit("suppression", row.id, "create", null, { email, domain, requestedAt, channel, source });
 
   // Queued drafts to the new entry must not go out: cancel them now.
-  const cancelled = await cancelQueuedDraftsFor(TENANT_ID, { email, domain }, { actor: "user" });
+  const cancelled = await cancelQueuedDraftsFor(tenantId, { email, domain }, { actor: "user" });
 
   revalidatePath("/settings/suppressions");
   return { success: true as const, cancelled };

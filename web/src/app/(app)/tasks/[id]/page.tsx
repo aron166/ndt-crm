@@ -11,20 +11,20 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import { en } from "@/lib/en";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export default async function TaskDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   const taskId = parseInt(id, 10);
   if (isNaN(taskId)) notFound();
 
   const task = await db.task.findFirst({
-    where: { id: taskId, tenantId: TENANT_ID },
+    where: { id: taskId, tenantId },
     include: {
       company: { select: { id: true, name: true } },
       person: { select: { id: true, firstName: true, lastName: true } },

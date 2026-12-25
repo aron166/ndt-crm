@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
+import { currentTenantId } from "@/lib/access/current";
 
 // A saved COMPANY view is now also a campaign's outreach target list
 // (campaigns.audience_view_id), so these actions decide who gets cold-emailed.
@@ -11,19 +12,19 @@ import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 // deleted by bare id. A server action is callable by id regardless of the
 // (app) layout's login redirect, so that was a delete-anything primitive.
 
-const TENANT_ID = 1;
-
 async function requireUser(): Promise<{ error: string } | null> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   return userId == null ? { error: NOT_A_CRM_USER } : null;
 }
 
 export type ViewEntityType = "company" | "person" | "deal" | "task" | "lead";
 
 export async function getSavedViews(entityType: ViewEntityType) {
+  const tenantId = await currentTenantId();
   if (await requireUser()) return [];
   return db.savedView.findMany({
-    where: { tenantId: TENANT_ID, entityType },
+    where: { tenantId, entityType },
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
   });
 }
@@ -33,6 +34,7 @@ export async function createSavedView(
   name: string,
   filters: Record<string, string>
 ) {
+  const tenantId = await currentTenantId();
   const denied = await requireUser();
   if (denied) return denied;
 
@@ -41,7 +43,7 @@ export async function createSavedView(
 
   await db.savedView.create({
     data: {
-      tenantId: TENANT_ID,
+      tenantId,
       entityType,
       name: trimmed,
       filters: filters as Prisma.InputJsonValue,
@@ -53,6 +55,7 @@ export async function createSavedView(
 }
 
 export async function deleteSavedView(id: number): Promise<{ error?: string; success?: true }> {
+  const tenantId = await currentTenantId();
   const denied = await requireUser();
   if (denied) return denied;
 
@@ -62,7 +65,7 @@ export async function deleteSavedView(id: number): Promise<{ error?: string; suc
   // quietly turn a 30 company segment into every company we are allowed to
   // contact. Refuse instead, and name the campaigns.
   const view = await db.savedView.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { id: true, campaignAudiences: { select: { name: true } } },
   });
   if (!view) return { error: "View not found" };

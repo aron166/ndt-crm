@@ -8,10 +8,9 @@ import { gateDraft, gateOn, templatesForCampaigns } from "@/lib/outreach/templat
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { isAddressSuppressed, SUPPRESSED_ERROR } from "@/lib/suppression";
-import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
+import { getActor, NOT_A_CRM_USER, requirePermission } from "@/lib/actor";
 import { resolveDraftRecipient } from "@/lib/outreach/recipient";
 import { deliverClaimedDraft, prepareDraftSend, settleStuckDraft } from "@/lib/outreach/send-draft";
-import { OPERATOR_ROLES } from "@/lib/campaigns/service";
 import {
   type DraftStatus,
   isDraftStatus,
@@ -21,8 +20,7 @@ import {
   canSend,
   CLAIMABLE_STATUSES,
 } from "@/lib/outreach/drafts";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 const AUDIT_TYPE = "email_draft" as const;
 
@@ -30,7 +28,8 @@ const AUDIT_TYPE = "email_draft" as const;
 // redirect proves a Supabase session, not a CRM user, and server actions are
 // callable by id.
 async function isCrmUser(): Promise<boolean> {
-  return (await getActor(TENANT_ID)).userId != null;
+  const tenantId = await currentTenantId();
+  return (await getActor(tenantId)).userId != null;
 }
 const DENIED = { ok: false as const, error: NOT_A_CRM_USER };
 
@@ -83,8 +82,9 @@ const MAX_LIST_ROWS = 200;
 export async function listDrafts(
   filter?: DraftFilter,
 ): Promise<{ drafts: DraftListRow[]; campaigns: string[]; truncated: boolean }> {
+  const tenantId = await currentTenantId();
   if (!(await isCrmUser())) return { drafts: [], campaigns: [], truncated: false };
-  const where: Prisma.EmailDraftWhereInput = { tenantId: TENANT_ID };
+  const where: Prisma.EmailDraftWhereInput = { tenantId };
   if (filter?.campaign) where.campaign = filter.campaign;
   if (filter?.step != null && isValidStep(filter.step)) where.step = filter.step;
   if (filter?.status && isDraftStatus(filter.status)) where.status = filter.status;
@@ -105,7 +105,7 @@ export async function listDrafts(
       },
     }),
     db.emailDraft.findMany({
-      where: { tenantId: TENANT_ID },
+      where: { tenantId },
       select: { campaign: true },
       distinct: ["campaign"],
       orderBy: { campaign: "asc" },
@@ -118,7 +118,7 @@ export async function listDrafts(
   // §6b: ONE query for every campaign on this page, never one per row and
   // never one per campaign.
   const templatesByCampaign = await templatesForCampaigns(
-    TENANT_ID,
+    tenantId,
     [...new Set(page.map((r) => r.campaign))],
   );
 
@@ -163,16 +163,17 @@ export async function listDrafts(
 
 /** A single draft's body, fetched only when the editor expands a row — tenant-scoped. */
 export async function getDraftBody(id: number): Promise<{ ok: true; body: string } | { ok: false; error: string }> {
+  const tenantId = await currentTenantId();
   if (!(await isCrmUser())) return DENIED;
   const row = await db.emailDraft.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { body: true, campaign: true, step: true, toEmail: true, personId: true, companyId: true },
   });
   if (!row) return { ok: false, error: "Draft not found" };
-  if (await isAddressSuppressed(TENANT_ID, await resolveDraftRecipient(TENANT_ID, row))) return { ok: false, error: en(SUPPRESSED_ERROR) };
+  if (await isAddressSuppressed(tenantId, await resolveDraftRecipient(tenantId, row))) return { ok: false, error: en(SUPPRESSED_ERROR) };
   // §6b: a draft whose step has an unapproved template may not be copied out
   // of the CRM. An empty slot passes - round one predates templates.
-  const gate = await gateDraft(TENANT_ID, row.campaign, row.step);
+  const gate = await gateDraft(tenantId, row.campaign, row.step);
   if (!gate.ok) return { ok: false, error: en(gate.error) };
   return { ok: true, body: row.body };
 }
@@ -184,8 +185,9 @@ export interface OutreachSettings {
 
 /** tenants.settings.outreachReplyTo / outreachFooter. */
 export async function getOutreachSettings(): Promise<OutreachSettings> {
+  const tenantId = await currentTenantId();
   if (!(await isCrmUser())) return { replyTo: null, footer: null };
-  const tenant = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
+  const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   const s = (tenant?.settings as Record<string, unknown> | null) ?? {};
   return {
     replyTo: typeof s.outreachReplyTo === "string" ? s.outreachReplyTo : null,
@@ -204,18 +206,20 @@ export async function saveOutreachSettings(input: {
   replyTo: string;
   footer: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!(await isCrmUser())) return DENIED;
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
+  if (denied) return { ok: false, error: denied };
   const replyTo = input.replyTo.trim();
   if (replyTo && !EMAIL_RE.test(replyTo)) return { ok: false, error: "Invalid reply-to address" };
   const footer = input.footer.trim();
 
-  const beforeSettings = await setTenantSettings(TENANT_ID, {
+  const beforeSettings = await setTenantSettings(tenantId, {
     outreachReplyTo: replyTo || null,
     outreachFooter: footer || null,
   });
   await audit(
     "tenant",
-    TENANT_ID,
+    tenantId,
     "update",
     {
       outreachReplyTo: beforeSettings.outreachReplyTo ?? null,
@@ -232,8 +236,9 @@ export async function updateDraft(
   id: number,
   input: { subject: string; body: string },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  const tenantId = await currentTenantId();
   if (!(await isCrmUser())) return DENIED;
-  const row = await db.emailDraft.findFirst({ where: { id, tenantId: TENANT_ID } });
+  const row = await db.emailDraft.findFirst({ where: { id, tenantId } });
   if (!row) return { ok: false, error: "Draft not found" };
   if (!canEdit(row.status as DraftStatus)) {
     return { ok: false, error: "This draft can no longer be edited" };
@@ -251,8 +256,9 @@ export async function updateDraft(
 
 /** Approve a single draft. */
 export async function approveDraft(id: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const tenantId = await currentTenantId();
   if (!(await isCrmUser())) return DENIED;
-  const row = await db.emailDraft.findFirst({ where: { id, tenantId: TENANT_ID } });
+  const row = await db.emailDraft.findFirst({ where: { id, tenantId } });
   if (!row) return { ok: false, error: "Draft not found" };
   if (!canApprove(row.status as DraftStatus)) {
     return { ok: false, error: "This draft cannot be approved in its current state" };
@@ -275,9 +281,10 @@ export async function approveAll(
   step?: number,
   opts?: { dryRun?: boolean },
 ): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+  const tenantId = await currentTenantId();
   if (!(await isCrmUser())) return DENIED;
   const where: Prisma.EmailDraftWhereInput = {
-    tenantId: TENANT_ID,
+    tenantId,
     campaign,
     status: "draft",
     ...(step != null && isValidStep(step) ? { step } : {}),
@@ -304,27 +311,28 @@ export async function approveAll(
  * POST put the same cold email in front of the same company twice. (Vanda, #88.)
  */
 export async function sendDraft(id: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const tenantId = await currentTenantId();
   if (!(await isCrmUser())) return DENIED;
-  const row = await db.emailDraft.findFirst({ where: { id, tenantId: TENANT_ID } });
+  const row = await db.emailDraft.findFirst({ where: { id, tenantId } });
   if (!row) return { ok: false, error: "Draft not found" };
   if (!canSend(row.status as DraftStatus)) {
     return { ok: false, error: "This draft cannot be sent in its current state" };
   }
-  const prep = await prepareDraftSend(TENANT_ID, row);
+  const prep = await prepareDraftSend(tenantId, row);
   if (!prep.ok) return { ok: false, error: en(prep.error) };
   // Before the claim: a throw here must not leave the row stuck in `sending` (Vanda #200-7).
-  const { userId } = await getActor(TENANT_ID);
+  const { userId } = await getActor(tenantId);
 
   // Claim it. Nothing below this line may run twice for one row.
   const claim = await db.emailDraft.updateMany({
-    where: { id, tenantId: TENANT_ID, status: { in: CLAIMABLE_STATUSES } },
+    where: { id, tenantId, status: { in: CLAIMABLE_STATUSES } },
     data: { status: "sending" },
   });
   if (claim.count === 0) {
     revalidatePath("/outreach");
     return { ok: false, error: "This draft is being sent right now, or has already gone" };
   }
-  const result = await deliverClaimedDraft(TENANT_ID, row, prep, { userId });
+  const result = await deliverClaimedDraft(tenantId, row, prep, { userId });
   revalidatePath("/outreach");
   return result.ok ? result : { ...result, error: en(result.error) };
 }
@@ -335,12 +343,13 @@ export async function sendDraft(id: number): Promise<{ ok: true } | { ok: false;
  * manager only, tenant 1 (Vanda #218 r2).
  */
 export async function settleStuckDraftAction(id: number, outcome: "sent" | "not_sent"): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return DENIED;
   if (!Number.isInteger(id) || id <= 0 || (outcome !== "sent" && outcome !== "not_sent")) return { ok: false, error: "Invalid data" };
-  const u = await db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { role: true } });
-  if (!u || !OPERATOR_ROLES.includes(u.role)) return { ok: false, error: "This needs the admin or manager role" };
-  const r = await settleStuckDraft(TENANT_ID, id, outcome, { userId });
+  const denied = await requirePermission(tenantId, "campaigns.operate");
+  if (denied) return { ok: false, error: denied };
+  const r = await settleStuckDraft(tenantId, id, outcome, { userId });
   revalidatePath("/outreach");
   return r.ok ? r : { ...r, error: en(r.error) };
 }

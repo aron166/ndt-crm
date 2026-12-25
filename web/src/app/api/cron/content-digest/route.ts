@@ -1,7 +1,6 @@
 import { sendContentDigests } from "@/lib/content/digest";
 import { reportError } from "@/lib/report-error";
-
-const TENANT_ID = 1;
+import { HOME_TENANT_ID } from "@/lib/access/home";
 
 // Scheduled daily digest for content reviewers (spec §5). Same auth as
 // /api/cron/automations. Fired twice a day (06:00 and 07:00 UTC, see
@@ -15,7 +14,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await sendContentDigests(TENANT_ID);
+    const result = await sendContentDigests(HOME_TENANT_ID);
     return Response.json({ ok: true, ...result });
   } catch (err) {
     reportError("cron.contentDigest", err);

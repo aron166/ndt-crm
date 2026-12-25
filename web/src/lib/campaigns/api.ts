@@ -1,5 +1,5 @@
 // Campaign API: auth, wire schemas, response helpers (docs/api.md "Campaigns").
-// Two callers: an app key (agents; tenant from the key) or a session CRM user (tenant 1).
+// Two callers: an app key (agents; tenant from the key) or a session CRM user (the business they work in).
 // Session-only routes ignore a bearer key entirely, so a key can never reach them.
 
 import { NextResponse } from "next/server";
@@ -10,9 +10,7 @@ import { CONTENT_CATEGORIES } from "@/lib/content/types";
 import { AUDIENCE_RULES, AUDIENCE_SOURCES, CAMPAIGN_KINDS, DAILY_CAP_MAX, OUTCOME_KEYS, STEP_CHANNELS } from "./rules";
 import { SEND_ROUTES } from "./send-route";
 import type { CampaignCtx, Fail } from "./service";
-
-// Single tenant for sessions today (decisions.md #12); app keys carry their own tenant.
-const SESSION_TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status });
@@ -29,9 +27,10 @@ export async function campaignCtx(request: Request, opts: { sessionOnly?: boolea
     if (!rateLimit(key.keyId)) return { res: json({ error: "Rate limit exceeded (30 req/min)" }, 429) };
     return { ctx: { tenantId: key.tenantId, userId: null, appSlug: key.appSlug, scopes: key.scopes } };
   }
-  const { userId } = await getActor(SESSION_TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return { res: json({ error: NOT_A_CRM_USER }, 403) };
-  return { ctx: { tenantId: SESSION_TENANT_ID, userId } };
+  return { ctx: { tenantId, userId } };
 }
 
 export async function body<T>(request: Request, schema: z.ZodType<T>): Promise<{ data: T } | { res: NextResponse }> {

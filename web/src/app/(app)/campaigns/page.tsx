@@ -10,9 +10,9 @@ import CampaignDashboard from "../outreach/campaigns/CampaignDashboard";
 import { listCampaignKeys, listSenders, getCampaignStats, getCampaignStepTemplates } from "@/app/actions/outreach-campaigns";
 import { typeTabLabel, filterByType, kindLabel, statusLabel, isContentOnly } from "@/lib/campaigns/labels";
 import s from "./campaigns.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
 export const dynamic = "force-dynamic";
-const TENANT_ID = 1;
 
 const TABS = [
   { key: "all", label: "All" },
@@ -32,10 +32,11 @@ const intOrNull = (v: string | undefined) => {
 };
 
 export default async function CampaignsHubPage({ searchParams }: { searchParams: Promise<{ type?: string; campaign?: string; sender?: string; wave?: string }> }) {
+  const tenantId = await currentTenantId();
   const sp = await searchParams;
   const raw = sp.type;
   const type = TABS.some((t) => t.key === raw) ? raw! : "all";
-  const { rows, summary } = await hubList(TENANT_ID);
+  const { rows, summary } = await hubList(tenantId);
   const shown = filterByType(rows, type);
   const count = (key: string) => filterByType(rows, key).length;
 
@@ -85,9 +86,10 @@ export default async function CampaignsHubPage({ searchParams }: { searchParams:
 
 /** The old /marketing/campaigns list: pre-v2 segment campaigns with their audience, sender and wave. */
 async function legacyList() {
+  const tenantId = await currentTenantId();
   const [campaigns, senders] = await Promise.all([
     db.campaign.findMany({
-      where: { tenantId: TENANT_ID, OR: [{ kind: null }, { kind: "content" }] },
+      where: { tenantId, OR: [{ kind: null }, { kind: "content" }] },
       orderBy: [{ isArchived: "asc" }, { name: "asc" }],
       select: {
         id: true, name: true, description: true, isArchived: true, slug: true, currentWave: true,

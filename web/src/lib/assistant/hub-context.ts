@@ -7,6 +7,7 @@ import { reviewersFromSettings } from "@/lib/content/reviewers";
 import { getPatchnotes } from "@/lib/patchnotes/github";
 import { getWeeklyReport, lastDays } from "@/lib/reports/weekly";
 import type { ContentCategory } from "@/lib/content/types";
+import { everInTenant } from "@/lib/access/membership";
 
 /**
  * ~1.1K tokens of CRM state per message (Hungarian ~2.6 chars/token, measured on prod 2026-10-07).
@@ -92,7 +93,7 @@ export async function loadHubData(tenantId: number, userId: number, userName: st
     (async () => {
       const t = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
       const ids = reviewersFromSettings(t?.settings);
-      const users = ids.length ? await db.user.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true, name: true } }) : [];
+      const users = ids.length ? await db.user.findMany({ where: { ...everInTenant(tenantId), id: { in: ids } }, select: { id: true, name: true } }) : [];
       return ids.map((id) => users.find((u) => u.id === id)).filter((u): u is { id: number; name: string } => Boolean(u));
     })(),
     db.contentCheck.findMany({

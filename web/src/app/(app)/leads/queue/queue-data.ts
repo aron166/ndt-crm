@@ -7,8 +7,8 @@ import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { answersFrom } from "@/lib/leads/qualification";
 import { leadPhone } from "@/lib/leads/lead-phone";
 import { fullName } from "@/lib/utils";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
 const QUEUE_LIMIT = 200;
 
 export type GroupKey = "overdue" | "today" | "tomorrow" | "later" | "none" | "check";
@@ -66,8 +66,9 @@ export function queueWhere(assignedToId: number | null, tenantId: number) {
   };
 }
 
-export function getQueueTotal(assignedToId: number | null) {
-  return db.lead.count({ where: queueWhere(assignedToId, TENANT_ID) });
+export async function getQueueTotal(assignedToId: number | null) {
+  const tenantId = await currentTenantId();
+  return db.lead.count({ where: queueWhere(assignedToId, tenantId) });
 }
 
 /** What a queue row is built from. Shared by the queue and the Ma page. */

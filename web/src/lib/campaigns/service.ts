@@ -43,6 +43,8 @@ export { requestSpecification } from "./spec-requests";
 import { planMembers, type MemberRow, type MembersPlan, reachFromContacts, isEmailAddress } from "./members";
 import { campaignVariants, emailContext, memberAddress, valuesFor } from "./preview";
 import { pickAsset, renderEmail, renderedText, segmentOf } from "./email-preview";
+import { userCan, worksInTenant } from "@/lib/access/membership";
+import type { Permission } from "@/lib/access/permissions";
 
 export interface CampaignCtx {
   tenantId: number;
@@ -82,19 +84,15 @@ async function isAron(ctx: CampaignCtx): Promise<boolean> {
 /** Automation actions that reach outside the CRM (an e-mail, a webhook into n8n). */
 export const OUTBOUND_ACTIONS = OUTBOUND_ACTION_TYPES;
 
-/** Roles that may write CRM records in bulk (apply a member load, undo one). */
-export const OPERATOR_ROLES: readonly string[] = ["admin", "manager"];
-
 /**
  * Applying a member load and undoing one create and soft-delete CRM records, so they are
- * SESSION ONLY with an operator role (Kai's ruling on Vanda #188-3): an app key may dry-run a
+ * SESSION ONLY with the campaigns.operate permission (Kai's ruling on Vanda #188-3): an app key may dry-run a
  * load and propose, never apply.
  */
-async function needsOperator(ctx: CampaignCtx): Promise<Fail | null> {
+async function needsOperator(ctx: CampaignCtx, permission: Permission = "campaigns.operate"): Promise<Fail | null> {
   const s = needsSession(ctx);
   if (s) return s;
-  const u = await db.user.findFirst({ where: { id: ctx.userId!, tenantId: ctx.tenantId }, select: { role: true } });
-  return u && OPERATOR_ROLES.includes(u.role) ? null : fail(403, "Ehhez admin vagy manager szerep kell");
+  return (await userCan(ctx.tenantId, ctx.userId!, permission)) ? null : fail(403, "Ehhez admin vagy manager szerep kell");
 }
 
 /**
@@ -194,7 +192,7 @@ export async function createCampaign(
   const bad = await checkStepItems(ctx.tenantId, steps, null);
   if (bad) return bad;
   if (input.owner_user_id != null) {
-    const u = await db.user.findFirst({ where: { id: input.owner_user_id, tenantId: ctx.tenantId }, select: { id: true } });
+    const u = await db.user.findFirst({ where: { id: input.owner_user_id, ...worksInTenant(ctx.tenantId) }, select: { id: true } });
     if (!u) return fail(400, "Ismeretlen felelős");
   }
   const slug = await uniqueSlug(ctx.tenantId, slugify(input.slug ?? input.name));
@@ -289,7 +287,7 @@ export async function updateCampaign(
   const scheduledChanged = patch.scheduled_sending !== undefined && patch.scheduled_sending !== c.scheduledSending;
   if (scheduledChanged && patch.scheduled_sending && !(await isAron(ctx))) return fail(403, "Az ütemezett küldést csak Áron kapcsolhatja be");
   if (patch.owner_user_id != null) {
-    const u = await db.user.findFirst({ where: { id: patch.owner_user_id, tenantId: ctx.tenantId }, select: { id: true } });
+    const u = await db.user.findFirst({ where: { id: patch.owner_user_id, ...worksInTenant(ctx.tenantId) }, select: { id: true } });
     if (!u) return fail(400, "Ismeretlen felelős");
   }
   // Cap and outbound switch are part of the approval hash: changing either needs a new approval.
@@ -929,7 +927,6 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   };
 }
 
-
 /** The company's campaign members waiting for a call now: queued, campaign running or paused, current step a call. */
 export async function findCallableMembers(tenantId: number, companyId: number, skipCampaignId?: number) {
   const rows = await db.campaignMember.findMany({
@@ -974,7 +971,6 @@ export async function advanceMembersForCall(ctx: CampaignCtx, companyId: number,
   }
   return moved;
 }
-
 
 // ---------------------------------------------------------------------------------------------
 // Item 4: leads by stage (retargeting, nurture) and the e-mail step's drafts
@@ -1136,7 +1132,7 @@ export async function campaignSendBlock(tenantId: number, slug: string, via: "re
 
 /** The queued members with an address, as the CSV a cold-mail tool imports. Read only. Operators only (personal data). */
 export async function exportQueued(ctx: CampaignCtx, slug: string, now: Date = new Date()) {
-  const op = await needsOperator(ctx);
+  const op = await needsOperator(ctx, "records.export");
   if (op) return op;
   const c = await db.campaign.findFirst({ where: { tenantId: ctx.tenantId, slug }, select: { id: true, slug: true, audience: true, steps: { select: { position: true, channel: true } } } });
   if (!c) return fail(404, "Kampány nem található");
