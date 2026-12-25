@@ -47,10 +47,10 @@ async function leadOfQuote(quoteId: number): Promise<number | null> {
   return q?.leadId ?? null;
 }
 
-export async function sendLeadOfferAction(quoteId: number) {
+export async function sendLeadOfferAction(quoteId: number, again = false) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
-  const r = await sendLeadOffer(quoteId, ctx);
+  const r = await sendLeadOffer(quoteId, ctx, { again: again === true });
   const leadId = await leadOfQuote(quoteId);
   if (leadId) revalidateLead(leadId);
   return r;

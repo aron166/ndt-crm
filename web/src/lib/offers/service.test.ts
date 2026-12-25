@@ -19,6 +19,7 @@ vi.mock("@/lib/db", () => ({
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
     tenant: { findUnique: vi.fn() },
     quote: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
+    auditLog: { findMany: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -40,6 +41,8 @@ beforeEach(() => {
   d.quote.findMany.mockResolvedValue([] as never);
   d.quote.create.mockResolvedValue({ id: 42 } as never);
   d.quote.updateMany.mockResolvedValue({ count: 1 } as never);
+  d.auditLog.findMany.mockResolvedValue([] as never);
+  d.auditLog.create.mockResolvedValue({ id: 1 } as never);
   change.mockResolvedValue({ success: true } as never);
 });
 

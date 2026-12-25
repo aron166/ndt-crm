@@ -271,7 +271,10 @@ export function LeadDetailClient({
       case "offer_email":
         // PROPOSAL copy
         if (!deal.draft || !confirm(`Elküldöd az ajánlatot (${offerLabel(deal.draft)}) e-mailben ide: ${email}?`)) return;
-        return run(() => sendLeadOfferAction(deal.draft!.id));
+        return run(async () => {
+          const res = await sendLeadOfferAction(deal.draft!.id);
+          return "unsure" in res && typeof res.unsure === "string" && confirm(res.unsure) ? sendLeadOfferAction(deal.draft!.id, true) : res;
+        });
       case "accept": return deal.out ? run(() => acceptLeadOfferAction(deal.out!.id)) : run(() => moveLead(lead.id, m.to!, { event: m.event, acceptQuoteId: null }));
       case "booking": return setBooking({ kind: m.bookingKind ?? "single_machine_demo", event: m.event, to: m.to });
       case "signoff": return router.push(`/leads/${lead.id}/signoff`);

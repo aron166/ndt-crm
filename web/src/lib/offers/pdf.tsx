@@ -3,6 +3,7 @@
 // as lib/quotes/pdf.tsx; renders ONLY the frozen OfferPdfDoc, never recomputes totals.
 import { Document, Page, Text, View, StyleSheet, Font, renderToBuffer } from "@react-pdf/renderer";
 import { PLACEHOLDER, type OfferPdfDoc } from "./offer";
+import { stablePdf } from "./stable-pdf";
 
 const ROBOTO_VERSION = "5.2.10";
 Font.register({
@@ -124,7 +125,7 @@ function OfferDocument({ doc }: { doc: OfferPdfDoc }) {
   );
 }
 
-/** Render an offer to a PDF buffer. */
+/** Render an offer to a PDF buffer: the same offer gives the same bytes. */
 export async function renderOfferPdf(doc: OfferPdfDoc): Promise<Buffer> {
-  return renderToBuffer(<OfferDocument doc={doc} />);
+  return stablePdf(await renderToBuffer(<OfferDocument doc={doc} />));
 }
