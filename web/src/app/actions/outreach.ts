@@ -326,7 +326,7 @@ export async function recordCall(
       reportError("outreach.recordCall.member", new Error(r.error), { companyId: company.id, memberId: first.memberId });
     } else {
       logged = true;
-      leadId = r.lead?.id ?? (await findOpenLead(db, TENANT_ID, company.id, personId))?.id ?? null;
+      leadId = r.lead?.id ?? (await findOpenLead(db, TENANT_ID, company.id, personId ?? first.personId))?.id ?? null;
     }
   }
   if (!logged) {
