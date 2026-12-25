@@ -190,7 +190,8 @@ export async function upsertStage(formData: FormData) {
   const stageIdStr  = formData.get("stageId") as string | null;
   const name        = (formData.get("name") as string)?.trim();
   const color       = (formData.get("color") as string) || DEFAULT_DATA_COLOR;
-  const probability = parseInt(formData.get("probability") as string) || 50;
+  const typedChance = parseInt(formData.get("probability") as string);
+  const probability = Number.isNaN(typedChance) ? 50 : typedChance; // 0 is a real answer: a lost stage
   const position    = parseInt(formData.get("position") as string) || 0;
   const isTerminalWon  = formData.get("isTerminalWon") === "true";
   const isTerminalLost = formData.get("isTerminalLost") === "true";
