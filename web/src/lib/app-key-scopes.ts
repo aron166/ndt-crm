@@ -8,7 +8,7 @@ export const SCOPE_INFO: Record<AppKeyScope, { label: string; hint: string }> = 
   "companies:read": { label: "Read companies", hint: "The app can fetch the company list to compare its own data with the CRM." },
   "suppressions:read": { label: "Read suppression list", hint: "The app can fetch who must not be contacted, so it writes to nobody who unsubscribed." },
   "activities:write": { label: "Write activities", hint: "The app can log emails, replies or notes on a person, company or lead, but cannot change existing ones." },
-  "stage-proposals": { label: "Stage proposals", hint: "The app can propose moving a job to another stage; CRM users decide." },
+  "stage-proposals": { label: "Stage proposals", hint: "The app can read the stage moves it proposed for the old deals. New ones are refused." },
 };
 
 /** One click ticks what the Corvid connector needs: companies, do-not-contact, leads with external id, activities, stage proposals. */

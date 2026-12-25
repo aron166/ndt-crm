@@ -10,7 +10,6 @@ const LIMIT = 5; // results per group
 export interface SearchResults {
   companies: { id: number; name: string; city: string | null; pipelineStatus: string | null }[];
   persons:   { id: number; firstName: string | null; lastName: string | null; email: string | null; company: string | null }[];
-  deals:     { id: number; title: string; stageName: string | null; value: number | null; companyName: string }[];
   tasks:     { id: number; title: string; status: string; companyName: string | null }[];
   tags:      { id: number; name: string; color: string; count: number }[];
 }
@@ -20,10 +19,10 @@ export async function globalSearch(query: string): Promise<SearchResults> {
   const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   const q = query.trim();
-  if (q.length < 1) return { companies: [], persons: [], deals: [], tasks: [], tags: [] };
+  if (q.length < 1) return { companies: [], persons: [], tasks: [], tags: [] };
 
   // Use Prisma's contains with insensitive mode — backed by the GIN trigram index
-  const [companies, persons, deals, tasks, tags] = await Promise.all([
+  const [companies, persons, tasks, tags] = await Promise.all([
     db.company.findMany({
       where: { tenantId, name: { contains: q, mode: "insensitive" } },
       select: { id: true, name: true, city: true, pipelineStatus: true },
@@ -59,16 +58,6 @@ export async function globalSearch(query: string): Promise<SearchResults> {
       },
       take: LIMIT,
     }),
-    db.deal.findMany({
-      where: { tenantId, title: { contains: q, mode: "insensitive" } },
-      select: {
-        id: true, title: true,
-        stage: { select: { name: true } },
-        value: true,
-        company: { select: { name: true } },
-      },
-      take: LIMIT,
-    }),
     db.task.findMany({
       where: {
         tenantId,
@@ -99,13 +88,6 @@ export async function globalSearch(query: string): Promise<SearchResults> {
       lastName: p.lastName,
       email: p.email,
       company: employerLabel(employerState(p.contacts)),
-    })),
-    deals: deals.map((d) => ({
-      id: d.id,
-      title: d.title,
-      stageName: d.stage?.name ?? null,
-      value: d.value ? Number(d.value) : null,
-      companyName: d.company.name,
     })),
     tasks: tasks.map((t) => ({
       id: t.id,

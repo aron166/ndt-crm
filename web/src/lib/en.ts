@@ -99,10 +99,8 @@ const WORDS: Record<string, string> = {
   "Csak jegyzet": "Note only", "Elértem": "Reached", "Van munka": "Has work", "Ne keressük": "Do not call", "Kedvezmény": "Discount",
   "Kiszállási díj": "Call-out fee", "Minimális rendelkezésre állási díj": "Minimum availability fee", "Dokumentációs díj": "Documentation fee",
   "Személyzeti díj": "Staff fee", "Vizsgálati díj": "Inspection fee", "A címzett tiltólistán van, nem küldünk neki.": "The recipient is on the suppression list, we do not send to them.",
-  "Az Explee nincs bekötve, vagy az API kulcs nem jó.": "Explee is not connected, or the API key is wrong.",
   "A változat (kérdéssel nyit)": "Version A (opens with a question)",
   "B változat (esettel nyit)": "Version B (opens with a case)",
-  "Deal nem található": "Job not found", "Szakasz nem található": "Stage not found", "A szakasz másik pipeline-hoz tartozik": "The stage belongs to another pipeline",
   // errors from shared modules (the API answers with the Hungarian ones)
   "Lead nem található": "Lead not found", "Ismeretlen státusz": "Unknown stage",
   "A lead időközben változott, frissítsd az oldalt": "The lead changed in the meantime, refresh the page",
@@ -157,7 +155,6 @@ const WORDS: Record<string, string> = {
   "Ehhez a leadhez már van időpont, frissítsd az oldalt": "This lead already has a booking, refresh the page",
   "A megadott időtartam rövidebb, mint ami ehhez a foglalástípushoz kell: add meg az okát.": "The duration is shorter than this booking type needs: give the reason.",
   "Ez az időpont nem elérhető a géppel. Válassz a javasolt időpontok közül, vagy add meg az okát.": "The machine cannot make this time. Pick a suggested time or give the reason.",
-  "Az átirat nem lehet üres": "The transcript cannot be empty", "Az átirat túl hosszú": "The transcript is too long",
   "Munka": "Job",
 // call result labels on the setup table
 "Minősített": "Qualified",
@@ -210,8 +207,6 @@ const WORDS: Record<string, string> = {
   "Elküldve, de a rögzítés nem sikerült: ellenőrizd a postafiók Elküldött mappáját": "Sent, but recording it failed: check the Sent folder of the mailbox",
   "Elküldve, de a rögzítés nem sikerült: ellenőrizd a Resend naplót": "Sent, but recording it failed: check the Resend log",
   "Piszkozat nem található": "Draft not found",
-  "Kézzel visszaállítva: nem ment el": "Reset by hand: it was not sent",
-  "Ez a piszkozat nem ragadt küldés alatt (vagy még 10 percen belül van)": "This draft is not stuck in sending (or is still within 10 minutes)",
   "Kézzel jelölve elküldöttnek (Elküldöttek mappa)": "Marked as sent by hand (Sent folder)",
   "Csak elküldött érintésre jöhet válasz": "Only a sent touch can get a reply",
   "Nincs email cím vagy telefonszám a címzetthez": "The recipient has no email address or phone number",

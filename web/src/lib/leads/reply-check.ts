@@ -5,48 +5,41 @@ import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import type { LostReason } from "./lifecycle";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
-// Replies that wait for a check (Áron 2026-12-22): Explee also reports "he no longer works here" as a reply.
+// Replies that wait for a check (Áron 2026-12-22): the outreach tool also reported "he no longer works here" as a reply.
+// Nothing brings new ones in any more; what it left behind still waits here.
 // Only "hot_lead" goes straight to the call list; any other reply is a lead a person has to look at first.
 // Waiting is DERIVED, not stored: an untouched Explee lead whose reply was never hot. The decision is a
-// lead_status_history row (or the lost close), which the sync never writes over, so it cannot be undone by a sync.
+// lead_status_history row (or the lost close).
 
-export const HOT_INTENT = "hot_lead";
+const HOT_INTENT = "hot_lead";
 /** History the system writes by itself. Any other event means somebody already worked on the lead. */
 const SYSTEM_EVENTS = ["lead_created", "sla_missed"];
-/** Explee intents that mean "do not call": never hot, whatever they said before. Unsubscribe also lands on the suppression list. */
-export const NEGATIVE_INTENTS: ReadonlySet<string> = new Set(["not_interested", "unsubscribe"]);
+/** Explee intents that mean "do not call": never hot, whatever they said before. */
+const NEGATIVE_INTENTS: ReadonlySet<string> = new Set(["not_interested", "unsubscribe"]);
 
 type Client = Pick<Prisma.TransactionClient, "lead" | "interaction" | "task" | "auditLog">;
 export interface HeldReply { id: number; assignedToId: number | null; intent: string | null }
 
 /**
- * The one rule for "hot", for the sync and for every list. `hot` = Explee's hot list has them, or an earlier sync found
- * them hot: once hot, always a lead, so a later "new address" mail does not take them off the call list. Only a no does,
- * and after a no (`saidNo`, kept through every later neutral mail) only a new hot reply counts, not the old signs.
+ * The one rule for "hot", for every list. `hot` = Explee's hot list had them: once hot, always a lead, so a later "new
+ * address" mail does not take them off the call list. Only a no does, and after a no (`saidNo`, kept through every later neutral mail) only a new hot reply counts, not the old signs.
  */
-export const isHot = (e: ExpleeState): boolean => !e.saidNo && !e.elsewhere && (e.intent === HOT_INTENT || e.hot || Boolean(e.whyHot?.trim()));
+const isHot = (e: ExpleeState): boolean => !e.saidNo && !e.elsewhere && (e.intent === HOT_INTENT || e.hot || Boolean(e.whyHot?.trim()));
 
-/**
- * `hotAt`, `noAt`: when they last wrote it, in any campaign (ms, 0 = not known). `elsewhere`: they turned hot, and another
- * lead of theirs got the call, so this one still waits for its check.
- */
-export interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean; hotAt?: number; noAt?: number; elsewhere?: boolean }
+/** `elsewhere`: they turned hot, and another lead of theirs got the call, so this one still waits for its check. */
+interface ExpleeState { intent: string | null; hot: boolean; whyHot: string | null; saidNo: boolean; elsewhere: boolean }
 
-/** What the last sync saved on the lead. */
-export function readExplee(customFields: unknown): ExpleeState {
+/** What came in with the lead. */
+function readExplee(customFields: unknown): ExpleeState {
   const e = (customFields as { explee?: { [k in keyof ExpleeState]?: unknown } } | null)?.explee;
   const intent = typeof e?.intent === "string" ? e.intent : null;
-  const ms = (v: unknown) => (typeof v === "number" ? v : 0);
   const saidNo = e?.saidNo === true || NEGATIVE_INTENTS.has(intent ?? "");
-  // Saved before we kept the time of a no: it was there at that sync, so it is not newer than that.
-  const syncedAt = (e as { syncedAt?: unknown } | undefined)?.syncedAt;
-  const noBy = saidNo && typeof syncedAt === "string" ? Date.parse(syncedAt) || 0 : 0;
   return {
     intent,
     hot: e?.hot === true,
     whyHot: typeof e?.whyHot === "string" ? e.whyHot : null,
     saidNo,
-    hotAt: ms(e?.hotAt), noAt: ms(e?.noAt) || noBy, elsewhere: e?.elsewhere === true,
+    elsewhere: e?.elsewhere === true,
   };
 }
 
@@ -129,7 +122,7 @@ const QUOTE_START =
   /^(?:>|-{3,}|_{3,}|On .{5,200}(?:\n.{0,100})?wrote:|.*(?:írta:|ezt írta\s*\((?:időpont|dátum|\d)|wrote:|Eredeti üzenet|Original Message)|(?:From|Feladó): ).*$/m;
 
 /** What the person wrote, without the quoted mail under it (which is ours, with our own phone number). */
-export const ownText = (body: string): string => body.replace(/\r\n/g, "\n").split(QUOTE_START)[0].trim();
+const ownText = (body: string): string => body.replace(/\r\n/g, "\n").split(QUOTE_START)[0].trim();
 
 const REPLY_MAX = 600;
 /** For the screen. Notes are "subject, blank line, body": a "Re:" subject says nothing, so it goes. */

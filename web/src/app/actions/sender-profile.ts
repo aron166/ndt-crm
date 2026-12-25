@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { getActor, NOT_A_CRM_USER, requirePermission } from "@/lib/actor";
 import { audit } from "@/lib/audit";
+import { setTenantSettings } from "@/lib/tenant-settings";
 import { z } from "zod";
 import { normalizeSenderProfile, normalizeSenderPhone } from "@/lib/sender-profile";
 import { currentTenantId } from "@/lib/access/current";
@@ -114,4 +115,25 @@ export async function saveSenderProfile(input: { name: string; phone: string }) 
   revalidatePath("/settings");
   revalidatePath("/settings/profile");
   return { ok: true as const };
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The reply-to address and the unsubscribe footer of every campaign e-mail of the business (tenants.settings).
+ * Only these two keys are written (setTenantSettings), so a save of another settings screen is never reverted.
+ */
+export async function saveOutreachSettings(input: { replyTo: string; footer: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
+  if (denied) return { ok: false, error: denied };
+  const replyTo = input.replyTo.trim();
+  if (replyTo && !EMAIL_RE.test(replyTo)) return { ok: false, error: "Invalid reply-to address" };
+  const after = { outreachReplyTo: replyTo || null, outreachFooter: input.footer.trim() || null };
+  const before = await setTenantSettings(tenantId, after);
+  await audit("tenant", tenantId, "update",
+    { outreachReplyTo: before.outreachReplyTo ?? null, outreachFooter: before.outreachFooter ?? null }, after);
+  revalidatePath("/campaigns", "layout");
+  revalidatePath("/settings/profile");
+  return { ok: true };
 }

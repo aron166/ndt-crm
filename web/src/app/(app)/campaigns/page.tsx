@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { hubList } from "@/lib/campaigns/hub";
 import { MarketingHeader } from "../marketing/MarketingTabs";
 import { CampaignsClient } from "../marketing/campaigns/CampaignsClient";
-import CampaignDashboard from "../outreach/campaigns/CampaignDashboard";
+import CampaignDashboard from "./CampaignDashboard";
 import { listCampaignKeys, listSenders, getCampaignStats, getCampaignStepTemplates } from "@/app/actions/outreach-campaigns";
 import { typeTabLabel, filterByType, kindLabel, statusLabel, isContentOnly } from "@/lib/campaigns/labels";
 import s from "./campaigns.module.css";
@@ -112,7 +112,7 @@ async function legacyList() {
   );
 }
 
-/** The old /outreach/campaigns dashboard: sends, replies and step templates per outbound key. */
+/** The Sending view: sends, replies and step templates per outbound key. */
 async function outreachStats(sp: { campaign?: string; sender?: string; wave?: string }) {
   const [campaigns, senders] = await Promise.all([listCampaignKeys(), listSenders()]);
   const campaign = sp.campaign || campaigns[0];

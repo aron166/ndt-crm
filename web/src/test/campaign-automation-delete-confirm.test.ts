@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 
 const src = readFileSync(path.resolve(__dirname, "../app/(app)/campaigns/[slug]/CampaignAutomations.tsx"), "utf8");
 
-// /automations asks before deleting a rule; the campaign page must ask with the same text.
 describe("campaign page automation delete", () => {
-  it("confirms before deleteAutomation, same text as /automations", () => {
+  it("confirms before deleteAutomation", () => {
     expect(src).toMatch(/confirm\("Delete this rule\?"\)[^;]*deleteAutomation/);
   });
 });

@@ -4,7 +4,7 @@ import { firstPhone, splitPhones, telHref } from "@/lib/phone";
 export const CORRECTED_PHONE = "corrected_phone";
 
 /** Leads of this app carry a number it looked up, not one the person sent us. */
-export const EXPLEE_APP = "explee";
+const EXPLEE_APP = "explee";
 
 /** "+36 30 ..." and "06 30 ..." are one number; "" when there is nothing to dial. */
 const tail = (phone: string) => (telHref(phone) ?? "").replace(/\D/g, "").slice(-9);

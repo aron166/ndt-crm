@@ -80,7 +80,7 @@ export function matchLostReason(text: string | null | undefined): LostReason | n
 /** Only "Egyéb" needs a note (Péter's list). */
 export const LOST_REASONS_NEEDING_NOTE: readonly LostReason[] = ["other"];
 
-/** lead_status_history event: a reply that waited for a check is a lead (a person said so, or a later hot reply did). */
+/** lead_status_history event: a reply that waited for a check is a lead (a person said so, or a good campaign reply did). */
 export const REPLY_CONFIRMED_EVENT = "reply_confirmed";
 /** "Nem lead" on a waiting reply: written right before its lost close, so that close can be told from every other one. */
 export const REPLY_DISMISSED_EVENT = "reply_dismissed";

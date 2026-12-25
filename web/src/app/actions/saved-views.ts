@@ -79,7 +79,6 @@ export async function deleteSavedView(id: number): Promise<{ error?: string; suc
   await db.savedView.delete({ where: { id } });
   revalidatePath("/companies");
   revalidatePath("/persons");
-  revalidatePath("/deals");
   revalidatePath("/tasks");
   revalidatePath("/campaigns");
   return { success: true };

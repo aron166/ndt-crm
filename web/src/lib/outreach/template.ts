@@ -55,11 +55,10 @@ export async function templatesForCampaign(
 }
 
 /**
- * The slots of SEVERAL campaigns in ONE query. The draft queue can show rows
- * from many campaigns at once; one query per campaign was a loop waiting to
- * grow (Vanda, #105).
+ * The slots of SEVERAL campaigns in ONE query. Never one query per campaign
+ * (Vanda, #105).
  */
-export async function templatesForCampaigns(
+async function templatesForCampaigns(
   tenantId: number,
   campaigns: string[],
 ): Promise<Map<string, Map<number, StepTemplate>>> {

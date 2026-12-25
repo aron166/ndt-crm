@@ -45,7 +45,7 @@ export const PAST_OUTCOMES = [
 export type PastOutcome = (typeof PAST_OUTCOMES)[number]["key"];
 
 const DAY = 86_400_000;
-/** Unanswered comes back after 3 days (same as /calls), anyone we talked to or could not dial after 90. */
+/** Unanswered comes back after 3 days (lib/outreach/queue), anyone we talked to or could not dial after 90. */
 export function isResting(call: LastCall | null, now: Date): boolean {
   if (!call) return false;
   return now.getTime() - call.at.getTime() < (call.outcome === "no_answer" ? 3 : 90) * DAY;
@@ -87,7 +87,7 @@ function siteAddress(website: string | null): string | null {
 /**
  * Companies we have invoiced, the most recent year first, then the most invoices. Left out: a company whose
  * domain asked not to be contacted, and one where every reachable contact asked the same. A suppressed
- * contact is never the one shown. A company in status 0 or 4 stays off, as on /calls, and so does one in `refused`:
+ * contact is never the one shown. A company in status 0 or 4 stays off, and so does one in `refused`:
  * it asked us not to call and has not asked for anything since. One called lately goes to the end, so the top of
  * the list is always who to call next.
  */

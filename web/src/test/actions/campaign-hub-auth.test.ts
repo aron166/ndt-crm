@@ -23,7 +23,6 @@ const calls: [string, () => Promise<unknown>][] = [
   ["undo", () => A.undoBatchAction("bp", "b", true)],
   ["approve", () => A.approveCampaignAction("bp", "0000000000000000000000000000000000000000000000000000000000000000")],
   ["status", () => A.setCampaignStatusAction("bp", "paused")],
-  ["outcome", () => A.recordCampaignOutcomeAction("bp", { member_id: 1, outcome: "no_answer" })],
   ["specification request", () => A.requestSpecificationAction("bp", "Hiányzik: ajánlat")],
   ["lead audience", () => A.loadLeadAudienceAction("bp", "lb1", true)],
   ["e-mail drafts", () => A.draftEmailStepAction("bp")],

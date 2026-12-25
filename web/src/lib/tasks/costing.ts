@@ -1,35 +1,4 @@
-// NDT billing cost codes. Each field job breaks down into these five revenue/cost
-// components — see memory/ndt-domain.md. Cost codes carry MEASURABLE amounts
-// (quantity × unit rate → HUF), the foundation for automatic invoicing
-// (decisions.md #15). `unitHint` is just a default unit suggestion in the UI; the
-// real unit is a free, dynamic value (m² for surface methods, db per element, etc.).
-export interface CostCode {
-  value: string;
-  label: string;
-  description: string;
-  unitHint: string;
-  quoteName: string;
-}
-
-export const COST_CODES: CostCode[] = [
-  { value: "KID",       label: "KID: Call-out fee",        description: "Call-out / travel", unitHint: "km", quoteName: "Kiszállási díj" },
-  { value: "MRD",       label: "MRD: Availability",   description: "Minimum availability fee", unitHint: "alkalom", quoteName: "Minimális rendelkezésre állási díj" },
-  { value: "DOD",       label: "DOD: Documentation",          description: "Documentation fee", unitHint: "db", quoteName: "Dokumentációs díj" },
-  { value: "SZD",       label: "SZD: Staff fee",       description: "On-site working time", unitHint: "óra", quoteName: "Személyzeti díj" },
-  { value: "VIZSGALAT", label: "VIZSGALAT: Inspection",       description: "Inspection / measurement", unitHint: "db", quoteName: "Vizsgálati díj" },
-];
-
-const COST_CODE_BY_VALUE = new Map(COST_CODES.map((c) => [c.value, c]));
-
-export function costCodeLabel(code: string | null | undefined): string {
-  if (!code) return "";
-  return COST_CODE_BY_VALUE.get(code)?.label ?? code;
-}
-
-export function costCodeUnitHint(code: string | null | undefined): string {
-  if (!code) return "";
-  return COST_CODE_BY_VALUE.get(code)?.unitHint ?? "";
-}
+// Cost values stored on tasks (quantity x unit rate, HUF). They are no longer shown or typed in, but saving a task keeps them.
 
 /**
  * Billable amount for a cost line = quantity × unit rate, in HUF.
@@ -73,33 +42,4 @@ export function serializeTaskCost<
     costUnitRate: numFromDecimal(t.costUnitRate),
     costAmount: numFromDecimal(t.costAmount),
   };
-}
-
-export interface TaskCostLine {
-  costCode: string | null;
-  costAmount: number | null;
-}
-
-/**
- * Roll a job's cost up: the task's own line plus every subtask, grouped by cost
- * code, with a grand total. Lines without a code or amount contribute nothing.
- * This is what an invoice would draw from (decisions.md #15).
- */
-export function rollupTaskCost(
-  task: TaskCostLine,
-  subTasks: TaskCostLine[] = [],
-): { byCode: { code: string; amount: number }[]; total: number } {
-  const totals = new Map<string, number>();
-  for (const line of [task, ...subTasks]) {
-    if (!line.costCode || line.costAmount == null) continue;
-    totals.set(line.costCode, (totals.get(line.costCode) ?? 0) + line.costAmount);
-  }
-  // Preserve canonical cost-code order, then any unknown codes.
-  const ordered = [
-    ...COST_CODES.map((c) => c.value).filter((v) => totals.has(v)),
-    ...[...totals.keys()].filter((k) => !COST_CODE_BY_VALUE.has(k)),
-  ];
-  const byCode = ordered.map((code) => ({ code, amount: totals.get(code)! }));
-  const total = byCode.reduce((s, l) => s + l.amount, 0);
-  return { byCode, total };
 }

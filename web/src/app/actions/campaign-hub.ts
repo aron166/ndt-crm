@@ -8,9 +8,8 @@ import { en } from "@/lib/en";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import * as svc from "@/lib/campaigns/service";
 import { addMembersSchema } from "@/lib/campaigns/members";
-import { createSchema, outcomeSchema, patchSchema, stepsSchema } from "@/lib/campaigns/api";
+import { createSchema, patchSchema, stepsSchema } from "@/lib/campaigns/api";
 import { parseMemberFile } from "@/lib/campaigns/member-file";
-import type { OutcomeKey } from "@/lib/campaigns/rules";
 import { memberQuickView, type QuickView } from "@/lib/campaigns/preview";
 import { currentTenantId } from "@/lib/access/current";
 
@@ -116,7 +115,6 @@ export async function approveCampaignAction(slug: string, seenHash: string): Pro
   const r = await svc.approveCampaign({ tenantId, userId }, slug, { hash: seenHash });
   if ("error" in r) return { error: en(r.error) };
   touch(slug);
-  revalidatePath("/calls");
   return { ok: true };
 }
 
@@ -129,18 +127,6 @@ export async function setCampaignStatusAction(slug: string, to: "paused" | "stop
   if ("error" in r) return { error: en(r.error) };
   touch(slug);
   return { ok: true };
-}
-
-export async function recordCampaignOutcomeAction(slug: string, input: unknown) {
-  const tenantId = await currentTenantId();
-  const { userId } = await getActor(tenantId);
-  if (userId == null) return { error: NOT_A_CRM_USER };
-  const p = outcomeSchema.safeParse(input);
-  if (!p.success) return bad(p.error);
-  const r = await svc.recordOutcome({ tenantId, userId }, slug, { ...p.data, outcome: p.data.outcome as OutcomeKey });
-  if ("error" in r) return { error: en(r.error) };
-  revalidatePath("/calls");
-  return { ok: true as const, member: r.member, lead: r.lead };
 }
 
 /** Ask an agent for a specification (item 6): writes a task an agent lists through the API; no model call here. */
@@ -167,7 +153,7 @@ export async function loadLeadAudienceAction(slug: string, batch: string, dryRun
   return { ok: true, summary: r.summary };
 }
 
-/** The e-mail step's drafts for today (item 4): into the Outreach queue, never sent from here. */
+/** The e-mail step's drafts for today (item 4): drafts only, never sent from here. */
 export async function draftEmailStepAction(slug: string): Promise<{ ok: true; drafted: number; noAddress: number; noAsset: number; unresolved: number } | Err> {
   const tenantId = await currentTenantId();
   const { userId } = await getActor(tenantId);

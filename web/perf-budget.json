@@ -13,12 +13,6 @@
     "/marketing/live": {
       "maxKB": 961
     },
-    "/outreach": {
-      "maxKB": 1270
-    },
-    "/drive": {
-      "maxKB": 387
-    },
     "/leads": {
       "maxKB": 1409
     },
@@ -30,9 +24,6 @@
     },
     "/marketing/campaigns/[id]": {
       "maxKB": 1109
-    },
-    "/outreach/campaigns": {
-      "maxKB": 948
     },
     "/persons": {
       "maxKB": 1099

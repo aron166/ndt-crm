@@ -1,17 +1,15 @@
 import { db } from "@/lib/db";
 
 /**
- * Ids taken from a form must belong to this tenant before they are written onto a deal or a task, and a deleted company or
+ * Ids taken from a form must belong to this tenant before they are written onto a task, and a deleted company or
  * person counts as not there. Returns an error message or null.
  */
 export async function foreignIdError(tenantId: number, ids: {
-  companyId?: number | null; personId?: number | null; pipelineId?: number | null; stageId?: number | null;
+  companyId?: number | null; personId?: number | null;
 }): Promise<string | null> {
-  const { companyId, personId, pipelineId, stageId } = ids;
+  const { companyId, personId } = ids;
   const select = { id: true };
   if (companyId != null && !(await db.company.findFirst({ where: { id: companyId, tenantId, deletedAt: null }, select }))) return "Company not found";
   if (personId != null && !(await db.person.findFirst({ where: { id: personId, tenantId, deletedAt: null }, select }))) return "Person not found";
-  if (pipelineId != null && !(await db.pipeline.findFirst({ where: { id: pipelineId, tenantId }, select }))) return "Pipeline not found";
-  if (stageId != null && !(await db.pipelineStage.findFirst({ where: { id: stageId, pipeline: { tenantId } }, select }))) return "Stage not found";
   return null;
 }

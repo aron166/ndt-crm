@@ -68,7 +68,6 @@ export const UI_HU = {
 };
 
 export const UI = {
-  inboxTitle: "Content",
   mine: "Waiting for you",
   otherReviewer: "Waiting for the other reviewer",
   aiWorking: "AI is working on it",

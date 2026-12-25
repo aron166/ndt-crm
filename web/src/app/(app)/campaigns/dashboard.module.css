@@ -1,0 +1,7 @@
+/* The Sending view: layout the Astryx kit lacks. Tokens only. */
+.field { box-sizing: border-box; min-height: 40px; max-width: 100%; padding: 6px 10px; font: inherit; font-size: 14px; background: var(--ui-surface); color: var(--ui-text); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); }
+@media (pointer: coarse) { .field { min-height: 44px; } }
+.field:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 1px; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.emptyC { align-items: center; text-align: center; }
+.embeddedFilters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }

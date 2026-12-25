@@ -463,7 +463,6 @@ export function LeadDetailClient({
 
   const from = params.get("from");
   const back = closeHref ? { href: closeHref, label: "Close" }
-    : from === "drive" ? { href: "/drive", label: "Back to the call list" }
     : from === "ma" ? { href: "/", label: "Back to today" }
     : { href: from === "board" ? boardHref(params) : "/leads", label: "Back to sales" };
 

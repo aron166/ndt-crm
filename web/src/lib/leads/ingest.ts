@@ -163,8 +163,8 @@ async function resolvePerson(
   return { personId: person.id, personReused };
 }
 
-/** Who wrote to us: the company, the person and their link, found or created. Used with a lead, and alone for a cold "no", which is saved but is no lead. */
-export async function resolveParty(
+/** Who wrote to us: the company, the person and their link, found or created. */
+async function resolveParty(
   input: Pick<LeadIntake, "company_name" | "contact_name" | "contact_email" | "contact_phone">,
   tenantId: number,
   tx: Pick<LeadTx, "company" | "person" | "contact">,

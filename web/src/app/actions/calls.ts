@@ -4,54 +4,8 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { userLeadCtx } from "@/lib/actor";
 import { logLeadCallOutcome } from "@/lib/leads/service";
-import { audit } from "@/lib/audit";
-import { NOTE_PREVIEW_LEN, validateTranscript } from "@/lib/calls/transcript";
-import { en, enError } from "@/lib/en";
+import { en } from "@/lib/en";
 import { currentTenantId } from "@/lib/access/current";
-import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
-
-/**
- * Store a dictated call transcript as ONE append-only Interaction. This is a
- * fact, not an outcome: `outcome: "transcribed"` is what makes it visible to
- * the (external) parse queue — no lead state changes here.
- */
-export async function queueCallTranscript(leadId: number, transcript: string) {
-  const tenantId = await currentTenantId();
-  const ctx = await userLeadCtx(tenantId);
-  if ("error" in ctx) return ctx;
-
-  const validated = validateTranscript(transcript);
-  if ("error" in validated) return enError(validated);
-
-  const lead = withMain(await db.lead.findFirst({
-    where: { id: leadId, tenantId },
-    select: { companyId: true, campaign: true, people: MAIN_PERSON, contact: { select: { personId: true } } },
-  }));
-  if (!lead) return { error: "Lead not found" };
-
-  const interaction = await db.interaction.create({
-    data: {
-      tenantId,
-      leadId,
-      companyId: lead.companyId,
-      personId: lead.contact?.personId ?? null,
-      userId: ctx.userId,
-      type: "call",
-      direction: "outbound",
-      outcome: "transcribed",
-      notes: validated.text.slice(0, NOTE_PREVIEW_LEN),
-      transcript: validated.text,
-      occurredAt: new Date(),
-      campaign: lead.campaign,
-    },
-    select: { id: true },
-  });
-  audit("interaction", interaction.id, "create", null, { leadId, outcome: "transcribed" });
-
-  revalidatePath("/drive");
-  revalidatePath(`/leads/${leadId}`);
-  return { success: true, interactionId: interaction.id };
-}
 
 /**
  * Human correction of a machine-derived (or low-confidence, task-routed)

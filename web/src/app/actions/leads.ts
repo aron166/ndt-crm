@@ -583,7 +583,6 @@ export async function saveScriptVariants(text: string) {
   // being offered, or the next call fails validation AFTER it was made.
   revalidatePath("/leads/setup");
   revalidatePath("/leads");
-  revalidatePath("/drive");
   return { success: true };
 }
 
