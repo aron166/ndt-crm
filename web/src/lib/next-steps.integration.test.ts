@@ -46,8 +46,8 @@ describe.skipIf(!enabled)("next steps (integration)", () => {
     const a = await save({ companyId }), b = await save({ personId }), c = await save({ personId }, { type: "call", title: "Call Anna" });
     if ("error" in a || "error" in b || "error" in c) throw new Error("not saved");
     const t = await getToday(userId, now);
-    expect(t.tasks.map((x) => [x.id, x.context, x.href]).sort()).toEqual([[a.taskId, "Minta Kft.", `/companies/${companyId}`], [b.taskId, "Teszt Anna", `/persons/${personId}`]].sort());
-    expect(t.callbacks.map((x) => [x.taskId, x.lead.name, x.lead.phone, x.href])).toEqual([[c.taskId, "Teszt Anna", "+36301110000", `/persons/${personId}`]]);
+    expect(t.tasks.map((x) => [x.id, x.context, x.href]).sort()).toEqual([[a.taskId, "Minta Kft.", `/companies/${companyId}`], [b.taskId, "Anna Teszt", `/persons/${personId}`]].sort());
+    expect(t.callbacks.map((x) => [x.taskId, x.lead.name, x.lead.phone, x.href])).toEqual([[c.taskId, "Anna Teszt", "+36301110000", `/persons/${personId}`]]);
   });
 
   it("the first one due is the next step; done or belonging to an opportunity it is not", async () => {
