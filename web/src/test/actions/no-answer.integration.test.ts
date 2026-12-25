@@ -166,6 +166,71 @@ describe.skipIf(!enabled)("a call nobody answered (integration)", () => {
     expect(lead.nextDue!.getTime()).toBeLessThan(now() + 5 * DAY);
   });
 
+  describe("a call logged or corrected late, or one before the agreed hour", () => {
+    // Wednesday 15:00 in Budapest. The call in question was made on Tuesday at 10:00.
+    const NOW = new Date("2026-11-11T14:00:00Z");
+    const YESTERDAY = new Date("2026-11-10T09:00:00Z");
+    const TODAY_10 = new Date("2026-11-11T09:00:00Z");
+    const TODAY_17 = new Date("2026-11-11T16:00:00Z");
+    beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ["Date"] }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const call = (leadId: number, outcome: string) =>
+      db.interaction.create({ data: { tenantId: 1, companyId, leadId, userId, type: "call", direction: "outbound", outcome, notes: "x", occurredAt: YESTERDAY, createdAt: YESTERDAY } });
+    const agreedCall = (leadId: number, due: Date) =>
+      db.task.create({ data: { tenantId: 1, companyId, leadId, assignedToId: userId, title: "Ütemezett hívás: Teszt", type: "call", status: "created", dueDate: due, setMembership: ["callback"], createdAt: new Date("2026-11-11T07:00:00Z") } });
+    const log = async (id: number, over: object) =>
+      expect(await logLeadCallOutcome(id, { outcome: "no_answer", note: "Nem vette fel", ...over }, { tenantId: 1, userId, actor: "user" })).toMatchObject({ success: true });
+
+    it.each(["offer_sent", "qualified", "contacting", "new"])("correcting yesterday's call to no answer leaves today's agreed call alone (%s)", async (status) => {
+      const { id } = await make(status, { nextDue: TODAY_10, nextAction: "Ütemezett hívás" });
+      const old = await call(id, "callback_requested");
+      const t = await agreedCall(id, TODAY_10);
+      await log(id, { supersedesInteractionId: old.id });
+      expect(await get(id)).toMatchObject({ nextDue: TODAY_10, nextAction: "Ütemezett hívás" });
+      expect(await getTask(t.id)).toMatchObject({ status: "created", dueDate: TODAY_10 });
+    });
+    it("nor the call planned for today, and the same missed call is not counted twice", async () => {
+      const { id } = await make("contacting", { nextDue: TODAY_10, nextAction: "3. hívás", attempts: 2 });
+      const old = await call(id, "no_answer");
+      const t = await task(id, TODAY_10, { title: `3. hívás: ${MARK}` });
+      await log(id, { supersedesInteractionId: old.id });
+      expect(await get(id)).toMatchObject({ nextDue: TODAY_10, nextAction: "3. hívás", attempts: 2 });
+      expect(await getTask(t.id)).toMatchObject({ status: "created", dueDate: TODAY_10 });
+    });
+    it("a transcript of yesterday's call, read today, leaves today's agreed call alone", async () => {
+      const { id } = await make("contacting", { nextDue: TODAY_10, nextAction: "Ütemezett hívás", attempts: 1 });
+      const old = await call(id, "transcribed");
+      const t = await agreedCall(id, TODAY_10);
+      await log(id, { supersedesInteractionId: old.id, occurredAt: YESTERDAY });
+      expect(await get(id)).toMatchObject({ nextDue: TODAY_10, nextAction: "Ütemezett hívás", attempts: 2 });
+      expect(await getTask(t.id)).toMatchObject({ status: "created", dueDate: TODAY_10 });
+    });
+    it("a transcript of yesterday's call still gives an overdue lead its next date", async () => {
+      const { id } = await make("offer_sent", { nextDue: new Date(YESTERDAY.getTime() - HOUR) });
+      const old = await call(id, "transcribed");
+      await log(id, { supersedesInteractionId: old.id });
+      expect((await get(id)).nextDue).toEqual(TODAY_10);
+    });
+    it("correcting it to another result keeps a call agreed since then", async () => {
+      const { id } = await make("contacting", { nextDue: TODAY_17, nextAction: "Ütemezett hívás" });
+      const old = await call(id, "no_answer");
+      const wrong = await db.task.create({ data: { tenantId: 1, companyId, leadId: id, title: "Visszahívás: Teszt", type: "call", status: "created", dueDate: TODAY_17, createdAt: YESTERDAY } });
+      const t = await agreedCall(id, TODAY_17);
+      await log(id, { outcome: "wants_offer", supersedesInteractionId: old.id });
+      expect(await get(id)).toMatchObject({ status: "qualified" });
+      expect(await getTask(t.id)).toMatchObject({ status: "created", dueDate: TODAY_17 });
+      expect(await getTask(wrong.id)).toMatchObject({ status: "done" });
+    });
+    it.each([["new", 0, 1], ["contacting", 2, 3], ["contacting", 7, 7]])("a try before the agreed hour counts, the agreed call stands (%s, %s tries)", async (status, attempts, after) => {
+      const { id } = await make(status as string, { nextDue: TODAY_17, nextAction: "Ütemezett hívás", attempts: attempts as number });
+      const t = await agreedCall(id, TODAY_17);
+      await log(id, {});
+      expect(await get(id)).toMatchObject({ status: "contacting", nextDue: TODAY_17, nextAction: "Ütemezett hívás", attempts: after });
+      expect(await getTask(t.id)).toMatchObject({ status: "created", dueDate: TODAY_17 });
+      expect(await db.task.count({ where: { leadId: id, type: "call", status: "created" } })).toBe(1);
+    });
+  });
+
   it("an older lead still being chased is not due again right after the call", async () => {
     const { id } = await make("contacting", { attempts: 1, statusEnteredAt: new Date(now() - 10 * DAY) });
     await noAnswer(id);
