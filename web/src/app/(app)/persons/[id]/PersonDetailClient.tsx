@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useState, useTransition } from "react";
+import { useDeferredValue, useState } from "react";
 import { useRouter } from "next/navigation";
 import { triggerBulkEnrichment, getProposalsByRun } from "@/app/actions/enrichment";
 import { EnrichmentDrawer } from "@/components/EnrichmentDrawer";
@@ -27,6 +27,7 @@ import k from "@/components/astryx/page.module.css";
 import s from "../persons.module.css";
 import { en } from "@/lib/en";
 import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Contact {
   id: number; companyId: number; role: string | null;
@@ -82,11 +83,12 @@ interface Props {
   initials: string;
   initialTags: { id: number; name: string; color: string }[];
   auditEntries: Parameters<typeof AuditLogEntries>[0]["entries"];
+  opportunities?: React.ReactNode;
 }
 
 export function PersonDetailClient({
   person, contacts, interactions, tasks, conversations,
-  engagementSeries, signalLevel, initials, initialTags, auditEntries,
+  engagementSeries, signalLevel, initials, initialTags, auditEntries, opportunities,
 }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState("activity");
@@ -95,7 +97,7 @@ export function PersonDetailClient({
   const switching = tab !== shownTab;
   const [taskOpen, setTaskOpen] = useState(false);
   const [employerOpen, setEmployerOpen] = useState(false);
-  const [deleting, startDelete] = useTransition();
+  const [deleting, startDelete] = useBusy();
   const canDelete = useCan("records.delete");
   const [form, setForm] = useState({
     firstName:   person.firstName   ?? "",
@@ -105,12 +107,12 @@ export function PersonDetailClient({
     linkedinUrl: "" as string,
     notes:       person.notes       ?? "",
   });
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useBusy();
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [restoring, startRestore] = useTransition();
+  const [restoring, startRestore] = useBusy();
   const isDeleted = !!person.deletedAt;
-  const [enriching, startEnrich] = useTransition();
-  const [leaving, startLeave] = useTransition();
+  const [enriching, startEnrich] = useBusy();
+  const [leaving, startLeave] = useBusy();
   const [enrichmentProposals, setEnrichmentProposals] = useState<Awaited<ReturnType<typeof getProposalsByRun>> | null>(null);
 
   function handleDelete() {
@@ -251,6 +253,8 @@ export function PersonDetailClient({
           </>
         }
       />
+
+      {opportunities}
 
       <div className={k.split}>
         {/* Left: engagement, tabs and tab content. While the deferred body is still rendering the new

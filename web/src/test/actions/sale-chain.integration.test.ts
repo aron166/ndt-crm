@@ -678,7 +678,7 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     const q = await sent(id);
     expect(await leads.logLeadCall(id, { outcome: "not_interested", note: "Drága", lostCode: "price", lostReason: "Drága" })).toMatchObject({ success: true });
-    expect(await leads.setLeadOutcomeAction(id, "open")).toMatchObject({ success: true });
+    expect(await leads.setLeadOutcomeAction(id, "open", "They called back")).toMatchObject({ success: true });
     expect((await buttons(id))[0]).toBe("Call");
     expect(await leads.setLeadOutcomeAction(id, "won")).toMatchObject({ success: true });
     expect(await state(q.id)).toBe("sent");

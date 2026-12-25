@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { NOTE_PREVIEW_LEN, validateTranscript } from "@/lib/calls/transcript";
 import { en, enError } from "@/lib/en";
 import { currentTenantId } from "@/lib/access/current";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 /**
  * Store a dictated call transcript as ONE append-only Interaction. This is a
@@ -22,10 +23,10 @@ export async function queueCallTranscript(leadId: number, transcript: string) {
   const validated = validateTranscript(transcript);
   if ("error" in validated) return enError(validated);
 
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
-    select: { companyId: true, campaign: true, contact: { select: { personId: true } } },
-  });
+    select: { companyId: true, campaign: true, people: MAIN_PERSON, contact: { select: { personId: true } } },
+  }));
   if (!lead) return { error: "Lead not found" };
 
   const interaction = await db.interaction.create({

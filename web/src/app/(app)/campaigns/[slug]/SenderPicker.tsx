@@ -1,13 +1,14 @@
 "use client";
 // Sender: which user's name and phone the campaign's e-mails carry. Same action as the old
 // /marketing/campaigns/<id> picker (setCampaignOutreach); the profile itself lives in /settings/profile.
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setCampaignOutreach } from "@/app/actions/campaigns";
 import { saveSenderPhone } from "@/app/actions/sender-profile";
 import k from "@/components/astryx/page.module.css";
 import s from "../campaigns.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 export function SenderPicker({ campaignId, senderUserId, senders, phone }: {
   campaignId: number; senderUserId: number | null; senders: { id: number; name: string }[]; phone: string | null;
@@ -15,7 +16,7 @@ export function SenderPicker({ campaignId, senderUserId, senders, phone }: {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [value, setValue] = useState(phone ?? "");
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
   function pick(v: string) {
     setError(null);
     start(async () => {

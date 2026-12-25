@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import {
@@ -10,6 +10,7 @@ import { createQuote, searchCompaniesForQuote } from "@/app/actions/quotes";
 import k from "@/components/astryx/page.module.css";
 import q from "./quotes.module.css";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 interface Props {
   /** When set, the quote is for this company and the picker is hidden. */
@@ -24,7 +25,7 @@ export function NewQuoteDialog({ presetCompany, leadId, triggerLabel = "+ New of
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
 
   // Company picker (only when no preset).

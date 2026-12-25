@@ -1,7 +1,7 @@
 "use client";
 
 import { TYPE_LABEL } from "./labels";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, Clock } from "lucide-react";
@@ -12,6 +12,7 @@ import { formatDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { BOOKING_KIND_LABEL, isBookingKind } from "@/lib/booking/priority";
 import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 const COLUMNS = [
   { key: "created",     label: "To do",      color: "var(--ui-text-muted)" },
@@ -243,7 +244,7 @@ export function TasksKanban({ tasks: initialTasks }: TasksKanbanProps) {
   const [filter, setFilter] = useState<"all" | "overdue">("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [modalStatus, setModalStatus] = useState<Status>("created");
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
   const { promptLog, logModal } = useTaskCompletion();
 
   function handleDrop(colKey: string) {

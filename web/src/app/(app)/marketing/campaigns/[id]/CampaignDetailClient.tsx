@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Download, Users, Pencil, Archive, ArchiveRestore } from "lucide-react";
@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../../marketing.module.css";
 import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Campaign {
   id: number;
@@ -49,7 +50,7 @@ export function CampaignDetailClient({
   senders: { id: number; name: string }[];
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const canExport = useCan("records.export");
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState(campaign.name);

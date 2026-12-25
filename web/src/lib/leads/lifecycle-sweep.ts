@@ -15,6 +15,7 @@ import {
   CLOSED_STAGES, REPLY_CONFIRMED_EVENT, REPLY_DISMISSED_EVENT, buildDigest, findTransition, planTransition, slaDeadline,
   type Digest, type DigestLead,
 } from "./lifecycle";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // W2 lifecycle automations, DB side. They create TASKS and move stages along
 // the transition table; nothing here sends an email, SMS or message to a lead.
@@ -26,7 +27,7 @@ export const SWEEP_SELECT = {
   nextAction: true, nextDue: true, statusEnteredAt: true, recallReason: true, recallDate: true,
   companyId: true, createdAt: true,
   company: { select: { name: true } },
-  contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } },
+  people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } },
 } as const;
 
 type SweepLead = {
@@ -78,7 +79,7 @@ async function openFirstCall(
  */
 export async function startLeadLifecycle(tenantId: number, leadId: number, now: Date = new Date()): Promise<boolean> {
   try {
-    const lead = await db.lead.findFirst({ where: { id: leadId, tenantId }, select: SWEEP_SELECT });
+    const lead = withMain(await db.lead.findFirst({ where: { id: leadId, tenantId }, select: SWEEP_SELECT }));
     if (!lead || lead.status !== "new" || lead.nextDue) return false;
     const ownerId = lead.assignedToId ?? (await defaultOwner(tenantId));
     const due = slaDeadline(lead.createdAt);
@@ -111,10 +112,10 @@ export async function startHeldReply(
   const due = slaDeadline(now);
   const done = await db.$transaction(async (tx) => {
     if (!(await lockHeldReply(tx, tenantId, leadId))) return null;
-    const lead = await tx.lead.findFirst({
+    const lead = withMain(await tx.lead.findFirst({
       where: { id: leadId, tenantId },
       select: { ...SWEEP_SELECT, source: true, sourceApp: true, channel: true, campaign: true, serviceInterest: true, message: true, tier: true },
-    });
+    }));
     if (!lead) return null;
     if (keepNo && (await tx.leadProposal.count({ where: { tenantId, leadId, status: "pending" } })) > 0) return null;
     await withdrawProposals(tx, tenantId, leadId); // "it is a lead" answers "close it?" too
@@ -244,7 +245,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
     where: { tenantId, id: { notIn: held }, status: "new", outcome: "open", convertedDealId: null, OR: [{ nextDue: { lt: now } }, { nextDue: null }] },
     select: SWEEP_SELECT,
   })).filter((l) => l.nextDue != null || slaDeadline(l.createdAt).getTime() < now.getTime());
-  for (const lead of late) {
+  for (const lead of late.map(withMain)) {
     try {
       const t = findTransition(table, "new", "sla_missed");
       if (!t) break;
@@ -277,7 +278,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
     where: { tenantId, id: { notIn: held }, status: "recall", outcome: "open", convertedDealId: null, recallDate: { lte: now } },
     select: SWEEP_SELECT,
   });
-  for (const lead of due) {
+  for (const lead of due.map(withMain)) {
     try {
       const cycles = lead.recallReason === "unreachable"
         ? await db.leadStatusHistory.count({ where: { tenantId, leadId: lead.id, event: "attempts_exhausted" } })
@@ -313,7 +314,7 @@ export async function getDailyDigest(tenantId: number, now: Date = new Date()): 
     orderBy: { nextDue: { sort: "asc", nulls: "first" } },
     take: 500,
   });
-  const leads: DigestLead[] = rows.map((r) => ({
+  const leads: DigestLead[] = rows.map(withMain).map((r) => ({
     id: r.id, name: who(r), status: r.status, ownerName: r.assignedTo?.name ?? null, attempts: r.attempts,
     nextAction: r.nextAction, nextDue: r.nextDue, statusEnteredAt: r.statusEnteredAt, recallDate: r.recallDate,
   }));

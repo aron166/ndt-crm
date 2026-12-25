@@ -169,7 +169,7 @@ const WORDS: Record<string, string> = {
   "Előleg / számla kiküldve, fizetés ellenőrzése": "Deposit or invoice sent, check the payment", "Fizetés nem érkezett: eszkaláció": "No payment received: escalate",
   "Átadás: munka dátuma / bérlés rögzítése / gép kiszállítása": "Handover: set the work date or rental, deliver the machine",
   "Záró email: válaszoljon, ha újranyitná": "Closing email: reply to reopen", "Visszahívás esedékes: átnézés + egy személyes megkeresés": "Call back due: review and reach out personally",
-  "Újranyitott lead: hívás": "Reopened lead: call", "4. hívás + rövid email példa szkennel": "Call 4 and a short email with a sample scan", "6. hívás + SMS": "Call 6 and a text message",
+  "Újranyitott lead: hívás": "Opened again: call", "4. hívás + rövid email példa szkennel": "Call 4 and a short email with a sample scan", "6. hívás + SMS": "Call 6 and a text message",
   "TODO: mit csinálunk ebben a fázisban, hol a script": "TODO: what we do in this stage, where the script is",
   // names of offers, papers and question sets
   "Bevezető vizsgálat (demó)": "Introductory survey (demo)", "Betonvizsgálat": "Concrete survey", "Eszközbérlés": "Equipment rental", "Eszközvásárlás": "Equipment purchase",
@@ -291,6 +291,7 @@ const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Számla kiállítása \((.+?)(, módosított ár)?\)$/, (m) => `Issue the invoice (${m[1]}${m[2] ? ", changed price" : ""})`],
 [/^(\d{1,2}-\d{1,2}) óra$/, (m) => `${m[1]} h`],
   [/^Foglalás #(\d+)$/, (m) => `Booking #${m[1]}`],
+  [/^Újranyitott lead: hívás: (.+)$/, (m) => `Opened again: call ${m[1]}`],
   // "step: who" task titles. Keep last.
   [/^([^:]+): (.+)$/, (m) => (en(m[1]) === m[1] ? m[0] : `${en(m[1])}: ${m[2]}`)],
   [/^Túl sok sor \(max (\d+)\)\.$/, (m) => `Too many rows (max ${m[1]}).`],

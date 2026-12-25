@@ -16,6 +16,7 @@ import {
   buildOrderData, nextDocumentNumber, signOffIssue,
   type CompletionData, type DocumentKind, type DocumentData,
 } from "./document";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // Lead documents, DB side. Nothing here sends anything to the lead.
 // Invoicing stays manual: the sign-off creates a task to issue the invoice.
@@ -150,14 +151,14 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
   const { tenantId } = ctx;
   const issue = signOffIssue(input);
   if (issue) return { error: issue };
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
     select: {
       status: true, companyId: true, customFields: true, sourceApp: true,
       company: { select: { name: true } },
-      contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
+      people: MAIN_PERSON, contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
     },
-  });
+  }));
   if (!lead) return { error: "Lead not found" };
   if (lead.status !== "ordered") return { error: "A sign-off sheet is only made for an ordered job" };
 

@@ -5,6 +5,7 @@ import type { LeadCtx } from "./service";
 import { CALL_TYPE_KEYS, LEAD_OUTCOMES, LOST_REASON_MIN, LOST_REASON_MAX } from "./outcomes";
 import { answersRecordSchema } from "./qualification";
 import { LOST_REASONS, LOST_NOTE_MAX, OFFER_TYPES, RECALL_REASONS } from "./lifecycle";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // Shared bits of the lead write API (/api/leads/:id*). Same per-app-key auth
 // as POST /api/leads: the key carries the tenant; the service-role key is NOT
@@ -58,7 +59,7 @@ export function leadSearchWhere(q: string) {
   return {
     OR: [
       { company: { name: c } },
-      { contact: { person: { OR: [{ firstName: c }, { lastName: c }, { email: c }, { phone: c }] } } },
+      { people: { some: { person: { OR: [{ firstName: c }, { lastName: c }, { email: c }, { phone: c }] } } } },
       { contact: { email: c } },
       { contact: { phone: c } },
       { subject: c },
@@ -151,6 +152,7 @@ export const LEAD_API_SELECT = {
   buyerType: true, intent: true, offerType: true, attempts: true, nextAction: true, nextDue: true,
   statusEnteredAt: true, recallReason: true, recallDate: true, lostNote: true, demoDoneAt: true, demoCreditUntil: true,
   company: { select: { id: true, name: true, city: true, vatNumber: true } },
+  people: MAIN_PERSON,
   contact: {
     select: {
       id: true, role: true, email: true, phone: true,
@@ -158,3 +160,8 @@ export const LEAD_API_SELECT = {
     },
   },
 } as const;
+/** What an app gets: the contact filled in for a private person, and nothing it did not get before. */
+export function toApiLead<L extends { people?: { person: { id: number } }[] }>(lead: L): Omit<L, "people"> {
+  const { people: _people, ...rest } = withMain(lead);
+  return rest;
+}

@@ -10,9 +10,9 @@ import { Week } from "@/components/pipeline/Week";
 import { weekOf } from "@/components/pipeline/week";
 import { StageMarks } from "@/components/sale-line/SaleLine";
 import { en } from "@/lib/en";
-import { KIND_LABEL } from "@/lib/leads/kinds";
+import { isClosed, JOB_LABEL, KIND_LABEL } from "@/lib/leads/kinds";
 import { telHref } from "@/lib/phone";
-import { formatRelativeTime } from "@/lib/utils";
+import { formatDate, formatRelativeTime } from "@/lib/utils";
 import { dueLabel } from "@/lib/due";
 import { CreateLeadButton } from "../CreateLeadButton";
 import { ViewSwitch } from "../ViewSwitch";
@@ -26,7 +26,7 @@ import s from "./table.module.css";
 import { worksInTenant } from "@/lib/access/membership";
 
 const SHOW_LABEL: Record<Show, string> = { open: "Open", today: "Due today", check: "To check", closed: "Closed", all: "All" };
-const PANEL_LABEL: Record<Show, string> = { open: "Open pipeline", today: "Due today", check: "To check", closed: "Closed leads", all: "All leads" };
+const PANEL_LABEL: Record<Show, string> = { open: "Open pipeline", today: "Due today", check: "To check", closed: "Closed", all: "All opportunities" };
 const COLUMNS: { key: Sort; label: string; cls: string; num?: boolean }[] = [
   { key: "name", label: "Client", cls: s.cName },
   { key: "kind", label: "Stage", cls: s.cKind },
@@ -99,8 +99,8 @@ export async function LeadTable({ tenantId, query }: { tenantId: number; query: 
             </thead>
             <tbody>{rows.map((r) => <Row key={r.id} r={r} now={now} query={query} open={r.id === open} />)}</tbody>
           </table>
-          {rows.length === 0 && <p className={s.empty}>No lead matches. <Link href="/leads">Clear the filters</Link></p>}
-          <p className={s.foot}>{rows.length} {rows.length === 1 ? "lead" : "leads"}{total > LEAD_CAP && `, from the newest ${LEAD_CAP} (${total} in all)`}</p>
+          {rows.length === 0 && <p className={s.empty}>No opportunity matches. <Link href="/leads">Clear the filters</Link></p>}
+          <p className={s.foot}>{rows.length} {rows.length === 1 ? "opportunity" : "opportunities"}{total > LEAD_CAP && `, from the newest ${LEAD_CAP} (${total} in all)`}</p>
         </div>
         {open != null && (
           <Panel key={open}>
@@ -121,14 +121,14 @@ function Row({ r, now, query, open }: { r: LeadRow; now: Date; query: TableQuery
     <tr aria-selected={open || undefined} data-late={due?.late || undefined}>
       <td className={s.cName}>
         <Link href={tableHref(query, { lead: r.id })} scroll={false} className={s.name}>{r.name}</Link>
-        <span className={s.sub}>{[r.person, r.town, r.wants].filter(Boolean).join(", ")}</span>
+        <span className={s.sub}>{[r.title, r.person, r.town, r.wants].filter(Boolean).join(", ")}</span>
       </td>
       <td className={s.cKind}>
         <span className={s.stage} data-k={r.kind}>{KIND_LABEL[r.kind]}</span>
-        {r.conflict ? <span className={s.late}>Check the stage</span> : r.saidNo ? <span className={s.late}>Said no?</span> : <StageMarks kind={r.kind} />}
+        {r.conflict ? <span className={s.late}>Check the stage</span> : r.saidNo ? <span className={s.late}>Said no?</span> : r.pausedUntil ? <span className={s.sub}>Paused until {formatDate(r.pausedUntil)}</span> : r.job ? <span className={s.sub}>{JOB_LABEL[r.job]}</span> : <StageMarks kind={r.kind} />}
       </td>
       <td className={s.cNext}>
-        <span className={s.line}>{r.held || r.saidNo ? "Reply to check" : en(r.nextAction) ?? (r.kind === "paid" || r.kind === "lost" ? "" : "No next step")}</span>
+        <span className={s.line}>{r.held || r.saidNo ? "Reply to check" : en(r.nextAction) ?? (isClosed(r) ? "" : "No next step")}</span>
         {due && <span className={due.late ? s.late : s.sub}>{due.text}</span>}
       </td>
       <td className={s.cValue} data-num>{r.value != null && <><span className={s.sum}>{Math.round(r.value).toLocaleString("en-GB")}<small> Ft</small></span>{!r.offered && <span className={s.sub}>estimate</span>}</>}</td>

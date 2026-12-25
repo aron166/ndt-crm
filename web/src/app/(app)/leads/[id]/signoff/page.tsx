@@ -4,6 +4,7 @@ import { heldVisit, visitLabelHu } from "@/lib/leads/next-move";
 import { jobStart, loadDeal, sinceJob } from "@/lib/leads/deal";
 import { SignOffForm } from "./SignOffForm";
 import { currentTenantId } from "@/lib/access/current";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 export default async function SignOffPage({ params }: { params: Promise<{ id: string }> }) {
   const tenantId = await currentTenantId();
@@ -14,7 +15,7 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
     where: { id: leadId, tenantId },
     include: {
       company: { select: { name: true } },
-      contact: { select: { person: { select: { firstName: true, lastName: true } } } },
+      people: MAIN_PERSON, contact: { select: { person: { select: { firstName: true, lastName: true } } } },
     },
   });
   if (!lead) notFound();
@@ -24,7 +25,7 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
     select: { number: true },
   });
   const held = heldVisit((await loadDeal(tenantId, lead)).visits, new Date().getTime());
-  const p = lead.contact?.person;
+  const p = withMain(lead)?.contact?.person;
   const contactName = p ? `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() : "";
 
   return (

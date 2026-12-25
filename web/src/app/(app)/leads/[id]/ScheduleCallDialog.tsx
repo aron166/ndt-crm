@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { en } from "@/lib/en";
 import { scheduleLeadCallback } from "@/app/actions/callbacks";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 /** Date, time, note. Saves a booked call; a soft warning if the calendar step failed. */
 export function ScheduleCallDialog({ leadId, open, onOpenChange, onSaved }: {
@@ -17,7 +18,7 @@ export function ScheduleCallDialog({ leadId, open, onOpenChange, onSaved }: {
   const [time, setTime] = useState("10:00");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
 
   function save() {
     setError(null);

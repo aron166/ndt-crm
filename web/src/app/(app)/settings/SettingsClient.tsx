@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { saveIntegrationCredential, disconnectIntegration } from "@/app/actions/integrations";
 import { sendResendTest } from "@/app/actions/email";
 import { createAppApiKey, revokeAppApiKey, updateAppApiKeyScopes, type AppKeyRow, type AppKeyAuditLine } from "@/app/actions/app-keys";
@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./settings.module.css";
 import { SettingsFields, SettingsNote } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Integration {
   slug: string;
@@ -137,7 +138,7 @@ function CopyLine({ value }: { value: string }) {
 }
 
 function CalendarSection({ calendar, connected }: { calendar: CalendarSetup; connected: boolean }) {
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const result = calendar.result ? GCAL_RESULT[calendar.result] ?? { ok: false, text: "Connection failed." } : null;
   return (
     <div className={s.expand}>
@@ -184,7 +185,7 @@ function IntegrationCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   function handleTest() {
@@ -417,7 +418,7 @@ function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyR
   const [error, setError] = useState("");
   const [created, setCreated] = useState<{ plaintext: string; appSlug: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   if (!canManageKeys) {
     return <div className={`${k.muted} ${s.narrow}`}>Only an admin can manage app keys.</div>;

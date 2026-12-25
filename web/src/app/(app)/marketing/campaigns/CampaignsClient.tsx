@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, Users, FileText, Megaphone } from "lucide-react";
@@ -13,6 +13,7 @@ import { createCampaign } from "@/app/actions/campaigns";
 import { FormField } from "@/components/ui/FormField";
 import k from "@/components/astryx/page.module.css";
 import s from "../marketing.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 interface CampaignRow {
   id: number;
@@ -41,7 +42,7 @@ export function CampaignsClient({
   const [senderUserId, setSenderUserId] = useState("");
   const [currentWave, setCurrentWave] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   const active = campaigns.filter((c) => !c.isArchived);
   const archived = campaigns.filter((c) => c.isArchived);

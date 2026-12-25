@@ -18,6 +18,10 @@ export function Header(p: {
   contactName: string | null;
   personHref: string | null;
   role: string | null;
+  /** The person named under the title is the main contact. */
+  isMain?: boolean;
+  /** Said after the stage: paused until a date, or how far the job is. */
+  note?: string | null;
   town: string | null;
   phone: string | null;
   /** An older number of theirs, when the first one does not answer. */
@@ -36,7 +40,8 @@ export function Header(p: {
   onClose: () => void;
   onDelete: () => void;
 }) {
-  const contact = p.contactName && p.contactName !== p.name ? (p.personHref ? <Link href={p.personHref}>{p.contactName}</Link> : p.contactName) : null;
+  const named = p.contactName && p.contactName !== p.name ? (p.personHref ? <Link href={p.personHref}>{p.contactName}</Link> : p.contactName) : null;
+  const contact = named && p.isMain ? <>{named} (main contact)</> : named;
   const subParts = [contact, p.role, p.town].filter(Boolean);
   const tel = telHref(p.phone);
   const canDelete = useCan("records.delete");
@@ -44,9 +49,10 @@ export function Header(p: {
     <div className={s.who}>
       <div className={s.chips}>
         <SaleTrack kind={p.kind} />
+        {p.note && <span className={s.muted}>{p.note}</span>}
         <span className={s.menu}>
           <DropdownMenu>
-            <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Lead actions" /* own name, the nav already has More */>
+            <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Opportunity actions" /* own name, the nav already has More */>
               <MoreHorizontal size={18} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
@@ -55,7 +61,7 @@ export function Header(p: {
               <DropdownMenuItem onClick={p.onEdit}>Edit</DropdownMenuItem>
               <DropdownMenuItem onClick={p.onOwner}>Change owner</DropdownMenuItem>
               {p.canMove && <DropdownMenuItem onClick={p.onStage}>Change stage</DropdownMenuItem>}
-              {p.canClose && <DropdownMenuItem onClick={p.onClose}>Close lead</DropdownMenuItem>}
+              {p.canClose && <DropdownMenuItem onClick={p.onClose}>Close as lost</DropdownMenuItem>}
               <DropdownMenuSeparator />
               {canDelete && <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Deleting…" : "Delete"}</DropdownMenuItem>}
             </DropdownMenuContent>

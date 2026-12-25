@@ -23,13 +23,14 @@ import { EnrichmentDrawer } from "@/components/EnrichmentDrawer";
 import { CompanyMetadataTab } from "./CompanyMetadataTab";
 import { DossierTab } from "@/components/DossierTab";
 import type { AttrRow } from "@/lib/companies/attributes";
-import { useDeferredValue, useState, useTransition } from "react";
+import { useDeferredValue, useState } from "react";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import { Badge } from "@astryxdesign/core/Badge";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
 import { en } from "@/lib/en";
 import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Contact {
   id: number; personId: number; role: string | null;
@@ -90,6 +91,7 @@ interface Props {
   initialTags: { id: number; name: string; color: string }[];
   auditEntries: Parameters<typeof AuditLogEntries>[0]["entries"];
   attributes: AttrRow[];
+  opportunities?: React.ReactNode;
 }
 
 const WARMTH_STYLE: Record<string, { bg: string; color: string; label: string }> = {
@@ -124,7 +126,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 export function CompanyDetailClient({
   company, contacts, interactions, tasks, appEvents, mapsConnected,
-  revenueSeries, engagementBreakdown, kpis, initials, initialTags, auditEntries, attributes,
+  revenueSeries, engagementBreakdown, kpis, initials, initialTags, auditEntries, attributes, opportunities,
 }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState("overview");
@@ -136,9 +138,9 @@ export function CompanyDetailClient({
   const [logPerson, setLogPerson] = useState<Contact | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [leaveContact, setLeaveContact] = useState<Contact | null>(null);
-  const [geocoding, startGeocode] = useTransition();
+  const [geocoding, startGeocode] = useBusy();
   const [geocodeMsg, setGeocodeMsg] = useState<string | null>(null);
-  const [deleting, startDelete] = useTransition();
+  const [deleting, startDelete] = useBusy();
   const canDelete = useCan("records.delete");
   const [editing, setEditing] = useState(false);
   const activeContact = contacts.find((c) => !c.endedAt) ?? null;
@@ -155,11 +157,11 @@ export function CompanyDetailClient({
     country:        company.country ?? "",
     website:        company.website ?? "",
   });
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useBusy();
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [restoring, startRestore] = useTransition();
+  const [restoring, startRestore] = useBusy();
   const isDeleted = !!company.deletedAt;
-  const [enriching, startEnrich] = useTransition();
+  const [enriching, startEnrich] = useBusy();
   const [enrichmentProposals, setEnrichmentProposals] = useState<Awaited<ReturnType<typeof getProposalsByRun>> | null>(null);
 
   function handleEnrich() {
@@ -312,6 +314,8 @@ export function CompanyDetailClient({
       <div className={s.tagRow}>
         <TagInput taggableType="company" taggableId={company.id} initialTags={initialTags} />
       </div>
+
+      {opportunities}
 
       {/* KPI strip */}
       <div className={s.kpis}>

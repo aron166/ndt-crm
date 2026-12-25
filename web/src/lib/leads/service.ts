@@ -13,7 +13,7 @@ import {
   RECALL_STATUS, bookingIssue, type LeadOutcome,
 } from "./outcomes";
 import { callOutcomeSchema } from "./outcomes-schema";
-import {
+import { LOST_NOTE_MAX,
   addWorkdays, CLOSED_STAGES, entryTasks, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
   type LeadTransition, type OfferType, type TransitionInput, type TransitionPlan,
 } from "./lifecycle";
@@ -35,6 +35,7 @@ import { CALLBACK_TAG, syncLeadCallbackEvents } from "@/lib/integrations/google-
 import { DEFAULT_BOOKING_MINUTES, conflictsFor } from "@/lib/booking/conflicts";
 import { loadBookings, resolveDemoHost } from "@/lib/booking/queries";
 import { worksInTenant } from "@/lib/access/membership";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // The ONE write path for lead process changes — used by the server actions (UI)
 // and the public /api/leads routes alike, so the rules can't drift between the
@@ -64,12 +65,12 @@ const LEAD_EVENT_SELECT = {
   attempts: true, offerType: true, intent: true, nextAction: true, nextDue: true, statusEnteredAt: true,
   recallDate: true, recallReason: true,
   company: { select: { name: true } },
-  contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } },
+  people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } },
 } satisfies Prisma.LeadSelect;
 type LeadRow = Prisma.LeadGetPayload<{ select: typeof LEAD_EVENT_SELECT }>;
 
 async function loadLead(id: number, tenantId: number): Promise<LeadRow | null> {
-  return db.lead.findFirst({ where: { id, tenantId }, select: LEAD_EVENT_SELECT });
+  return withMain(await db.lead.findFirst({ where: { id, tenantId }, select: LEAD_EVENT_SELECT }));
 }
 
 function eventFields(lead: LeadRow, over: Record<string, string | number | null> = {}) {
@@ -320,6 +321,7 @@ export async function writeLeadTransition(
     actorUserId: number | null; actorAgentId?: string | null; escalationUserId?: number | null; now: Date;
     /** Entering "ordered" or "won": the offer the person accepted by name; null = the question said there was none. */
     acceptQuoteId?: number | null;
+    note?: string | null;
   },
 ): Promise<number[]> {
   const { leadId, tenantId, plan, now } = args;
@@ -340,7 +342,7 @@ export async function writeLeadTransition(
   await tx.leadStatusHistory.create({
     data: {
       tenantId, leadId, fromStatus: args.fromStatus, toStatus: plan.data.status, event: args.transition.event,
-      actorUserId: args.actorUserId, actorAgentId: args.actorAgentId ?? null, at: now,
+      actorUserId: args.actorUserId, actorAgentId: args.actorAgentId ?? null, note: args.note ?? null, at: now,
     },
   });
   if (!plan.self) await acceptOfferWithLead(tx, tenantId, leadId, args.fromStatus, plan.data.status, now, args.acceptQuoteId);
@@ -422,6 +424,8 @@ export interface ChangeLeadStatusOpts extends Omit<TransitionInput, "tasks" | "a
   keepAgreed?: boolean;
   /** "Eredmény: Nyert" on a lead before "ordered": allowed, and logged as order_won. */
   wonByHand?: boolean;
+  /** Why, in the person's words. A person who opens a lost one again has to say it. */
+  note?: string | null;
 }
 
 /**
@@ -447,12 +451,16 @@ export async function changeLeadStatus(
   const table = await getLeadTransitions(ctx.tenantId);
   const transition = opts.event
     ? findTransition(table, from, opts.event)
-    : transitionsBetween(table, from, newStatus)[0]
+    // A person who takes it out of "lost" opens it again: never logged as a message from the customer.
+    : (from === "lost" && ctx.actor === "user" ? transitionsBetween(table, from, newStatus).find((t) => t.event === "lead_reopened") : null)
+      ?? transitionsBetween(table, from, newStatus)[0]
       // Closed by hand as won before "ordered": still a real, logged move, or the lead stays in its old stage for good.
       ?? (opts.wonByHand && newStatus === "won" && from !== "lost" ? { from, event: "order_won", to: "won", action: null } : null);
   if (!transition || transition.to !== newStatus) {
     return { error: `Nem engedélyezett lépés: ${leadStatusLabel(before.status, statuses)} → ${leadStatusLabel(newStatus, statuses)}` };
   }
+  const note = opts.note?.trim().slice(0, LOST_NOTE_MAX) || null;
+  if (from === "lost" && ctx.actor === "user" && !note) return { error: "Say why it opens again" };
   // What is won decides the deal's pipeline, so the offer is read before the deal is made; accepting it re-checks that it is still this one.
   const won = newStatus === "won" ? (await jobOffers(db, ctx.tenantId, leadId, await jobStart(db, ctx.tenantId, leadId), from === "ordered")).out : null;
   const wonOffer = won && (winAccepts(from) || won.status === "accepted") ? won : null;
@@ -492,7 +500,7 @@ export async function changeLeadStatus(
       leadId, tenantId: ctx.tenantId, fromStatus: before.status, transition,
       plan: first ? { ...plan, data: { ...plan.data, nextAction: first.nextAction, nextDue: first.nextDue } } : plan,
       companyId: before.companyId, personId: before.contact?.personId ?? null, who: leadWho(before, leadId),
-      actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now, acceptQuoteId: opts.acceptQuoteId === undefined ? wonOffer?.id : opts.acceptQuoteId,
+      actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now, note, acceptQuoteId: opts.acceptQuoteId === undefined ? wonOffer?.id : opts.acceptQuoteId,
     });
   };
   try {
@@ -571,10 +579,10 @@ export async function convertLeadToDeal(
   offerType?: OfferType,
 ): Promise<Result<{ dealId: number }>> {
   const { tenantId } = ctx;
-  const found = await db.lead.findFirst({
+  const found = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
-    include: { company: { select: { id: true, name: true } }, contact: { select: { personId: true } } },
-  });
+    include: { company: { select: { id: true, name: true } }, people: MAIN_PERSON, contact: { select: { personId: true } } },
+  }));
   if (!found) return { error: "Lead nem található" };
   const lead = offerType ? { ...found, offerType } : found;
   if (lead.convertedDealId) {
@@ -655,6 +663,7 @@ export async function setLeadOutcome(
   leadId: number,
   outcome: LeadOutcome,
   ctx: LeadCtx,
+  /** Lost: the reason. Open again: why. */
   lostReason?: string | null,
   /** won: the offer the confirm named; refused when another one is out by now (null = it named none). */
   acceptQuoteId?: number | null,
@@ -694,9 +703,11 @@ export async function setLeadOutcome(
     const r = await changeLeadStatus(leadId, "lost", ctx, { event: "lead_lost", lostReason: code, lostNote: note });
     return "error" in r ? r : { success: true };
   }
+  // They said yes and work follows from it: that is not undone by opening it again (V2 spec-changes, pick 3).
+  if (outcome === "open" && before.status === "won") return { error: "An accepted one does not open again. Start a new opportunity" };
   if (outcome === "open" && before.status === "lost") {
     if (before.convertedDealId) return { error: "Deallé alakított lead nem nyitható újra" };
-    const r = await changeLeadStatus(leadId, "new", ctx, { event: "lead_reopened" });
+    const r = await changeLeadStatus(leadId, "new", ctx, { event: "lead_reopened", note: lostReason });
     return "error" in r ? r : { success: true };
   }
 

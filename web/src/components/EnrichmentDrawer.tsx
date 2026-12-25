@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Check, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { applyProposal } from "@/app/actions/enrichment";
 import type { FieldChange, ChangesMap } from "@/app/actions/enrichment";
+import { useBusy } from "@/lib/use-busy";
 
 interface Proposal {
   id: number;
@@ -49,7 +50,7 @@ function ProposalCard({ proposal, onApplied }: { proposal: Proposal; onApplied: 
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(fields.filter(([, c]) => c.confidence >= 0.7).map(([k]) => k))
   );
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [done, setDone] = useState(false);
 
   const debug = (() => {

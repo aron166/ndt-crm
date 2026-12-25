@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { saveOfferIssuer } from "@/app/actions/offer-issuer";
 import k from "@/components/astryx/page.module.css";
 import s from "../settings.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 type Vals = Parameters<typeof saveOfferIssuer>[0];
 type Key = keyof Vals;
@@ -33,7 +34,7 @@ const GROUPS: { title: string; fields: { key: Key; label: string; type?: string;
 export function OfferIssuerForm({ initial }: { initial: Vals }) {
   const [vals, setVals] = useState<Vals>(initial);
   const [msg, setMsg] = useState<{ error?: string; saved?: true } | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
 
   function submit(e: React.FormEvent) {
     e.preventDefault();

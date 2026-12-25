@@ -1,20 +1,20 @@
 import Link from "next/link";
 import { SaleTrack } from "@/components/sale-line/SaleLine";
-import { kindOf } from "@/lib/leads/kinds";
+import type { Kind } from "@/lib/leads/kinds";
 import { CallButton } from "../leads/queue/CallButton";
 import type { TodayLead } from "./today";
 import s from "./today.module.css";
 import { en } from "@/lib/en";
 
 export interface CallItem {
-  key: string; lead: TodayLead; href: string; step: string | null; due: { text: string; late: boolean } | null; stage: string | null;
+  key: string; lead: TodayLead; href: string; step: string | null; due: { text: string; late: boolean } | null; kind?: Kind | null;
 }
 
 const who = (l: TodayLead) => [l.personName !== l.name ? l.personName : null, l.town].filter(Boolean).join(", ");
 
 /** The one thing to do now, as large as the screen allows. The key remounts it, so the next one slides in. */
 export function NextCall({ item }: { item: CallItem }) {
-  const { lead, href, due, step, stage } = item;
+  const { lead, href, due, step, kind } = item;
   return (
     <article key={item.key} className={s.next} aria-label="Next call">
       <p className={s.nextDue}>
@@ -26,7 +26,7 @@ export function NextCall({ item }: { item: CallItem }) {
         {who(lead) && <p className={s.nextSub}>{who(lead)}</p>}
       </div>
       <p className={s.nextAsked}>{lead.asked ? `“${lead.asked}”` : href.startsWith("/leads/") ? "No message from them." : null}</p>
-      {stage && <SaleTrack kind={kindOf({ status: lead.status })} />}
+      {kind && <SaleTrack kind={kind} />}
       <div className={s.nextCall}>
         <CallButton id={lead.id} name={lead.name} phone={lead.phone} primary={false} href={href} />
         <span className={s.nextNumber}>{lead.phone ?? "No phone number"}</span>

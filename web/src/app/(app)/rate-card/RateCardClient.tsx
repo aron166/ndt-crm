@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, AlertTriangle } from "lucide-react";
 import { upsertCostRate, type CostRateEntry } from "@/app/actions/cost-rates";
 import k from "@/components/astryx/page.module.css";
 import q from "../quotes/quotes.module.css";
 import { costCodeLabel, costCodeUnitHint } from "@/lib/tasks/costing";
+import { useBusy } from "@/lib/use-busy";
 
 export function RateCardClient({ initialRates }: { initialRates: CostRateEntry[] }) {
   const router = useRouter();
@@ -17,7 +18,7 @@ export function RateCardClient({ initialRates }: { initialRates: CostRateEntry[]
       unitRate: r.unitRate != null ? String(r.unitRate) : "",
     })),
   );
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   function set(code: string, key: "unit" | "unitRate", value: string) {

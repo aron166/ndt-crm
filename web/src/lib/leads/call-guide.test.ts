@@ -6,7 +6,8 @@ import { MACHINE_QUESTIONS } from "./machine-sales";
 
 const facts: GuideFacts = { kind: "new", offerType: "service", source: "Weboldal", caller: "Minta Péter", spoke: false, offer: null };
 const TYPES = ["service", "rental", "purchase"] as const;
-const all = ALL_KINDS.flatMap((kind) => TYPES.map((offerType) => callGuide({ ...facts, kind, offerType })));
+const STANDS = [...ALL_KINDS.map((kind) => ({ kind })), ...(["ordered", "done", "paid"] as const).map((job) => ({ kind: "accepted" as const, job }))];
+const all = STANDS.flatMap((stand) => TYPES.map((offerType) => callGuide({ ...facts, ...stand, offerType })));
 
 describe("call guide", () => {
   it("every stage and every thing we sell has an opening, questions and a close", () => {

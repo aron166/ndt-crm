@@ -4,6 +4,7 @@ import { reportError } from "@/lib/report-error";
 import { getResendConfig, sendEmail } from "@/lib/integrations/resend";
 import { demoHostsFromSettings } from "@/lib/booking/queries";
 import { worksInTenant } from "@/lib/access/membership";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // raw60: every new web-form lead emails SALES (Péter + Áron, the tenant's
 // demoHosts users) with the answers. INTERNAL ONLY: recipients are CRM users,
@@ -65,9 +66,9 @@ export async function sendFormAlert(tenantId: number, leadId: number): Promise<{
         select: {
           id: true, intent: true, message: true, qualification: true, customFields: true, tier: true,
           company: { select: { name: true } },
-          contact: { select: { email: true, phone: true, person: { select: { firstName: true, lastName: true } } } },
+          people: MAIN_PERSON, contact: { select: { email: true, phone: true, person: { select: { firstName: true, lastName: true } } } },
         },
-      }),
+      }).then(withMain),
     ]);
     if (!lead) return { sent: 0 };
     const hostIds = Object.values(demoHostsFromSettings(tenant?.settings)).filter((x): x is number => typeof x === "number");

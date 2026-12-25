@@ -129,7 +129,7 @@ describe.skipIf(!enabled)("a no logged on a company with an open lead (integrati
     });
 
     it("a lead with nobody on it still gets the call", async () => {
-      await db.lead.update({ where: { id: his }, data: { contactId: null } });
+      await db.lead.update({ where: { id: his }, data: { contactId: null, people: { deleteMany: {} } } });
       await recordCall({ companyId, personId: anna, outcome: "not_interested" });
       expect(await asked(his)).toHaveLength(1);
     });

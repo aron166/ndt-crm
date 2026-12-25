@@ -21,7 +21,7 @@ export function LeadFilters({ query, sources, users, children }: {
       <label className={s.search}>
         <Search size={16} aria-hidden />
         <input
-          type="search" data-bare value={q} aria-label="Search the leads" placeholder="Name, company, town, phone"
+          type="search" data-bare value={q} aria-label="Search the opportunities" placeholder="Name, company, town, phone"
           onChange={(e) => { const v = e.target.value; setQ(v); clearTimeout(timer.current); timer.current = setTimeout(() => go({ q: v.trim() }), 250); }}
         />
       </label>

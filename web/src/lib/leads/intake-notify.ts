@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { sendEmail } from "@/lib/integrations/resend";
 import { slaDeadline } from "./lifecycle";
 import { homeSetting } from "@/lib/access/home";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // Web-form intake notifications (Áron 2026-11-09, after the Fable review):
 //  1. an instant Telegram ping to sales (env TELEGRAM_BOT_TOKEN + TELEGRAM_LEADS_CHAT_ID;
@@ -208,13 +209,13 @@ async function trace(tenantId: number, eventType: string, payload: Record<string
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 async function loadFacts(tenantId: number, leadId: number) {
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
     select: {
       id: true, intent: true, buyerType: true, qualification: true, customFields: true, companyId: true, createdAt: true,
-      contact: { select: { email: true, phone: true, personId: true } },
+      people: MAIN_PERSON, contact: { select: { email: true, phone: true, personId: true } },
     },
-  });
+  }));
   if (!lead) return null;
   const q = (lead.qualification ?? {}) as Record<string, unknown>;
   const cf = (lead.customFields ?? {}) as Record<string, unknown>;

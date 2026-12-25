@@ -78,12 +78,12 @@ export default async function LeadsPage({
     q.set("owner", key);
     return `/leads?${q.toString()}`;
   };
-  const ownerHelp = ownsNone ? "No open lead is yours, so everyone's are shown." : undefined;
+  const ownerHelp = ownsNone ? "No open opportunity is yours, so everyone's are shown." : undefined;
 
   if (showConverted) {
     return (
       <div className="mount" data-canvas>
-        {header({ view: "closed", title: "Closed leads" })}
+        {header({ view: "closed", title: "Closed" })}
         <ClosedList page={page} total={convertedCount} />
       </div>
     );

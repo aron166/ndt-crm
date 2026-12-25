@@ -8,6 +8,7 @@ import { answersFrom } from "@/lib/leads/qualification";
 import { leadPhone } from "@/lib/leads/lead-phone";
 import { fullName } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 const QUEUE_LIMIT = 200;
 
@@ -76,12 +77,14 @@ export const QUEUE_SELECT = {
   id: true, tier: true, attempts: true, nextAction: true, nextDue: true, status: true,
   subject: true, serviceInterest: true, qualification: true, customFields: true, sourceApp: true,
   company: { select: { name: true, city: true } },
+  people: MAIN_PERSON,
   contact: {
     select: { phone: true, role: true, person: { select: { firstName: true, lastName: true, phone: true } } },
   },
 } satisfies Prisma.LeadSelect;
 
-export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELECT }>): QueueRow {
+export function toQueueRow(lead: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELECT }>): QueueRow {
+  const l = withMain(lead);
   const cf = (l.customFields ?? {}) as Record<string, unknown>;
   const p = l.contact?.person;
   const personName = p ? fullName(p.firstName, p.lastName) : (cf.contact_name as string | undefined) || null;

@@ -8,6 +8,7 @@ import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { findHeldReplies } from "@/lib/leads/reply-check";
 import { currentTenantId } from "@/lib/access/current";
+import { mainIs, NO_MAIN } from "@/lib/opportunities/main-contact";
 
 /**
  * The open lead a call belongs to: the called person's only one, else the company's only one. When a person was named, a
@@ -17,7 +18,7 @@ import { currentTenantId } from "@/lib/access/current";
  */
 async function leadOfCall(tenantId: number, companyId: number | null, personId: number | null, at: Date): Promise<number | null> {
   const open = { tenantId, outcome: "open", convertedDealId: null, ...(companyId ? { companyId } : {}) };
-  for (const where of [personId ? { ...open, contact: { personId } } : null, companyId ? { ...open, ...(personId ? { contactId: null } : {}) } : null]) {
+  for (const where of [personId ? { ...open, ...mainIs(personId) } : null, companyId ? { ...open, ...(personId ? NO_MAIN : {}) } : null]) {
     if (!where) continue;
     const found = await db.lead.findMany({ where, select: { id: true, createdAt: true }, take: 2 });
     if (found.length === 0) continue;

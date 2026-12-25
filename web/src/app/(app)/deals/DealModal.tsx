@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -14,6 +14,7 @@ import { createDeal, updateDeal } from "@/app/actions/deals";
 import { onlyChanged } from "@/lib/form-changes";
 import { FormField } from "@/components/ui/FormField";
 import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 interface CustomField {
   id: number; key: string; label: string; type: string;
@@ -62,7 +63,7 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
 function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps, "open"> & { onSaving: (saving: boolean) => void }) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   // As they were when the window opened: a field switched to another type by a refresh would lose what it holds.
   const [customFields] = useState(pipeline.customFields);

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Bug, CheckCircle, ExternalLink, Gavel, Inbox, Scale, StickyNote, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -17,6 +17,7 @@ import type { ActionProposal } from "@/lib/assistant/actions";
 import type { ActionCard, ChatEvent, ChatRequest, ConversationSummary, ConversationView } from "@/lib/assistant/chat-types";
 import { VERDICT_ACTION } from "@/lib/content/labels";
 import { REVIEW_REASON_LABEL } from "@/lib/content/reasons";
+import { useBusy } from "@/lib/use-busy";
 
 type Msg = {
   role: "user" | "assistant";
@@ -270,7 +271,7 @@ export function AssistantDrawer({ open, pathname, itemId, onClose }: { open: boo
   const noteText = noteDraft.id === itemId ? noteDraft.text : "";
   const setNoteText = (text: string) => setNoteDraft({ id: itemId, text });
   const [noteError, setNoteError] = useState<string | null>(null);
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useBusy();
 
   const setConv = useCallback((id: number | null) => { convRef.current = id; lsSet(id); }, []);
   const abort = useCallback(() => { abortRef.current?.abort(); abortRef.current = null; setStreaming(false); }, []);

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signOffLeadAction } from "@/app/actions/documents";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useBusy } from "@/lib/use-busy";
 
 const fieldClass = "min-h-12 text-lg md:text-lg pointer-coarse:min-h-12"; // tablet signer: bigger touch targets
 const label: React.CSSProperties = { display: "block", fontSize: 16, fontWeight: 600, marginBottom: 6 };
@@ -19,7 +20,7 @@ export function SignOffForm({ leadId, visitTaskId }: { leadId: number; visitTask
   const [hasSig, setHasSig] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: number; number: string } | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const last = useRef({ x: 0, y: 0 });

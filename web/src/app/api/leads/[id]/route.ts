@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { audit } from "@/lib/audit";
 import { serializeDates } from "@/lib/serialize";
-import { json, leadApiCtx, parseLeadId, readJson, leadPatchSchema, LEAD_API_SELECT } from "@/lib/leads/api";
+import { json, leadApiCtx, parseLeadId, readJson, leadPatchSchema, LEAD_API_SELECT, toApiLead } from "@/lib/leads/api";
 import { asActor } from "@/lib/leads/actor-stamp";
 import { matchLostReason } from "@/lib/leads/lifecycle";
 import { proposeLost } from "@/lib/leads/proposals";
@@ -19,7 +19,8 @@ export async function GET(request: Request, { params }: Params) {
   if (id == null) return json({ error: "Invalid id" }, 400);
   const { tenantId } = auth.ctx;
 
-  const lead = await db.lead.findFirst({ where: { id, tenantId }, select: LEAD_API_SELECT });
+  const found = await db.lead.findFirst({ where: { id, tenantId }, select: LEAD_API_SELECT });
+  const lead = found && toApiLead(found);
   if (!lead) return json({ error: "Not found" }, 404);
 
   const [interactions, openTasks] = await Promise.all([
@@ -112,5 +113,5 @@ export async function PATCH(request: Request, { params }: Params) {
   }
 
   const lead = await db.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: LEAD_API_SELECT });
-  return json({ ok: true, lead: serializeDates(lead), ...(asks ? { proposed: "lost" } : {}), ...(warning ? { warning } : {}) });
+  return json({ ok: true, lead: serializeDates(lead && toApiLead(lead)), ...(asks ? { proposed: "lost" } : {}), ...(warning ? { warning } : {}) });
 }

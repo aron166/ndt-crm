@@ -5,6 +5,7 @@ import { normalizeIntakeAnswers, withAnswers, effectiveAnswers } from "./qualifi
 import { computeTier, type LeadTier } from "./tier";
 import { w2FieldsFromAnswers } from "./lifecycle";
 import { openLead } from "./open-lead";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // Transaction-agnostic lead ingestion (Platform Foundation #4).
 //
@@ -263,10 +264,10 @@ export async function ingestLead(
     : idemKey ? appThreadKey(sourceApp, `idem~${idemKey}`) : null;
 
   if (matchKey) {
-    const existingLead = await tx.lead.findFirst({
+    const existingLead = withMain(await tx.lead.findFirst({
       where: { tenantId, threadKey: matchKey },
-      select: { id: true, companyId: true, createdAt: true, customFields: true, contact: { select: { personId: true } } },
-    });
+      select: { id: true, companyId: true, createdAt: true, customFields: true, people: MAIN_PERSON, contact: { select: { personId: true } } },
+    }));
     if (existingLead) {
       const viaIdem = !(isColdEmailReply && claimedThreadKey) && idemKey != null;
       return {

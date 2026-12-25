@@ -5,11 +5,10 @@
 .marks[data-kind] i[data-s] { background: var(--c); }
 .marks i[data-s="here"] { width: 20px; height: 6px; border-radius: 3px; }
 .marks[data-kind="new"] { --c: var(--ui-stage-new); }
-.marks[data-kind="contact"] { --c: var(--ui-stage-contact); }
+.marks[data-kind="working"] { --c: var(--ui-stage-working); }
 .marks[data-kind="offer"] { --c: var(--ui-stage-offer); }
-.marks[data-kind="ordered"] { --c: var(--ui-stage-ordered); }
-.marks[data-kind="done"] { --c: var(--ui-stage-done); }
-.marks[data-kind="paid"] { --c: var(--ui-stage-paid); }
+.marks[data-kind="qualified"] { --c: var(--ui-stage-qualified); }
+.marks[data-kind="accepted"] { --c: var(--ui-stage-accepted); }
 .trackLabel { font-size: 15px; font-weight: 600; }
 
 /* Large line: a white sheet with one station per stage. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { logInteraction } from "@/app/actions/interactions";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 const TYPES = [
   { value: "call",       label: "Phone call" },
@@ -61,7 +62,7 @@ export function LogInteractionModal({
   defaultType,
 }: LogInteractionModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState(defaultType ?? "call");
   const [direction, setDirection] = useState("outbound");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { upsertStage, deleteStage, createPipeline, reorderStages } from "@/app/actions/deals";
 import { upsertCustomField, deleteCustomField } from "@/app/actions/custom-fields";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { DEFAULT_STAGE_COLORS as STAGE_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import k from "@/components/astryx/page.module.css";
 import s from "./setup.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 interface Stage {
   id: number; name: string; color: string;
@@ -56,7 +57,7 @@ function StageRow({
   const [probability, setProbability] = useState(stage.probability);
   const [isTerminalWon, setIsTerminalWon] = useState(stage.isTerminalWon);
   const [isTerminalLost, setIsTerminalLost] = useState(stage.isTerminalLost);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   function save() {
     const data = new FormData();
@@ -168,7 +169,7 @@ function StagesList({ stages, pipelineId }: { stages: Stage[]; pipelineId: numbe
   const [prevStages, setPrevStages] = useState(stages);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
 
   // Re-sync when the server sends a fresh order (after router.refresh()).
   // Render-phase sync — the React-recommended alternative to a setState effect.
@@ -237,7 +238,7 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
   const [options, setOptions] = useState(
     Array.isArray(field.options) ? (field.options as string[]).join("\n") : ""
   );
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const needsOptions = type === "single_select" || type === "multi_select";
 
@@ -334,7 +335,7 @@ function AddCustomFieldForm({ pipelineId, position, onDone }: { pipelineId: numb
   const [label, setLabel] = useState("");
   const [type, setType] = useState("text");
   const [options, setOptions] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const needsOptions = type === "single_select" || type === "multi_select";
 
@@ -398,7 +399,7 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
   const [expandedFields, setExpandedFields] = useState<Set<number>>(new Set());
   const [newStageName, setNewStageName] = useState("");
   const [newStageColor, setNewStageColor] = useState<string>(DEFAULT_DATA_COLOR);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   function handleNewPipeline(e: React.FormEvent) {
     e.preventDefault();

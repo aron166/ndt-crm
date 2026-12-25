@@ -41,8 +41,8 @@ Back to leads
       </Link>
 
       <PageHeader
-        title="Lead stages"
-        help="Columns of the lead board. Drag to reorder; mark the first column, where new leads arrive."
+        title="Sales stages"
+        help="Columns of the sales board. Drag to reorder; mark the first column, where new ones arrive."
       />
 
       <SettingsNote />

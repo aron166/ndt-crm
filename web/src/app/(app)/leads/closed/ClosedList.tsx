@@ -5,6 +5,7 @@ import { LEAD_OUTCOME_LABEL, type LeadOutcome } from "@/lib/leads/outcomes";
 import { lostReasonLabel } from "@/lib/leads/lifecycle";
 import s from "../queue/queue.module.css";
 import { currentTenantId } from "@/lib/access/current";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 const PAGE_SIZE = 30;
 export const closedWhere = (tenantId: number) => ({ tenantId, OR: [{ outcome: { not: "open" } }, { convertedDealId: { not: null } }] });
@@ -15,7 +16,7 @@ export async function ClosedList({ page, total }: { page: number; total: number 
     where: closedWhere(tenantId),
     include: {
       company: { select: { id: true, name: true } },
-      contact: { select: { person: { select: { firstName: true, lastName: true } } } },
+      people: MAIN_PERSON, contact: { select: { person: { select: { firstName: true, lastName: true } } } },
     },
     orderBy: [{ closedAt: { sort: "desc", nulls: "last" } }, { convertedAt: "desc" }, { id: "desc" }],
     skip: (page - 1) * PAGE_SIZE,
@@ -24,10 +25,10 @@ export async function ClosedList({ page, total }: { page: number; total: number 
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const pageHref = (p: number) => `/leads?view=closed&page=${p}`;
 
-  if (total === 0) return <span className={s.muted}>No closed leads yet.</span>;
+  if (total === 0) return <span className={s.muted}>Nothing closed yet.</span>;
   return (
     <div>
-      {rows.map((l) => {
+      {rows.map(withMain).map((l) => {
         const personName = l.contact?.person
           ? fullName(l.contact.person.firstName, l.contact.person.lastName)
           : ((l.customFields as Record<string, unknown> | null)?.contact_name as string | undefined);

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { globalSearch, type SearchResults } from "@/app/actions/search";
 import { Building2, Users, TrendingUp, CheckSquare, Tag, Search, X } from "lucide-react";
 import { PipelineStatusBadge } from "./PipelineStatusBadge";
 import { TaskStatusBadge } from "./TaskStatusBadge";
 import { Button } from "@/components/ui/button";
+import { useBusy } from "@/lib/use-busy";
 
 const EMPTY: SearchResults = { companies: [], persons: [], deals: [], tasks: [], tags: [] };
 
@@ -62,7 +63,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults>(EMPTY);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
   const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

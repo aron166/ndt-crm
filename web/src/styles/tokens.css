@@ -69,7 +69,7 @@
 [data-astryx-theme] {
   --ui-chart-1: var(--ui-stage-offer);
   --ui-chart-2: var(--ui-stage-new);
-  --ui-chart-3: var(--ui-stage-contact);
+  --ui-chart-3: var(--ui-stage-working);
   --ui-chart-4: var(--ui-border-strong);
 }
 
@@ -161,11 +161,10 @@
 
   /* a stage keeps its colour everywhere: line, dot, segment. Never a text colour. */
   --ui-stage-new: light-dark(#8a7fd6, #aaa1ea);
-  --ui-stage-contact: light-dark(#d9952b, #e3ae57);
+  --ui-stage-working: light-dark(#d9952b, #e3ae57);
+  --ui-stage-qualified: light-dark(#2e9c93, #62c4bb);
   --ui-stage-offer: light-dark(#4f78d0, #86a6f0);
-  --ui-stage-ordered: light-dark(#2e9c93, #62c4bb);
-  --ui-stage-done: light-dark(#5a9e4f, #90cd84);
-  --ui-stage-paid: light-dark(#526c91, #c3cfe8);
+  --ui-stage-accepted: light-dark(#5a9e4f, #90cd84);
   --ui-stage-lost: light-dark(#8b93a5, #8892a6);
 
   --ui-radius-tile: 28px;

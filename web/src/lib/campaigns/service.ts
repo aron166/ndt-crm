@@ -45,6 +45,7 @@ import { campaignVariants, emailContext, memberAddress, valuesFor } from "./prev
 import { pickAsset, renderEmail, renderedText, segmentOf } from "./email-preview";
 import { userCan, worksInTenant } from "@/lib/access/membership";
 import type { Permission } from "@/lib/access/permissions";
+import { mainIs, NO_MAIN } from "@/lib/opportunities/main-contact";
 
 export interface CampaignCtx {
   tenantId: number;
@@ -953,7 +954,7 @@ export async function findOpenLead(client: { lead: Pick<typeof db.lead, "findFir
     orderBy: { createdAt: "desc" },
     select: { id: true, status: true },
   });
-  return (personId != null ? await find({ contact: { personId } }) : null) ?? find(personId != null && !anyLead ? { contactId: null } : {});
+  return (personId != null ? await find(mainIs(personId)) : null) ?? find(personId != null && !anyLead ? NO_MAIN : {});
 }
 
 /**

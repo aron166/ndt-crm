@@ -1,16 +1,16 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { triggerBulkEnrichment } from "@/app/actions/enrichment";
 import k from "@/components/astryx/page.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 interface Props {
   companyIds: number[];
 }
 
 export function RunEnrichmentButton({ companyIds }: Props) {
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const router = useRouter();
 
   function handleClick() {

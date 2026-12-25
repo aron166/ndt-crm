@@ -516,11 +516,27 @@ describe("lost flow (fix/crm-lost-flow)", () => {
     expect(await setLeadOutcome(10, "lost", ctx, null)).toEqual({ error: "Válaszd ki, miért veszett el a lead" });
   });
 
-  it("reopen clears the old closing reason", async () => {
+  it("reopen asks why, keeps the answer and clears the old closing reason", async () => {
     mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "lost", outcome: "lost", lostReason: "other", lostNote: "test" });
-    expect(await setLeadOutcome(10, "open", ctx)).toEqual({ success: true });
+    expect(await setLeadOutcome(10, "open", ctx)).toEqual({ error: "Say why it opens again" });
+    expect(txHistoryCreate).not.toHaveBeenCalled();
+    expect(await setLeadOutcome(10, "open", ctx, "They called back")).toEqual({ success: true });
+    expect(txHistoryCreate.mock.calls[0][0].data).toMatchObject({ event: "lead_reopened", note: "They called back" });
     const move = txLeadUpdateMany.mock.calls.find((c) => c[0].data.status === "new")![0];
     expect(move.data).toMatchObject({ outcome: "open", closedAt: null, lostReason: null, lostNote: null });
+  });
+
+  it("moved out of lost on the board is the same: it asks why, and is logged as opened again", async () => {
+    mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "lost", outcome: "lost", lostReason: "other" });
+    expect(await changeLeadStatus(10, "new", ctx)).toEqual({ error: "Say why it opens again" });
+    expect(await changeLeadStatus(10, "new", ctx, { note: "They called back" })).toMatchObject({ success: true });
+    expect(txHistoryCreate.mock.calls[0][0].data).toMatchObject({ event: "lead_reopened", note: "They called back" });
+  });
+
+  it("an accepted one never opens again", async () => {
+    mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "won", outcome: "won" });
+    expect(await setLeadOutcome(10, "open", ctx, "mistake")).toHaveProperty("error");
+    expect(txLeadUpdateMany).not.toHaveBeenCalled();
   });
 
   it("bug 2: a lost lead can log a call; stage, tasks and next action stay", async () => {

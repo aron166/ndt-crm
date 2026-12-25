@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -17,6 +17,7 @@ import { getCostRates, type CostRateEntry } from "@/app/actions/cost-rates";
 import { formatHUF } from "@/lib/utils";
 import { onlyChanged } from "@/lib/form-changes";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 interface TaskFormData {
   id?: number;
@@ -76,7 +77,7 @@ export function TaskModal({ open, onClose, initial }: TaskModalProps) {
 function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> & { onSaving: (saving: boolean) => void }) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
 
   const [type, setType] = useState(initial?.type ?? "internal");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -10,6 +10,7 @@ import { EntitySearch } from "@/components/EntitySearch";
 import { addContact, createPersonAndLink } from "@/app/actions/contacts";
 import { useRouter } from "next/navigation";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 interface AddContactModalProps {
   open: boolean;
@@ -20,7 +21,7 @@ interface AddContactModalProps {
 export function AddContactModal({ open, onClose, companyId }: AddContactModalProps) {
   const router = useRouter();
   const [mode, setMode] = useState<"find" | "create">("find");
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const [person, setPerson] = useState<{ id: number; label: string; sub?: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);

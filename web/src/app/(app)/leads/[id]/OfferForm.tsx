@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { en } from "@/lib/en";
@@ -9,6 +9,7 @@ import { OFFER_TEMPLATES, OFFER_TEMPLATE_LABEL, type OfferTemplate } from "@/lib
 import type { CompanyMatch } from "@/lib/offers/service";
 import pad from "./detail/lead.module.css";
 import s from "./v2/lead2.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 const DEFAULT_TEMPLATE: Record<string, OfferTemplate> = { rental: "rental", purchase: "purchase" };
 
@@ -26,7 +27,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, onDone, onC
   /** Companies that have the typed name already: one is picked, or a new one is made. */
   const [matches, setMatches] = useState<CompanyMatch[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
   const net = Number(price.replace(/\D/g, ""));
   // The demo has a list price; every other offer needs one typed here.
   const listPrice = template === "demo";

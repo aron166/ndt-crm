@@ -14,6 +14,8 @@ import { INTENT_LABEL, callWindowLabel } from "@/lib/leads/intake-notify";
 import { LazyLeadDetailClient, LazyLeadOffersPanel } from "./LazyLead";
 import { loadDeal } from "@/lib/leads/deal";
 import { offerTypeOf } from "@/lib/leads/lifecycle";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
+import { colleagues, peopleOn } from "@/lib/opportunities/people";
 import { getActor } from "@/lib/actor";
 import { CALL_LOGGED, pendingProposal } from "@/lib/leads/proposals";
 import { ProposalAnswer } from "./v2/ProposalAnswer";
@@ -23,9 +25,10 @@ import { everInTenant, worksInTenant } from "@/lib/access/membership";
 /** One lead with everything that can be done on it: as its own page, or beside the table. Null = no such lead here. */
 export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeHref?: string }) {
   const tenantId = await currentTenantId();
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
     include: {
+      people: MAIN_PERSON,
       company: { select: { id: true, name: true, city: true, website: true } },
       contact: {
         select: {
@@ -34,12 +37,12 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         },
       },
     },
-  });
+  }));
   if (!lead) return null;
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, everyone, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, everyone, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits, people, others] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -92,7 +95,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     // Read-only inputs for the single timeline.
     db.leadStatusHistory.findMany({
       where: { tenantId, leadId },
-      select: { id: true, fromStatus: true, toStatus: true, event: true, at: true, actorUser: { select: { name: true } } },
+      select: { id: true, fromStatus: true, toStatus: true, event: true, note: true, at: true, actorUser: { select: { name: true } } },
       orderBy: { at: "desc" },
       take: 50,
     }),
@@ -110,6 +113,8 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
       where: { tenantId, leadId, kind: "changed" },
       select: { id: true, at: true, changes: true, actorUserId: true, actorAgentId: true }, orderBy: { at: "desc" }, take: 100,
     }),
+    peopleOn(tenantId, leadId),
+    colleagues(tenantId, lead.companyId, leadId),
   ]);
   const check = checks.find((c) => c.id === leadId);
   const held = check != null && check.proposalId == null;
@@ -180,6 +185,8 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         deal={deal}
         documents={serializeDates(documents)}
         // The booking API refuses a lead that is not open (409), so a closed lead gets the note, not the search.
+        people={people}
+        colleagues={others}
         leadOpen={lead.outcome === "open" && lead.convertedDealId == null}
         offersPanel={<LazyLeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} />}
       />

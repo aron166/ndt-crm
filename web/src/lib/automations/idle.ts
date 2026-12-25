@@ -5,6 +5,7 @@ import { conditionsPass, buildCreateTaskData, auditRuleTask, runAutomationAction
 import { getLeadExtras } from "@/lib/leads/board";
 import { findDoNotCall } from "@/lib/leads/do-not-call";
 import type { AutomationEvent, CreateTaskActionConfig, TriggerConfig } from "./types";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 export interface IdleRunResult {
   rulesEvaluated: number;
@@ -142,7 +143,7 @@ async function runLeadIdleRule(rule: Rule, now: Date): Promise<number> {
 
   // A reply nobody has checked yet is not a lead that went quiet.
   const held = await findDoNotCall(rule.tenantId);
-  const leads = await db.lead.findMany({
+  const leads = (await db.lead.findMany({
     where: {
       tenantId: rule.tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null,
       createdAt: { lte: cutoff },
@@ -153,10 +154,10 @@ async function runLeadIdleRule(rule: Rule, now: Date): Promise<number> {
       id: true, status: true, outcome: true, channel: true, source: true, serviceInterest: true,
       companyId: true, createdAt: true, estimatedValue: true,
       company: { select: { name: true } },
-      contact: { select: { personId: true } },
+      people: MAIN_PERSON, contact: { select: { personId: true } },
     },
     take: 500, // ponytail: cron batch cap; the rest is picked up next run
-  });
+  })).map(withMain);
   if (leads.length === 0) return 0;
 
   const extras = await getLeadExtras(

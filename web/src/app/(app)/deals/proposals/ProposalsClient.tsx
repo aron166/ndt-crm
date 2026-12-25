@@ -1,15 +1,16 @@
 "use client";
 
 // PROPOSAL copy, not approved
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import k from "@/components/astryx/page.module.css";
 import { decideStageProposal } from "@/app/actions/stage-proposals";
 import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 export function ProposalActions({ id }: { id: number }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
   const decide = (d: "accept" | "reject") =>
     start(async () => {
       const r = await decideStageProposal(id, d, note);

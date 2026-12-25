@@ -1,7 +1,7 @@
 "use client";
 
 import { en } from "@/lib/en";
-import { useState, useTransition, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Link2, Upload, X, Check, PencilLine, RotateCcw, Pencil } from "lucide-react";
 import { FormField } from "@/components/ui/FormField";
@@ -25,6 +25,7 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../marketing.module.css";
 import "./review.css";
+import { useBusy } from "@/lib/use-busy";
 
 // Bucket name duplicated here on purpose: storage.ts is server-only and must
 // never be imported into a client component (spec instruction).
@@ -78,7 +79,7 @@ export function ReviewClient({
 }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   const { item, versions, reviewers, isReviewer, checks, approvals } = data;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, GripVertical } from "lucide-react";
 import {
@@ -17,6 +17,7 @@ import m from "./setup.module.css";
 import { DEFAULT_STAGE_COLORS as STATUS_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { isPlaceholderText } from "@/lib/leads/placeholder";
 import { STAGE_DESCRIPTION_PLACEHOLDER, STAGE_DESCRIPTION_MAX } from "@/lib/leads/statuses";
+import { useBusy } from "@/lib/use-busy";
 
 interface LeadStatus {
   id: number;
@@ -45,7 +46,7 @@ function StatusRow({
   const [isInitial, setIsInitial] = useState(status.isInitial);
   const [isTerminal, setIsTerminal] = useState(status.isTerminal);
   const [isCommitment, setIsCommitment] = useState(status.isCommitment);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   function save() {
     const data = new FormData();
@@ -60,7 +61,7 @@ function StatusRow({
   }
 
   function handleDelete() {
-    if (!confirm(`Delete the stage “${en(status.label)}”? Its leads move to the first column.`)) return;
+    if (!confirm(`Delete the stage “${en(status.label)}”? Its opportunities move to the first column.`)) return;
     startTransition(async () => {
       const res = await deleteLeadStatus(status.id);
       if (res?.error) alert(res.error);
@@ -137,7 +138,7 @@ function StatusRow({
       <div className={m.checks}>
         <label className={m.check}>
           <input type="checkbox" checked={isInitial} onChange={(e) => { setIsInitial(e.target.checked); if (e.target.checked) { setIsTerminal(false); setIsCommitment(false); } }} />
-          First (new leads arrive here)
+          First (new ones arrive here)
         </label>
         <label className={m.check}>
           <input type="checkbox" checked={isCommitment} onChange={(e) => { setIsCommitment(e.target.checked); if (e.target.checked) { setIsInitial(false); setIsTerminal(false); } }} />
@@ -167,7 +168,7 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
   const [adding, setAdding] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newColor, setNewColor] = useState<string>(DEFAULT_DATA_COLOR);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   // Render-phase sync when the server sends a fresh order/list.
   if (prevStatuses !== statuses) {
@@ -211,7 +212,7 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
       <section className={k.section}>
         <div className={`${k.empty} ${m.centerEmpty}`}>
           <p className={k.muted}>
-            No lead stages yet.
+            No stages yet.
           </p>
           <button
             type="button"

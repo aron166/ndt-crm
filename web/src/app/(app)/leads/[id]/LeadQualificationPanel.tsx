@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveLeadQualification } from "@/app/actions/leads";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,6 +19,7 @@ import {
 import { MACHINE_SET } from "@/lib/leads/machine-sales";
 import { formatDateTime } from "@/lib/utils";
 import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 /**
  * The setter's own answers, one per slug — never the form's, and only for
@@ -157,7 +158,7 @@ function CallAnswersBlock({
   const [prevAnswers, setPrevAnswers] = useState(answers);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   // Render-phase sync when the server sends fresh answers (same idiom as
   // LeadStatusSetupClient) — never a useEffect that fights the user's typing.

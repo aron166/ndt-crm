@@ -45,7 +45,7 @@ export function QuotesClient({ quotes, status }: { quotes: QuoteListItem[]; stat
 
       {shown.length === 0 ? (
         <div className={k.empty}>
-          {quotes.length === 0 ? "No offers yet. The quickest way is from the lead page." : "No offers in this state."}
+          {quotes.length === 0 ? "No offers yet. The quickest way is from the opportunity." : "No offers in this state."}
         </div>
       ) : (
         <ul className={q.list}>

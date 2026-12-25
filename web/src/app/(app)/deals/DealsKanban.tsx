@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, AlertTriangle, Building2, User, Calendar, Trash2 } from "lucide-react";
@@ -12,6 +12,7 @@ import { formatDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { en } from "@/lib/en";
 import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Stage {
   id: number; name: string; color: string;
@@ -201,7 +202,7 @@ export function DealsKanban({ pipeline, deals: initialDeals }: DealsKanbanProps)
   const [editDeal, setEditDeal] = useState<Deal | null>(null);
   const [newStageId, setNewStageId] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Deal | null>(null);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
 
   function handleDrop(stageId: number) {
     if (!draggingId) return;

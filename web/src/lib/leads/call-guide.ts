@@ -1,4 +1,4 @@
-import type { Kind } from "./kinds";
+import type { Job, Kind } from "./kinds";
 import type { OfferType } from "./lifecycle";
 
 // What to say on THIS call: picked from where the sale stands, how the lead came in and what they want.
@@ -14,6 +14,8 @@ export interface CallGuide { goal: string; open: string[]; ask: GuideQuestion[];
 
 export interface GuideFacts {
   kind: Kind;
+  /** After their yes: how far the job is. */
+  job?: Job | null;
   offerType: OfferType;
   /** The name of the door (sourceLabel). */
   source: string;
@@ -69,7 +71,7 @@ const FIRST: Objection[] = [
 export function callGuide(f: GuideFacts): CallGuide {
   const hello = `Jó napot kívánok, ${f.caller ?? "[a neved]"} vagyok a BetonRadartól.`;
   const machine = f.offerType !== "service";
-  switch (f.kind) {
+  switch (f.kind === "accepted" ? f.job ?? "ordered" : f.kind) {
     case "offer":
       return {
         goal: "Döntés, vagy dátum a döntésre",

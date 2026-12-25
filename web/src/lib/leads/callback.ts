@@ -8,6 +8,7 @@ import { atBudapest, budapestParts } from "./lifecycle";
 import { leadPhone } from "./lead-phone";
 import { LIFECYCLE_TASK_TAG } from "./service";
 import { appBaseUrl, syncCallbackEvent, CALLBACK_TAG } from "@/lib/integrations/google-calendar";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // Visszahívás (Áron 2026-12-15): one open callback task per lead, carrying everything the
 // caller needs; the Google event (if the assignee connected a calendar) follows the task.
@@ -32,14 +33,14 @@ export async function scheduleCallback(
   if (due.getTime() <= Date.now()) return { error: "The call time must be in the future." };
   const note = (input.note ?? "").trim().slice(0, 2000);
 
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
     select: {
       id: true, companyId: true, assignedToId: true, serviceInterest: true, message: true, customFields: true, sourceApp: true,
       company: { select: { name: true } },
-      contact: { select: { personId: true, phone: true, email: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
+      people: MAIN_PERSON, contact: { select: { personId: true, phone: true, email: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
     },
-  });
+  }));
   if (!lead) return { error: "Lead not found" };
   const last = await db.interaction.findFirst({
     where: { tenantId, leadId }, orderBy: { occurredAt: "desc" }, select: { notes: true, occurredAt: true, type: true },

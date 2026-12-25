@@ -290,7 +290,7 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     await run([NO]);
     const ctx = { tenantId: 1, userId, actor: "user" as const };
     expect(await setLeadOutcome(id, "lost", ctx, "price")).toHaveProperty("success");
-    expect(await setLeadOutcome(id, "open", ctx)).toHaveProperty("success");
+    expect(await setLeadOutcome(id, "open", ctx, "They wrote again")).toHaveProperty("success");
     expect(await prop.pendingProposal(1, id)).toBeNull();
   });
 

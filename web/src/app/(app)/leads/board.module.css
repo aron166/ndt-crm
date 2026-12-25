@@ -10,15 +10,15 @@
 .col:nth-child(6) { animation-delay: 175ms; }
 .col:nth-child(n + 7) { animation-delay: 210ms; }
 .col[data-hover] { background: var(--ui-hover); outline: 2px dashed var(--ui-control-border); outline-offset: -2px; }
-.colHead { --c: var(--ui-stage-paid); display: flex; align-items: baseline; gap: 8px; margin: 0 8px 10px; padding: 10px 6px 0; border-top: 4px solid var(--c); border-radius: 2px; }
+.colHead { --c: var(--ui-stage-accepted); display: flex; align-items: baseline; gap: 8px; margin: 0 8px 10px; padding: 10px 6px 0; border-top: 4px solid var(--c); border-radius: 2px; }
 .colHead h2 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--ui-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .count, .colSum { font-size: 15px; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .colSum { margin-inline-start: auto; }
 .colHead[data-kind="new"] { --c: var(--ui-stage-new); }
-.colHead[data-kind="contact"] { --c: var(--ui-stage-contact); }
+.colHead[data-kind="working"] { --c: var(--ui-stage-working); }
 .colHead[data-kind="offer"] { --c: var(--ui-stage-offer); }
-.colHead[data-kind="ordered"] { --c: var(--ui-stage-ordered); }
-.colHead[data-kind="done"] { --c: var(--ui-stage-done); }
+.colHead[data-kind="qualified"] { --c: var(--ui-stage-qualified); }
+.colHead[data-kind="accepted"] { --c: var(--ui-stage-accepted); }
 .colHead[data-kind="lost"] { --c: var(--ui-stage-lost); }
 .about { margin: 0 14px 10px; font-size: 14px; color: var(--ui-text-muted); }
 .about summary { cursor: pointer; }

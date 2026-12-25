@@ -1,7 +1,7 @@
 "use client";
 
 import { TYPE_LABEL } from "./labels";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { TaskModal } from "./TaskModal";
 import { TaskStatusBadge } from "@/components/TaskStatusBadge";
@@ -12,6 +12,7 @@ import Link from "next/link";
 import { Badge } from "@astryxdesign/core/Badge";
 import k from "@/components/astryx/page.module.css";
 import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 interface Task {
   id: number;
@@ -103,7 +104,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
   // Both were bare `await action(); router.refresh()` inside the click — the
   // await and the refresh's re-render ran as blocking work attributed to the
   // interaction. Same `startTransition` shape the kanbans already use.
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
 
   function handleReopen(id: number) {
     startTransition(async () => {

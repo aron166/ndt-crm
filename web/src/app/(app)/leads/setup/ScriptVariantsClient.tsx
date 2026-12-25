@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { saveScriptVariants } from "@/app/actions/leads";
@@ -10,6 +10,7 @@ import m from "./setup.module.css";
 import { formatScriptBlocks, type ScriptVariant } from "@/lib/leads/scripts";
 import { CALL_OUTCOMES } from "@/lib/leads/outcomes";
 import type { ScriptStatRow } from "@/lib/leads/script-stats";
+import { useBusy } from "@/lib/use-busy";
 
 export function ScriptVariantsClient({
   variants,
@@ -21,7 +22,7 @@ export function ScriptVariantsClient({
   const router = useRouter();
   const [text, setText] = useState(formatScriptBlocks(variants));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   function handleSave() {
     setError(null);

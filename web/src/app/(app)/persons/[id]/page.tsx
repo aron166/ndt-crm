@@ -8,6 +8,10 @@ import { getEntityHistory } from "@/app/actions/audit";
 import { serializeDates } from "@/lib/serialize";
 import { serializeTaskCost } from "@/lib/tasks/costing";
 import k from "@/components/astryx/page.module.css";
+import { Opportunities } from "@/components/opportunities/Opportunities";
+import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
+import { opportunitiesOf } from "@/lib/opportunities/list";
+import { fullName } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 
 // One neutral avatar style (taste rules): no per-name colours.
@@ -22,7 +26,7 @@ export default async function PersonDetailPage({
   const personId = parseInt(id, 10);
   if (isNaN(personId)) notFound();
 
-  const [person, contacts, interactions, tasks, conversations, initialTags, auditEntries] = await Promise.all([
+  const [person, contacts, interactions, tasks, conversations, initialTags, auditEntries, opportunities] = await Promise.all([
     db.person.findFirst({ where: { id: personId, tenantId } }),
     db.contact.findMany({
       where: { personId, tenantId },
@@ -53,6 +57,7 @@ export default async function PersonDetailPage({
     }),
     getTagsForEntity("person", personId),
     getEntityHistory("person", personId),
+    opportunitiesOf(tenantId, { personId }),
   ]);
 
   if (!person) notFound();
@@ -95,6 +100,11 @@ export default async function PersonDetailPage({
         initials={initials}
         initialTags={initialTags}
         auditEntries={serializeDates(auditEntries)}
+        opportunities={(
+          <Opportunities rows={opportunities} of="person" action={!person.deletedAt && (
+            <NewOpportunity person={{ id: person.id, name: fullName(person.firstName, person.lastName) }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />
+          )} />
+        )}
       />
     </div>
   );

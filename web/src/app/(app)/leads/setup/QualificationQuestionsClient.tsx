@@ -1,7 +1,7 @@
 "use client";
 
 import { SettingsFields } from "@/components/access/Access";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUp, ArrowDown, Plus, Trash2, AlertTriangle } from "lucide-react";
 import { saveQualificationQuestions } from "@/app/actions/leads";
@@ -17,6 +17,7 @@ import {
   type QualificationQuestion,
   type QuestionSet,
 } from "@/lib/leads/qualification";
+import { useBusy } from "@/lib/use-busy";
 
 const TYPE_LABELS: Record<string, string> = {
   choice: "choice",
@@ -46,7 +47,7 @@ export function QualificationQuestionsClient({
   const [activeSet, setActiveSet] = useState(sets[0]?.key ?? "");
   const [url, setUrl] = useState(introUrl ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   function patch(i: number, p: Partial<QualificationQuestion>) {
     setItems((prev) => prev.map((q, idx) => (idx === i ? { ...q, ...p } : q)));

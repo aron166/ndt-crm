@@ -18,6 +18,7 @@ import {
 } from "./offer";
 import { renderOfferPdf } from "./pdf";
 import { offerStatus, unsureTry, type SendTry } from "./sending";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 const actorOf = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgentId });
 
@@ -49,10 +50,10 @@ export interface CompanyMatch { id: number; name: string; city: string | null }
  */
 export async function createLeadOffer(leadId: number, input: OfferInput & { companyName?: string; companyId?: number; newCompany?: boolean }, ctx: LeadCtx): Promise<Result<{ quoteId: number; hasPlaceholders: boolean }> | { matches: CompanyMatch[] }> {
   const { tenantId } = ctx;
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
-    select: { id: true, status: true, outcome: true, companyId: true, offerType: true, contact: { select: { personId: true } }, company: { select: { name: true } } },
-  });
+    select: { id: true, status: true, outcome: true, companyId: true, offerType: true, people: MAIN_PERSON, contact: { select: { personId: true } }, company: { select: { name: true } } },
+  }));
   if (!lead) return { error: "Lead not found" };
   if (lead.outcome !== "open") return { error: "No offer can be made for a closed lead" };
   const companyName = input.companyName?.replace(/\s+/g, " ").trim().slice(0, 200) || null;
@@ -202,13 +203,14 @@ async function sendTries(quoteId: number, tenantId: number): Promise<SendTry[]> 
  */
 export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again?: boolean } = {}): Promise<Result<{ to: string; warning?: string }> | { error: string; unsure: string }> {
   const { tenantId } = ctx;
-  const q = await db.quote.findFirst({
+  const found = await db.quote.findFirst({
     where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
     select: {
       id: true, status: true, sentAt: true, updatedAt: true, template: true, leadId: true, companyId: true, personId: true, validUntil: true,
-      lead: { select: { status: true, assignedToId: true, outcome: true, customFields: true, contact: { select: { email: true, person: { select: { email: true } } } } } },
+      lead: { select: { status: true, assignedToId: true, outcome: true, customFields: true, people: MAIN_PERSON, contact: { select: { email: true, person: { select: { email: true } } } } } },
     },
   });
+  const q = found && { ...found, lead: withMain(found.lead) };
   if (!q || !q.lead) return { error: "Offer not found" };
   const status = offerStatus(q);
   if (status === "sending") return { error: "The offer is already being sent" };
@@ -308,10 +310,10 @@ async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, f
   const own = { tenantId: ctx.tenantId, leadId };
   const now = new Date();
   await lockLead(tx, ctx.tenantId, leadId);
-  const row = await tx.lead.findFirst({
+  const row = withMain(await tx.lead.findFirst({
     where: { id: leadId, tenantId: ctx.tenantId, status: from },
-    select: { nextAction: true, assignedToId: true, companyId: true, company: { select: { name: true } }, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
-  });
+    select: { nextAction: true, assignedToId: true, companyId: true, company: { select: { name: true } }, people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
+  }));
   if (!row) return;
   const open = { ...own, status: { in: ["created", "in_progress"] } };
   await tx.task.updateMany({ where: { ...open, title: { startsWith: OFFER_OWED } }, data: { status: "done", completedAt: now } });

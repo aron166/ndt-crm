@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import type { LostReason } from "./lifecycle";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // Replies that wait for a check (Áron 2026-12-22): Explee also reports "he no longer works here" as a reply.
 // Only "hot_lead" goes straight to the call list; any other reply is a lead a person has to look at first.
@@ -51,7 +52,7 @@ export function readExplee(customFields: unknown): ExpleeState {
 
 /** Uncached, for a check inside a transaction (`leadId`) or a job. */
 export async function findHeldReplies(client: Client, tenantId: number, leadId?: number): Promise<HeldReply[]> {
-  const rows = await client.lead.findMany({
+  const rows = (await client.lead.findMany({
     where: {
       tenantId, ...(leadId != null ? { id: leadId } : {}),
       sourceApp: "explee", status: "new", outcome: "open", convertedDealId: null, attempts: 0,
@@ -59,11 +60,11 @@ export async function findHeldReplies(client: Client, tenantId: number, leadId?:
       interactions: { none: { type: "call" } },
       tasks: { none: { OR: [{ type: "meeting" }, { type: "call", status: "done" }, { setMembership: { has: CALLBACK_TAG } }] } },
     },
-    select: { id: true, assignedToId: true, customFields: true, companyId: true, createdAt: true, contact: { select: { personId: true } },
+    select: { id: true, assignedToId: true, customFields: true, companyId: true, createdAt: true, people: MAIN_PERSON, contact: { select: { personId: true } },
       statusHistory: { where: { event: "lead_created" }, select: { id: true }, take: 1 },
     },
     orderBy: { id: "desc" },
-  });
+  })).map(withMain);
   // The intent is read here, not in SQL: a missing JSON key is NULL there, and NOT (NULL) would lose the lead from both lists.
   const waiting = rows.filter((r) => !isHot(readExplee(r.customFields)));
   if (waiting.length === 0) return [];

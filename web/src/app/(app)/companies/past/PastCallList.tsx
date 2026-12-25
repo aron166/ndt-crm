@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@astryxdesign/core/Button";
@@ -12,6 +12,7 @@ import { useDeferredCall, DEFER_MS } from "../../leads/[id]/v2/useDeferredCall";
 import s from "../../_today/today.module.css";
 import { PAST_OUTCOMES, lastCallLabel, type PastOutcome, type PastRow } from "./past";
 import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 type Item = { row: PastRow; outcome: PastOutcome };
 
@@ -25,7 +26,7 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
   const toast = useToast();
   const [open, setOpen] = useState<number | null>(null);
   const [done, setDone] = useState<Record<number, PastOutcome>>({});
-  const [opening, startOpening] = useTransition();
+  const [opening, startOpening] = useBusy();
 
   const undo = (id: number) => setDone((d) => Object.fromEntries(Object.entries(d).filter(([k]) => Number(k) !== id)));
   const fail = (id: number, error: string) => { undo(id); setOpen(id); toast({ body: error, type: "error", autoHideDuration: 10000 }); };

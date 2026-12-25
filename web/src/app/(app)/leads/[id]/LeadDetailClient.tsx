@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallNote } from "./useCallNote";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Maximize2, X } from "lucide-react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -32,8 +32,9 @@ import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } f
 import { markLeadInvoicedAction } from "@/app/actions/documents";
 import { buildTimeline } from "@/lib/leads/timeline";
 import { isAutoOutcome } from "@/lib/calls/auto-outcome";
-import { formatRelativeTime, fullName } from "@/lib/utils";
+import { formatDate, formatRelativeTime, fullName } from "@/lib/utils";
 import { formatMinutesEn } from "@/lib/leads/first-contact";
+import { useBusy } from "@/lib/use-busy";
 import { en } from "@/lib/en";
 import { OpenTasks, type OpenTask } from "./detail/OverviewTab";
 import { Header } from "./v2/Header";
@@ -51,7 +52,9 @@ import { BookingDrawer } from "./v2/BookingDrawer";
 import s from "./v2/lead2.module.css";
 import { TIER_LABEL, isTier } from "@/lib/leads/tier";
 import { isMachineSale } from "@/lib/leads/machine-sales";
-import { contradicts, KIND_LABEL, kindOf, kindTargets } from "@/lib/leads/kinds";
+import { contradicts, JOB_LABEL, jobOf, KIND_LABEL, kindOf, kindTargets, PAUSED, stoodAt } from "@/lib/leads/kinds";
+import { People, type Colleague } from "./v2/People";
+import type { PersonOn } from "@/lib/opportunities/people";
 
 export interface Interaction {
   id: number;
@@ -97,6 +100,7 @@ interface Lead {
   tier: string | null;
   nextAction: string | null;
   nextDue: string | Date | null;
+  recallDate?: string | Date | null;
   attempts: number;
   company: { id: number; name: string; city: string | null; website: string | null } | null;
   contact: {
@@ -120,8 +124,11 @@ const SAME_CALL_MS = 10 * 60_000;
 
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, everyone, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller, edits,
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller, edits, people = [], colleagues = [],
 }: {
+  /** The customer's people on this opportunity, the main contact first; and who else works there. */
+  people?: PersonOn[];
+  colleagues?: Colleague[];
   edits?: { id: number; at: string | Date; changes: unknown; actorUserId: number | null; actorAgentId: string | null }[];
   /** Who is signed in: the script introduces them. */
   caller?: string | null;
@@ -131,7 +138,7 @@ export function LeadDetailClient({
   firstContactMin: number | null;
   interactions: Interaction[];
   auditEntries: AuditEntry[];
-  statusHistory: { id: number; fromStatus: string | null; toStatus: string; event: string; at: string | Date; actorUser: { name: string } | null }[];
+  statusHistory: { id: number; fromStatus: string | null; toStatus: string; event: string; note?: string | null; at: string | Date; actorUser: { name: string } | null }[];
   datedTasks: { id: number; title: string; type: string | null; status: string; dueDate: string | Date | null }[];
   offers: { id: number; quoteNumber: string; status: string; createdAt: string | Date; sentAt: string | Date | null; acceptedAt: string | Date | null }[];
   documents: { id: number; kind: string; number: string; createdAt: string | Date }[];
@@ -181,11 +188,11 @@ export function LeadDetailClient({
   const [scheduling, setScheduling] = useState(false);
   const [picking, setPicking] = useState(false);
   const moveLock = useRef(false);
-  const [outcomePending, startOutcome] = useTransition();
-  const [assignPending, startAssign] = useTransition();
-  const [movePending, startMove] = useTransition();
-  const [callPending, startCall] = useTransition();
-  const [deleting, startDelete] = useTransition();
+  const [outcomePending, startOutcome] = useBusy();
+  const [assignPending, startAssign] = useBusy();
+  const [movePending, startMove] = useBusy();
+  const [callPending, startCall] = useBusy();
+  const [deleting, startDelete] = useBusy();
   // A lost lead stays workable: call log allowed, it can be reopened.
   const { outcome, convertedDealId: converted } = lead;
   const closed = outcome === "won" || converted !== null;
@@ -197,7 +204,9 @@ export function LeadDetailClient({
   const email = lead.contact?.email ?? person?.email ?? (cf.contact_email as string | undefined) ?? null;
   const [phone = null, otherPhone = null] = leadPhones(lead);
   const displayName = lead.company?.name ?? contactName ?? lead.subject ?? "Unnamed";
-  const kind = kindOf({ status, outcome: lead.outcome, workDone: deal.signed, offerOut: deal.out != null });
+  const kind = kindOf({ status, outcome: lead.outcome, offerOut: deal.out != null, stood: stoodAt(statusHistory) });
+  const job = lead.outcome === "lost" ? null : jobOf({ status, workDone: deal.signed });
+  const paused = status === PAUSED && lead.outcome === "open" && lead.recallDate ? `Paused until ${formatDate(lead.recallDate)}` : null;
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
 
   const stageLabels = Object.fromEntries(statuses.map((x) => [x.key, x.label]));
@@ -287,7 +296,7 @@ export function LeadDetailClient({
       case "signoff": return router.push(`/leads/${lead.id}/signoff`);
       case "invoiced": return run(() => markLeadInvoicedAction(lead.id));
       case "move":
-        return m.to === "won" ? win() : run(() => moveLead(lead.id, m.to!, { event: m.event, ...(m.visitId ? { visitTaskId: m.visitId } : {}) }));
+        return m.event === "lead_reopened" ? setMoveTarget(m.to!) : m.to === "won" ? win() : run(() => moveLead(lead.id, m.to!, { event: m.event, ...(m.visitId ? { visitTaskId: m.visitId } : {}) }));
     }
   }
 
@@ -404,7 +413,7 @@ export function LeadDetailClient({
 
   function handleDelete() {
     const label = lead.serviceInterest || lead.subject || `Lead #${lead.id}`;
-    if (!confirm(`Delete this lead: "${label}"?\n\nThe company, contact and interactions are kept: only the lead card is removed.`)) return;
+    if (!confirm(`Delete this opportunity: "${label}"?\n\nThe company, the people and the interactions are kept: only the opportunity is removed.`)) return;
     startDelete(async () => {
       const res = await deleteLead(lead.id);
       if (res?.error) { alert(res.error); return; }
@@ -416,6 +425,7 @@ export function LeadDetailClient({
     // Lost opens the move dialog so the user picks a Hungarian reason; cancel leaves the select as is.
     if (next === "lost") { setMoveTarget("lost"); return; }
     if (next === "won") { win(); return; }
+    if (status === "lost") { setMoveTarget("new"); return; } // opening it again asks why
     setActionError(null); setActionNote(null);
     startOutcome(async () => {
       const res = await setLeadOutcomeAction(lead.id, next);
@@ -440,7 +450,7 @@ export function LeadDetailClient({
   const back = closeHref ? { href: closeHref, label: "Close" }
     : from === "drive" ? { href: "/drive", label: "Back to the call list" }
     : from === "ma" ? { href: "/", label: "Back to today" }
-    : { href: from === "board" ? boardHref(params) : "/leads", label: "Back to leads" };
+    : { href: from === "board" ? boardHref(params) : "/leads", label: "Back to sales" };
 
   return (
     <div className={s.page} data-panel={closeHref ? "" : undefined}>
@@ -456,13 +466,15 @@ export function LeadDetailClient({
       {check}
 
       {/* The one block that is always open: who, what they want, what is next, one main button. */}
-      <section className={s.top} aria-label="The lead and the next step">
+      <section className={s.top} aria-label="The opportunity and the next step">
         <Header
           name={displayName}
           companyId={lead.company?.id ?? null}
           contactName={contactName}
           personHref={person ? `/persons/${person.id}` : null}
           role={lead.contact?.role ?? null}
+          isMain={people.some((x) => x.isMain)}
+          note={paused ?? (job && JOB_LABEL[job])}
           town={lead.company?.city ?? null}
           phone={phone}
           otherPhone={otherPhone}
@@ -485,7 +497,7 @@ export function LeadDetailClient({
         {calling && !closed ? (
           <CallMode
             guide={<CallGuidePanel leadId={lead.id} answers={qualification} known={questions.map((q) => q.slug)} guide={callGuide({
-              kind, offerType: offerTypeOf(lead), source: sourceLabel(lead.source, lead.sourceApp), caller: caller ?? null,
+              kind, job, offerType: offerTypeOf(lead), source: sourceLabel(lead.source, lead.sourceApp), caller: caller ?? null,
               spoke: interactions.some((i) => i.leadId === lead.id && i.type === "call" && i.outcome && i.outcome !== "no_answer" && i.outcome !== "wrong_number"),
               offer: deal.out ? offerLabelHu(deal.out) : null,
             })} />}
@@ -504,6 +516,7 @@ export function LeadDetailClient({
       </section>
 
       <div className={s.side}>
+      <Fold title="People" count={people.length} open={!closeHref || people.length === 0}><People leadId={lead.id} people={people} colleagues={colleagues} company={lead.company?.name ?? null} /></Fold>
       <Fold title="Offers and documents" count={offers.length + documents.length} open={!closeHref}>{offersPanel}</Fold>
       <Fold title="History" count={timeline.length} open>
         <Timeline items={timeline} phone={phone} autoPct={autoPct} onCorrect={closed ? undefined : setCorrecting} />

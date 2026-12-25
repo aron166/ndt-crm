@@ -1,7 +1,7 @@
 "use client";
 
 import { en } from "@/lib/en";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UI } from "@/lib/content/labels";
@@ -10,6 +10,7 @@ import type { DecisionQueue, DecisionRow } from "@/lib/content/queries";
 import { setContentCheck } from "@/app/actions/content";
 import k from "@/components/astryx/page.module.css";
 import s from "../marketing.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 const SOURCE_LABEL: Record<string, string> = {
   rule: UI.decisionsFromRule,
@@ -25,7 +26,7 @@ function Row({ row }: { row: DecisionRow }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   const disabled = isPending || text.trim().length < 2;
   const urgent = row.daysWaiting > 3;

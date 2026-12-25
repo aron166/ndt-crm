@@ -1,14 +1,15 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { addSuppression } from "@/app/actions/suppressions";
 import k from "@/components/astryx/page.module.css";
 import s from "../settings.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 export function SuppressionForm() {
   const ref = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
 
   function submit(fd: FormData) {
     setError(null);

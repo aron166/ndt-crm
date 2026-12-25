@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { applyProposal } from "@/app/actions/enrichment";
@@ -9,6 +9,7 @@ import type { FieldChange, ChangesMap } from "@/app/actions/enrichment";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./enrichment.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -113,7 +114,7 @@ function ProposalCard({ proposal }: { proposal: ProposalWithRun }) {
   const [selected, setSelected] = useState<Set<string>>(() =>
     new Set(Object.keys(proposal.changes).filter((key) => proposal.changes[key]?.status === "pending"))
   );
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [applied, setApplied] = useState(false);
 
   const fields = Object.entries(proposal.changes) as [string, FieldChange][];

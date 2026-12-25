@@ -23,7 +23,7 @@ export interface TimelineItem {
 export interface TimelineInput {
   interactions: { id: number; type: string | null; direction: string | null; outcome: string | null; notes: string | null; occurredAt: D; user?: { name: string } | null }[];
   auditEntries: { id: number; occurredAt: D; changes: unknown }[];
-  statusHistory: { id: number; fromStatus: string | null; toStatus: string; event: string; at: D; actorUser?: { name: string } | null }[];
+  statusHistory: { id: number; fromStatus: string | null; toStatus: string; event: string; note?: string | null; at: D; actorUser?: { name: string } | null }[];
   tasks: { id: number; title: string; type: string | null; status: string; dueDate: D | null }[];
   offers: { id: number; quoteNumber: string; status: string; createdAt: D; sentAt: D | null; acceptedAt: D | null }[];
   documents: { id: number; kind: string; number: string; createdAt: D }[];
@@ -85,7 +85,7 @@ export function buildTimeline(input: TimelineInput): TimelineItem[] {
   }
 
   for (const h of input.statusHistory) {
-    items.push({ id: `h-${h.id}`, at: iso(h.at), kind: "stage", title: h.event === INVOICE_SENT_EVENT ? "Invoice sent" : h.event === REPLY_CONFIRMED_EVENT ? "Checked: a lead" : h.event === REPLY_DISMISSED_EVENT ? "Checked: not a lead" : stageTitle(h.fromStatus, h.toStatus, labels), meta: h.actorUser?.name });
+    items.push({ id: `h-${h.id}`, at: iso(h.at), kind: "stage", title: h.event === INVOICE_SENT_EVENT ? "Invoice sent" : h.event === REPLY_CONFIRMED_EVENT ? "Checked: a lead" : h.event === REPLY_DISMISSED_EVENT ? "Checked: not a lead" : stageTitle(h.fromStatus, h.toStatus, labels), meta: h.actorUser?.name, ...(h.note ? { body: h.note } : {}) });
   }
   for (const a of input.auditEntries) {
     const st = auditStage(a.changes);

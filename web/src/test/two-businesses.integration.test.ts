@@ -52,7 +52,7 @@ describe.skipIf(!url)("every server action, called from another business", () =>
       "suppressions.domain": "null", "suppressions.email": `'${MARK.toLowerCase()}@x.test'`, "users.email": "'one@x.test'", "campaigns.slug": `'${SLUG}'`, "campaigns.kind": "'cold_call'",
       "campaign_steps.channel": "'call'", "campaign_events.outcome": "'no_answer'", "lead_documents.kind": "'order'", "lead_events.kind": "'created'", "patch_test_marks.state": "'ok'",
       "assistant_calls.purpose": "'explain'", "content_items.outreach_campaign": "null", "memberships.role": "'admin'", "users.role": "'admin'", "companies.deleted_at": "null", "leads.outcome": "'open'",
-      "taggings.taggable_type": "'company'", "saved_views.entity": "'company'", "content_items.internal": "false",
+      "taggings.taggable_type": "'company'", "saved_views.entity": "'company'", "content_items.internal": "false", "opportunity_people.roles": "'{asked}'",
     };
     const byTable = Map.groupBy(cols, (x) => x.t as string);
     tables = [...byTable].map(([name, cs]) => ({ name, tenant: cs.some((x) => x.c === "tenant_id") }));

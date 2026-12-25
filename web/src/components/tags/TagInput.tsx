@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useRef, useTransition } from "react";
+import { useState, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_STAGE_COLORS as PRESET_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { TagChip } from "./TagChip";
 import { addTag, removeTag, type TaggableType } from "@/app/actions/tags";
+import { useBusy } from "@/lib/use-busy";
 
 interface Tag { id: number; name: string; color: string; }
 
@@ -21,7 +22,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
   const [suggestions, setSuggestions] = useState<Tag[]>([]);
   const [open, setOpen] = useState(false);
   const [pendingColor, setPendingColor] = useState<string>(DEFAULT_DATA_COLOR);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 

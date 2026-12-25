@@ -4,7 +4,7 @@ import s from "./sale-line.module.css";
 
 /** The CRM's one picture: a sale is a line from the first call to won. Used wherever a sale is shown. */
 
-/** Six marks, filled up to where the sale stands. A lost one has none. */
+/** One mark per stage, filled up to where the sale stands. A lost one has none. */
 export function StageMarks({ kind }: { kind: Kind }) {
   const at = (KINDS as readonly Kind[]).indexOf(kind);
   if (at < 0) return null;

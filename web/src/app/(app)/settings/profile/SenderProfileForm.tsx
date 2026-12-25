@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { saveSenderProfile } from "@/app/actions/sender-profile";
 import k from "@/components/astryx/page.module.css";
 import s from "../settings.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 export function SenderProfileForm({ name: n0, phone: p0 }: { name: string; phone: string }) {
   const [name, setName] = useState(n0);
   const [phone, setPhone] = useState(p0);
   const [msg, setMsg] = useState<{ error?: string; saved?: true } | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
 
   function submit(e: React.FormEvent) {
     e.preventDefault();

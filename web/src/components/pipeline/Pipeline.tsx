@@ -19,7 +19,7 @@ export function Pipeline({ label, counts, priced, current, href }: {
       <div className={s.sum}>
         <span className={s.label}>{label}</span>
         <span className={s.value}>{moneyShort(value)}</span>
-        <span className={s.note}>{total} {total === 1 ? "lead" : "leads"}, {priced} with a price</span>
+        <span className={s.note}>{total} {total === 1 ? "opportunity" : "opportunities"}, {priced} with a price</span>
       </div>
       <nav className={s.stages} aria-label="Stages">
         {ALL_KINDS.map((k) => {

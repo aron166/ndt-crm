@@ -1,0 +1,33 @@
+.people { display: flex; flex-direction: column; gap: 14px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.person { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--ui-border); }
+.person:first-child { border-top: 0; padding-top: 0; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.name { font-size: 17px; font-weight: 600; color: var(--ui-text); overflow-wrap: anywhere; }
+.name:hover { text-decoration: underline; }
+.main { font-size: 14px; font-weight: 600; padding: 2px 10px; border-radius: var(--ui-radius-pill); background: var(--ui-accent); color: var(--ui-on-accent); }
+.muted { margin: 0; font-size: 15px; color: var(--ui-text-muted); display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.muted a { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text-link); }
+.error { margin: 0; font-size: 15px; color: var(--ui-danger-text); }
+.text { border: 0; background: none; padding: 0 4px; min-height: 36px; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-text-link); cursor: pointer; }
+.text:hover { text-decoration: underline; }
+.remove { margin-left: auto; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--ui-radius-control); background: none; color: var(--ui-text-muted); cursor: pointer; transition: background-color var(--ui-dur-fast) ease-out; }
+.remove:hover { background: var(--ui-hover); color: var(--ui-text); }
+.roles { display: flex; flex-wrap: wrap; gap: 6px; }
+.role, .pick {
+  min-height: 36px; padding: 0 14px; border: 1px solid var(--ui-control-border); border-radius: var(--ui-radius-pill); background: none; color: var(--ui-text-muted);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color var(--ui-dur-fast) ease-out, color var(--ui-dur-fast) ease-out, transform var(--ui-dur-fast) ease-out;
+}
+.role:hover:not(:disabled), .pick:hover { background: var(--ui-hover); color: var(--ui-text); }
+.role:active:not(:disabled), .pick:active { transform: scale(0.97); }
+.role[aria-pressed="true"] { background: var(--ui-text); border-color: var(--ui-text); color: var(--ui-surface); }
+.pick { border-style: dashed; color: var(--ui-text); }
+.pick span { color: var(--ui-text-muted); }
+.role:disabled, .text:disabled, .remove:disabled { cursor: progress; }
+:is(.role, .pick, .text, .remove):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.form { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: var(--ui-radius-control); background: var(--ui-surface-muted); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+@media (max-width: 760px) { .role, .pick, .text, .remove { min-height: 44px; } .remove { width: 44px; } }
+@media (prefers-reduced-motion: reduce) { .role:active:not(:disabled), .pick:active { transform: none; } }

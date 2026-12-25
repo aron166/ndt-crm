@@ -71,7 +71,7 @@ describe.skipIf(!enabled)("a call logged on a company or person (integration)", 
     const colleague = await lead();
     const { id: other } = await db.person.create({ data: { tenantId: 1, firstName: "Béla", lastName: MARK } });
     expect(await log({ companyId, personId: other })).toBeNull();
-    await db.lead.update({ where: { id: colleague.id }, data: { contactId: null } });
+    await db.lead.update({ where: { id: colleague.id }, data: { contactId: null, people: { deleteMany: {} } } });
     expect(await log({ companyId, personId: other })).toBe(colleague.id);
   });
   it("stays on the company when there is no open lead, and a note is not a call", async () => {

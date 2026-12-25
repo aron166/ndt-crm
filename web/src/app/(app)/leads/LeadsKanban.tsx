@@ -1,7 +1,7 @@
 "use client";
 
 import { writeCallNote } from "@/lib/leads/call-note";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { boardParams } from "./view";
 import Link from "next/link";
@@ -32,6 +32,7 @@ import type { ScriptVariant } from "@/lib/leads/scripts";
 import { displayScriptText, isPlaceholderText } from "@/lib/leads/placeholder";
 import s from "./board.module.css";
 import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Lead {
   id: number;
@@ -181,7 +182,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
   const [callingId, setCallingId] = useState<number | null>(null);
   const [moving, setMoving] = useState<{ id: number; target: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
 
   function handleDrop(statusKey: string) {
     if (!draggingId) return;
@@ -283,7 +284,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
             onDragLeave={() => setHoverCol((p) => p === status.key ? null : p)}
             onDrop={() => handleDrop(status.key)}
           >
-            <header className={s.colHead} data-kind={kindOf({ status: status.key })}>
+            <header className={s.colHead} data-kind={kindOf({ status: status.key, offerOut: status.key.startsWith("demo_") })}>
               <h2>{en(status.label)}</h2>
               <span className={s.count} title={total > cards.length ? `The newest ${columnLimit} are shown` : undefined}>
                 {total > cards.length ? `${cards.length} of ${total}` : total}

@@ -1,7 +1,7 @@
 "use client";
 
 import { writeCallNote } from "@/lib/leads/call-note";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { logLeadCall } from "@/app/actions/leads";
 import { queueCallTranscript } from "@/app/actions/calls";
@@ -18,6 +18,7 @@ import type { BookingConflictInfo } from "@/lib/leads/service";
 import k from "@/components/astryx/page.module.css";
 import m from "./drive.module.css";
 import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 // /drive — one column, thumb-reachable, phone-at-arm's-length in a car.
 // Outcome rules (which extra field, min lengths) live server-side in
@@ -57,7 +58,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
   const [error, setError] = useState<string | null>(null);
   const [conflictNotice, setConflictNotice] = useState<BookingConflictInfo[] | null>(null);
   const [queuedMessage, setQueuedMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
   const submitting = useRef(false);
   const [scriptKey, setScriptKey] = useState("");
   const [technologyWord, setTechnologyWord] = useState("");

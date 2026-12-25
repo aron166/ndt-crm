@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { getActor } from "@/lib/actor";
-import { getLeadStatuses } from "@/lib/leads/queries";
-import { leadStatusLabel } from "@/lib/leads/statuses";
+import { standings } from "@/lib/opportunities/standing";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
 import { CallLine, NextCall, type CallItem } from "./_today/NextCall";
@@ -19,29 +18,30 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const tenantId = await currentTenantId();
   const now = new Date();
   const { userId } = await getActor(tenantId);
-  const [today, statuses] = await Promise.all([getToday(userId, now, (await searchParams).checks === "all"), getLeadStatuses(tenantId)]);
+  const today = await getToday(userId, now, (await searchParams).checks === "all");
   const { leads, callbacks, tasks, taskTotal, everyone, undated, undatedParked, moreLeads, moreCalls, checks, moreChecks } = today;
 
   const date = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Budapest", month: "long", day: "numeric", weekday: "long",
   }).format(now);
-  const stage = (key: string | null) => (key ? en(leadStatusLabel(key, statuses)) : null);
-  const [next, ...rest] = callOrder(leads, callbacks, now).map((c): CallItem => "taskId" in c
-    ? { key: `c${c.taskId}`, lead: c.lead, href: c.href, step: c.booked ? null : en(c.title), due: dueLabel(c.due, now), stage: stage(c.lead.status) }
-    : { key: `l${c.id}`, lead: c, href: `/leads/${c.id}?from=ma`, step: en(c.nextAction), due: c.nextDue && dueLabel(c.nextDue, now), stage: stage(c.status) });
+  const [first, ...rest] = callOrder(leads, callbacks, now).map((c): CallItem => "taskId" in c
+    ? { key: `c${c.taskId}`, lead: c.lead, href: c.href, step: c.booked ? null : en(c.title), due: dueLabel(c.due, now) }
+    : { key: `l${c.id}`, lead: c, href: `/leads/${c.id}?from=ma`, step: en(c.nextAction), due: c.nextDue && dueLabel(c.nextDue, now) });
+  // A callback without a lead has no stage.
+  const next = first && { ...first, kind: first.lead.status == null ? null : (await standings(tenantId, [{ id: first.lead.id, status: first.lead.status, outcome: "open" }])).get(first.lead.id)?.kind };
   const restLeads = rest.filter((i) => i.key.startsWith("l"));
   const restBooked = rest.filter((i) => i.key.startsWith("c"));
   const more = [
-    moreLeads > 0 && { href: "/leads?view=queue", text: `${moreLeads} more ${moreLeads === 1 ? "lead" : "leads"} in the list` },
+    moreLeads > 0 && { href: "/leads?view=queue", text: `${moreLeads} more ${moreLeads === 1 ? "opportunity" : "opportunities"} in the list` },
     moreCalls > 0 && { href: "/tasks", text: `${moreCalls} more late ${moreCalls === 1 ? "call" : "calls"} in tasks` },
-    undated > 0 && { href: "/leads?view=queue", text: `${undated} ${undated === 1 ? "lead has" : "leads have"} no due date` },
-    undatedParked > 0 && { href: "/leads?view=recall&owner=all", text: `${undatedParked} parked ${undatedParked === 1 ? "lead has" : "leads have"} no date` },
+    undated > 0 && { href: "/leads?view=queue", text: `${undated} ${undated === 1 ? "opportunity has" : "opportunities have"} no due date` },
+    undatedParked > 0 && { href: "/leads?view=recall&owner=all", text: `${undatedParked} paused ${undatedParked === 1 ? "opportunity has" : "opportunities have"} no date` },
   ].filter((m) => m !== false);
 
   return (
     <div className={s.page}>
       <RefreshOnFocus />
-      <PageHeader tab title="Calls" eyebrow={date} help={everyone && next ? "No lead is assigned to you, so you see everyone's." : undefined} />
+      <PageHeader tab title="Calls" eyebrow={date} help={everyone && next ? "No opportunity is assigned to you, so you see everyone's." : undefined} />
 
       <div className={s.day}>
         {next ? <NextCall key={next.key} item={next} /> : (

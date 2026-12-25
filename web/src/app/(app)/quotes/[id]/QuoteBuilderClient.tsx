@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Trash2, Plus, FileText, ArrowLeft, Check, AlertTriangle, ChevronUp, ChevronDown } from "lucide-react";
@@ -16,6 +16,7 @@ import k from "@/components/astryx/page.module.css";
 import q from "../quotes.module.css";
 import { en } from "@/lib/en";
 import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface EditableLine {
   costCode: string;
@@ -60,7 +61,7 @@ export function QuoteBuilderClient({
   rates: CostRateEntry[];
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
   const canDelete = useCan("records.delete");
   const final = isFinalQuote(quote);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);

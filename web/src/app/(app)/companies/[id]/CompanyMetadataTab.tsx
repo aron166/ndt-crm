@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X, History } from "lucide-react";
 import {
@@ -13,6 +13,7 @@ import {
 import { formatDate } from "@/lib/utils";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 interface Props {
   companyId: number;
@@ -73,7 +74,7 @@ function AttrSection({ companyId, type, attributes }: { companyId: number; type:
   const [newLabel, setNewLabel] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
 
   function savePrimary() {
     setError(null);

@@ -30,6 +30,7 @@ import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import { en, enError } from "@/lib/en";
 import { currentTenantId } from "@/lib/access/current";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 export async function deleteLead(
   id: number,
@@ -40,13 +41,13 @@ export async function deleteLead(
   const tenantId = await currentTenantId();
   const auth = await userLeadCtx(tenantId, "records.delete");
   if ("error" in auth) return { error: auth.error };
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id, tenantId },
     select: {
       subject: true, serviceInterest: true, status: true,
-      companyId: true, contact: { select: { personId: true } },
+      companyId: true, people: MAIN_PERSON, contact: { select: { personId: true } },
     },
-  });
+  }));
   if (!lead) return { error: "Lead not found" };
 
   // Leads are thin process trackers — deleting one removes the tracker only;
@@ -73,6 +74,8 @@ const moveDetailsSchema = z.object({
   lostNote: z.string().trim().max(LOST_NOTE_MAX).optional(),
   recallReason: z.enum(RECALL_REASONS).optional(),
   recallDate: z.coerce.date().optional(),
+  /** Why it opens again. */
+  note: z.string().trim().max(LOST_NOTE_MAX).optional(),
   /** Entering "ordered": the offer the page showed, null = none. */
   acceptQuoteId: z.number().int().positive().nullable().optional(),
   /** "Demo held": the visit the button named. */
@@ -209,7 +212,7 @@ export async function updateLead(id: number, formData: FormData) {
     select: {
       subject: true, serviceInterest: true, source: true,
       estimatedValue: true, message: true, lostReason: true, companyId: true, outcome: true,
-      campaign: true,
+      campaign: true, people: { where: { isMain: true }, select: { personId: true } },
     },
   });
   if (!before) return { error: "Lead not found" };
@@ -249,14 +252,14 @@ export async function updateLead(id: number, formData: FormData) {
     }
   }
 
-  let companyId: number | undefined = undefined;
+  let companyId: number | null | undefined = undefined;
   const companyIdRaw = formData.get("companyId");
   if (companyIdRaw !== null) {
     const s = String(companyIdRaw).trim();
-    if (s === "") return { error: "The lead must have a company" };
-    const parsed = parseInt(s, 10);
-    if (!Number.isInteger(parsed)) return { error: "Invalid company" };
-    if (parsed !== before.companyId) {
+    if (s === "" && !before.people.length) return { error: "An opportunity needs a person or a company" };
+    const parsed = s === "" ? null : parseInt(s, 10);
+    if (parsed !== null && !Number.isInteger(parsed)) return { error: "Invalid company" };
+    if (parsed !== null && parsed !== before.companyId) {
       const company = await db.company.findFirst({
         where: { id: parsed, tenantId }, select: { id: true },
       });
@@ -274,7 +277,7 @@ export async function updateLead(id: number, formData: FormData) {
       ...(message !== undefined ? { message } : {}),
       ...(lostReason !== undefined ? { lostReason } : {}),
       ...(estimatedValue !== undefined ? { estimatedValue } : {}),
-      ...(companyId !== undefined ? { companyId } : {}),
+      ...(companyId !== undefined ? { companyId, ...(companyId === null ? { contactId: null } : {}) } : {}),
       ...(campaign !== undefined ? { campaign } : {}),
     },
   }));
@@ -577,14 +580,14 @@ export async function getLeadStagePrompt(taskId: number) {
   });
   if (!task?.leadId) return null;
 
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: task.leadId, tenantId },
     select: {
       id: true, status: true, outcome: true, convertedDealId: true,
       company: { select: { name: true } },
-      contact: { select: { person: { select: { firstName: true, lastName: true } } } },
+      people: MAIN_PERSON, contact: { select: { person: { select: { firstName: true, lastName: true } } } },
     },
-  });
+  }));
   if (!lead) return null;
   // A closed lead has left the board; there is no stage to pick.
   if (lead.outcome !== "open" || lead.convertedDealId) return null;

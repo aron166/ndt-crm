@@ -14,6 +14,7 @@ import { callOutcomeLabel } from "@/lib/leads/outcomes";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import { NOTE_PREVIEW_LEN } from "@/lib/calls/transcript";
 import { reportError } from "@/lib/report-error";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // Call-result intake. The external transcription/analysis pipeline (Make:
 // recorder → Drive → Whisper → AI) posts the finished transcript + analysis
@@ -170,7 +171,7 @@ async function handleLeadOutcome(
   tenantId: number,
 ) {
   try {
-    const lead = await db.lead.findFirst({
+    const lead = withMain(await db.lead.findFirst({
       where: { id: leadId, tenantId },
       select: {
         id: true,
@@ -178,9 +179,9 @@ async function handleLeadOutcome(
         assignedToId: true,
         campaign: true,
         company: { select: { name: true } },
-        contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } },
+        people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } },
       },
-    });
+    }));
     if (!lead) return json({ error: "Lead not found" }, 404);
     const personId = lead.contact?.personId ?? null;
     const who = lead.contact?.person

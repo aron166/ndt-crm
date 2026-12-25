@@ -1,5 +1,5 @@
 import { budapestDay } from "@/lib/day";
-import { ALL_KINDS, isClosedKind, isKind, type Kind } from "@/lib/leads/kinds";
+import { ALL_KINDS, isClosed, isKind, type Job, type Kind } from "@/lib/leads/kinds";
 
 // PURE: what the working table shows, in which order. The address is the only state, so a view can be saved or sent.
 
@@ -10,6 +10,12 @@ export interface LeadRow {
   town: string | null;
   phone: string | null;
   kind: Kind;
+  /** Accepted: how far the job is. */
+  job: Job | null;
+  /** Nobody works on it before this day. The stage stays. */
+  pausedUntil: Date | null;
+  /** What it is about, said only where this customer has another one open. */
+  title: string | null;
   /** Stage and outcome disagree. */
   conflict: boolean;
   /** The reply waits for a check: not a lead yet, nobody calls. */
@@ -37,11 +43,13 @@ export const SORTS = ["next", "name", "kind", "source", "value", "calls", "last"
 export type Sort = (typeof SORTS)[number];
 
 export interface TableQuery { show: Show; kind: Kind | null; source: string | null; owner: string | null; q: string; sort: Sort; desc: boolean; lead: number | null }
+/** Saved views from before the V2 stages. */
+const OLD_KIND: Record<string, Kind> = { contact: "working", ordered: "accepted", done: "accepted", paid: "accepted" };
 type Raw = Record<string, string | string[] | undefined>;
 
 export function parseQuery(raw: Raw): TableQuery {
   const one = (k: string) => { const v = raw[k]; return (Array.isArray(v) ? v[0] : v)?.trim() || null; };
-  const show = one("show"), kind = one("kind"), sort = one("sort"), lead = one("lead");
+  const show = one("show"), asked = one("kind"), kind = OLD_KIND[asked ?? ""] ?? asked, sort = one("sort"), lead = one("lead");
   return {
     show: (SHOWS as readonly (string | null)[]).includes(show) ? (show as Show) : "open",
     kind: isKind(kind) ? kind : null, source: one("source"), owner: one("owner"), q: one("q") ?? "",
@@ -71,8 +79,8 @@ const digits = (s: string) => s.replace(/\D/g, "");
 function shows(r: LeadRow, show: Show, now: Date): boolean {
   if (show === "all") return true;
   if (show === "check") return r.held || r.conflict || r.saidNo;
-  if (show === "closed") return isClosedKind(r.kind);
-  if (r.held || r.saidNo || isClosedKind(r.kind)) return false;
+  if (show === "closed") return isClosed(r);
+  if (r.held || r.saidNo || isClosed(r)) return false;
   return show === "open" || (r.nextDue != null && budapestDay(r.nextDue) <= budapestDay(now));
 }
 
@@ -85,7 +93,7 @@ export function inScope(rows: LeadRow[], t: TableQuery, now: Date): LeadRow[] {
     if (t.source && r.source !== t.source) return false;
     if (t.owner && String(r.ownerId ?? "none") !== t.owner) return false;
     if (number) return digits(r.phone ?? "").includes(number);
-    const text = fold([r.name, r.person, r.town, r.wants, r.campaign, r.nextAction].filter(Boolean).join(" "));
+    const text = fold([r.name, r.person, r.town, r.title, r.wants, r.campaign, r.nextAction].filter(Boolean).join(" "));
     return words.every((w) => text.includes(w));
   });
 }

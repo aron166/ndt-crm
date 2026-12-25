@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bookmark, Plus, Trash2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createSavedView, deleteSavedView } from "@/app/actions/saved-views";
+import { useBusy } from "@/lib/use-busy";
 
 interface SavedView {
   id: number;
@@ -41,7 +42,7 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   const activeView = views.find((v) => isActiveView(v, currentParams));
   const hasFilters = Object.values(currentParams).some(Boolean);

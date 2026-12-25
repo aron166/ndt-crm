@@ -1,16 +1,17 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@astryxdesign/core/Toast";
 import { answerLeadProposal } from "@/app/actions/lead-proposal";
 import s from "../../../_today/today.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 /** An integration read a "no": a person closes the lead, or keeps it.*/
 export function ProposalAnswer({ id, name }: { id: number; name: string }) {
   const router = useRouter();
   const toast = useToast();
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
   const [error, setError] = useState<string | null>(null);
 
   const answer = (close: boolean) => start(async () => {

@@ -3,7 +3,7 @@
 import { writeCallNote } from "@/lib/leads/call-note";
 import { displayScriptLabel, displayScriptText } from "@/lib/leads/placeholder";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ import type { ScriptVariant } from "@/lib/leads/scripts";
 // lib/leads/service.ts; the `required` attributes here are just UX.
 
 import { END_JOB_CONFIRM } from "@/lib/leads/next-move";
+import { useBusy } from "@/lib/use-busy";
 
 export function CallOutcomeModal({
   open, onClose, leadId, stage = null, title, stageDescription, onLogged, scriptVariants = [], correctsInteractionId = null, initialOutcome, initialNote, hideMeetingBooked = false, onBook,
@@ -61,7 +62,7 @@ export function CallOutcomeModal({
   const [technologyWord, setTechnologyWord] = useState("");
   const [callType, setCallType] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
   const [savedConflicts, setSavedConflicts] = useState<BookingConflictInfo[] | null>(null);
   // A/B: deterministic per-lead assignment (leadId % length), not random or
   // "always A" — every variant needs data, and a re-render must not switch

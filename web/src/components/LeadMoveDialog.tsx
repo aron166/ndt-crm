@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import {
 
 import { END_JOB_CONFIRM, endsJob, wonConfirm } from "@/lib/leads/next-move";
 import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 /** Stage-move dialog: collects the optional details, the server decides if the move is allowed. */
 export function LeadMoveDialog({
@@ -32,16 +33,20 @@ export function LeadMoveDialog({
   const [lostNote, setLostNote] = useState("");
   const [recallReason, setRecallReason] = useState("");
   const [recallDate, setRecallDate] = useState("");
+  const [note, setNote] = useState("");
+  const reopening = from === "lost";
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
 
   function submit() {
+    if (reopening && !note.trim()) { setError("Say why it opens again"); return; }
     if (endsJob(from, target) && !confirm(END_JOB_CONFIRM)) return;
     const d: Record<string, string> = {};
     const put = (k: string, v: string) => { if (v.trim()) d[k] = v.trim(); };
     const iso = (v: string) => (v ? new Date(v).toISOString() : "");
     put("nextAction", nextAction);
     put("nextDue", iso(nextDue));
+    if (reopening) put("note", note);
     if (target === "qualified") put("offerType", offerType);
     if (target === "lost") { put("lostReason", lostReason); put("lostNote", lostNote); }
     if (target === "recall") { put("recallReason", recallReason); put("recallDate", iso(recallDate)); }
@@ -73,9 +78,15 @@ export function LeadMoveDialog({
     <Dialog open onOpenChange={(o) => !o && !pending && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Move to: {en(targetLabel)}</DialogTitle>
+          <DialogTitle>{reopening ? "Open again" : target === "lost" ? "Close as lost" : `Move to: ${en(targetLabel)}`}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {reopening && (
+            <div>
+              {label("Why it opens again", "move-note")}
+              <Textarea id="move-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
+            </div>
+          )}
           <div>
             {label("Next step", "move-next-action")}
             <Input id="move-next-action" type="text" value={nextAction} onChange={(e) => setNextAction(e.target.value)} />
@@ -119,7 +130,7 @@ export function LeadMoveDialog({
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
           <Button type="button" onClick={submit} disabled={pending}>
-            {pending ? "Saving…" : "Move"}
+            {pending ? "Saving…" : reopening ? "Open again" : target === "lost" ? "Close" : "Move"}
           </Button>
         </DialogFooter>
       </DialogContent>

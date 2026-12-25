@@ -70,6 +70,7 @@ model Tenant {
   companyAttributes      CompanyAttribute[]
   quotes                 Quote[]
   quoteLineItems         QuoteLineItem[]
+  opportunityPeople OpportunityPerson[]
 
   @@map("tenants")
 }
@@ -128,6 +129,7 @@ model Person {
   emailDrafts   EmailDraft[]
 
   campaignMembers CampaignMember[]
+  opportunities   OpportunityPerson[]
 
   @@map("persons")
 }
@@ -422,12 +424,33 @@ model Lead {
 
   campaignMembers CampaignMember[]
   proposals       LeadProposal[]
+  people          OpportunityPerson[]
 
   @@unique([tenantId, threadKey])
   @@index([tenantId, nextDue])
   @@index([tenantId, convertedDealId])
   @@index([tenantId, outcome, status])
   @@map("leads")
+}
+
+// A person on the customer's side of one opportunity (a `leads` row), and what they are in it: decides, asked, pays, on_site.
+// One of them is the main contact: a trigger keeps that in step with leads.contact_id (lib/opportunities/people.ts).
+model OpportunityPerson {
+  id        Int      @id @default(autoincrement())
+  tenantId  Int      @map("tenant_id")
+  leadId    Int      @map("lead_id")
+  personId  Int      @map("person_id")
+  roles     String[] @default([])
+  isMain    Boolean  @default(false) @map("is_main")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, personId])
+  @@index([tenantId, personId])
+  @@map("opportunity_people")
 }
 
 // Customizable columns of the LEAD pipeline (the cold/inbound qualification
@@ -482,6 +505,7 @@ model LeadStatusHistory {
   event        String
   actorUserId  Int?     @map("actor_user_id")
   actorAgentId String?  @map("actor_agent_id")
+  note         String? // why, in a person's words (a lost one opened again)
   at           DateTime @default(now())
 
   tenant    Tenant @relation(fields: [tenantId], references: [id])

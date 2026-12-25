@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createLead } from "@/app/actions/leads";
@@ -10,16 +10,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 const SOURCE_LABEL: Record<(typeof MANUAL_LEAD_SOURCES)[number], string> = {
   telefon: "Phone", "e-mail": "Email", személyes: "In person", egyéb: "Other",
 };
 
-/** "New lead": a user records a lead by hand (e.g. a phone call), then lands on the lead's page. */
+/** "New opportunity": a user records a lead by hand (e.g. a phone call), then lands on the lead's page. */
 export function CreateLeadButton() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const [dupe, setDupe] = useState<{ leadId: number; duplicateOf: number } | null>(null);
 
@@ -51,20 +52,20 @@ export function CreateLeadButton() {
 
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>+ New lead</Button>
+      <Button type="button" onClick={() => setOpen(true)}>+ New opportunity</Button>
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
         <DialogContent className="sm:max-w-lg max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>New lead</DialogTitle>
+            <DialogTitle>New opportunity</DialogTitle>
           </DialogHeader>
           {dupe ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <div role="status" style={{ fontSize: 14, padding: "8px 10px", background: "var(--ui-hover)", borderRadius: "var(--ui-radius-control)" }}>
-                Saved. A lead with this phone number or email already exists.
+                Saved. There is an earlier one with this phone number or email.
               </div>
               <DialogFooter>
-                <Link href={`/leads/${dupe.duplicateOf}`} className="btn" onClick={close}>Open the earlier lead</Link>
-                <Link href={`/leads/${dupe.leadId}`} className="btn primary" onClick={close}>Open the new lead</Link>
+                <Link href={`/leads/${dupe.duplicateOf}`} className="btn" onClick={close}>Open the earlier one</Link>
+                <Link href={`/leads/${dupe.leadId}`} className="btn primary" onClick={close}>Open the new one</Link>
               </DialogFooter>
             </div>
           ) : (
@@ -99,7 +100,7 @@ export function CreateLeadButton() {
 
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={close} disabled={pending}>Cancel</Button>
-                <Button type="submit" disabled={pending}>{pending ? "Saving..." : "Create lead"}</Button>
+                <Button type="submit" disabled={pending}>{pending ? "Saving..." : "Create"}</Button>
               </DialogFooter>
             </form>
           )}

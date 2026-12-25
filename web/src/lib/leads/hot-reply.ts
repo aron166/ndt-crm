@@ -9,13 +9,14 @@ import { SWEEP_SELECT, reopenOnHotReply, startHeldReply, who } from "./lifecycle
 import { getLeadTransitions } from "./queries";
 import { findHeldReplies, readExplee } from "./reply-check";
 import { LIFECYCLE_TASK_TAG, writeLeadTransition } from "./service";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // A clear reply is about the person, not about one row: it counts for every open lead with their address. After a yes
 // exactly one of those leads gets a call, so nobody is called twice and nobody who asked for a call is forgotten.
 
 export const REPLY_LEAD = {
   id: true, companyId: true, customFields: true, source: true, outcome: true, convertedDealId: true, sourceApp: true, createdAt: true, closedAt: true, statusEnteredAt: true,
-  contact: { select: { personId: true, email: true, person: { select: { email: true } } } },
+  people: MAIN_PERSON, contact: { select: { personId: true, email: true, person: { select: { email: true } } } },
 } satisfies Prisma.LeadSelect;
 export type ReplyLead = Prisma.LeadGetPayload<{ select: typeof REPLY_LEAD }>;
 
@@ -30,10 +31,10 @@ export async function openLeadsWithAddress(tenantId: number, addresses: string[]
   // The database narrows it to the domain, the key decides: tags, dots and several addresses in a field are not for SQL.
   const domains = [...keys].map((k) => k.slice(k.lastIndexOf("@"))).flatMap((d) => (d === "@gmail.com" ? [d, "@googlemail.com"] : [d]));
   const at = domains.map((d) => ({ email: { contains: d, mode: "insensitive" as const } }));
-  const rows = await db.lead.findMany({
-    where: { tenantId, outcome: "open", convertedDealId: null, contact: { OR: [...at, ...at.map((person) => ({ person }))] } },
+  const rows = (await db.lead.findMany({
+    where: { tenantId, outcome: "open", convertedDealId: null, OR: [{ contact: { OR: at } }, { people: { some: { isMain: true, person: { OR: at } } } }] },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: REPLY_LEAD,
-  });
+  })).map(withMain);
   return rows.filter((l) => addressesOf(l).some((a) => keys.has(suppressionKey(a))));
 }
 
@@ -94,7 +95,7 @@ async function callNow(tenantId: number, leadId: number, agentId: string, words:
   const due = slaDeadline(now);
   return asActor({ userId: null, agentId }, async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
-    const lead = await tx.lead.findFirst({ where: { id: leadId, tenantId, ...(mustBeOpen ? { outcome: "open", convertedDealId: null } : {}) }, select: SWEEP_SELECT });
+    const lead = withMain(await tx.lead.findFirst({ where: { id: leadId, tenantId, ...(mustBeOpen ? { outcome: "open", convertedDealId: null } : {}) }, select: SWEEP_SELECT }));
     if (!lead) return false;
     const ownerId = lead.assignedToId ?? defaultOwner;
     if (mustBeOpen && lead.status === "recall") {

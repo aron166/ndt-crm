@@ -1,16 +1,17 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@astryxdesign/core/Toast";
 import { confirmReply, dismissReply } from "@/app/actions/reply-check";
 import s from "./today.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 /** The two answers to "is this reply a lead?".*/
 export function ReplyDecision({ leadId, name }: { leadId: number; name: string }) {
   const router = useRouter();
   const toast = useToast();
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
   const [error, setError] = useState<string | null>(null);
 
   const decide = (write: typeof confirmReply, done: string) => start(async () => {
@@ -28,9 +29,9 @@ export function ReplyDecision({ leadId, name }: { leadId: number; name: string }
   return (
     <div className={s.results}>
       <button type="button" className={s.result} disabled={pending} aria-label={`Yes, a lead: ${name}`}
-        onClick={() => decide(confirmReply, "Added to the leads to call.")}>Yes, a lead</button>
+        onClick={() => decide(confirmReply, "Added to the calls.")}>Yes, a lead</button>
       <button type="button" className={s.result} disabled={pending} aria-label={`Not a lead: ${name}`}
-        onClick={() => decide(dismissReply, "Closed. You will find it under closed leads.")}>Not a lead</button>
+        onClick={() => decide(dismissReply, "Closed. You will find it in Sales, under Closed.")}>Not a lead</button>
       {error && <p className={s.resultError} role="alert">{error}</p>}
     </div>
   );

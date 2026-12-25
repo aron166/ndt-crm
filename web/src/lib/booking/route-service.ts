@@ -19,6 +19,7 @@ import { getLeadTransitions } from "@/lib/leads/queries";
 import { changeLeadStatus, visitBooked } from "@/lib/leads/service";
 import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import type { BundleHint, Flag, Machine, PlacementResult, RankedSlot, RouteStop } from "./route-types";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 /**
  * W8b route-aware booking: the DB side. Every query here is tenant-scoped; the
@@ -397,10 +398,10 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   const input = parsed.data;
   if (input.startsAt.getTime() < Date.now()) return { error: "Múltbeli időpontra nem lehet foglalni", status: 400 };
 
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: input.leadId, tenantId: ctx.tenantId },
-    select: { id: true, status: true, outcome: true, companyId: true, assignedToId: true, contact: { select: { personId: true } }, company: { select: { name: true } } },
-  });
+    select: { id: true, status: true, outcome: true, companyId: true, assignedToId: true, people: MAIN_PERSON, contact: { select: { personId: true } }, company: { select: { name: true } } },
+  }));
   if (!lead) return { error: "Lead nem található", status: 404 };
   if (lead.outcome !== "open") return { error: "A lead lezárt: foglaláshoz előbb nyisd újra", status: 409 };
 
