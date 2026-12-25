@@ -70,7 +70,7 @@ describe.skipIf(!enabled)("the Explee sync gets to the end of its list (integrat
     broken = new Set();
     people = ["a", "b", "c", "d"].map((id) => ({ id, at: "2026-12-20T09:00:00Z" }));
   });
-  afterAll(async () => { await clean(); await db.tenant.deleteMany({ where: { slug: SLUG } }); await db.$disconnect(); });
+  afterAll(async () => { await clean(); await db.$disconnect(); });
 
   it("one contact that always fails: the next run reads only that one again, and after the new ones", async () => {
     broken = new Set(["b"]);
