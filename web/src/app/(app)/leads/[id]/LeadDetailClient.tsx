@@ -127,7 +127,7 @@ const SAME_CALL_MS = 10 * 60_000;
 
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, everyone, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, jobs, next, closeHref, caller, edits, people = [], colleagues = [],
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, jobs, next, own, closeHref, caller, edits, people = [], colleagues = [],
 }: {
   /** The customer's people on this opportunity, the main contact first; and who else works there. */
   people?: PersonOn[];
@@ -164,6 +164,8 @@ export function LeadDetailClient({
   check?: React.ReactNode;
   /** The jobs that came of it, one line each. What is done, invoiced and paid is said there and only there. */
   jobs?: React.ReactNode;
+  /** The fields this business added; nothing when it added none. */
+  own?: React.ReactNode;
   /** It is lost: what we do next with this customer. */
   next?: React.ReactNode;
 }) {
@@ -539,6 +541,7 @@ export function LeadDetailClient({
 
       <div className={s.side}>
       <Fold title="People" count={people.length} open={!closeHref || people.length === 0}><People leadId={lead.id} people={people} colleagues={colleagues} company={lead.company?.name ?? null} /></Fold>
+      {own && <Fold title="Your fields" count={0} open>{own}</Fold>}
       <Fold title="Offers and documents" count={offers.length + documents.length} open={!closeHref}>{offersPanel}</Fold>
       <Fold title="History" count={timeline.length} open>
         <Timeline items={timeline} phone={phone} autoPct={autoPct} onCorrect={closed ? undefined : setCorrecting} />

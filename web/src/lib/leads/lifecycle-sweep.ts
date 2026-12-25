@@ -1,3 +1,4 @@
+import { salesRules } from "@/lib/sales-setup";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -85,7 +86,7 @@ export async function startLeadLifecycle(tenantId: number, leadId: number, now: 
     const lead = withMain(await db.lead.findFirst({ where: { id: leadId, tenantId }, select: SWEEP_SELECT }));
     if (!lead || lead.status !== "new" || lead.nextDue) return false;
     const ownerId = lead.assignedToId ?? (await defaultOwner(tenantId));
-    const due = slaDeadline(lead.createdAt);
+    const due = slaDeadline(lead.createdAt, await salesRules(tenantId));
     await db.$transaction((tx) => openFirstCall(tx, tenantId, lead, {
       ownerId, due, enteredAt: lead.statusEnteredAt ?? lead.createdAt, now, event: "lead_created", fromStatus: null,
     }));
@@ -112,7 +113,7 @@ export async function startHeldReply(
   tenantId: number, leadId: number, { keepNo, ...by }: { userId: number | null; agentId?: string; /** This caller does not answer "close it?". */ keepNo?: boolean }, now: Date = new Date(),
 ): Promise<{ due: Date } | null> {
   const defaultOwner = await resolveDemoHost(tenantId, "peter");
-  const due = slaDeadline(now);
+  const due = slaDeadline(now, await salesRules(tenantId));
   const done = await db.$transaction(async (tx) => {
     if (!(await lockHeldReply(tx, tenantId, leadId))) return null;
     const lead = withMain(await tx.lead.findFirst({
@@ -230,6 +231,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
   const aronId = await resolveDemoHost(tenantId, "aron");
   // An open lead cannot move without an owner: one that has none gets the default one here, or it would be refused every day.
   const owner = await defaultOwner(tenantId);
+  const rules = await salesRules(tenantId);
   const refused = (leadId: number, why: string) => {
     out.errors++;
     reportError("leads.sweep.refused", new Error(why), { leadId });
@@ -247,7 +249,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
   const late = (await db.lead.findMany({
     where: { tenantId, id: { notIn: held }, status: "new", outcome: "open", convertedDealId: null, OR: [{ nextDue: { lt: now } }, { nextDue: null }] },
     select: SWEEP_SELECT,
-  })).filter((l) => l.nextDue != null || slaDeadline(l.createdAt).getTime() < now.getTime());
+  })).filter((l) => l.nextDue != null || slaDeadline(l.createdAt, rules).getTime() < now.getTime());
   for (const lead of late.map(withMain)) {
     try {
       const t = findTransition(table, "new", "sla_missed");
@@ -261,7 +263,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
       const plan = planTransition(lead, t, {
         ownerId: lead.assignedToId ?? owner,
         tasks: [{ title: "SLA lejárt, hívd most", type: "call", dueDate: now, escalate: true }],
-        nextAction: lead.nextAction ?? "Első hívás (SLA)", nextDue: lead.nextDue ?? now,
+        nextAction: lead.nextAction ?? "Első hívás (SLA)", nextDue: lead.nextDue ?? now, rules,
       }, now);
       if ("error" in plan) { refused(lead.id, plan.error); continue; }
       await db.$transaction((tx) => writeLeadTransition(tx, {
@@ -291,7 +293,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
       // It goes on where it stood: a pause takes no stage away.
       const t = row && event === "recall_date_reached" ? { ...row, to: await wakesToStage(db, tenantId, lead.id) } : row;
       if (!t) { refused(lead.id, `no transition: ${event}`); continue; }
-      const plan = planTransition(lead, t, { ownerId: lead.assignedToId ?? owner }, now);
+      const plan = planTransition(lead, t, { ownerId: lead.assignedToId ?? owner, rules }, now);
       if ("error" in plan) { refused(lead.id, plan.error); continue; }
       await db.$transaction((tx) => writeLeadTransition(tx, {
         leadId: lead.id, tenantId, fromStatus: lead.status, transition: t, plan,
@@ -324,7 +326,7 @@ export async function getDailyDigest(tenantId: number, now: Date = new Date()): 
     id: r.id, name: who(r), status: r.status, ownerName: r.assignedTo?.name ?? null, attempts: r.attempts,
     nextAction: r.nextAction, nextDue: r.nextDue, statusEnteredAt: r.statusEnteredAt, recallDate: r.recallDate,
   }));
-  const digest = buildDigest(leads, now);
+  const digest = buildDigest(leads, now, await salesRules(tenantId));
   if (jobs.length === 0) return { ...digest, jobs };
   const lines = [`Mai és lejárt munkák (${jobs.length})`, ...jobs.map((w) => `- ${w.customer}: ${WORK_KIND_HU[w.kind]}, ${w.title}${w.owner ? ` (${w.owner})` : ""}`)]; // PROPOSAL copy
   return { ...digest, jobs, text: leads.length === 0 || digest.text === NOTHING_DUE ? lines.join("\n") : [digest.text, ...lines].join("\n") };

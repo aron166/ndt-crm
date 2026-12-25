@@ -1,3 +1,4 @@
+import { OWN } from "@/lib/own-fields";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
@@ -74,6 +75,7 @@ export async function PATCH(request: Request, { params }: Params) {
         const before = ((await tx.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { customFields: true } }))?.customFields ?? {}) as Record<string, unknown>;
         const merged: Record<string, unknown> = { ...before };
         for (const [k, v] of Object.entries(patch)) {
+          if (k === OWN) continue; // the fields of the business are filled in by a person
           if (v === null) delete merged[k]; else merged[k] = v;
         }
         await tx.lead.updateMany({ where: { id, tenantId: ctx.tenantId }, data: { customFields: merged as Prisma.InputJsonValue } });

@@ -568,7 +568,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
       <PageHeader
         title="Settings"
         views={tabs}
-        actions={<><Link href="/settings/profile" className={k.btn}>Sender profile</Link><Link href="/settings/issuer" className={k.btn}>Issuer details</Link><Link href="/settings/suppressions" className={k.btn}>Suppression list</Link></>}
+        actions={<><Link href="/settings/sales" className={k.btn}>Rules and fields</Link><Link href="/settings/profile" className={k.btn}>Sender profile</Link><Link href="/settings/issuer" className={k.btn}>Issuer details</Link><Link href="/settings/suppressions" className={k.btn}>Suppression list</Link></>}
       />
 
       {tab === "general" && (

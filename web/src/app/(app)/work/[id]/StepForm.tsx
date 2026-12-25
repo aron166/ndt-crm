@@ -18,8 +18,8 @@ const SAVE: Record<Asks, string> = { start: "Save", invoice: "Save", cancel: "Ca
 const dayOf = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest" }).format(d);
 
 /** The one thing a step has to ask before it is saved. */
-export function StepForm({ asks, due, pending, onSave, onCancel }: { asks: Asks; due: Date | null; pending: boolean; onSave: (s: WorkStep) => void; onCancel: () => void }) {
-  const [day, setDay] = useState(() => (asks === "invoice" ? dayOf(new Date(Date.now() + 8 * 86_400_000)) : asks === "date" && due ? dayOf(due) : ""));
+export function StepForm({ asks, due, paymentDays, pending, onSave, onCancel }: { asks: Asks; due: Date | null; paymentDays: number; pending: boolean; onSave: (s: WorkStep) => void; onCancel: () => void }) {
+  const [day, setDay] = useState(() => (asks === "invoice" ? dayOf(new Date(Date.now() + paymentDays * 86_400_000)) : asks === "date" && due ? dayOf(due) : ""));
   const [text, setText] = useState("");
   const ready = (!DAY[asks] || day !== "") && ((!TEXT[asks] && asks !== "invoice") || text.trim().length >= (asks === "cancel" ? 3 : 1));
 

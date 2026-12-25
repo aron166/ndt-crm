@@ -47,7 +47,7 @@ const BOOKING: Record<WorkFacts["kind"], { kind: BookingKind; kinds: BookingKind
 const EVENTS_SHOWN = 8;
 
 /** One job: whose, how far, one main button. The sale it came from is a link away and has none of this. */
-export function WorkDetail({ work, facts, users, next }: { work: WorkView; facts: WorkFacts; users: { id: number; name: string }[]; /** The job is over: what we do next with this customer. */ next?: React.ReactNode }) {
+export function WorkDetail({ work, facts, users, next, paymentDays }: { /** Days to pay, as this business set it. */ paymentDays: number; work: WorkView; facts: WorkFacts; users: { id: number; name: string }[]; /** The job is over: what we do next with this customer. */ next?: React.ReactNode }) {
   const router = useRouter();
   const [asking, setAsking] = useState<Asks | null>(null);
   const [booking, setBooking] = useState(false);
@@ -127,7 +127,7 @@ export function WorkDetail({ work, facts, users, next }: { work: WorkView; facts
           {work.cancelReason && <div className={s.fact}><span>Cancelled because</span><span>{work.cancelReason}</span></div>}
         </div>
         {error && <p className={s.error} role="alert">{error}</p>}
-        {asking ? <StepForm key={asking} asks={asking} due={due} pending={pending} onSave={step} onCancel={() => { setError(null); setAsking(null); }} /> : (
+        {asking ? <StepForm key={asking} asks={asking} due={due} paymentDays={paymentDays} pending={pending} onSave={step} onCancel={() => { setError(null); setAsking(null); }} /> : (
           <>
             {!isFinished(facts) && <NextStepStrip status={placeOf(facts)} nextAction={stepOf(facts)} nextDue={due} attempts={0} />}
             {backToSale && <Link href={`/leads/${work.leadId}`} className={`${s.move} ${s.moveMain}`}>Ask what they decided</Link>}

@@ -1,3 +1,4 @@
+import { salesRules } from "@/lib/sales-setup";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -17,7 +18,6 @@ import { dueAfter, isFinished, isFree, lastStep, visitIsDue, type WorkFacts } fr
 type Result<T = object> = ({ success: true } & T) | { error: string };
 type Tx = Prisma.TransactionClient;
 export const NOTE_MAX = 2000;
-export const PAYMENT_DAYS = 8;
 const NOT_FOUND = "Job not found";
 const OVER = "This job is over";
 
@@ -127,13 +127,13 @@ async function withLead(ctx: LeadCtx, id: number, leadId: number, to: string, op
 }
 
 /** The invoice was issued in Számlázz.hu; here we keep its number and when the money is due. */
-export const invoiceWork = (id: number, input: { number: string; due?: Date }, ctx: LeadCtx) => takeStep(ctx, id, async (_tx, w, now) => {
+export const invoiceWork = (id: number, input: { number: string; due?: Date }, ctx: LeadCtx) => takeStep(ctx, id, async (tx, w, now) => {
   const number = input.number.trim().slice(0, 100);
   if (w.facts.invoicedAt) return null;
   open(w);
   if (isFree(w.facts)) throw new Refused("This job is free, it needs no invoice");
   if (!number) throw new Refused("Write the number of the invoice");
-  return { event: "invoiced", note: number, data: { invoicedAt: now, invoiceNumber: number, paymentDue: input.due ?? new Date(now.getTime() + PAYMENT_DAYS * 86_400_000) } };
+  return { event: "invoiced", note: number, data: { invoicedAt: now, invoiceNumber: number, paymentDue: input.due ?? new Date(now.getTime() + (await salesRules(ctx.tenantId, tx)).paymentDays * 86_400_000) } };
 });
 
 export const payWork = (id: number, ctx: LeadCtx) => takeStep(ctx, id, async (_tx, w, now) => {

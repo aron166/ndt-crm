@@ -1,3 +1,4 @@
+import { salesRules } from "@/lib/sales-setup";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit, type AuditOptions } from "@/lib/audit";
@@ -271,7 +272,7 @@ async function oweOffer(tx: Tx, tenantId: number, leadId: number, lead: LeadRow,
   const calledAt = call.occurredAt
     ?? (call.supersedesInteractionId != null ? (await tx.interaction.findFirst({ where: { id: call.supersedesInteractionId, tenantId, leadId }, select: { occurredAt: true } }))?.occurredAt : null);
   if (calledAt && await tx.quote.findFirst({ where: { tenantId, leadId, status: { in: ["sent", "accepted"] }, sentAt: { gt: calledAt } }, select: { id: true } })) return;
-  const [step] = entryTasks("qualified", "call_qualified", now);
+  const [step] = entryTasks("qualified", "call_qualified", now, { rules: await salesRules(tenantId, tx) });
   const open = { tenantId, leadId, status: { in: ["created", "in_progress"] }, title: { startsWith: step.title } };
   const { count } = await tx.task.updateMany({ where: open, data: { dueDate: step.dueDate } });
   if (count === 0) {
@@ -472,7 +473,7 @@ export async function changeLeadStatus(
   const now = new Date();
   const plan = planTransition(before, transition, {
     ownerId: opts.ownerId, nextAction: opts.nextAction, nextDue: opts.nextDue, offerType: opts.offerType,
-    lostReason: opts.lostReason, lostNote: opts.lostNote, recallReason: opts.recallReason, recallDate: opts.recallDate,
+    lostReason: opts.lostReason, lostNote: opts.lostNote, recallReason: opts.recallReason, recallDate: opts.recallDate, rules: await salesRules(ctx.tenantId),
   }, now);
   if ("error" in plan) return plan;
 
@@ -908,7 +909,7 @@ export async function logLeadCallOutcome(
   if (newOwner != null) callPlan.input.ownerId = newOwner;
   let transitionPlan: TransitionPlan | null = null;
   if (callPlan.transition) {
-    const planned = planTransition(lead, callPlan.transition, callPlan.input, now);
+    const planned = planTransition(lead, callPlan.transition, { ...callPlan.input, rules: await salesRules(ctx.tenantId) }, now);
     if ("error" in planned) return { error: planned.error, issues: {} };
     transitionPlan = planned;
   }

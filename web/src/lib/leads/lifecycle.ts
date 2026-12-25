@@ -8,6 +8,7 @@
 // email, SMS or message to a lead: "email"/"sms" below are task types a human
 // (or a later lane) acts on.
 
+import { DEFAULT_RULES, type SalesRules } from "@/lib/sales-rules";
 import { isWake } from "./kinds";
 
 export const MAIN_STAGES = [
@@ -256,12 +257,12 @@ function nextWorkdayAt(from: Date, h: number, min: number): Date {
 }
 
 /**
- * First-call SLA (spec 4, row 1): 1 working hour inside Mon-Fri 8-17 Budapest;
+ * First-call SLA (spec 4, row 1): 1 working hour (or what the business set) inside Mon-Fri 8-17 Budapest;
  * outside hours (or too late to fit the hour) the next working morning 9:30.
  */
-export function slaDeadline(createdAt: Date): Date {
+export function slaDeadline(createdAt: Date, { firstCallHours }: Pick<SalesRules, "firstCallHours"> = DEFAULT_RULES): Date {
   const p = budapestParts(createdAt);
-  if (isWorkday(p.dow) && p.h >= 8 && p.h < 16) return new Date(createdAt.getTime() + HOUR);
+  if (isWorkday(p.dow) && p.h >= 8 && p.h < 17 - firstCallHours) return new Date(createdAt.getTime() + firstCallHours * HOUR);
   if (isWorkday(p.dow) && p.h < 8) return atBudapest(p.y, p.m, p.d, 9, 30);
   return nextWorkdayAt(createdAt, 9, 30);
 }
@@ -358,7 +359,8 @@ export interface PlannedTask {
  * those are planned by their own event). The first one becomes the lead's
  * next_action / next_due when the caller gave none.
  */
-export function entryTasks(to: string, event: string, now: Date, ctx: { recallDate?: Date | null } = {}): PlannedTask[] {
+export function entryTasks(to: string, event: string, now: Date, ctx: { recallDate?: Date | null; rules?: SalesRules } = {}): PlannedTask[] {
+  const rules = ctx.rules ?? DEFAULT_RULES;
   // Back from a pause, at whatever stage it stood: one call, not the tasks of a stage it entered long ago.
   if (isWake(event)) return [{ title: "Visszahívás esedékes: átnézés + egy személyes megkeresés", type: "call", dueDate: now }];
   switch (to) {
@@ -370,9 +372,9 @@ export function entryTasks(to: string, event: string, now: Date, ctx: { recallDa
         ? [{ title: "Újranyitott lead: hívás", type: "call", dueDate: new Date(now.getTime() + HOUR) }]
         : [];
     case "qualified":
-      return [{ title: "Ajánlat összeállítása és kiküldése", type: "internal", dueDate: addWorkdays(now, 1) }];
+      return [{ title: "Ajánlat összeállítása és kiküldése", type: "internal", dueDate: addWorkdays(now, rules.offerDays) }];
     case "offer_sent":
-      return [2, 5, 10].map((d) => ({ title: `Ajánlat utánkövetés (${d}. nap)`, type: "call" as const, dueDate: new Date(now.getTime() + d * DAY) }));
+      return rules.followUpDays.map((d) => ({ title: `Ajánlat utánkövetés (${d}. nap)`, type: "call" as const, dueDate: new Date(now.getTime() + d * DAY) }));
     case "demo_done":
       return [
         { title: "Demó riport kiküldése + döntési hívás", type: "call", dueDate: addWorkdays(now, 2) },
@@ -409,14 +411,14 @@ export interface DigestLead {
 }
 
 /** The moment a lead in its stage is past the spec's max age, or null (no limit / closed). */
-export function maxAgeDeadline(lead: Pick<DigestLead, "status" | "statusEnteredAt" | "nextDue" | "recallDate">): Date | null {
+export function maxAgeDeadline(lead: Pick<DigestLead, "status" | "statusEnteredAt" | "nextDue" | "recallDate">, rules: SalesRules = DEFAULT_RULES): Date | null {
   const t = lead.statusEnteredAt;
   switch (lead.status) {
-    case "new": return t ? slaDeadline(t) : null;
+    case "new": return t ? slaDeadline(t, rules) : null;
     case "contacting": return t ? new Date(t.getTime() + 14 * DAY) : null;
     case "discovery_booked": return lead.nextDue ? new Date(lead.nextDue.getTime() + DAY) : null;
-    case "qualified": return t ? addWorkdays(t, 1) : null;
-    case "offer_sent": return t ? new Date(t.getTime() + 10 * DAY) : null;
+    case "qualified": return t ? addWorkdays(t, rules.offerDays) : null;
+    case "offer_sent": return t ? new Date(t.getTime() + Math.max(...rules.followUpDays) * DAY) : null;
     case "demo_booked": return lead.nextDue;
     case "demo_done": return t ? new Date(t.getTime() + 14 * DAY) : null;
     case "recall": return lead.recallDate;
@@ -440,13 +442,13 @@ function endOfBudapestDay(now: Date): Date {
 
 export const NOTHING_DUE = "Nincs teendő.";
 /** Pure: the 08:00 sweep content (spec 4, last line). Closed leads are ignored. */
-export function buildDigest(leads: DigestLead[], now: Date): Digest {
+export function buildDigest(leads: DigestLead[], now: Date, rules: SalesRules = DEFAULT_RULES): Digest {
   const open = leads.filter((l) => isOpenStage(l.status));
   const eod = endOfBudapestDay(now).getTime();
   const overdue = open.filter((l) => l.nextDue && l.nextDue.getTime() < now.getTime());
   const dueToday = open.filter((l) => l.nextDue && l.nextDue.getTime() >= now.getTime() && l.nextDue.getTime() < eod);
   const pastMaxAge = open.filter((l) => {
-    const d = maxAgeDeadline(l);
+    const d = maxAgeDeadline(l, rules);
     return d != null && d.getTime() < now.getTime();
   });
   const noNextAction = open.filter((l) => !l.nextAction || !l.nextDue || !l.ownerName);
@@ -491,6 +493,8 @@ export interface TransitionInput {
   attempts?: number;
   /** Tasks the event itself creates (cadence), before the stage-entry tasks. */
   tasks?: PlannedTask[];
+  /** The deadlines of this business; ours when it changed none. */
+  rules?: SalesRules;
 }
 
 export interface TransitionPlan {
@@ -577,7 +581,7 @@ export function planTransition(
     data.demoCreditUntil = new Date(now.getTime() + DEMO_CREDIT_DAYS * DAY);
   }
 
-  const tasks = [...(input.tasks ?? []), ...(self ? [] : entryTasks(t.to, t.event, now, { recallDate }))];
+  const tasks = [...(input.tasks ?? []), ...(self ? [] : entryTasks(t.to, t.event, now, { recallDate, rules: input.rules }))];
   const first = [...tasks].sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
   data.nextAction = input.nextAction?.trim() || first?.title || (self ? lead.nextAction : null);
   data.nextDue = input.nextDue ?? first?.dueDate ?? (self ? lead.nextDue : null);

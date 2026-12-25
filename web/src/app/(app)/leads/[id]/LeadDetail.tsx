@@ -22,6 +22,9 @@ import { ProposalAnswer } from "./v2/ProposalAnswer";
 import { works } from "@/lib/work/read";
 import { JobList } from "@/components/work/Jobs";
 import { NextStepOf } from "@/components/next-step/NextStepOf";
+import { OwnFields } from "@/components/own-fields/OwnFields";
+import { ownValues } from "@/lib/own-fields";
+import { ownFields } from "@/lib/sales-setup";
 import { fullName } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 import { everInTenant, worksInTenant } from "@/lib/access/membership";
@@ -142,6 +145,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     town ? { label: "Town", value: town } : null,
   ].filter((f): f is { label: string; value: string } => f !== null);
 
+  const fields = await ownFields(tenantId);
   const papers = offers.map((o) => ({ ...o, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
 
   return (
@@ -188,6 +192,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         datedTasks={serializeDates(datedTasks)}
         offers={serializeDates(papers)}
         deal={deal}
+        own={fields.opportunity.length > 0 && <OwnFields on="opportunity" id={leadId} fields={fields.opportunity} values={ownValues(lead.customFields)} />}
         next={lead.outcome === "lost" && (lead.company
           ? <NextStepOf of={{ companyId: lead.company.id }} name={lead.company.name} />
           : personId != null && <NextStepOf of={{ personId }} name={fullName(lead.contact!.person!.firstName, lead.contact!.person!.lastName)} />)}

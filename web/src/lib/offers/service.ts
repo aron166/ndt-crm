@@ -9,6 +9,7 @@ import { reportError } from "@/lib/report-error";
 import { nextQuoteNumber } from "@/lib/quotes/number";
 import { sendEmail } from "@/lib/integrations/resend";
 import { entryTasks, type OfferType } from "@/lib/leads/lifecycle";
+import { missingBeforeOffer, salesRules } from "@/lib/sales-setup";
 import { agreedAhead } from "@/lib/leads/agreed";
 import { changeLeadStatus, lockLead, LIFECYCLE_TASK_TAG, OFFER_OWED, type LeadCtx } from "@/lib/leads/service";
 import {
@@ -61,6 +62,11 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
   // A demo often ends in a new price, so the offer can be made before and after it too.
   if (!["qualified", "offer_sent", "demo_booked", "demo_done"].includes(status) && !QUALIFY_EVENT[status]) {
     return { error: "No offer can be sent from this stage" };
+  }
+
+  if (input.template !== "demo") {
+    const missing = await missingBeforeOffer(tenantId, leadId);
+    if (missing.length > 0) return { error: `Before an offer, fill in: ${missing.join(", ")}` };
   }
 
   if (!lead.companyId && !companyName) {
@@ -320,7 +326,8 @@ async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, f
   await tx.task.updateMany({ where: { ...open, title: { startsWith: OFFER_OWED } }, data: { status: "done", completedAt: now } });
   // A revised offer starts its own follow-up. Around a demo the demo's own dates stand, unless the lead waited for this offer.
   const followUp = from === "offer_sent" || (from === "demo_done" && row.nextAction === OFFER_OWED);
-  const due = new Date(now.getTime() + 2 * DAY);
+  const rules = await salesRules(ctx.tenantId, tx);
+  const due = new Date(now.getTime() + rules.followUpDays[0] * DAY);
   const step = followUp ? (await agreedAhead(tx, ctx.tenantId, leadId, now)).before(due) ?? { nextAction: "Ajánlat utánkövetés", nextDue: due } : null; // PROPOSAL copy
   await tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data: { offerType, ...(step ? { nextAction: step.nextAction, nextDue: step.nextDue } : {}) } });
   if (!followUp) return;
@@ -328,7 +335,7 @@ async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, f
   const p = row.contact?.person;
   const who = p ? `${p.lastName} ${p.firstName}`.trim() : row.company?.name ?? `Lead #${leadId}`;
   await tx.task.createMany({
-    data: entryTasks("offer_sent", "offer_sent", now).map((t) => ({
+    data: entryTasks("offer_sent", "offer_sent", now, { rules }).map((t) => ({
       ...own, companyId: row.companyId, personId: row.contact?.personId ?? null, assignedToId: row.assignedToId ?? ctx.userId,
       title: `${t.title}: ${who}`, type: t.type, category: "revenue_generating", status: "created", dueDate: t.dueDate, setMembership: [LIFECYCLE_TASK_TAG],
     })),
