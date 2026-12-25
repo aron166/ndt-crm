@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, useCallback, startTransition } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { completeTask } from "@/app/actions/tasks";
 import {
   completionPromptsFor,
   taskTypeToInteractionType,
 } from "@/lib/interactions";
-import { LeadCallPromptModal } from "./LeadCallPromptModal";
 import { LogInteractionModal } from "./LogInteractionModal";
 import { LeadStagePromptModal } from "./LeadStagePromptModal";
+
+// Loaded on the first ticked call: the window brings the whole call result form with it.
+const LeadCallPromptModal = dynamic(() => import("./LeadCallPromptModal").then((m) => m.LeadCallPromptModal), { ssr: false });
 
 export interface CompletableTask {
   id: number;
