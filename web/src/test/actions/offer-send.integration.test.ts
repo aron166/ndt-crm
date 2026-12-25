@@ -155,7 +155,29 @@ describe.skipIf(!enabled)("sending an offer by mail (integration)", () => {
 
   it("a wanted resend of a sent offer goes out as a new mail", async () => {
     await send();
-    expect(await send()).toMatchObject({ success: true });
+    expect(await send(true)).toMatchObject({ success: true });
+    expect(server.delivered).toHaveLength(2);
+  });
+
+  it("the page never learned that it went out: a second tap asks and sends nothing", async () => {
+    await send();
+    const before = await quote();
+    expect(await send()).toMatchObject({ error: expect.any(String), unsure: expect.any(String) });
+    expect(server.requests).toHaveLength(1);
+    expect(await quote()).toMatchObject({ status: "sent", sentAt: before.sentAt });
+  });
+
+  it("the same question when it was handed over by hand meanwhile", async () => {
+    expect(await service.markLeadOfferSent(quoteId, ctx())).toEqual({ success: true });
+    expect(await send()).toHaveProperty("unsure");
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it("a wanted resend whose answer is lost asks again before a third mail", async () => {
+    await send();
+    server.answers = ["late"];
+    expect(await send(true)).toHaveProperty("error");
+    expect(await send()).toHaveProperty("unsure");
     expect(server.delivered).toHaveLength(2);
   });
 });

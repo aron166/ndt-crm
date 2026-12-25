@@ -177,9 +177,9 @@ describe("sendLeadOffer", () => {
   });
 
   it("a tap after an error carries the same key; another address or a wanted resend gets a new one", async () => {
-    const key = async (row: object) => {
+    const key = async (row: object, again = false) => {
       d.quote.findFirst.mockResolvedValueOnce(row as never).mockResolvedValueOnce(docQuote({ createdAt: new Date("2026-12-01") }) as never);
-      await sendLeadOffer(42, ctx);
+      await sendLeadOffer(42, ctx, { again });
       return send.mock.calls.at(-1)![0].idempotencyKey;
     };
     send.mockResolvedValueOnce({ ok: false, error: "Nem sikerült kapcsolódni a Resendhez." } as never);
@@ -188,7 +188,7 @@ describe("sendLeadOffer", () => {
     send.mockResolvedValue({ ok: true } as never);
     expect(await key({ ...sendRow("lead@x.hu"), sentAt: null })).toBe(first);
     expect(await key({ ...sendRow("other@x.hu"), sentAt: null })).not.toBe(first);
-    expect(await key({ ...sendRow("lead@x.hu"), status: "sent", sentAt: new Date() })).not.toBe(first);
+    expect(await key({ ...sendRow("lead@x.hu"), status: "sent", sentAt: new Date() }, true)).not.toBe(first);
   });
 
   it("a send that is still running cannot be started again; one that died can, and a failure gives the draft back", async () => {
