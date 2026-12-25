@@ -364,7 +364,7 @@ the app key as the actor, not Péter.
 `outcome: "meeting_booked"` can now also schedule the demo. **For app-key
 callers the two fields are optional**: a payload without them behaves exactly
 as before (lead moves to `demo_aron`/`demo_peter`, no booking task). The CRM's
-own UI (call modal) always sends them — only human users are required
+own UI (call modal) always sends them: only human users are required
 to give a date.
 
 | field | notes |

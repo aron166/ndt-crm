@@ -1,4 +1,4 @@
-import { readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "pg";
 
@@ -135,7 +135,9 @@ describe.skipIf(!url)("every server action, called from another business", () =>
   it("changes nothing of business 1 and reads nothing of it", { timeout: 170_000 }, async () => {
     const { changed, read } = await attack("two@x.test");
     expect({ changed, read }).toEqual({ changed: [], read: [] });
-    expect(seen.length).toBeGreaterThan(150);
+    // Every action there is was tried, none skipped.
+    const exported = FILES.flatMap((f) => [...readFileSync(`src/app/actions/${f}`, "utf8").matchAll(/^export (?:async function|const) (\w+)/gm)].map((m) => m[1]));
+    expect([...seen].sort()).toEqual(exported.sort());
   });
 
   it("the same calls by business 1's own admin do get through", { timeout: 170_000 }, async () => {
@@ -149,8 +151,8 @@ describe.skipIf(!url)("every server action, called from another business", () =>
   it("an employee does the daily work, but deletes, exports and sets up nothing", { timeout: 170_000 }, async () => {
     const mine = (await attack("member@x.test", true)).changed.map((x) => x.split(":")[0]);
     expect(owner.filter((n) => !mine.includes(n)).sort()).toEqual([
-      "createLeadStatus", "createPipeline", "deleteAutomation", "deleteCompany", "deleteConversation", "deleteCustomField", "deleteDeal", "deletePerson", "deleteQuote", "deleteStage",
-      "exportCampaignCsvAction", "markExportedAction", "revokeAppApiKey", "saveSenderPhone", "toggleAutomation", "upsertCustomField", "upsertLeadStatus", "upsertStage",
+      "createLeadStatus", "deleteAutomation", "deleteCompany", "deleteConversation", "deletePerson",
+      "exportCampaignCsvAction", "markExportedAction", "revokeAppApiKey", "saveSenderPhone", "toggleAutomation", "upsertLeadStatus",
     ]); // deleteConversation and saveSenderPhone: only of someone else, their own works
     expect(mine).toEqual(expect.arrayContaining(["createLead", "logLeadCall", "updateCompany", "completeTask"]));
   });
