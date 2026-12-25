@@ -75,7 +75,8 @@ export function shouldPromptLeadStageOnComplete(task: { leadId?: number | null }
 
 export type CompletionPrompt = "log" | "stage" | "callResult";
 
-/** Starts the title of the task that asks what a call already on the lead meant (filed by /api/calls/result). */
+/** Starts the title of the task that asks what a call already on the lead meant: AUTO_OUTCOME_LABELS.confirmTaskTitle, not
+ *  imported because that file brings the validation library into every page with tasks. A test holds the two together. */
 export const CONFIRM_CALL_TITLE = "Kimenetel megerősítése";
 
 /**

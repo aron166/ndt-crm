@@ -1,3 +1,4 @@
+import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
 import { describe, it, expect } from "vitest";
 import {
   completionPromptsFor,
@@ -58,7 +59,7 @@ describe("completionPromptsFor", () => {
   });
 
   it("the question about a call that is saved already asks for the stage, never for a second call", () => {
-    const confirm = { id: 1, leadId: 7, type: "call", companyId: 3, personId: 4, title: "Kimenetel megerősítése: Kiss Anna" };
+    const confirm = { id: 1, leadId: 7, type: "call", companyId: 3, personId: 4, title: `${AUTO_OUTCOME_LABELS.confirmTaskTitle}: Kiss Anna` };
     expect(completionPromptsFor(confirm)).toEqual(["stage"]);
     expect(completionPromptsFor({ ...confirm, title: "Visszahívás: Kiss Anna" })).toEqual(["callResult"]);
   });
