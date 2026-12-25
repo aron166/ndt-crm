@@ -1,3 +1,4 @@
+import { leadPhone } from "@/lib/leads/lead-phone";
 import { INVOICE_SENT_EVENT, INVOICE_TASK, PAYMENT_STEP } from "@/lib/leads/next-move";
 import { jobOffers, jobStart, sinceJob } from "@/lib/leads/deal";
 import "server-only";
@@ -153,7 +154,7 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
     select: {
       status: true, companyId: true, customFields: true,
       company: { select: { name: true } },
-      contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true } } } },
+      contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
     },
   });
   if (!lead) return { error: "Lead nem található" };
@@ -188,7 +189,7 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
       company: lead.company?.name ?? null,
       contactName: (typeof cf.contact_name === "string" && cf.contact_name) || (p ? `${p.lastName} ${p.firstName}`.trim() : null),
       email: lead.contact?.email ?? null,
-      phone: lead.contact?.phone ?? null,
+      phone: leadPhone(lead),
     },
     orderNumber: order?.number ?? null,
     signerName: input.signerName.trim(),

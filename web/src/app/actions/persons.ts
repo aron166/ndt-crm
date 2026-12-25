@@ -4,7 +4,10 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 
-import { requireCrmUser } from "@/lib/actor";
+import { CORRECTED_PHONE } from "@/lib/leads/lead-phone";
+import { telHref } from "@/lib/phone";
+import { getActor, requireCrmUser } from "@/lib/actor";
+import { asActor } from "@/lib/leads/actor-stamp";
 
 const TENANT_ID = 1;
 
@@ -72,6 +75,16 @@ export async function updatePerson(
       notes:       data.notes?.trim()       ?? person.notes,
     },
   });
+  // The person's leads dial the number that came with them; the one we typed now is newer than that.
+  const phone = data.phone?.trim();
+  if (phone && phone !== person.phone?.trim() && telHref(phone)) {
+    const { userId } = await getActor(TENANT_ID);
+    await asActor({ userId }, (tx) => tx.$executeRaw`
+      UPDATE "leads" l SET "custom_fields" = (CASE WHEN jsonb_typeof(l."custom_fields") = 'object' THEN l."custom_fields" ELSE '{}'::jsonb END) || jsonb_build_object(${CORRECTED_PHONE}::text, ${phone}::text)
+        FROM "contacts" c
+       WHERE c."id" = l."contact_id" AND c."person_id" = ${id} AND l."tenant_id" = ${TENANT_ID} AND l."outcome" = 'open' AND l."converted_deal_id" IS NULL`);
+    revalidatePath("/leads");
+  }
   await audit("person", id, "update", before, {
     firstName: data.firstName ?? person.firstName,
     lastName:  data.lastName  ?? person.lastName,

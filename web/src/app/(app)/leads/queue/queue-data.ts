@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { answersFrom } from "@/lib/leads/qualification";
-import { firstPhone } from "@/lib/phone";
+import { leadPhone } from "@/lib/leads/lead-phone";
 import { fullName } from "@/lib/utils";
 
 const TENANT_ID = 1;
@@ -95,7 +95,7 @@ export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELEC
     personName: personName && personName !== "-" ? personName : null,
     role: l.contact?.role ?? null,
     town: answersFrom(l.qualification).location || l.company?.city || null,
-    phone: firstPhone(l.contact?.phone, p?.phone, cf.contact_phone as string | undefined),
+    phone: leadPhone(l),
     tier: l.tier, attempts: l.attempts ?? 0, nextAction: l.nextAction, nextDue: l.nextDue, status: l.status,
   };
 }

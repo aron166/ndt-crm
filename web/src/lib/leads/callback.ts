@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { asActor, SYSTEM } from "./actor-stamp";
+import { leadPhone } from "./lead-phone";
 import { withdrawProposals } from "./proposals";
 import { audit } from "@/lib/audit";
 import { resolveDemoHost } from "@/lib/booking/queries";
@@ -46,7 +47,7 @@ export async function scheduleCallback(
   const p = lead.contact?.person;
   const who = p ? `${p.lastName} ${p.firstName}`.trim() : null;
   const company = lead.company?.name ?? null;
-  const phone = lead.contact?.phone ?? p?.phone ?? null;
+  const phone = leadPhone(lead);
   const asked = lead.serviceInterest ?? lead.message
     ?? ((lead.customFields as { explee?: { whyHot?: string | null } } | null)?.explee?.whyHot ?? null);
   const description = [
