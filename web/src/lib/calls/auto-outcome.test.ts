@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { decideAutoOutcome, isAutoOutcome, type ParsedCall } from "./auto-outcome";
+import { decideAutoOutcome, isAutoOutcome } from "./auto-outcome";
+import type { ParsedCall } from "./auto-outcome-schema";
 
 function parsed(over: Partial<ParsedCall>): ParsedCall {
   return { outcome: "no_answer", confidence: 1, note: "x", ...over };

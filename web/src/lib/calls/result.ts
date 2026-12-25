@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parsedCallSchema } from "./auto-outcome";
+import { parsedCallSchema } from "./auto-outcome-schema";
 
 // Inbound call-result payload (POST /api/calls/result). After a call is recorded
 // and transcribed/analyzed by the external pipeline (Make scenario: recorder →

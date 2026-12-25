@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { CALL_OUTCOMES, callEndsJob, callOutcomeSchema, closesLead, callResultsFor, outcomesFor, planCallOutcome, callbackTone, daysSince, bookingIssue } from "./outcomes";
+import { CALL_OUTCOMES, callEndsJob, closesLead, callResultsFor, outcomesFor, planCallOutcome, callbackTone, daysSince, bookingIssue } from "./outcomes";
+import { callOutcomeSchema } from "./outcomes-schema";
 import { DEFAULT_TRANSITIONS, type LifecycleLead } from "./lifecycle";
 
 const parse = (v: unknown) => callOutcomeSchema.safeParse(v);
