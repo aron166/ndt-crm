@@ -21,6 +21,7 @@ import {
 import { computeTier } from "./tier";
 import { isMachineSale, machinePipelineIdFrom } from "./machine-sales";
 import { reportError } from "@/lib/report-error";
+import { budapestDay } from "@/lib/day";
 import { jobOffers, jobStart, sinceJob } from "./deal";
 import { heldVisit, offerLabel, winAccepts } from "./next-move";
 import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
@@ -114,6 +115,45 @@ export async function keepLeadDated(leadId: number, tenantId: number, now: Date)
     where: { id: leadId, tenantId, nextDue: null },
     data: { nextDue, nextAction: lead.nextAction ?? "Következő lépés megadása" }, // PROPOSAL copy
   }));
+}
+
+/**
+ * Nobody answered, in a stage where that moves nothing: the lead is not due today any more. The next date is the next open
+ * call, else the next workday; an agreed call that went unanswered is tried again the next workday at the latest. The due
+ * calls stay open and move there too. What lies ahead stands: a later date, a call agreed for later today, a visit.
+ */
+async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Date): Promise<void> {
+  const lead = await tx.lead.findFirst({
+    where: { id: leadId, tenantId, outcome: "open", convertedDealId: null }, select: { status: true, nextAction: true, nextDue: true, recallDate: true },
+  });
+  if (!lead) return;
+  const open = await tx.task.findMany({
+    where: { tenantId, leadId, type: { in: ["call", "meeting"] }, status: { in: ["created", "in_progress"] } },
+    select: { id: true, title: true, type: true, dueDate: true, startsAt: true, setMembership: true }, orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+  });
+  const today = budapestDay(now);
+  const agreed = (t: (typeof open)[number]) => !t.setMembership?.includes(LIFECYCLE_TASK_TAG);
+  const calls = open.filter((t) => t.type === "call");
+  const isDue = (t: (typeof open)[number]) => t.dueDate != null && budapestDay(t.dueDate) <= today && !(agreed(t) && t.dueDate > now);
+  const due = calls.filter(isDue);
+  const ahead = calls.find((t) => t.dueDate != null && !isDue(t));
+  const retry = addWorkdays(now, 1);
+  const useAhead = ahead != null && (ahead.dueDate! <= retry || !due.some(agreed));
+  const next = useAhead ? ahead.dueDate! : retry;
+  if (due.length > 0) await tx.task.updateMany({ where: { tenantId, id: { in: due.map((t) => t.id) } }, data: { dueDate: next } });
+
+  const parked = lead.status === RECALL_STATUS;
+  const at = parked ? lead.recallDate ?? lead.nextDue : lead.nextDue;
+  if (at && budapestDay(at) > today) return;
+  if (at && at > now && open.some((t) => t.type === "meeting" && t.startsAt?.getTime() === at.getTime())) return;
+  await tx.lead.updateMany({
+    where: { id: leadId, tenantId },
+    data: {
+      nextDue: next, ...(parked ? { recallDate: next } : {}),
+      // Our own tasks are titled "step: who".
+      nextAction: useAhead ? ahead.title.split(": ")[0] : lead.nextAction ?? "Következő lépés megadása", // PROPOSAL copy
+    },
+  });
 }
 
 /** A visit got its date: in a stage that waits for that visit it is the next step, and an ordered job's call to arrange it is done. */
@@ -888,6 +928,7 @@ export async function logLeadCallOutcome(
         data: { nextAction: "Visszahívás", nextDue: plan.callbackAt },
       });
     }
+    if (input.outcome === "no_answer" && !transitionPlan && !logOnly) await retryUnanswered(tx, ctx.tenantId, leadId, input.occurredAt ?? now); // a call parsed later says nothing about today
     if (lead.companyId) {
       await tx.company.updateMany({ where: { id: lead.companyId, tenantId: ctx.tenantId }, data: { lastInteractionDate: input.occurredAt ?? now } });
     }

@@ -104,12 +104,21 @@ describe("planCallOutcome", () => {
     expect(p("no_answer", lead("new", { attempts: 2 })).input.attempts).toBe(3);
   });
 
-  it("no_answer from contacting at 3 attempts: self transition, attempt 4, next = cadence step 5 at entered + 7 d", () => {
+  it("no_answer from contacting at 3 attempts: self transition, attempt 4, next = cadence step 5, 3 d after this late call", () => {
     const plan = p("no_answer", lead("contacting", { attempts: 3 }));
     expect(plan.transition).toMatchObject({ from: "contacting", to: "contacting", event: "call_no_answer" });
     expect(plan.input.attempts).toBe(4);
-    expect(plan.input.nextDue?.getTime()).toBe(day0.getTime() + 7 * 86_400_000);
+    expect(plan.input.nextDue?.getTime()).toBe(now.getTime() + 3 * 86_400_000);
     expect(plan.input.tasks).toHaveLength(1);
+  });
+  it("no_answer on time keeps the plan counted from the day the stage began", () => {
+    const plan = p("no_answer", lead("contacting", { attempts: 1, statusEnteredAt: new Date(now.getTime() - 3.5 * 3_600_000) }));
+    expect(plan.input.nextDue?.getTime()).toBe(now.getTime() - 3.5 * 3_600_000 + 2 * 86_400_000);
+  });
+  it.each([1, 2, 3, 4, 5, 6])("a lead 20 days in contacting with %s attempts is not due again right after the call", (attempts) => {
+    const plan = p("no_answer", lead("contacting", { attempts, statusEnteredAt: new Date(now.getTime() - 20 * 86_400_000) }));
+    expect(plan.input.nextDue!.getTime()).toBeGreaterThan(now.getTime() + 86_400_000);
+    expect(plan.input.tasks?.find((t) => t.title === plan.input.nextAction)?.dueDate).toEqual(plan.input.nextDue);
   });
   it("no_answer at attempts 7 fires attempts_exhausted -> recall", () => {
     const plan = p("no_answer", lead("contacting", { attempts: 7 }));
