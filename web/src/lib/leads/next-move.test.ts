@@ -111,6 +111,10 @@ describe("the open visits", () => {
     const visits = [{ id: 9, at: 5_000 }, visit, { id: 1, at: 500 }];
     expect(openVisits("discovery_booked", "job", { visits, demos: [] }, NOW)).toEqual({ old: visits[0], keep: [5] });
   });
+  it("a visit at somebody's home is a site visit: it moves that one and never a demo", () => {
+    expect(openVisits("qualified", "private", f, NOW)).toEqual({ old: visit, keep: [] });
+    expect(openVisits("qualified", "private", { visits: [], demos: [demo] }, NOW)).toEqual({ old: null, keep: [] });
+  });
   it("the one that was held is the latest that starts today or earlier, by the Budapest day", () => {
     const at = (iso: string, id: number) => ({ id, at: Date.parse(iso) });
     const now = Date.parse("2027-01-12T08:00:00Z");

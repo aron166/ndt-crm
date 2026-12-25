@@ -37,8 +37,8 @@ describe("BookingPanel", () => {
     expect(screen.getByText(/closed as missed/)).toBeTruthy();
   });
 
-  describe("a job that has a day still ahead", () => {
-    const open = () => render(<BookingPanel leadId={5} leadOpen initialKind="job" openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-11T09:00:00Z") }, keep: [2] })} />);
+  describe.each(["job", "private"] as const)("a site visit (%s) that has a day still ahead", (initialKind) => {
+    const open = () => render(<BookingPanel leadId={5} leadOpen initialKind={initialKind} openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-11T09:00:00Z") }, keep: [2] })} />);
     const book = async () => fireEvent.click(await screen.findByRole("button", { name: /^Book (?!a time)/ }));
     it("names its date and shows no time until one of the two is chosen", async () => {
       open();

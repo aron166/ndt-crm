@@ -369,6 +369,17 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     }
   });
 
+  it("a signature and a lost sale at the same moment do not block each other", async () => {
+    for (let i = 0; i < 6; i++) {
+      const { leadId, workId } = await ordered({ template: "demo", netHuf: 0 });
+      const [signed, lost] = await Promise.all([sign(workId), leads.setLeadOutcomeAction(leadId, "lost", "timing")]);
+      expect(lost).toMatchObject({ success: true });
+      const w = await job(workId);
+      expect(Boolean(w.doneAt)).toBe("success" in signed); // signed first, or called off first
+      expect(Boolean(w.cancelledAt)).toBe(!w.doneAt);
+    }
+  });
+
   it("the question whether they said yes is answered by the yes", async () => {
     const { logLeadCallOutcome } = await import("@/lib/leads/service");
     const l = await lead();
