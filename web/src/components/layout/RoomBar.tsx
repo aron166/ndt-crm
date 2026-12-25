@@ -24,8 +24,7 @@ export function RoomBar({ late }: { late: Record<string, number> }) {
       {place.room.tabs.map((t) => (
         <Link key={t.href} href={t.href} className={s.tab} aria-current={t === place.tab ? "page" : undefined}>
           {t.label}
-          {/* PROPOSAL copy */}
-          {(late[t.href] ?? 0) > 0 && <span className={s.late} aria-label={`${late[t.href]} késik`}>{late[t.href]}</span>}
+          {(late[t.href] ?? 0) > 0 && <span className={s.late} aria-label={`${late[t.href]} late`}>{late[t.href]}</span>}
         </Link>
       ))}
     </nav>

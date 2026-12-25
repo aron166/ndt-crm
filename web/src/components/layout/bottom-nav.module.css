@@ -4,19 +4,18 @@
 .bar { display: none; }
 @media (max-width: 1023px) {
   .bar {
-    position: fixed; inset: auto 0 0 0; z-index: 20; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding-bottom: env(safe-area-inset-bottom); background: var(--ui-surface); border-top: 1px solid var(--ui-border);
+    position: fixed; inset: auto 0 0 0; z-index: 20; height: var(--bottom-nav-h); box-sizing: border-box; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; background: var(--ui-panel-fill);
   }
-  .bar { height: var(--bottom-nav-h); }
   .item {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px;
-    font: inherit; font-size: 13px; font-weight: 600; color: var(--ui-text-muted); text-decoration: none; background: none; border: 0; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 18px;
+    font: inherit; font-size: 13px; line-height: 16px; font-weight: 500; color: var(--ui-on-panel-muted); text-decoration: none; background: none; cursor: pointer;
   }
-  .item[aria-current="page"] { color: var(--ui-text); font-weight: 700; box-shadow: inset 0 3px 0 var(--ui-mark); }
-  .item:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -3px; }
+  .item[aria-current="page"] { font-weight: 600; color: var(--ui-on-panel); background: var(--ui-panel-raised); }
+  .item:focus-visible { outline: 2px solid var(--ui-on-panel); outline-offset: -3px; }
   .icon { position: relative; display: inline-flex; }
   .badge {
-    position: absolute; top: -6px; left: 13px; min-width: 18px; padding: 0 5px; border-radius: var(--ui-radius-pill); text-align: center;
-    font-size: 11px; line-height: 18px; font-weight: 700; background: var(--ui-danger); color: var(--ui-on-danger);
+    position: absolute; top: -6px; left: 13px; min-width: 18px; box-sizing: border-box; padding: 0 5px; border-radius: var(--ui-radius-pill); text-align: center;
+    font-size: 12px; line-height: 18px; font-weight: 700; background: var(--ui-danger); color: var(--ui-on-danger);
   }
 }

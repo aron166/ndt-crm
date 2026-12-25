@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { MORE, ROOMS, isOn, placeOf } from "./nav-items";
 
 describe("menu", () => {
-  it("has three rooms and keeps every other screen under Továbbiak", () => {
-    expect(ROOMS.map((r) => r.label)).toEqual(["Ma", "Ügyfelek", "Pénz"]);
+  it("has four rooms and keeps every other screen under More", () => {
+    expect(ROOMS.map((r) => r.label)).toEqual(["Today", "Sales", "Work", "Finance"]);
     // Every screen of the old menu is still one or two taps away.
     expect([...ROOMS.flatMap((r) => r.tabs), ...MORE].map((i) => i.href).sort()).toEqual([
       "/", "/analytics", "/companies", "/companies/past", "/deals", "/import", "/invoices", "/leads", "/marketing",
@@ -11,8 +11,8 @@ describe("menu", () => {
     ]);
   });
   it.each([
-    ["/", "Ma", "Hívások"], ["/tasks/4", "Ma", "Feladatok"], ["/leads/12", "Ügyfelek", "Leadek"], ["/persons/3", "Ügyfelek", "Személyek"],
-    ["/companies/7", "Ügyfelek", "Cégek"], ["/companies/past", "Ügyfelek", "Régi ügyfelek"], ["/deals/setup", "Pénz", "Munkák"], ["/quotes/2", "Pénz", "Ajánlatok"],
+    ["/", "Today", "Calls"], ["/tasks/4", "Today", "Tasks"], ["/leads/12", "Sales", "Pipeline"], ["/persons/3", "Sales", "People"],
+    ["/companies/7", "Sales", "Companies"], ["/companies/past", "Sales", "Past clients"], ["/deals/setup", "Work", "Jobs"], ["/quotes/2", "Sales", "Offers"], ["/rate-card", "Finance", "Rates"],
   ])("%s is in %s, %s", (path, room, tab) => {
     const p = placeOf(path);
     expect([p?.room.label, p?.tab.label]).toEqual([room, tab]);

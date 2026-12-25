@@ -1,10 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, JetBrains_Mono } from "next/font/google";
+import { cookies } from "next/headers";
+import { JetBrains_Mono, Urbanist } from "next/font/google";
 import "./globals.css";
 import { Insights } from "@/components/Insights";
+import { ThemeSeed } from "@/components/layout/AstryxProviders";
+import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 
-// The brand's face, same as the landing page.
-const geist = Geist({
+// One face for words and numerals: round, confident, and its light weights carry the large numbers.
+const urbanist = Urbanist({
   variable: "--font-sans",
   subsets: ["latin", "latin-ext"], // ő and ű live in latin-ext
   display: "swap",
@@ -29,21 +32,20 @@ export const metadata: Metadata = {
   description: "Controllabor Kft.: Helm CRM",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <html
-      lang="hu"
-      // Light only for now (Kai, 2026-11-10, Astryx redesign). users.settings.theme
-      // is kept but not read until the dark theme is designed again.
-      data-theme="light"
-      className={`${geist.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      lang="en"
+      data-theme={theme}
+      className={`${urbanist.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="h-full">
-        {children}
+        <ThemeSeed value={theme}>{children}</ThemeSeed>
         {/* Field RUM — see components/Insights.tsx. Needs Speed Insights enabled
             on the Vercel project (Áron) before it reports anything. */}
         <Insights />

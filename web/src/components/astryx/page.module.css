@@ -99,7 +99,7 @@ a.card:hover { box-shadow: var(--ui-shadow-overlay); }
 .btnIcon { min-width: 40px; padding: 0; }
 @media (pointer: coarse) { .btn, .segItem { min-height: 44px; } .btnIcon { min-width: 44px; } }
 .btnPrimary { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
-.btnPrimary:hover { background: color-mix(in srgb, var(--ui-accent) 88%, black); }
+.btnPrimary:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
 .link { color: var(--ui-text-link); text-decoration: underline; text-underline-offset: 2px; font-size: 14px; }
 .segItem:focus-visible, .name:focus-visible, .btn:focus-visible, .link:focus-visible, a.card:focus-visible, .back:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
 
