@@ -147,7 +147,10 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
               <div className="space-y-3">
                 {pipeline.customFields.map((f) => {
                   const savedVal = initial?.customFieldValues?.[f.key] ?? "";
-                  const opts = Array.isArray(f.options) ? (f.options as string[]) : [];
+                  const listed = Array.isArray(f.options) ? (f.options as string[]) : [];
+                  // A saved choice taken off the list since is still offered, or saving anything else would clear it.
+                  const saved = f.type === "multi_select" ? savedVal.split(",") : f.type === "single_select" ? [savedVal] : [];
+                  const opts = [...listed, ...saved.filter((v) => v && !listed.includes(v))];
                   return (
                     <FormField key={f.key} label={f.label} required={f.required}>
                       {f.type === "text" && (
@@ -172,6 +175,8 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
                       )}
                       {f.type === "multi_select" && opts.length > 0 && (
                         <div className="flex flex-wrap gap-2 mt-1">
+                          {/* A form posts nothing when no box is ticked: this says the field was shown. */}
+                          <input type="hidden" name={`cf_${f.key}[]`} value="" />
                           {opts.map((o) => {
                             const checked = savedVal.split(",").includes(o);
                             return (

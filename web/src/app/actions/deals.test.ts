@@ -112,3 +112,22 @@ describe("deal stage change: one path for the board and the modal", () => {
     expect(d.deal.updateMany).not.toHaveBeenCalled();
   });
 });
+
+describe("updateDeal: the pipeline's own fields", () => {
+  const saved = { fromLeadId: 3, note: "régi", moments: "a,b", kept: "x" };
+  const written = () => d.deal.updateMany.mock.calls[0][0].data.customFields;
+  beforeEach(() => d.deal.findFirst.mockResolvedValue({ ...DEAL, customFields: saved }));
+
+  it("a field emptied in the window is emptied, the ones not shown stay", async () => {
+    expect(await updateDeal(5, form({ cf_note: "", "cf_moments[]": "" }))).toEqual({ success: true });
+    expect(written()).toEqual({ fromLeadId: 3, kept: "x" });
+  });
+  it("a changed field is saved beside the others", async () => {
+    await updateDeal(5, form({ cf_note: "új" }));
+    expect(written()).toEqual({ ...saved, note: "új" });
+  });
+  it("a save without any of these fields does not touch them", async () => {
+    await updateDeal(5, form());
+    expect(written()).toBeUndefined();
+  });
+});

@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
-import { customFieldsFromForm, moveDealToStage } from "@/lib/deals/service";
+import { clearedCustomFields, customFieldsFromForm, moveDealToStage } from "@/lib/deals/service";
 import { deleteCompany } from "@/app/actions/companies";
 import { deletePerson } from "@/app/actions/persons";
 import { requireCrmUser } from "@/lib/actor";
@@ -89,6 +89,7 @@ export async function updateDeal(id: number, formData: FormData) {
   const stageIdStr  = formData.get("stageId") as string | null;
 
   const customFields = customFieldsFromForm(formData);
+  const cleared = clearedCustomFields(formData);
 
   const refErr = await foreignIdError({
     personId: personIdStr ? parseInt(personIdStr) : null,
@@ -107,6 +108,9 @@ export async function updateDeal(id: number, formData: FormData) {
   const stageId = stageIdStr ? parseInt(stageIdStr) : null;
   const stageMove = stageId != null && stageId !== before.stageId;
 
+  const nextFields = { ...(before.customFields as Record<string, string> | null), ...customFields };
+  for (const key of cleared) delete nextFields[key];
+
   await db.deal.updateMany({
     where: { id, tenantId: TENANT_ID },
     data: {
@@ -116,7 +120,7 @@ export async function updateDeal(id: number, formData: FormData) {
       personId: personIdStr ? parseInt(personIdStr) : null,
       // A real stage change goes through the board's path below; no stage = cleared, as before.
       ...(stageMove ? {} : { stageId }),
-      ...(Object.keys(customFields).length > 0 ? { customFields: { ...(before?.customFields as Record<string, string> ?? {}), ...customFields } } : {}),
+      ...(Object.keys(customFields).length + cleared.length > 0 ? { customFields: nextFields } : {}),
       updatedAt: new Date(),
     },
   });
