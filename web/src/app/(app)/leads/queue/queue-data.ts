@@ -78,7 +78,7 @@ export function getQueueTotal(assignedToId: number | null) {
 /** What a queue row is built from. Shared by the queue and the Ma page. */
 export const QUEUE_SELECT = {
   id: true, tier: true, attempts: true, nextAction: true, nextDue: true, status: true,
-  subject: true, serviceInterest: true, qualification: true, customFields: true,
+  subject: true, serviceInterest: true, qualification: true, customFields: true, sourceApp: true,
   company: { select: { name: true, city: true } },
   contact: {
     select: { phone: true, role: true, person: { select: { firstName: true, lastName: true, phone: true } } },

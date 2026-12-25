@@ -10,6 +10,7 @@ import { startLeadLifecycle } from "./lifecycle-sweep";
 import { HOT_INTENT, NEGATIVE_INTENTS, findHeldReplies, isHot, ownText, readExplee } from "./reply-check";
 import { asActor } from "./actor-stamp";
 import { sourceLabel } from "./sources";
+import { EXPLEE_APP } from "./lead-phone";
 import { mailCallId, proposeLost, withdrawAnswered } from "./proposals";
 import { ingestLead, appThreadKey, resolveParty } from "./ingest";
 import { leadIntakeSchema } from "./schema";
@@ -24,7 +25,7 @@ import {
 // thread but is no lead; on an open lead it only PROPOSES closing (proposals.ts), a person decides
 // (Áron 2026-12-22). Only a hot reply gets a call task: any other one waits for a check (reply-check.ts).
 
-export const EXPLEE_APP = "explee";
+export { EXPLEE_APP };
 export const EXPLEE_FIRST_SINCE = "2026-11-30T00:00:00.000Z";
 const LAST_SYNC_KEY = "expleeLastSyncAt";
 const PETER_EMAILS = ["peterznagy@gmail.com", "peter.z.nagy@gmail.com"];

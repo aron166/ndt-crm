@@ -43,6 +43,7 @@ type CandidateRow = {
   message: string | null;
   receivedDate: Date | null;
   customFields: unknown;
+  sourceApp: string | null;
   company: { name: string | null; city: string | null } | null;
   contact: { phone: string | null; person: { firstName: string | null; lastName: string | null; phone: string | null } | null } | null;
   tasks: { dueDate: Date | null }[];
@@ -69,6 +70,7 @@ export async function getDriveQueue(tenantId: number, limit = 25): Promise<Drive
     message: true,
     receivedDate: true,
     customFields: true,
+    sourceApp: true,
     company: { select: { name: true, city: true } },
     contact: {
       select: {

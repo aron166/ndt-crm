@@ -152,7 +152,7 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
   const lead = await db.lead.findFirst({
     where: { id: leadId, tenantId },
     select: {
-      status: true, companyId: true, customFields: true,
+      status: true, companyId: true, customFields: true, sourceApp: true,
       company: { select: { name: true } },
       contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
     },
