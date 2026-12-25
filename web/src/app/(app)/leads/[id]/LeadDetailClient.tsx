@@ -114,6 +114,9 @@ function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () 
   return close;
 }
 
+/** Past this a second tap is a second call. */
+const SAME_CALL_MS = 10 * 60_000;
+
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, openTasks,
   questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller, edits,
@@ -295,11 +298,17 @@ export function LeadDetailClient({
   };
   // Global toast: still shown if the page was left before the write finished. On the page the "Rögzítve" line must go too.
   const failed = (msg: string, outcome: string) => { clearPending(outcome); setActionNote(null); setActionError(`A hívás nem mentődött el: ${msg}`); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
+  // A tap whose answer was lost may be saved already: the same result tapped again soon is that call, so it keeps its id.
+  const unsaved = useRef<{ outcome: string; note: string; tapId: string; at: number } | null>(null);
   const quickCall = useDeferredCall<{ outcome: CallOutcomeKey; note: string }>((item) => {
-    sendLeadCall(lead.id, item).then((res) => {
+    const again = unsaved.current?.outcome === item.outcome && Date.now() - unsaved.current.at < SAME_CALL_MS ? unsaved.current : null;
+    const tap = again ?? { ...item, tapId: crypto.randomUUID(), at: Date.now() };
+    unsaved.current = tap;
+    sendLeadCall(lead.id, { ...item, tapId: tap.tapId }).then((res) => {
       if ("error" in res) { failed(res.error, item.outcome); return; }
+      if (unsaved.current === tap) unsaved.current = null;
       clearPending(item.outcome);
-      noteLogged(item.note); // keeps what was typed since the click
+      noteLogged("repeated" in res ? tap.note : item.note); // keeps what was typed since the click
       router.refresh();
     }).catch(() => failed("Mentés sikertelen: próbáld újra", item.outcome));
   });
