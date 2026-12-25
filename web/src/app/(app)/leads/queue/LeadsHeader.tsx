@@ -36,7 +36,7 @@ export function LeadsHeader({ view, title, help, openCount, closedCount, owner, 
       <div className={s.tools}>
         <nav className={k.seg} aria-label="Show">
           {pill("open", <>Open<span className={s.n}>{openCount}</span></>, sideHref?.(null) ?? viewHref("board"), view === "board")}
-          {sideHref && pill("recall", "Call back", sideHref("recall"), view === "recall")}
+          {sideHref && pill("recall", "Paused", sideHref("recall"), view === "recall")}
           {sideHref && pill("lost", "Lost", sideHref("lost"), view === "lost")}
           {pill("closed", <>Closed<span className={s.n}>{closedCount}</span></>, viewHref("closed"), view === "closed")}
         </nav>

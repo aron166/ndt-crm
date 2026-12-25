@@ -8,6 +8,8 @@
 // email, SMS or message to a lead: "email"/"sms" below are task types a human
 // (or a later lane) acts on.
 
+import { isWake } from "./kinds";
+
 export const MAIN_STAGES = [
   "new", "contacting", "discovery_booked", "qualified", "offer_sent",
   "demo_booked", "demo_done", "won",
@@ -357,11 +359,10 @@ export interface PlannedTask {
  * next_action / next_due when the caller gave none.
  */
 export function entryTasks(to: string, event: string, now: Date, ctx: { recallDate?: Date | null } = {}): PlannedTask[] {
+  // Back from a pause, at whatever stage it stood: one call, not the tasks of a stage it entered long ago.
+  if (isWake(event)) return [{ title: "Visszahívás esedékes: átnézés + egy személyes megkeresés", type: "call", dueDate: now }];
   switch (to) {
     case "contacting":
-      if (event === "recall_date_reached") {
-        return [{ title: "Visszahívás esedékes: átnézés + egy személyes megkeresés", type: "call", dueDate: now }];
-      }
       if (event === "inbound_received") return [{ title: "Bejövő válasz: hívd vissza", type: "call", dueDate: new Date(now.getTime() + HOUR) }];
       return [];
     case "new":
@@ -571,7 +572,7 @@ export function planTransition(
     data.offerType = input.offerType;
   }
 
-  if (t.to === "demo_done" && !self) {
+  if (t.to === "demo_done" && !self && t.from !== "recall") {
     data.demoDoneAt = now;
     data.demoCreditUntil = new Date(now.getTime() + DEMO_CREDIT_DAYS * DAY);
   }

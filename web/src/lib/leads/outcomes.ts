@@ -169,7 +169,7 @@ export interface CallOutcomePlan {
 export function planCallOutcome(
   input: CallOutcomeInput,
   /** recallMissed: parked, and the call it waited for is the one nobody answered. */
-  lead: LifecycleLead & { recallMissed?: boolean },
+  lead: LifecycleLead & { recallMissed?: boolean; /** Where a paused one goes on (wakeStage). */ wakesTo?: string },
   table: readonly LeadTransition[],
   now: Date = new Date(),
   ahead: { title: string; dueDate: Date } | null = null,
@@ -230,7 +230,7 @@ export function planCallOutcome(
   // The same answer has another event name in these stages; a parked lead has no row of its own to come back on a call.
   if (input.outcome === "wants_offer" && from === "discovery_booked") event = "meeting_done_fit";
   plan.transition = event ? findTransition(table, from, event) : null;
-  if (lead.recallMissed) plan.transition = { from, event: "call_no_answer", to: "contacting", action: null };
+  if (lead.recallMissed) plan.transition = { from, event: "call_no_answer", to: lead.wakesTo ?? "contacting", action: null };
   if (input.outcome === "wants_offer" && from === "recall") plan.transition = { from, event, to: "qualified", action: null };
   // A lost outcome past the call stages (qualified, offer_sent, demo_*, recall)
   // still closes the lead: the manual-close row exists from every open stage.

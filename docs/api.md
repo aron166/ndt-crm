@@ -321,6 +321,7 @@ curl -X PATCH $CRM/api/leads/12 \
 | field | effect |
 |---|---|
 | `status` | move to a column (must exist for the tenant) — fires `lead_status_changed`. `offer_sent` is a `400` until an offer of the lead is marked sent ("Elküldtem" or "Küldés e-mailben" on the lead page). `ordered` and `won` are a `400`: only a person accepts an offer, in the CRM, and that makes the job. A demo with a job of its own is held or called off there, so `demo_done` and `recall` are a `400` from `demo_booked` while that job is open |
+| `status: "recall"` | a pause: the opportunity keeps the stage it stood at. When `recall_date` comes (or a person resumes it) its `status` goes back to that stage (`qualified`, `offer_sent`, `demo_done`, else `contacting`) with one call to make, event `recall_date_reached` or `resumed`. In the CRM a person can pause from every open stage (event `paused`) |
 | `outcome` | `won` is a `400` (only an accepted offer closes it as won) · `lost` — **`lost_reason` required** (3–500 chars free text); on an open lead an app only **proposes** it: the lead stays open, the answer carries `"proposed": "lost"` and a person decides in the CRM (2026-12-22; `status: "lost"` works the same) · `open` re-opens a lost lead |
 | `lost_reason` | only valid together with `outcome: "lost"`, and mandatory with it |
 | `assigned_to_id` | user id or `null` |

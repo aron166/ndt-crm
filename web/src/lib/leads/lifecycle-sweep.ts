@@ -10,7 +10,7 @@ import { getLeadTransitions } from "./queries";
 import { findDoNotCall } from "./do-not-call";
 import { withdrawProposals } from "./proposals";
 import { findHeldReplies } from "./reply-check";
-import { LIFECYCLE_TASK_TAG, changeLeadStatus, writeLeadTransition } from "./service";
+import { LIFECYCLE_TASK_TAG, changeLeadStatus, wakesToStage, writeLeadTransition } from "./service";
 import {
   CLOSED_STAGES, NOTHING_DUE, REPLY_CONFIRMED_EVENT, REPLY_DISMISSED_EVENT, buildDigest, findTransition, planTransition, slaDeadline,
   type Digest, type DigestLead,
@@ -220,7 +220,7 @@ const INTAKE_MS = 10 * 60_000;
  * The daily sweep's write half: first the new leads whose set-up failed at intake
  * get their owner, date and first call; then SLA escalation (new lead past its first-call
  * deadline: a task for Áron, once per lead) and recall wake-up (recall_date
- * reached: back to contacting with attempts 0; a second unreachable cycle
+ * reached: back to the stage it stood at, with one call; a second unreachable cycle
  * ends as lost). Each lead in its own transaction, so one bad row does not
  * stop the rest.
  */
@@ -287,7 +287,9 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
         ? await db.leadStatusHistory.count({ where: { tenantId, leadId: lead.id, event: "attempts_exhausted" } })
         : 0;
       const event = cycles >= 2 ? "recall_unreachable_twice" : "recall_date_reached";
-      const t = findTransition(table, "recall", event);
+      const row = findTransition(table, "recall", event);
+      // It goes on where it stood: a pause takes no stage away.
+      const t = row && event === "recall_date_reached" ? { ...row, to: await wakesToStage(db, tenantId, lead.id) } : row;
       if (!t) { refused(lead.id, `no transition: ${event}`); continue; }
       const plan = planTransition(lead, t, { ownerId: lead.assignedToId ?? owner }, now);
       if ("error" in plan) { refused(lead.id, plan.error); continue; }

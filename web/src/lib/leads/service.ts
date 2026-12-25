@@ -27,6 +27,7 @@ import { budapestDay } from "@/lib/day";
 import { jobOffers, jobStart, sinceJob } from "./deal";
 import { agreedAhead, isAgreedCall } from "./agreed";
 import { heldVisit } from "./next-move";
+import { isWake, stoodAt, wakeStage } from "./kinds";
 import { acceptIn, agreedVisits, CONFIRM_YES, dropDemos, proofIssue, Refused } from "@/lib/work/accept";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
@@ -118,6 +119,13 @@ export async function completeOpenLeadCallTasks(
     data: { status: "done", completedAt: now },
   });
   return count;
+}
+
+/** The stage a paused one goes on at. */
+export async function wakesToStage(client: Pick<Prisma.TransactionClient, "leadStatusHistory">, tenantId: number, leadId: number): Promise<string> {
+  return wakeStage(stoodAt(await client.leadStatusHistory.findMany({
+    where: { tenantId, leadId }, select: { fromStatus: true, toStatus: true, event: true, at: true }, orderBy: { id: "asc" },
+  })));
 }
 
 /** An open lead must never leave a call without a date: undated, it is on nobody's list for today or later. */
@@ -449,7 +457,7 @@ export async function changeLeadStatus(
   const note = opts.note?.trim().slice(0, LOST_NOTE_MAX) || null;
   if (from === "lost" && ctx.actor === "user" && !note) return { error: "Say why it opens again" };
   // "Ajánlat kiküldve" means one really went out: only "Elküldtem" and "Küldés e-mailben" get here, and both mark the offer first.
-  if (newStatus === "offer_sent" && from !== "offer_sent"
+  if (newStatus === "offer_sent" && from !== "offer_sent" && !isWake(transition.event)
     && !(await db.quote.findFirst({
       where: { tenantId: ctx.tenantId, leadId, status: { in: ["sent", "accepted"] }, ...sinceJob(await jobStart(db, ctx.tenantId, leadId)) }, select: { id: true },
     }))) {
@@ -864,7 +872,8 @@ export async function logLeadCallOutcome(
     && (lead.assignedToId ?? ctx.userId) != null; // the chase needs an owner
   const givenUp = recallMissed && lead.recallReason === "unreachable"
     && await db.leadStatusHistory.count({ where: { tenantId: ctx.tenantId, leadId, event: "attempts_exhausted" } }) >= 2;
-  const callPlan = planCallOutcome(input, { ...lead, recallMissed: recallMissed && !givenUp }, table, now, ahead[0] ? { title: stepOf(ahead[0]), dueDate: ahead[0].dueDate! } : null);
+  const wakesTo = recallMissed && !givenUp ? await wakesToStage(db, ctx.tenantId, leadId) : undefined;
+  const callPlan = planCallOutcome(input, { ...lead, recallMissed: recallMissed && !givenUp, wakesTo }, table, now, ahead[0] ? { title: stepOf(ahead[0]), dueDate: ahead[0].dueDate! } : null);
   // The same missed call, corrected in its words only: it is counted already.
   if (input.outcome === "no_answer" && corrected?.outcome === "no_answer") callPlan.transition = null;
   // Lost lead: the call is recorded, the stage, tasks and next action stay as they are.

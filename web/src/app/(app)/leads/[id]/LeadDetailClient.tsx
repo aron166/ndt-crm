@@ -13,11 +13,12 @@ import { Button as AButton } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useDeferredCall, DEFER_MS } from "./v2/useDeferredCall";
 import { sendLeadCall } from "@/lib/quick-call";
-import { DEFAULT_TRANSITIONS, offerTypeOf } from "@/lib/leads/lifecycle";
+import { DEFAULT_TRANSITIONS, offerTypeOf, RECALL_REASON_LABEL, type RecallReason } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
-import { moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
+import { moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall, resumeLeadAction } from "@/app/actions/leads";
 import { LeadEditModal } from "./LeadEditModal";
 import { ScheduleCallDialog } from "./ScheduleCallDialog";
+import { PauseDialog } from "./PauseDialog";
 import { OfferForm } from "./OfferForm";
 import { AcceptForm } from "./AcceptForm";
 import { LeadQualificationPanel } from "./LeadQualificationPanel";
@@ -102,6 +103,7 @@ interface Lead {
   nextAction: string | null;
   nextDue: string | Date | null;
   recallDate?: string | Date | null;
+  recallReason?: string | null;
   attempts: number;
   company: { id: number; name: string; city: string | null; website: string | null } | null;
   contact: {
@@ -191,6 +193,7 @@ export function LeadDetailClient({
   /** They said yes: the form that asks how. Set from a call it brings the note of the call. */
   const [accepting, setAccepting] = useState<{ via?: AcceptedVia; note?: string } | null>(null);
   const [scheduling, setScheduling] = useState(false);
+  const [pausing, setPausing] = useState(false);
   const [picking, setPicking] = useState(false);
   const moveLock = useRef(false);
   const [outcomePending, startOutcome] = useBusy();
@@ -210,7 +213,7 @@ export function LeadDetailClient({
   const [phone = null, otherPhone = null] = leadPhones(lead);
   const displayName = lead.company?.name ?? contactName ?? lead.subject ?? "Unnamed";
   const kind = kindOf({ status, outcome: lead.outcome, offerOut: deal.out != null, stood: stoodAt(statusHistory) });
-  const paused = status === PAUSED && lead.outcome === "open" && lead.recallDate ? `Paused until ${formatDate(lead.recallDate)}` : null;
+  const paused = status === PAUSED && lead.outcome === "open" && lead.recallDate ? `Paused until ${formatDate(lead.recallDate)}${RECALL_REASON_LABEL[lead.recallReason as RecallReason] ? `: ${RECALL_REASON_LABEL[lead.recallReason as RecallReason]}` : ""}` : null;
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
 
   const stageLabels = Object.fromEntries(statuses.map((x) => [x.key, x.label]));
@@ -290,6 +293,8 @@ export function LeadDetailClient({
       case "email": return setEmailing(true);
       case "contact": return router.push(person ? `/persons/${person.id}` : lead.company ? `/companies/${lead.company.id}` : `/leads/${lead.id}?tab=overview`);
       case "schedule": return setScheduling(true);
+      case "pause": return setPausing(true);
+      case "resume": return run(() => resumeLeadAction(lead.id));
       case "offer": return setOffering(m.demo ? "demo" : "offer");
       case "offer_sent": return deal.draft ? run(() => markLeadOfferSentAction(deal.draft!.id)) : undefined;
       case "offer_settle": return deal.out ? run(() => markLeadOfferSentAction(deal.out!.id)) : undefined;
@@ -610,6 +615,8 @@ export function LeadDetailClient({
       />
 
       <ScheduleCallDialog leadId={lead.id} open={scheduling} onOpenChange={setScheduling} onSaved={(text) => { setActionNote(text); router.refresh(); }} />
+
+      {pausing && <PauseDialog leadId={lead.id} onClose={() => setPausing(false)} onSaved={() => { setPausing(false); router.refresh(); }} />}
 
       <SendEmailModal
         open={emailing}

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { moveLead, type MoveLeadDetails } from "@/app/actions/leads";
 import {
-  LOST_REASONS, LOST_REASON_LABEL, RECALL_REASONS, RECALL_REASON_LABEL, OFFER_TYPES, OFFER_TYPE_LABEL,
+  LOST_REASONS, LOST_REASON_LABEL, OFFER_TYPES, OFFER_TYPE_LABEL,
 } from "@/lib/leads/lifecycle";
 
 import { en } from "@/lib/en";
@@ -30,8 +30,6 @@ export function LeadMoveDialog({
   const [offerType, setOfferType] = useState("");
   const [lostReason, setLostReason] = useState("");
   const [lostNote, setLostNote] = useState("");
-  const [recallReason, setRecallReason] = useState("");
-  const [recallDate, setRecallDate] = useState("");
   const [note, setNote] = useState("");
   const reopening = from === "lost";
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +45,6 @@ export function LeadMoveDialog({
     if (reopening) put("note", note);
     if (target === "qualified") put("offerType", offerType);
     if (target === "lost") { put("lostReason", lostReason); put("lostNote", lostNote); }
-    if (target === "recall") { put("recallReason", recallReason); put("recallDate", iso(recallDate)); }
     setError(null);
     startTransition(async () => {
       const res = await moveLead(leadId, target, d as MoveLeadDetails);
@@ -102,18 +99,6 @@ export function LeadMoveDialog({
               <div>
                 {label(lostReason === "other" ? "Note (required)" : "Note", "move-lost-note")}
                 <Textarea id="move-lost-note" rows={3} value={lostNote} onChange={(e) => setLostNote(e.target.value)} />
-              </div>
-            </>
-          )}
-          {target === "recall" && (
-            <>
-              <div>
-                {label("Call back reason", "move-recall-reason")}
-                {select("move-recall-reason", recallReason, setRecallReason, RECALL_REASONS, RECALL_REASON_LABEL)}
-              </div>
-              <div>
-                {label("Call back date", "move-recall-date")}
-                <Input id="move-recall-date" type="datetime-local" value={recallDate} onChange={(e) => setRecallDate(e.target.value)} />
               </div>
             </>
           )}
