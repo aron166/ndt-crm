@@ -28,10 +28,9 @@ export interface QueueRow {
   held?: true;
 }
 
-// PROPOSAL copy
 export const GROUP_LABEL: Record<GroupKey, string> = {
-  overdue: "Késésben", today: "Ma", tomorrow: "Holnap", later: "Később", none: "Nincs határidő",
-  check: "Ellenőrzésre vár",
+overdue: "Late", today: "Today", tomorrow: "Tomorrow", later: "Later", none: "No due date",
+  check: "Waiting for a check",
 };
 const ORDER: GroupKey[] = ["overdue", "today", "tomorrow", "later", "none", "check"];
 
@@ -91,8 +90,7 @@ export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELEC
   const personName = p ? fullName(p.firstName, p.lastName) : (cf.contact_name as string | undefined) || null;
   return {
     id: l.id,
-    name: l.company?.name || (personName && personName !== "-" ? personName : null) || l.subject || "Névtelen lead", // PROPOSAL copy
-    personName: personName && personName !== "-" ? personName : null,
+    name: l.company?.name || (personName && personName !== "-" ? personName : null) || l.subject || "Névtelen lead",     personName: personName && personName !== "-" ? personName : null,
     role: l.contact?.role ?? null,
     town: answersFrom(l.qualification).location || l.company?.city || null,
     phone: leadPhone(l),

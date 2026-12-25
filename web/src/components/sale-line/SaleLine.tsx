@@ -8,7 +8,7 @@ import s from "./sale-line.module.css";
 export function StageMarks({ kind }: { kind: Kind }) {
   const at = (KINDS as readonly Kind[]).indexOf(kind);
   if (at < 0) return null;
-  return <span className={s.marks} aria-hidden>{KINDS.map((k, i) => <i key={k} data-s={i < at ? "done" : i === at ? "here" : undefined} />)}</span>;
+  return <span className={s.marks} data-kind={kind} aria-hidden>{KINDS.map((k, i) => <i key={k} data-s={i < at ? "done" : i === at ? "here" : undefined} />)}</span>;
 }
 
 /** Small: how far one sale is, in marks and in words. */

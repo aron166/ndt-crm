@@ -903,6 +903,15 @@ html, body { overflow-x: hidden; }
   --ui-focus: var(--ui-on-panel);
   background: var(--ui-panel-fill) !important; color: var(--ui-on-panel);
 }
+/* Until the page is live the server cannot know it is a phone: never show the desktop menu there. */
+@media (max-width: 1023px) { .astryx-layout-panel:has(> .astryx-side-nav) { display: none; } }
+/* On a phone the same panel is a low bar across the top. */
+.astryx-app-shell-header { border: 0 !important; background: var(--ui-panel-fill) !important; }
+.astryx-app-shell-header .astryx-side-nav { background: none !important; }
+.astryx-app-shell-header button { color: var(--ui-on-panel) !important; }
+.astryx-app-shell-header .crm-brand { padding: 4px 0; }
+.astryx-app-shell-header .crm-brand svg { width: 34px; height: 34px; padding: 7px; border-radius: 12px; }
+.astryx-app-shell-header .crm-brand span span { display: none; }
 @media (min-width: 1024px) { .astryx-side-nav { height: calc(100% - 20px) !important; margin: 10px 0 10px 10px; border-radius: var(--ui-radius-tile); overflow: hidden; } }
 .astryx-side-nav-item { min-height: 46px; padding-inline: 14px !important; border-radius: var(--ui-radius-pill) !important; font-size: 16px; font-weight: 500; }
 .astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; }
@@ -931,6 +940,7 @@ html, body { overflow-x: hidden; }
 .crm-page > :first-child:not(nav) { padding-block-start: 24px; } /* a page without room tabs */
 @media (min-width: 1024px) {
   .crm-page { min-height: calc(100dvh - 20px); margin: 10px; padding-inline: max(28px, calc((100% - 1480px) / 2)); border-radius: var(--ui-radius-tile); }
+  .crm-page:not(:has([data-canvas])) { padding-block-start: 4px; }
   .crm-page:has([data-canvas]) { padding-inline: max(14px, calc((100% - 1480px) / 2)); }
   .crm-page:has(aside[data-pane]) { margin-inline-end: 470px; }
 }

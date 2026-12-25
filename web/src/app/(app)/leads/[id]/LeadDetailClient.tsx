@@ -27,13 +27,14 @@ import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/le
 import type { ScriptVariant } from "@/lib/leads/scripts";
 import { callEndsJob, callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
 import type { BookingKind } from "@/lib/booking/priority";
-import { acceptOnWin, bookingEvent, bookingFor, bookingKinds, END_JOB_CONFIRM, nextMoves, offerLabel, openVisits, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
+import { acceptOnWin, bookingEvent, bookingFor, bookingKinds, END_JOB_CONFIRM, nextMoves, offerLabel, offerLabelHu, openVisits, wonConfirm, type DealFacts, type Move } from "@/lib/leads/next-move";
 import { acceptLeadOfferAction, markLeadOfferSentAction, sendLeadOfferAction } from "@/app/actions/offers";
 import { markLeadInvoicedAction } from "@/app/actions/documents";
 import { buildTimeline } from "@/lib/leads/timeline";
 import { isAutoOutcome } from "@/lib/calls/auto-outcome";
 import { formatRelativeTime, fullName } from "@/lib/utils";
-import { formatMinutes } from "@/lib/leads/first-contact";
+import { formatMinutesEn } from "@/lib/leads/first-contact";
+import { en } from "@/lib/en";
 import { OpenTasks, type OpenTask } from "./detail/OverviewTab";
 import { Header } from "./v2/Header";
 import { Moves } from "./v2/Moves";
@@ -106,10 +107,10 @@ interface Lead {
 
 type BookingCtx = { kind: BookingKind; event?: string; to?: string };
 
-/** "Rögzítve: …" with an undo button. Returns the function that closes it. */
+/** "Saved: …" with an undo button. Returns the function that closes it. */
 function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () => void): () => void {
   let close = () => {};
-  const endContent = <AButton variant="ghost" size="sm" label="Visszavonás" onClick={() => { onUndo(); close(); }} />; // PROPOSAL copy
+  const endContent = <AButton variant="ghost" size="sm" label="Undo" onClick={() => { onUndo(); close(); }} />;
   close = toast({ body, autoHideDuration: DEFER_MS, endContent });
   return close;
 }
@@ -193,7 +194,7 @@ export function LeadDetailClient({
   const contactName = personName || (cf.contact_name as string | undefined) || null;
   const email = lead.contact?.email ?? person?.email ?? (cf.contact_email as string | undefined) ?? null;
   const [phone = null, otherPhone = null] = leadPhones(lead);
-  const displayName = lead.company?.name ?? contactName ?? lead.subject ?? "Névtelen";
+  const displayName = lead.company?.name ?? contactName ?? lead.subject ?? "Unnamed";
   const kind = kindOf({ status, outcome: lead.outcome, workDone: deal.signed, offerOut: deal.out != null });
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
 
@@ -209,15 +210,15 @@ export function LeadDetailClient({
   const rawSubject = lead.serviceInterest || lead.subject;
   const subject = rawSubject && !/^[a-z0-9]+(_[a-z0-9]+)+$/.test(rawSubject) ? rawSubject : null;
   const fiveFacts: Fact[] = [
-    { label: "Érkezett", value: formatRelativeTime(lead.receivedDate ?? lead.createdAt) },
-    { label: "Első kontakt", value: firstContactMin != null ? `${formatMinutes(firstContactMin)} a beérkezés után` : "Még nincs kontakt" },
+    { label: "Arrived", value: formatRelativeTime(lead.receivedDate ?? lead.createdAt) },
+    { label: "First contact", value: firstContactMin != null ? `${formatMinutesEn(firstContactMin)} after it arrived` : "No contact yet" },
     ...keyFacts,
   ].slice(0, 5);
   const asked = lead.message?.trim() || subject;
   const allFacts: Fact[] = [
-    { label: "Felelős", value: ownerName ?? "nincs" },
-    ...(isTier(lead.tier) ? [{ label: "Besorolás", value: `${lead.tier} · ${TIER_LABEL[lead.tier]}` }] : []),
-    ...(subject ? [{ label: "Tárgy", value: subject }] : []), ...fiveFacts, ...keyFacts.slice(3)];
+    { label: "Owner", value: ownerName ?? "none" },
+    ...(isTier(lead.tier) ? [{ label: "Tier", value: `${lead.tier} · ${TIER_LABEL[lead.tier]}` }] : []),
+    ...(subject ? [{ label: "Subject", value: subject }] : []), ...fiveFacts, ...keyFacts.slice(3)];
 
   function setMode(call: boolean) {
     const q = new URLSearchParams(params.toString());
@@ -246,7 +247,7 @@ export function LeadDetailClient({
         else if ("warning" in res && res.warning) setActionNote(res.warning);
         router.refresh();
       } catch {
-        setActionError("Nem sikerült menteni. Próbáld újra."); // PROPOSAL copy
+        setActionError("Could not save. Try again.");
       } finally {
         moveLock.current = false;
       }
@@ -274,8 +275,7 @@ export function LeadDetailClient({
       case "offer_sent": return deal.draft ? run(() => markLeadOfferSentAction(deal.draft!.id)) : undefined;
       case "offer_settle": return deal.out ? run(() => markLeadOfferSentAction(deal.out!.id)) : undefined;
       case "offer_email":
-        // PROPOSAL copy
-        if (!deal.draft || !confirm(`Elküldöd az ajánlatot (${offerLabel(deal.draft)}) e-mailben ide: ${email}?`)) return;
+        if (!deal.draft || !confirm(`Send the offer (${offerLabel(deal.draft)}) by email to ${email}?`)) return;
         return run(async () => {
           const res = await sendLeadOfferAction(deal.draft!.id);
           return "unsure" in res && typeof res.unsure === "string" && confirm(res.unsure) ? sendLeadOfferAction(deal.draft!.id, true) : res;
@@ -299,8 +299,8 @@ export function LeadDetailClient({
       if (raw && (JSON.parse(raw) as { outcome: string }).outcome === outcome) sessionStorage.removeItem(pendingKey);
     } catch { /* storage blocked or unreadable */ }
   };
-  // Global toast: still shown if the page was left before the write finished. On the page the "Rögzítve" line must go too.
-  const failed = (msg: string, outcome: string) => { clearPending(outcome); setActionNote(null); setActionError(`A hívás nem mentődött el: ${msg}`); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
+  // Global toast: still shown if the page was left before the write finished. On the page the "Saved" line must go too.
+  const failed = (msg: string, outcome: string) => { clearPending(outcome); setActionNote(null); setActionError(`The call was not saved: ${msg}`); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
   // A tap whose answer was lost may be saved already: the same result tapped again soon is that call, so it keeps its id.
   const unsaved = useRef<{ outcome: string; note: string; tapId: string; at: number } | null>(null);
   const quickCall = useDeferredCall<{ outcome: CallOutcomeKey; note: string }>((item) => {
@@ -313,7 +313,7 @@ export function LeadDetailClient({
       clearPending(item.outcome);
       noteLogged("repeated" in res ? tap.note : item.note); // keeps what was typed since the click
       router.refresh();
-    }).catch(() => failed("Mentés sikertelen: próbáld újra", item.outcome));
+    }).catch(() => failed("Saving failed: try again", item.outcome));
   });
 
   // A log that never got its answer (tab killed mid-write): tell, never replay (append-only).
@@ -324,8 +324,8 @@ export function LeadDetailClient({
       const p = JSON.parse(raw) as { outcome: string; at: number };
       if (Date.now() - p.at > 10_000) {
         sessionStorage.removeItem(pendingKey);
-        const label = callOutcomeLabel(p.outcome);
-        toast({ body: `Előfordulhat, hogy a hívás nem mentődött el: ${label}. Ellenőrizni kell a történetben.`, type: "error", autoHideDuration: 15000 }); // PROPOSAL copy
+        const label = en(callOutcomeLabel(p.outcome));
+        toast({ body: `The call may not have been saved: ${label}. Check the history.`, type: "error", autoHideDuration: 15000 });
       }
     } catch { /* unreadable: ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -347,12 +347,12 @@ export function LeadDetailClient({
     const item = { outcome: k, note: callNote.trim() || label };
     if (!quickCall.schedule(k, item)) return;
     try { sessionStorage.setItem(pendingKey, JSON.stringify({ outcome: k, at: Date.now() })); } catch { /* storage blocked */ }
-    const dismiss = undoToast(toast, `Rögzítve: ${label}`, () => {
-      if (quickCall.cancel(k)) { clearPending(k); setActionNote(null); } else toast({ body: "Már elmentve", autoHideDuration: 3000 });
+    const dismiss = undoToast(toast, `Saved: ${en(label)}`, () => {
+      if (quickCall.cancel(k)) { clearPending(k); setActionNote(null); } else toast({ body: "Already saved", autoHideDuration: 3000 });
     });
     quickCall.bindDismiss(k, dismiss);
     setMode(false);
-    setActionNote(`Rögzítve: ${label}.`); // PROPOSAL copy
+    setActionNote(`Saved: ${en(label)}.`);
   }
 
   const answerLabel = (k: CallOutcomeKey) => callResultsFor(status).find((o) => o.key === k)?.label ?? callOutcomeLabel(k);
@@ -371,10 +371,10 @@ export function LeadDetailClient({
         if ("error" in res) { setActionError(res.error); return; }
         noteLogged();
         setMode(false);
-        if (k === "wants_offer") setOffering(true); else setActionNote(res.warning ?? `Rögzítve: ${answerLabel(k)}.`); // PROPOSAL copy
+        if (k === "wants_offer") setOffering(true); else setActionNote(res.warning ?? `Saved: ${en(answerLabel(k))}.`);
         router.refresh();
       } catch {
-        setActionError("Nem sikerült menteni a hívást. A jegyzet megmaradt, próbáld újra."); // PROPOSAL copy
+        setActionError("Could not save the call. Your note is kept, try again.");
       }
     });
   }
@@ -382,8 +382,8 @@ export function LeadDetailClient({
   // The drawer already booked: a failed log is retried with the same task id, never re-booked.
   function logBookedCall(taskId: number, note: string) {
     const fail = () => toast({
-      body: "Lefoglalva, de a hívás rögzítése nem sikerült", type: "error", autoHideDuration: 15000,
-      endContent: <AButton variant="ghost" size="sm" label="Rögzítés újra" onClick={() => logBookedCall(taskId, note)} />,
+      body: "Booked, but the call could not be saved", type: "error", autoHideDuration: 15000,
+      endContent: <AButton variant="ghost" size="sm" label="Save again" onClick={() => logBookedCall(taskId, note)} />,
     });
     logLeadCall(lead.id, { outcome: "meeting_booked", note, existingBookingTaskId: taskId }).then((res) => {
       if ("error" in res) { fail(); return; }
@@ -397,12 +397,12 @@ export function LeadDetailClient({
     // The stage moved with the booking; after a call only the call itself is left to log.
     setBooking(null);
     if (calling) logBookedCall(taskId, callNote.trim() || "Időpontot foglaltunk");
-    else if (booking?.event && !bookingEvent(booking, kind, false)) setActionNote("Lefoglalva; a szakasz nem változott."); // PROPOSAL copy
+    else if (booking?.event && !bookingEvent(booking, kind, false)) setActionNote("Booked. The stage did not change.");
   }
 
   function handleDelete() {
     const label = lead.serviceInterest || lead.subject || `Lead #${lead.id}`;
-    if (!confirm(`Biztosan törlöd ezt a leadet: "${label}"?\n\nA cég, a kapcsolattartó és az interakciók megmaradnak: csak a lead-kártya tűnik el.`)) return;
+    if (!confirm(`Delete this lead: "${label}"?\n\nThe company, contact and interactions are kept: only the lead card is removed.`)) return;
     startDelete(async () => {
       const res = await deleteLead(lead.id);
       if (res?.error) { alert(res.error); return; }
@@ -435,29 +435,26 @@ export function LeadDetailClient({
   }
 
   const from = params.get("from");
-  // PROPOSAL copy
-  const back = closeHref ? { href: closeHref, label: "Bezárás" }
-    : from === "drive" ? { href: "/drive", label: "Vissza a hívólistához" }
-    : from === "ma" ? { href: "/", label: "Vissza a mai listához" }
-    : { href: from === "board" ? boardHref(params) : "/leads", label: "Vissza a leadekhez" };
+  const back = closeHref ? { href: closeHref, label: "Close" }
+    : from === "drive" ? { href: "/drive", label: "Back to the call list" }
+    : from === "ma" ? { href: "/", label: "Back to today" }
+    : { href: from === "board" ? boardHref(params) : "/leads", label: "Back to leads" };
 
   return (
     <div className={s.page} data-panel={closeHref ? "" : undefined}>
       {closeHref ? (
         <div className={s.panelBar}>
-          {/* PROPOSAL copy */}
-          <Link href={`/leads/${lead.id}`} className={s.back}><Maximize2 size={14} aria-hidden />Teljes oldal</Link>
-          <Link href={closeHref} scroll={false} className={s.back}><X size={16} aria-hidden />Bezárás</Link>
+          <Link href={`/leads/${lead.id}`} className={s.back}><Maximize2 size={14} aria-hidden />Full page</Link>
+          <Link href={closeHref} scroll={false} className={s.back}><X size={16} aria-hidden />Close</Link>
         </div>
       ) : <Link href={back.href} className={s.back}><ArrowLeft size={14} aria-hidden />{back.label}</Link>}
 
-      {/* PROPOSAL copy */}
-      {contradicts({ status, outcome: lead.outcome }) && <p className={s.error} role="note">Az eredmény és a szakasz mást mond. Állítsd be a helyes szakaszt.</p>}
+      {contradicts({ status, outcome: lead.outcome }) && <p className={s.error} role="note">The outcome and the stage disagree. Set the right stage.</p>}
 
       {check}
 
       {/* The one block that is always open: who, what they want, what is next, one main button. */}
-      <section className={s.top} aria-label="A lead és a következő lépés">
+      <section className={s.top} aria-label="The lead and the next step">
         <Header
           name={displayName}
           companyId={lead.company?.id ?? null}
@@ -488,7 +485,7 @@ export function LeadDetailClient({
             guide={<CallGuidePanel leadId={lead.id} answers={qualification} known={questions.map((q) => q.slug)} guide={callGuide({
               kind, offerType: offerTypeOf(lead), source: sourceLabel(lead.source, lead.sourceApp), caller: caller ?? null,
               spoke: interactions.some((i) => i.leadId === lead.id && i.type === "call" && i.outcome && i.outcome !== "no_answer" && i.outcome !== "wrong_number"),
-              offer: deal.out ? offerLabel(deal.out) : null,
+              offer: deal.out ? offerLabelHu(deal.out) : null,
             })} />}
             stage={status} accepts={deal.out ? offerLabel(deal.out) : deal.offers === 0} note={callNote} pending={callPending} onNote={setCallNote} onAnswer={answer} onCancel={() => setMode(false)} />
         ) : offering && !closed ? (
@@ -497,15 +494,16 @@ export function LeadDetailClient({
           <>
             {!closed && status !== "lost" && <NextStepStrip status={status} nextAction={lead.nextAction} nextDue={lead.nextDue} attempts={lead.attempts} />}
             {deal.draft && !closed && (
-              <a className={s.link} href={`/leads/${lead.id}/offers/${deal.draft.id}/pdf`} target="_blank" rel="noreferrer">Kész az ajánlat, megnyitás (PDF)</a>
+              <a className={s.link} href={`/leads/${lead.id}/offers/${deal.draft.id}/pdf`} target="_blank" rel="noreferrer">The offer is ready, open (PDF)</a>
             )}
             <Moves moves={moves} phone={phone} pending={movePending} onRun={runNext} />
           </>
         )}
       </section>
 
-      <Fold title="Ajánlatok és dokumentumok" count={offers.length + documents.length}>{offersPanel}</Fold>
-      <Fold title="Történet" count={timeline.length} open={closeHref != null}>
+      <div className={s.side}>
+      <Fold title="Offers and documents" count={offers.length + documents.length} open={!closeHref}>{offersPanel}</Fold>
+      <Fold title="History" count={timeline.length} open>
         <Timeline items={timeline} phone={phone} autoPct={autoPct} onCorrect={closed ? undefined : setCorrecting} />
       </Fold>
       <Details
@@ -525,7 +523,7 @@ export function LeadDetailClient({
         website={lead.company?.website ?? null}
       >
         <section id="facts" className={s.section}>
-          <h3 className={s.h3}>{/* PROPOSAL copy */}Amit tudunk</h3>
+          <h3 className={s.h3}>What we know</h3>
           <LeadQualificationPanel
             leadId={lead.id}
             questions={questions}
@@ -538,15 +536,16 @@ export function LeadDetailClient({
           />
         </section>
         <section id="tasks" className={s.section}>
-          <h3 className={s.h3}>{/* PROPOSAL copy */}Nyitott feladatok</h3>
+          <h3 className={s.h3}>Open tasks</h3>
           <OpenTasks openTasks={openTasks} />
         </section>
       </Details>
+      </div>
 
       <Dialog open={picking} onOpenChange={setPicking}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{/* PROPOSAL copy */}Szakasz váltása</DialogTitle>
+            <DialogTitle>Change stage</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-2">
             {stageTargets.map((t) => (

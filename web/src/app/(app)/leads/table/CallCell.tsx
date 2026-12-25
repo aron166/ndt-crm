@@ -8,7 +8,7 @@ import s from "./table.module.css";
 export function CallCell({ tel, name, href, late }: { tel: string; name: string; href: string; late: boolean }) {
   const router = useRouter();
   return (
-    <a href={tel} className={s.call} data-late={late || undefined} aria-label={`Hívás: ${name}`} /* PROPOSAL copy */
+    <a href={tel} className={s.call} data-late={late || undefined} aria-label={`Call ${name}`}
       onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) router.push(`${href}&mode=call`, { scroll: false }); }}>
       <Phone size={16} aria-hidden />
     </a>
