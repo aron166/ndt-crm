@@ -307,6 +307,29 @@ describe.skipIf(!enabled)("a call nobody answered (integration)", () => {
       expect(await getTask(t.id)).toMatchObject({ status: "created", dueDate: TODAY_17 });
       expect(await getTask(wrong.id)).toMatchObject({ status: "done" });
     });
+    it("nor does it close one made before the call and moved to a later date since", async () => {
+      const { id } = await make("contacting", { nextDue: TODAY_17, nextAction: "Ütemezett hívás" });
+      const old = await call(id, "no_answer");
+      const t = await agreedCall(id, TODAY_17);
+      await db.task.update({ where: { id: t.id }, data: { createdAt: new Date("2026-11-09T09:00:00Z") } });
+      await log(id, { outcome: "wants_offer", supersedesInteractionId: old.id });
+      expect(await getTask(t.id)).toMatchObject({ status: "created", dueDate: TODAY_17 });
+    });
+    it.each([[true, "callback_requested"], [false, "callback_requested"], [true, "wrong_number"]])("an app that reads yesterday's call today (from a transcript: %s) does not replace the call agreed since: %s", async (queued, outcome) => {
+      const { id } = await make("contacting", { nextDue: TODAY_17, nextAction: "Ütemezett hívás" });
+      const old = await call(id, "transcribed");
+      const t = await agreedCall(id, TODAY_17);
+      const input = { outcome, note: "Pénteken hívjuk", ...(outcome === "callback_requested" ? { callbackAt: new Date(NOW.getTime() + 2 * DAY).toISOString() } : {}), ...(queued ? { supersedesInteractionId: old.id } : { occurredAt: YESTERDAY }) };
+      const app = { tenantId: 1, userId: null, actor: "agent", actorAgentId: "test" } as const;
+      expect(await logLeadCallOutcome(id, input, app)).toHaveProperty("error");
+      expect(await get(id)).toMatchObject({ status: "contacting", nextDue: TODAY_17, nextAction: "Ütemezett hívás" });
+      expect(await getTask(t.id)).toMatchObject({ status: "created", dueDate: TODAY_17 });
+      expect(await db.interaction.count({ where: { leadId: id } })).toBe(1);
+      // Agreed before that call, the new date is the newer word.
+      const before = new Date(YESTERDAY.getTime() - DAY);
+      await db.$executeRaw`UPDATE tasks SET created_at = ${before}, updated_at = ${before} WHERE id = ${t.id}`;
+      expect(await logLeadCallOutcome(id, input, app)).toMatchObject({ success: true });
+    });
     it.each([["new", 0, 1], ["contacting", 2, 3], ["contacting", 7, 7]])("a try before the agreed hour counts, the agreed call stands (%s, %s tries)", async (status, attempts, after) => {
       const { id } = await make(status as string, { nextDue: TODAY_17, nextAction: "Ütemezett hívás", attempts: attempts as number });
       const t = await agreedCall(id, TODAY_17);
