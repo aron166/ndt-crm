@@ -15,7 +15,11 @@ async function withProposals(client: Client, tenantId: number, held: HeldReply[]
   const asked = await client.leadProposal.findMany({
     where: openPending(tenantId), orderBy: { id: "asc" }, select: { id: true, leadId: true, note: true, lead: { select: { assignedToId: true } } },
   });
-  for (const p of asked) out.set(p.leadId, { id: p.leadId, assignedToId: p.lead.assignedToId, proposalId: p.id, note: p.note });
+  for (const p of asked) {
+    // The leads are a second query: one deleted in between comes back as null, whatever the type says.
+    const lead = p.lead as typeof p.lead | null;
+    if (lead) out.set(p.leadId, { id: p.leadId, assignedToId: lead.assignedToId, proposalId: p.id, note: p.note });
+  }
   // "Is it a lead?" comes first: it answers both.
   for (const h of held) out.set(h.id, { id: h.id, assignedToId: h.assignedToId, proposalId: null });
   return [...out.values()];
