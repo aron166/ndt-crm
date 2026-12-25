@@ -45,6 +45,17 @@ interface DealModalProps {
 }
 
 export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DealForm key={initial?.id} onClose={onClose} pipeline={pipeline} initial={initial} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted only while the window is open, so its state is always that of the deal just opened. */
+function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
@@ -61,8 +72,6 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
     initial?.personId ? { id: initial.personId, label: initial.personName ?? "" } : null
   );
 
-  function handleClose() { setError(null); onClose(); }
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const form = formRef.current;
@@ -78,7 +87,7 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
         ? await updateDeal(initial!.id!, data)
         : await createDeal(data);
       if (result?.error) setError(result.error);
-      else handleClose();
+      else onClose();
     });
   }
 
@@ -86,8 +95,7 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
   const terminalStages = pipeline.stages.filter((s) => s.isTerminalWon || s.isTerminalLost);
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <>
         <DialogHeader>
           <DialogTitle>{isEdit ? "Munka szerkesztése" : "Új munka"}</DialogTitle>
         </DialogHeader>
@@ -193,13 +201,12 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
           {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>Mégse</Button>
             <Button type="submit" className="btn primary" disabled={isPending}>
               {isPending ? "Mentés..." : isEdit ? "Mentés" : "Létrehozás"}
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </>
   );
 }
