@@ -103,7 +103,11 @@ export async function completeOpenLeadCallTasks(
       tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] },
       ...(opts.keepIds?.length ? { id: { notIn: opts.keepIds } } : {}),
       // A result entered late says nothing about a call somebody made a date for after it.
-      ...(opts.keepAgreedSince ? { AND: [{ OR: [{ createdAt: { lte: opts.keepAgreedSince } }, { setMembership: { has: LIFECYCLE_TASK_TAG } }] }] } : {}),
+      // One that is moved keeps its first day (callback.ts), so a scheduled call that is still ahead stays whenever it was made.
+      ...(opts.keepAgreedSince ? { AND: [
+        { OR: [{ createdAt: { lte: opts.keepAgreedSince } }, { setMembership: { has: LIFECYCLE_TASK_TAG } }] },
+        { OR: [{ setMembership: { equals: null } }, { NOT: { setMembership: { has: CALLBACK_TAG } } }, { dueDate: null }, { dueDate: { lte: now } }] },
+      ] } : {}),
       // A stage move retires lifecycle follow-ups as CANCELLED (writeLeadTransition), not done.
       // set_membership is NULL on tasks made without tags, and NOT (NULL has x) would skip exactly those.
       ...(opts.keepLifecycle ? { OR: [{ setMembership: { equals: null } }, { NOT: { setMembership: { has: LIFECYCLE_TASK_TAG } } }] } : {}),
@@ -145,6 +149,18 @@ async function callsStillAhead(tenantId: number, leadId: number, lead: { status:
   });
   return open.filter((t) => isAgreedCall(t, lead)
     || (late && lead.status === "contacting" && isPlanned(t) && budapestDay(t.dueDate!) > budapestDay(calledAt)));
+}
+
+/** Did somebody make or move a date with the customer after the call an app reports only now? Then the app's news is the older one. */
+async function agreedSince(tx: Tx, tenantId: number, leadId: number, lead: { status: string | null; recallReason: string | null }, calledAt: Date, now: Date): Promise<boolean> {
+  const open = await tx.task.findMany({
+    where: {
+      tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] }, dueDate: { gt: now },
+      OR: [{ createdAt: { gt: calledAt } }, { updatedAt: { gt: calledAt } }],
+    },
+    select: { title: true, setMembership: true },
+  });
+  return open.some((t) => isAgreedCall(t, lead));
 }
 
 /**
@@ -269,6 +285,7 @@ const LEAD_CHANGED_MSG = "A lead időközben változott, frissítsd az oldalt";
 const isLeadChanged = (e: unknown) => e instanceof Error && e.message === LEAD_CHANGED;
 /** Refuses a move from inside its transaction: everything rolls back and the person reads the message. */
 class Refused extends Error {}
+const AGREED_SINCE = "Ez után a hívás után már új időpontot egyeztettek az ügyféllel."; // PROPOSAL copy
 const NO_OFFER_OUT = "Nincs kiküldött ajánlat, amit elfogadhatna. Előbb küldd el az ajánlatot."; // PROPOSAL copy
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
@@ -977,6 +994,8 @@ export async function logLeadCallOutcome(
   try { txResult = await db.$transaction(async (tx) => {
     await stampActor(tx, whoIs(ctx));
     await lockLead(tx, ctx.tenantId, leadId);
+    // /api/calls/result turns this into a question for a person, with the words of the call.
+    if (ctx.actor === "agent" && input.outcome !== "no_answer" && calledAt < now && await agreedSince(tx, ctx.tenantId, leadId, lead, calledAt, now)) throw new Refused(AGREED_SINCE);
     const interaction = await tx.interaction.create({
       data: {
         tenantId: ctx.tenantId, leadId, companyId: lead.companyId, personId, userId: ctx.userId,
