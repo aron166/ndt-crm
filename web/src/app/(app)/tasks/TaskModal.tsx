@@ -25,6 +25,7 @@ interface TaskFormData {
   status?: string | null;
   dueDate?: string;
   estimatedMinutes?: number | null;
+  actualMinutes?: number | null;
   description?: string | null;
   companyId?: number | null;
   companyName?: string | null;
@@ -156,6 +157,9 @@ function TaskForm({ onClose, initial }: Omit<TaskModalProps, "open">) {
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+          {/* Not shown, but a save writes the whole task: without these it would empty them. */}
+          <input type="hidden" name="category" value={initial?.category ?? ""} />
+          <input type="hidden" name="actualMinutes" value={initial?.actualMinutes ?? ""} />
           <FormField label="Cím" required>
             <Input
               name="title"
