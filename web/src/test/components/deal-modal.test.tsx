@@ -41,3 +41,26 @@ it("only what was changed in the window is sent; a removed contact is sent as em
   await waitFor(() => expect(updateDeal).toHaveBeenCalledTimes(1));
   expect(sent(0)).toEqual({ title: "Más cím", value: "", personId: "" });
 });
+
+const field = (key: string, type: string, options: string[] | null = null) => ({ id: key.length, key, label: key, type, required: false, options });
+
+it("the pipeline's own fields: untouched ones are not sent, also when the saved value does not fit the field's type", async () => {
+  const customFields = [field("note", "text"), field("size", "number"), field("day", "date"), field("moments", "multi_select", ["a", "b", "c"])];
+  render(<DealModal {...props} pipeline={{ ...pipeline, customFields }} open
+    initial={{ ...deal(5, 3, 8), customFieldValues: { note: "régi", size: "kb. 20", day: "jövő hét", moments: "b,a" } }} />);
+  fireEvent.change(await screen.findByDisplayValue("régi"), { target: { value: "új" } });
+  fireEvent.submit(screen.getByDisplayValue("új").closest("form")!);
+  await waitFor(() => expect(updateDeal).toHaveBeenCalledTimes(1));
+  expect(sent(0)).toEqual({ cf_note: "új" });
+});
+
+it("an emptied field and a choice with every box unticked are sent as empty", async () => {
+  const customFields = [field("note", "text"), field("moments", "multi_select", ["a", "b"])];
+  render(<DealModal {...props} pipeline={{ ...pipeline, customFields }} open
+    initial={{ ...deal(5, 3, 8), customFieldValues: { note: "régi", moments: "a,b" } }} />);
+  fireEvent.change(await screen.findByDisplayValue("régi"), { target: { value: "" } });
+  for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+  fireEvent.submit(screen.getByDisplayValue("Munka 5").closest("form")!);
+  await waitFor(() => expect(updateDeal).toHaveBeenCalledTimes(1));
+  expect(sent(0)).toEqual({ cf_note: "", "cf_moments[]": "" });
+});

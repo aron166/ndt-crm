@@ -150,3 +150,17 @@ describe("updateDeal writes only the fields it was sent", () => {
     expect(d.deal.updateMany).not.toHaveBeenCalled();
   });
 });
+
+describe("updateDeal: the company", () => {
+  it("another company chosen in the window is saved", async () => {
+    d.company.findFirst.mockResolvedValue({ id: 12 });
+    expect(await updateDeal(5, form({ companyId: "12" }))).toEqual({ success: true });
+    expect(d.deal.updateMany.mock.calls[0][0].data.companyId).toBe(12);
+  });
+  it("no company, or one of another tenant, is refused before anything is written", async () => {
+    d.company.findFirst.mockResolvedValue(null);
+    expect(await updateDeal(5, form({ companyId: "" }))).toEqual({ error: "Cég kötelező" });
+    expect(await updateDeal(5, form({ companyId: "99" }))).toEqual({ error: "Cég nem található" });
+    expect(d.deal.updateMany).not.toHaveBeenCalled();
+  });
+});
