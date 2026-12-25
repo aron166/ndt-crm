@@ -117,9 +117,6 @@ export async function keepLeadDated(leadId: number, tenantId: number, now: Date)
   }));
 }
 
-/** The step of an offer we still have to make and send. */
-export const OFFER_OWED = entryTasks("qualified", "call_qualified", new Date())[0].title;
-
 /** A visit got its date: in a stage that waits for that visit it is the next step, and an ordered job's call to arrange it is done. */
 export async function visitBooked(leadId: number, tenantId: number, startsAt: Date, kind: string, now: Date = new Date()): Promise<void> {
   // PROPOSAL copy
@@ -162,6 +159,9 @@ async function closeHeldVisit(tx: Tx, tenantId: number, leadId: number, event: s
   const held = heldVisit(visitTaskId === undefined ? open : open.filter((t) => t.id === visitTaskId), now.getTime());
   if (held) await tx.task.updateMany({ where: { id: held.id, tenantId }, data: { status: "done", completedAt: now } });
 }
+
+/** The step of an offer we still have to make and send. */
+export const OFFER_OWED = entryTasks("qualified", "call_qualified", new Date())[0].title;
 
 const OFFER_STAGES = ["qualified", "offer_sent", "demo_booked", "demo_done"];
 
