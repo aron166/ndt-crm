@@ -90,8 +90,30 @@ describe("a one-tap call result", () => {
     window.dispatchEvent(new Event("pagehide"));
     expect(sent).toHaveBeenCalledExactlyOnceWith("/api/quick-call", expect.objectContaining({ method: "POST", keepalive: true }));
     const [, init] = sent.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({ kind: "lead", leadId: 1, outcome: "no_answer", note: "Nem vette fel" });
+    expect(JSON.parse(init.body as string)).toEqual({ kind: "lead", leadId: 1, outcome: "no_answer", note: "Nem vette fel", tapId: expect.any(String) });
     expect(act.logLeadCall).not.toHaveBeenCalled();
+  });
+
+  it("tapped again after a lost answer it is the same call; the next call is a new one", async () => {
+    query.value = "mode=call";
+    let lost = true;
+    const sent = vi.fn(async (_url: string, _init: RequestInit) => { if (lost) throw new TypeError("network"); return Response.json({ success: true }); });
+    vi.stubGlobal("fetch", sent);
+    page("contacting", {});
+    const tap = async (n: number) => {
+      const button = screen.queryByRole("button", { name: "Nem vette fel" });
+      if (!button) fireEvent.click(screen.getAllByRole("button", { name: /Hívás/ })[0]);
+      fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
+      window.dispatchEvent(new Event("pagehide"));
+      await waitFor(() => expect(sent).toHaveBeenCalledTimes(n));
+      return JSON.parse(sent.mock.calls[n - 1][1].body as string).tapId as string;
+    };
+    const first = await tap(1);
+    await waitFor(() => expect(screen.getByText(/A hívás nem mentődött el/)).toBeTruthy());
+    lost = false;
+    expect(await tap(2)).toBe(first);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await tap(3)).not.toBe(first);
   });
 
   it("a login page instead of an answer is not 'saved'", async () => {

@@ -8,7 +8,7 @@ async function post<T>(body: object): Promise<T> {
   return (await res.json()) as T;
 }
 
-export const sendLeadCall = (leadId: number, item: { outcome: string; note: string }) =>
-  post<Awaited<ReturnType<typeof logLeadCall>>>({ kind: "lead", leadId, outcome: item.outcome, note: item.note });
+export const sendLeadCall = (leadId: number, item: { outcome: string; note: string; tapId: string }) =>
+  post<Awaited<ReturnType<typeof logLeadCall>>>({ kind: "lead", leadId, outcome: item.outcome, note: item.note, tapId: item.tapId });
 
 export const sendPastCall = (input: Parameters<typeof logPastCall>[0]) => post<Awaited<ReturnType<typeof logPastCall>>>({ kind: "past", ...input });

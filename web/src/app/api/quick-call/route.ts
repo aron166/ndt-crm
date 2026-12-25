@@ -9,7 +9,7 @@ const TENANT_ID = 1;
 // Only the results that are saved a few seconds after the tap (useDeferredCall); every other one waits for its answer.
 const id = z.number().int().positive();
 const bodySchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("lead"), leadId: id, outcome: z.enum(["no_answer", "wrong_number"]), note: z.string().max(20_000) }),
+  z.object({ kind: z.literal("lead"), leadId: id, outcome: z.enum(["no_answer", "wrong_number"]), note: z.string().max(20_000), tapId: z.uuid().optional() }),
   z.object({ kind: z.literal("past"), companyId: id, contactId: id.nullable(), outcome: z.enum(["no_answer", "reached", "bad_number", "do_not_call"]) }),
 ]);
 
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const b = parsed.data;
   try {
     const res = b.kind === "lead"
-      ? await logLeadCall(b.leadId, { outcome: b.outcome, note: b.note })
+      ? await logLeadCall(b.leadId, { outcome: b.outcome, note: b.note, ...(b.tapId ? { tapId: b.tapId } : {}) })
       : await logPastCall({ companyId: b.companyId, contactId: b.contactId, outcome: b.outcome });
     return Response.json(res, { status: "error" in res ? 422 : 200 });
   } catch (err) {
