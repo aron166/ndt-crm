@@ -259,7 +259,7 @@ export async function setSteps(ctx: CampaignCtx, slug: string, steps: StepInput[
     }
     await tx.campaignStep.deleteMany({ where: { tenantId: ctx.tenantId, campaignId: c.id } });
     if (steps.length) await tx.campaignStep.createMany({ data: stepRows(ctx.tenantId, c.id, steps) });
-    // A member keeps its place in line; one past the new end has finished the sequence (item 4, remapAfterEdit).
+    // A member keeps its place in line; one past the new end has finished the sequence (item 4).
     if (steps.length) {
       await tx.campaignMember.updateMany({
         where: { tenantId: ctx.tenantId, campaignId: c.id, stepPosition: { gt: steps.length }, state: { in: [...OPEN_MEMBER_STATES] } },

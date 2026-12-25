@@ -98,33 +98,6 @@ export function serializeCompanyFilters(f: CompanyFilters): Record<string, strin
   return out;
 }
 
-/** True if any filter beyond the default (FA hidden) view is active. */
-export function hasActiveCompanyFilters(f: CompanyFilters): boolean {
-  return Boolean(
-    f.search ||
-    f.industry?.length || f.teaor?.length || f.county?.length ||
-    f.status?.length || f.accountType?.length || f.warmth?.length ||
-    f.pipelineStatus?.length || f.tags?.length ||
-    f.neverContacted,
-  );
-}
-
-/** Count active filter groups — for a "N szűrő aktív" badge. (FA toggle excluded.) */
-export function activeCompanyFilterCount(f: CompanyFilters): number {
-  let n = 0;
-  if (f.search) n++;
-  if (f.industry?.length) n++;
-  if (f.teaor?.length) n++;
-  if (f.county?.length) n++;
-  if (f.status?.length) n++;
-  if (f.accountType?.length) n++;
-  if (f.warmth?.length) n++;
-  if (f.pipelineStatus?.length) n++;
-  if (f.tags?.length) n++;
-  if (f.neverContacted) n++;
-  return n;
-}
-
 /**
  * The db-free portion of the Prisma where (everything EXCEPT tags, which need an
  * id lookup). Caller ANDs this with the tag-resolved clause + tenant scope. Each

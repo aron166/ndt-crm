@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { lineAmount, netTotal, quoteTotals, subtotalsByCode, discountError, discountAmount, discountLabel, templateQuoteEditError } from "./calc";
+import { lineAmount, netTotal, quoteTotals, discountError, discountAmount, discountLabel, templateQuoteEditError } from "./calc";
 
 describe("lineAmount", () => {
   it("multiplies quantity by unit rate", () => {
@@ -42,25 +42,6 @@ describe("quoteTotals", () => {
   it("treats a 0 / invalid rate as no VAT", () => {
     expect(quoteTotals([{ quantity: 1, unitRate: 1000 }], 0).vat).toBe(0);
     expect(quoteTotals([{ quantity: 1, unitRate: 1000 }], Number.NaN).vat).toBe(0);
-  });
-});
-
-describe("subtotalsByCode", () => {
-  it("groups line amounts by cost code in first-seen order", () => {
-    const rows = subtotalsByCode([
-      { costCode: "KID", quantity: 10, unitRate: 200 }, // 2000
-      { costCode: "SZD", quantity: 2, unitRate: 5000 }, // 10000
-      { costCode: "KID", quantity: 5, unitRate: 200 }, // 1000 → KID total 3000
-    ]);
-    expect(rows).toEqual([
-      { code: "KID", amount: 3000 },
-      { code: "SZD", amount: 10000 },
-    ]);
-  });
-  it("buckets code-less lines under empty string", () => {
-    expect(subtotalsByCode([{ description: "x", quantity: 1, unitRate: 100 }])).toEqual([
-      { code: "", amount: 100 },
-    ]);
   });
 });
 
@@ -111,10 +92,6 @@ describe("discount", () => {
     expect(templateQuoteEditError("demo", { discount: null, lines: [{ included: false }] })).not.toBeNull();
     expect(templateQuoteEditError("demo", { discount: null, lines: [{ included: true }, {}] })).toBeNull();
     expect(templateQuoteEditError(null, { discount: { type: "percent", value: 5 }, lines: [{ included: false }] })).toBeNull();
-  });
-  it("subtotalsByCode skips unchecked lines (Vanda #222-7)", () => {
-    expect(subtotalsByCode([{ costCode: "KID", quantity: 1, unitRate: 100 }, { costCode: "KID", quantity: 1, unitRate: 50, included: false }]))
-      .toEqual([{ code: "KID", amount: 100 }]);
   });
   it("an old quote with a negative line totals as before", () => {
     expect(quoteTotals([{ quantity: 1, unitRate: 100000 }, { description: "Kedvezmény", quantity: 1, unitRate: -10000 }], 27))

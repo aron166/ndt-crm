@@ -39,14 +39,6 @@ export const CHANNEL_LABELS: Record<ContentChannel, string> = {
   other: "Egyéb",
 };
 
-export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
-  post: "Poszt",
-  article: "Cikk",
-  email: "Email",
-  video_script: "Videó forgatókönyv",
-  other: "Egyéb",
-};
-
 // ⚠️ HU proposals (content approval pipeline, 2026-09-17).
 export const STATUS_LABELS: Record<ContentStatus, string> = {
   draft: "Piszkozat",
@@ -83,14 +75,3 @@ export const STATUS_TONES: Record<ContentStatus, StatusTone> = {
 export function statusTone(status: string): StatusTone {
   return STATUS_TONES[status as ContentStatus] ?? STATUS_TONES.draft;
 }
-
-// Order the review queue renders its status sections in.
-export const QUEUE_SECTION_ORDER: ContentStatus[] = [
-  "in_review",
-  "changes_requested",
-  "rewrite_requested",
-  "ai_working",
-  "live",
-  "draft",
-  "archived",
-];
