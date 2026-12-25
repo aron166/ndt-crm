@@ -21,6 +21,7 @@ vi.stubGlobal("fetch", network);
 describe.skipIf(!enabled)("a call nobody answered (integration)", () => {
   let db: (typeof import("@/lib/db"))["db"];
   let logLeadCallOutcome: (typeof import("@/lib/leads/service"))["logLeadCallOutcome"];
+  let visitBooked: (typeof import("@/lib/leads/service"))["visitBooked"];
   let getToday: (typeof import("@/app/(app)/_today/queries"))["getToday"];
   let budapestDay: (typeof import("@/lib/day"))["budapestDay"];
   let userId: number, companyId: number;
@@ -37,7 +38,7 @@ describe.skipIf(!enabled)("a call nobody answered (integration)", () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = CONNECTION;
     ({ db } = await import("@/lib/db"));
-    ({ logLeadCallOutcome } = await import("@/lib/leads/service"));
+    ({ logLeadCallOutcome, visitBooked } = await import("@/lib/leads/service"));
     ({ getToday } = await import("@/app/(app)/_today/queries"));
     ({ budapestDay } = await import("@/lib/day"));
   });
@@ -74,13 +75,79 @@ describe.skipIf(!enabled)("a call nobody answered (integration)", () => {
     expect(await onMa(id)).toBe(false);
   });
 
-  it("a parked lead due today moves its recall date too", async () => {
-    const { id } = await make("recall", { recallDate: new Date(now() - 1000) });
-    await noAnswer(id);
-    const lead = await get(id);
-    expect(afterToday(lead.recallDate)).toBe(true);
-    expect(lead.nextDue).toEqual(lead.recallDate);
-    expect(await onMa(id)).toBe(false);
+  describe("a parked lead", () => {
+    // Wednesday 14:30 in Budapest, a call agreed for 15:00.
+    const NOW = new Date("2026-11-11T13:30:00Z");
+    const AT_15 = new Date("2026-11-11T14:00:00Z");
+    beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ["Date"] }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const ctx = () => ({ tenantId: 1, userId, actor: "user" as const });
+    const openCalls = (leadId: number) => db.task.findMany({ where: { leadId, type: "call", status: { in: ["created", "in_progress"] } }, orderBy: { dueDate: "asc" } });
+    /** "Később hívjam", for 15:00 today: how a person really parks it. */
+    async function agreedForToday(status: string, attempts = 0) {
+      const { id } = await make(status, { attempts, nextAction: "Első hívás (SLA)" });
+      expect(await logLeadCallOutcome(id, { outcome: "callback_requested", note: "Ma 15:00", callbackAt: AT_15 }, ctx())).toMatchObject({ success: true });
+      expect(await get(id)).toMatchObject({ status: "recall", recallDate: AT_15 });
+      return id;
+    }
+    async function stays(id: number) {
+      expect(await get(id)).toMatchObject({ status: "recall", nextDue: AT_15, recallDate: AT_15, nextAction: "Visszahívás" });
+      const calls = await openCalls(id);
+      expect(calls.map((c) => c.dueDate)).toEqual([AT_15]);
+    }
+
+    it.each(["new", "contacting"])("a try before the agreed hour leaves the agreed call where it is (parked from %s)", async (status) => {
+      const id = await agreedForToday(status);
+      await noAnswer(id);
+      await stays(id);
+    });
+    it("nor does a missed call of the morning that an app posts later", async () => {
+      const id = await agreedForToday("contacting", 2);
+      vi.setSystemTime(new Date("2026-11-11T14:20:00Z"));
+      expect(await logLeadCallOutcome(id, { outcome: "no_answer", note: "app", occurredAt: new Date("2026-11-11T08:00:00Z") }, { tenantId: 1, userId: null, actor: "agent", actorAgentId: "it-app" })).toMatchObject({ success: true });
+      await stays(id);
+    });
+    it("a visit booked for next week does not take the place of the agreed call", async () => {
+      const id = await agreedForToday("contacting");
+      await visitBooked(id, 1, new Date("2026-11-18T09:00:00Z"), "single_machine_demo");
+      await stays(id);
+    });
+    it("the agreed call came and nobody answered: back into the chase, the try counted, one next call", async () => {
+      const id = await agreedForToday("contacting", 3);
+      vi.setSystemTime(new Date("2026-11-11T14:05:00Z"));
+      await noAnswer(id);
+      const lead = await get(id);
+      expect(lead).toMatchObject({ status: "contacting", attempts: 1, nextAction: "2. hívás" });
+      const calls = await openCalls(id);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].dueDate).toEqual(lead.nextDue);
+      expect(lead.nextDue!.getTime()).toBeGreaterThan(Date.now());
+      vi.setSystemTime(new Date(lead.nextDue!.getTime() + 60_000));
+      await noAnswer(id);
+      expect(await get(id)).toMatchObject({ status: "contacting", attempts: 2 });
+    });
+    it("so does a lead parked for any other reason, once its date is there", async () => {
+      const { id } = await make("recall", { recallDate: new Date(now() - 1000) });
+      await db.lead.update({ where: { id }, data: { recallReason: "no_decision" } });
+      await noAnswer(id);
+      expect(await get(id)).toMatchObject({ status: "contacting", attempts: 1 });
+    });
+    it("a call agreed for next week stands when the date before it goes unanswered", async () => {
+      const { id } = await make("recall", { recallDate: new Date(now() - 1000) });
+      const next = new Date("2026-11-19T09:00:00Z");
+      await db.lead.update({ where: { id }, data: { recallReason: "unreachable" } });
+      await task(id, next, { title: "Ütemezett hívás: Teszt", setMembership: ["callback"] });
+      await noAnswer(id);
+      expect(await get(id)).toMatchObject({ status: "recall", nextDue: next, recallDate: next, recallReason: "timing", nextAction: "Ütemezett hívás" });
+    });
+    it("given up on twice: the morning job closes it, as before, this call starts no third round", async () => {
+      const was = new Date(now() - 1000);
+      const { id } = await make("recall", { recallDate: was, nextDue: was });
+      await db.lead.update({ where: { id }, data: { recallReason: "unreachable" } });
+      for (let i = 0; i < 2; i++) await db.leadStatusHistory.create({ data: { tenantId: 1, leadId: id, fromStatus: "contacting", toStatus: "recall", event: "attempts_exhausted", at: was } });
+      await noAnswer(id);
+      expect(await get(id)).toMatchObject({ status: "recall", recallDate: was, recallReason: "unreachable" });
+    });
   });
 
   it("the next planned call is the next step, and the one just made waits for it", async () => {
