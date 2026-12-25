@@ -56,6 +56,7 @@ describe("a lead from before jobs had their own record", () => {
     expect(lastJobEnd(first)).toBeNull();
     expect(lastJobEnd([...first, move("ordered", "won", 3)])).toBeNull();
     expect(lastJobEnd([...first, move("ordered", "contacting", 5)])).toEqual(at(5));
+    expect(lastJobEnd([...first, { ...move("ordered", "demo_booked", 5), event: "job_split" }])).toBeNull(); // the order got its own record, the round goes on
     expect(lastJobEnd([move("offer_sent", "lost", 6)])).toEqual(at(6));
   });
 });

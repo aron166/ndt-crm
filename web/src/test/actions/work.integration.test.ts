@@ -43,6 +43,7 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     await db.interaction.deleteMany({ where: { lead } });
     await db.leadStatusHistory.deleteMany({ where: { lead } });
     await db.lead.deleteMany({ where: lead });
+    await db.deal.deleteMany({ where: { title: MARK } });
     await db.equipment.deleteMany({ where: { name: MARK } });
     await db.contact.deleteMany({ where: { company: { name: { startsWith: MARK } } } });
     await db.person.deleteMany({ where: { lastName: MARK } });
@@ -341,11 +342,19 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     const second = await accept(q2.id);
     expect(await db.task.findUniqueOrThrow({ where: { id: demo2.id } })).toMatchObject({ workId: null });
     expect(await db.task.findUniqueOrThrow({ where: { id: site.id } })).toMatchObject({ workId: second });
+    // A visit to somebody's home is a site visit, not a demo.
+    const home = await lead(), tryIt = await lead();
+    const homeOffer = await sent(home.id, { template: "big_service", netHuf: 480_000 }), demoOffer = await sent(tryIt.id, { template: "demo", netHuf: 0 });
+    const survey = await visit(home.id, null, 7, "private"), notDemo = await visit(tryIt.id, null, 7, "private");
+    const third = await accept(homeOffer.id);
+    await accept(demoOffer.id);
+    expect(await db.task.findUniqueOrThrow({ where: { id: survey.id } })).toMatchObject({ workId: third });
+    expect(await db.task.findUniqueOrThrow({ where: { id: notDemo.id } })).toMatchObject({ workId: null });
   });
 
   it("the sale of an accepted demo cannot run ahead of the demo", async () => {
     const { leadId, workId } = await ordered({ template: "demo", netHuf: 0 });
-    for (const to of ["demo_done", "recall"]) expect(await leads.moveLead(leadId, to, { recallReason: "timing", recallDate: new Date(Date.now() + 5 * DAY).toISOString() } as never)).toEqual({ error: expect.stringContaining("job") });
+    for (const to of ["demo_done", "recall", "contacting"]) expect(await leads.moveLead(leadId, to, { recallReason: "timing", recallDate: new Date(Date.now() + 5 * DAY).toISOString() } as never)).toEqual({ error: expect.stringContaining("job") });
     expect(await get(leadId)).toMatchObject({ status: "demo_booked" });
     expect(await job(workId)).toMatchObject({ doneAt: null, cancelledAt: null });
   });
@@ -381,6 +390,12 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     expect(await job(rental)).toMatchObject({ doneAt: null, nextDue: new Date("2027-03-01") });
     expect(await step(rental, { do: "undo" })).toEqual({ success: true });
     expect(await job(rental)).toMatchObject({ startedAt: null, nextDue: planned });
+    // An invoice sent early and taken back does not undo a day chosen after it.
+    expect(await step(rental, { do: "start", back: "2027-03-01" })).toEqual({ success: true });
+    expect(await step(rental, { do: "invoice", number: "T-2", due: "2027-02-01" })).toEqual({ success: true });
+    expect(await step(rental, { do: "date", due: "2027-04-01" })).toEqual({ success: true });
+    expect(await step(rental, { do: "undo" })).toEqual({ success: true });
+    expect(await job(rental)).toMatchObject({ invoicedAt: null, nextDue: new Date("2027-04-01") });
     const { workId } = await ordered();
     expect(await sign(workId, { scopeChange: { text: "Elírás", newNetHuf: 0 } })).toMatchObject({ success: true });
     expect(await step(workId, { do: "undo" })).toEqual({ success: true });
@@ -406,6 +421,7 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     const bela = await db.person.create({ data: { tenantId: 1, firstName: "Béla", lastName: MARK, phone: "+36300000002", email: "bela@example.test" } });
     const c = await db.contact.create({ data: { tenantId: 1, companyId, personId: bela.id, phone: "+36300000002", email: "bela@example.test" } });
     await db.lead.update({ where: { id: leadId }, data: { contactId: c.id } });
+    await db.person.update({ where: { id: personId }, data: { phone: null } }); // her number is only on her contact at the company
     await sign(workId);
     const { data } = await db.leadDocument.findFirstOrThrow({ where: { workId, kind: "completion" } });
     expect((data as { customer: object }).customer).toMatchObject({ contactName: `${MARK} Anna`, phone: "+36300000001", email: null });
@@ -417,6 +433,12 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     await db.lead.update({ where: { id: l.id }, data: { customFields: { contact_phone: "+36309999999" } } });
     expect(await updatePerson(personId, { firstName: "Anna", lastName: MARK, phone: "+36301112222" } as never)).not.toHaveProperty("error");
     expect((await get(l.id)).customFields).toMatchObject({ corrected_phone: "+36301112222" });
+    // The old code made a deal of every won sale: its open job is dialled all the same.
+    const { leadId } = await ordered();
+    const deal = await db.deal.create({ data: { tenantId: 1, companyId, title: MARK } });
+    await db.lead.update({ where: { id: leadId }, data: { convertedDealId: deal.id, customFields: { contact_phone: "+36309999999" } } });
+    expect(await updatePerson(personId, { firstName: "Anna", lastName: MARK, phone: "+36303334444" } as never)).not.toHaveProperty("error");
+    expect((await get(leadId)).customFields).toMatchObject({ corrected_phone: "+36303334444" });
   });
 
   it("a corrected company goes to the job that is still open", async () => {
@@ -426,6 +448,17 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     form.set("companyId", String(right.id));
     expect(await leads.updateLead(leadId, form)).toEqual({ success: true });
     expect(await job(workId)).toMatchObject({ companyId: right.id });
+  });
+
+  it("a corrected company and a changed stage at the same moment do not block each other", async () => {
+    const right = await db.company.create({ data: { tenantId: 1, name: `${MARK} Jó Kft.` } });
+    for (let i = 0; i < 6; i++) {
+      const { leadId } = await ordered({ template: "demo", netHuf: 0 });
+      const form = new FormData();
+      form.set("companyId", String(right.id));
+      const [a, b] = await Promise.all([leads.updateLead(leadId, form), leads.setLeadOutcomeAction(leadId, "lost", "timing")]);
+      expect([a, b]).toMatchObject([{ success: true }, { success: true }]);
+    }
   });
 
   it("a yes counts in the weekly report, a demo does not count as the job", async () => {
@@ -478,6 +511,8 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     const ticked = await old("ordered", { signed: true });
     await db.task.create({ data: { tenantId: 1, companyId, leadId: ticked.id, title: "Számla kiállítása (TI-1)", type: "internal", status: "done", completedAt: at(4) } });
     const torn = await old("ordered", { outcome: "lost" });
+    // An offer that went out next to the demo stays an offer of this round.
+    const main = await db.quote.create({ data: { tenantId: 1, companyId, leadId: demo.id, title: MARK, quoteNumber: `IT-M-${demo.id}`, status: "sent", sentAt: at(8), createdAt: at(8), template: "big_service", netAmount: 480_000 } });
     expect(await run()).toBe(5);
     expect(await of(demo.id)).toMatchObject([{ kind: "demo", doneAt: null }]);
     expect(await get(demo.id)).toMatchObject({ status: "demo_booked", outcome: "open", closedAt: null, nextAction: expect.any(String), nextDue: demoDay.startsAt });
@@ -489,5 +524,9 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     expect(await of(torn.id)).toEqual([]); // two answers in one row: a person decides
     expect(await get(torn.id)).toMatchObject({ status: "ordered", outcome: "lost" });
     expect(await run()).toBe(0);
+    const { jobOffers, jobStart } = await import("@/lib/leads/deal");
+    expect((await jobOffers(db, 1, demo.id, await jobStart(db, 1, demo.id))).out).toMatchObject({ id: main.id });
+    expect(await step((await of(demo.id))[0].id, { do: "cancel", reason: "Mégsem kérik a demót" })).toEqual({ success: true });
+    expect(await get(demo.id)).toMatchObject({ status: "offer_sent", outcome: "open" });
   });
 });

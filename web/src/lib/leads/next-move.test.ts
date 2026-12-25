@@ -135,7 +135,7 @@ describe("bookingEvent", () => {
     expect(bookingEvent({ kind: "job" }, "job", true)).toBeUndefined();
   });
   it("after a call on an offer that is out a site visit is not offered: the call would move the lead to the demo", () => {
-    expect(bookingKinds(bookingFor("offer_sent"), true)).toEqual(["multi_unit_demo", "single_machine_demo", "private"]);
+    expect(bookingKinds(bookingFor("offer_sent"), true)).toEqual(["multi_unit_demo", "single_machine_demo"]);
     expect(bookingKinds(bookingFor("offer_sent"), false)).toContain("job");
     expect(bookingKinds(bookingFor("contacting"), true)).toContain("job");
   });
