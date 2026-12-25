@@ -140,6 +140,14 @@ describe.skipIf(!enabled)("a call nobody answered (integration)", () => {
       await noAnswer(id);
       expect(await get(id)).toMatchObject({ status: "recall", nextDue: next, recallDate: next, recallReason: "timing", nextAction: "Ütemezett hívás" });
     });
+    it("nobody owns it and an app logs the missed call: the call is kept, the lead stays parked", async () => {
+      const { id } = await make("recall", { recallDate: new Date(now() - 1000) });
+      await db.lead.update({ where: { id }, data: { recallReason: "timing", assignedToId: null } });
+      expect(await logLeadCallOutcome(id, { outcome: "no_answer", note: "app" }, { tenantId: 1, userId: null, actor: "agent", actorAgentId: "it-app" })).toMatchObject({ success: true });
+      const lead = await get(id);
+      expect(lead.status).toBe("recall");
+      expect(afterToday(lead.recallDate)).toBe(true);
+    });
     it("given up on twice: the morning job closes it, as before, this call starts no third round", async () => {
       const was = new Date(now() - 1000);
       const { id } = await make("recall", { recallDate: was, nextDue: was });
