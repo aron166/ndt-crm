@@ -407,6 +407,81 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect((await get(id)).nextDue).toBeNull();
   });
 
+  const agreedCall = (leadId: number, dueDate: Date) =>
+    db.task.create({ data: { tenantId: 1, companyId, leadId, assignedToId: userId, title: "Ütemezett hívás: Teszt", type: "call", status: "created", dueDate, setMembership: ["callback"] } });
+  const booked = (leadId: number, startsAt: Date) =>
+    db.task.create({ data: { tenantId: 1, companyId, leadId, assignedToId: userId, title: "Demó: Teszt", type: "meeting", status: "created", dueDate: startsAt, startsAt, bookingKind: "single_machine_demo" } });
+
+  it.each(["contacting", "qualified", "offer_sent"])("a call agreed for tomorrow is not replaced by the later follow-up of an offer sent from %s", async (status) => {
+    const { id } = await make({ status, offerType: "service" });
+    const tomorrow = new Date(Date.now() + DAY);
+    const call = await agreedCall(id, tomorrow);
+    await sent(id);
+    expect(await get(id)).toMatchObject({ status: "offer_sent", nextAction: "Ütemezett hívás", nextDue: tomorrow });
+    expect(await db.task.findUniqueOrThrow({ where: { id: call.id } })).toMatchObject({ status: "created", dueDate: tomorrow });
+    expect((await openTasks(id)).filter((t) => t.title.startsWith("Ajánlat utánkövetés"))).toHaveLength(3);
+  });
+
+  it("a visit tomorrow is not replaced by the later follow-up of the offer either", async () => {
+    const { id } = await make({ status: "offer_sent", offerType: "service" });
+    const tomorrow = new Date(Date.now() + DAY);
+    await booked(id, tomorrow);
+    await sent(id);
+    expect(await get(id)).toMatchObject({ nextAction: "Demó", nextDue: tomorrow });
+  });
+
+  it("a visit weeks ahead does not hide an offer that is owed, nor a call agreed before it", async () => {
+    const { id } = await make({ status: "contacting" });
+    await leads.logLeadCall(id, { outcome: "wants_offer", note: "Ajánlatot kér" });
+    const owed = await get(id);
+    const at = new Date(Date.now() + 14 * DAY);
+    await booked(id, at);
+    await visitBooked(id, 1, at, "single_machine_demo");
+    expect(await get(id)).toMatchObject({ nextAction: OWED, nextDue: owed.nextDue });
+    const parked = await make({ status: "recall", nextDue: new Date(Date.now() + DAY), nextAction: "Ütemezett hívás" });
+    await db.lead.update({ where: { id: parked.id }, data: { recallDate: parked.nextDue, recallReason: "timing" } });
+    await agreedCall(parked.id, parked.nextDue!);
+    await visitBooked(parked.id, 1, at, "single_machine_demo");
+    expect(await get(parked.id)).toMatchObject({ nextAction: "Ütemezett hívás", nextDue: parked.nextDue, recallDate: parked.nextDue });
+  });
+
+  it("an old call corrected to 'wants an offer' owes nothing when an offer went out since", async () => {
+    const { id } = await make({ status: "offer_sent", offerType: "service", nextAction: "Ajánlat utánkövetés", nextDue: new Date(Date.now() + 2 * DAY) });
+    const occurredAt = new Date(Date.now() - 3 * DAY);
+    const old = await db.interaction.create({ data: { tenantId: 1, companyId, leadId: id, userId, type: "call", direction: "outbound", outcome: "no_answer", notes: "x", occurredAt } });
+    const q = await draft(id);
+    await db.quote.update({ where: { id: q.id }, data: { status: "sent", sentAt: new Date(Date.now() - DAY) } });
+    const before = await get(id);
+    const { logLeadCallOutcome } = await import("@/lib/leads/service");
+    const fix = (outcome: "wants_offer") => logLeadCallOutcome(id, { outcome, note: "Javítás", supersedesInteractionId: old.id }, { tenantId: 1, userId, actor: "user" });
+    expect(await fix("wants_offer")).toMatchObject({ success: true });
+    expect(await get(id)).toMatchObject({ nextAction: before.nextAction, nextDue: before.nextDue });
+    expect((await openTasks(id)).filter((t) => t.title.startsWith(OWED))).toEqual([]);
+    // Nothing went out since: then it is owed.
+    await db.quote.update({ where: { id: q.id }, data: { sentAt: new Date(Date.now() - 5 * DAY) } });
+    expect(await fix("wants_offer")).toMatchObject({ success: true });
+    expect(await get(id)).toMatchObject({ nextAction: OWED });
+  });
+
+  it("when the lead cannot follow, the offer is not marked as sent and the second try does it all", async () => {
+    const { id } = await make({ status: "offer_sent", offerType: "service" });
+    await leads.logLeadCall(id, { outcome: "wants_offer", note: "Újat kér" });
+    const q = await draft(id);
+    await db.$executeRawUnsafe(`CREATE FUNCTION it_offer_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.lead_id = ${id} AND NEW.title LIKE 'Ajánlat utánkövetés%' THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN NEW; END $$`);
+    await db.$executeRawUnsafe(`CREATE TRIGGER it_offer_refuse BEFORE INSERT ON tasks FOR EACH ROW EXECUTE FUNCTION it_offer_refuse()`);
+    try { expect(await offers.markLeadOfferSentAction(q.id)).toHaveProperty("error"); }
+    finally {
+      await db.$executeRawUnsafe(`DROP TRIGGER it_offer_refuse ON tasks`);
+      await db.$executeRawUnsafe(`DROP FUNCTION it_offer_refuse()`);
+    }
+    expect(await state(q.id)).toBe("draft");
+    expect(await get(id)).toMatchObject({ nextAction: OWED });
+    expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([OWED]);
+    expect(await offers.markLeadOfferSentAction(q.id)).toEqual({ success: true });
+    expect(await get(id)).toMatchObject({ nextAction: "Ajánlat utánkövetés" });
+    expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([2, 5, 10].map((d) => `Ajánlat utánkövetés (${d}. nap)`));
+  });
+
   it("the reason of a lost call is stored as it was tapped", async () => {
     const { id } = await make({ status: "contacting" });
     expect(await leads.logLeadCall(id, { outcome: "not_interested", note: "Drága", lostCode: "price", lostReason: "Drága" })).toMatchObject({ success: true });

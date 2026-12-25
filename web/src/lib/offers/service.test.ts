@@ -144,6 +144,16 @@ describe("sendLeadOffer", () => {
     expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, to: "lead@x.hu", warning: expect.stringContaining("nem lehet") });
   });
 
+  it("the mail is out but the lead could not follow, not even on a second try: a warning, never a failed send", async () => {
+    d.quote.findFirst.mockResolvedValueOnce({ ...sendRow("lead@x.hu"), lead: { ...sendRow("lead@x.hu").lead, status: "offer_sent" } } as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: true } as never);
+    d.lead.findFirst.mockRejectedValue(new Error("connection lost"));
+    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, to: "lead@x.hu", warning: expect.stringContaining("Elküldve") });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(d.lead.findFirst).toHaveBeenCalledTimes(2);
+    d.lead.findFirst.mockReset();
+  });
+
   it("a failed send moves no stage", async () => {
     d.quote.findFirst.mockResolvedValueOnce(sendRow("lead@x.hu") as never).mockResolvedValueOnce(docQuote() as never);
     send.mockResolvedValue({ ok: false, error: "Resend hiba" } as never);
