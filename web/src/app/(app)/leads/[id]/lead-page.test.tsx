@@ -197,6 +197,7 @@ describe("the offer form", () => {
     fireEvent.click(ui.getByRole("button", { name: "Ajánlat elkészítése" }));
     const old = await ui.findByRole("button", { name: /Minta Kft\., Győr/ });
     expect(onDone).not.toHaveBeenCalled();
+    await waitFor(() => expect((old as HTMLButtonElement).disabled).toBe(false)); // shown while the first answer is still settling
     fireEvent.click(ui.getByRole("button", { name: /új cég/ }));
     await waitFor(() => expect(act.createLeadOfferAction).toHaveBeenLastCalledWith(1, expect.objectContaining({ companyName: "minta kft.", newCompany: true })));
     await waitFor(() => expect((old as HTMLButtonElement).disabled).toBe(false));
