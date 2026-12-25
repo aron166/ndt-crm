@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { stampActor } from "@/lib/leads/actor-stamp";
-import type { LeadCtx } from "@/lib/leads/service";
+import { lockLead, type LeadCtx } from "@/lib/leads/service";
 import { loadOfferPdfDoc } from "@/lib/offers/service";
 import { offerConfigFromSettings } from "@/lib/offers/offer";
 import {
@@ -112,6 +112,7 @@ export async function signOffWork(workId: number, input: SignOffInput, ctx: Lead
       made = false;
       const now = new Date();
       await stampActor(tx, { userId });
+      await lockLead(tx, tenantId, work.leadId); // the sale before its job, everywhere
       const w = await lockWork(tx, tenantId, workId, now);
       const papers = (kind: DocumentKind) => tx.leadDocument.findFirst({ where: { tenantId, workId, kind }, orderBy: { id: "desc" }, select: { id: true, number: true } });
       if (w.facts.doneAt) {

@@ -140,7 +140,7 @@ export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now())
  * still ahead: the booking names them, so the server can refuse when there is one the person did not see.
  */
 export function openVisits(stage: string, kind: BookingKind, f: Pick<DealFacts, "visits" | "demos">, now: number): { old: Visit | null; keep: number[] } {
-  const all = kind === "job" ? f.visits : f.demos;
+  const all = isSiteVisit(kind) ? f.visits : f.demos;
   const waits = stage === "demo_booked" || stage === "discovery_booked";
   const old = all[0] && (waits || all[0].at > now) ? all[0] : null;
   return { old, keep: all.filter((v) => v !== old && v.at > now).map((v) => v.id) };

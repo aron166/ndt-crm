@@ -7,7 +7,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { Visit } from "@/lib/leads/next-move";
-import { BOOKING_KINDS, BOOKING_KIND_LABEL, type BookingKind } from "@/lib/booking/priority";
+import { isSiteVisit, BOOKING_KINDS, BOOKING_KIND_LABEL, type BookingKind } from "@/lib/booking/priority";
 import {
   getLeadSite,
   postBooking,
@@ -55,9 +55,9 @@ export function BookingPanel({ leadId, workId, leadOpen, initialKind = "single_m
   const { old, keep } = openFor?.(kind, now) ?? { old: null, keep: [] };
   // A job can take more days, so for one still ahead the person says it: moved, or one more. No times until then.
   const [plan, setPlan] = useState<"move" | "add" | null>(null);
-  const asks = kind === "job" && old != null && old.at > now;
+  const asks = isSiteVisit(kind) && old != null && old.at > now;
   const undecided = asks && plan === null;
-  const adding = kind === "job" && plan === "add";
+  const adding = isSiteVisit(kind) && plan === "add";
   const replaceTaskId = old && !adding ? old.id : null;
   const keepTaskIds = old && adding ? [old.id, ...keep] : keep;
   const event = eventFor?.(kind);
