@@ -42,6 +42,9 @@ export function who(l: SweepLead): string {
 
 const FIRST_CALL = "Első hívás (SLA)";
 
+/** Whose lead it is when nobody took it: Péter, else Áron (tenants.settings.demoHosts); null when neither is set. */
+const defaultOwner = async (tenantId: number) => (await resolveDemoHost(tenantId, "peter")) ?? (await resolveDemoHost(tenantId, "aron"));
+
 /** The first call of a new lead: owner, next step, deadline, history row, call task. */
 async function openFirstCall(
   tx: Prisma.TransactionClient, tenantId: number,
@@ -70,19 +73,22 @@ async function openFirstCall(
  * The SLA timer (spec 4, row 1), run right after a lead is created (post-commit,
  * like the lead_created automations). Owner defaults to Péter (demoHosts.peter),
  * next action = first call, due = 1 working hour or next morning 9:30, plus the
- * call task. Fail-safe: an error is reported, never thrown into the intake.
+ * call task. Fail-safe: an error is reported, never thrown into the intake; the
+ * morning sweep starts what stayed behind. True when it started the lead now.
  */
-export async function startLeadLifecycle(tenantId: number, leadId: number, now: Date = new Date()): Promise<void> {
+export async function startLeadLifecycle(tenantId: number, leadId: number, now: Date = new Date()): Promise<boolean> {
   try {
     const lead = await db.lead.findFirst({ where: { id: leadId, tenantId }, select: SWEEP_SELECT });
-    if (!lead || lead.status !== "new" || lead.nextDue) return;
-    const ownerId = lead.assignedToId ?? (await resolveDemoHost(tenantId, "peter"));
+    if (!lead || lead.status !== "new" || lead.nextDue) return false;
+    const ownerId = lead.assignedToId ?? (await defaultOwner(tenantId));
     const due = slaDeadline(lead.createdAt);
     await db.$transaction((tx) => openFirstCall(tx, tenantId, lead, {
       ownerId, due, enteredAt: lead.statusEnteredAt ?? lead.createdAt, now, event: "lead_created", fromStatus: null,
     }));
+    return true;
   } catch (err) {
     reportError("leads.startLeadLifecycle", err, { leadId });
+    return false;
   }
 }
 
@@ -195,28 +201,45 @@ export async function reopenOnHotReply(tenantId: number, leadId: number, agentId
 }
 
 export interface SweepResult {
+  /** New leads whose first call was never set up at intake, started now. */
+  started: number;
   slaEscalated: number;
   recallWoken: number;
   recallLost: number;
   errors: number;
 }
 
+/** Younger than this, the intake may still be setting the lead up itself. */
+const INTAKE_MS = 10 * 60_000;
+
 /**
- * The daily sweep's write half: SLA escalation (new lead past its first-call
+ * The daily sweep's write half: first the new leads whose set-up failed at intake
+ * get their owner, date and first call; then SLA escalation (new lead past its first-call
  * deadline: a task for Áron, once per lead) and recall wake-up (recall_date
  * reached: back to contacting with attempts 0; a second unreachable cycle
  * ends as lost). Each lead in its own transaction, so one bad row does not
  * stop the rest.
  */
 export async function runLifecycleSweep(tenantId: number, now: Date = new Date()): Promise<SweepResult> {
-  const out: SweepResult = { slaEscalated: 0, recallWoken: 0, recallLost: 0, errors: 0 };
+  const out: SweepResult = { started: 0, slaEscalated: 0, recallWoken: 0, recallLost: 0, errors: 0 };
   const table = await getLeadTransitions(tenantId);
   const aronId = await resolveDemoHost(tenantId, "aron");
+  // An open lead cannot move without an owner: one that has none gets the default one here, or it would be refused every day.
+  const owner = await defaultOwner(tenantId);
+  const refused = (leadId: number, why: string) => {
+    out.errors++;
+    reportError("leads.sweep.refused", new Error(why), { leadId });
+  };
 
   // 1. SLA missed on new leads.
   // A new lead with no timer (intake hook failed, or pre-W2) counts from its SLA deadline.
   // A reply that waits for a check has no call to be late with.
   const held = await findDoNotCall(tenantId);
+  const unstarted = await db.lead.findMany({
+    where: { tenantId, id: { notIn: held }, status: "new", outcome: "open", convertedDealId: null, nextDue: null, createdAt: { lt: new Date(now.getTime() - INTAKE_MS) } },
+    select: { id: true },
+  });
+  for (const { id } of unstarted) if (await startLeadLifecycle(tenantId, id, now)) out.started++;
   const late = (await db.lead.findMany({
     where: { tenantId, id: { notIn: held }, status: "new", outcome: "open", convertedDealId: null, OR: [{ nextDue: { lt: now } }, { nextDue: null }] },
     select: SWEEP_SELECT,
@@ -232,10 +255,11 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
       });
       if (already) continue;
       const plan = planTransition(lead, t, {
+        ownerId: lead.assignedToId ?? owner,
         tasks: [{ title: "SLA lejárt, hívd most", type: "call", dueDate: now, escalate: true }],
         nextAction: lead.nextAction ?? "Első hívás (SLA)", nextDue: lead.nextDue ?? now,
       }, now);
-      if ("error" in plan) { out.errors++; continue; }
+      if ("error" in plan) { refused(lead.id, plan.error); continue; }
       await db.$transaction((tx) => writeLeadTransition(tx, {
         leadId: lead.id, tenantId, fromStatus: lead.status, transition: t, plan,
         companyId: lead.companyId, personId: lead.contact?.personId ?? null, who: who(lead),
@@ -260,9 +284,9 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
         : 0;
       const event = cycles >= 2 ? "recall_unreachable_twice" : "recall_date_reached";
       const t = findTransition(table, "recall", event);
-      if (!t) continue;
-      const plan = planTransition(lead, t, {}, now);
-      if ("error" in plan) { out.errors++; continue; }
+      if (!t) { refused(lead.id, `no transition: ${event}`); continue; }
+      const plan = planTransition(lead, t, { ownerId: lead.assignedToId ?? owner }, now);
+      if ("error" in plan) { refused(lead.id, plan.error); continue; }
       await db.$transaction((tx) => writeLeadTransition(tx, {
         leadId: lead.id, tenantId, fromStatus: lead.status, transition: t, plan,
         companyId: lead.companyId, personId: lead.contact?.personId ?? null, who: who(lead),

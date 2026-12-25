@@ -87,8 +87,11 @@ Company is deduped by name (case-insensitive), person by email. The lead lands i
 the tenant's initial column (`new`) and fires `lead_created` automations (whose
 condition fields now include `tier`).
 
+The answer comes as soon as the lead and its first call are saved. Alerts, automations and
+a slow intro mail run after it, so a slow mail service never looks like a failed intake.
+
 Response: `leadId`, `companyId`, `personId`, plus `tier` (`A|B|C|D|E|null`) and,
-when `send_intro` was true, `intro` (`email` — sent and logged · `task` — a
+when `send_intro` was true and the result was known within 2 seconds, `intro` (`email` — sent and logged · `task` — a
 "Küldd el a termékismertetőt" task was created instead · `skipped` — it failed and
 was reported; the lead itself is still created).
 
