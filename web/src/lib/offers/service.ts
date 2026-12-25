@@ -297,7 +297,7 @@ async function moveLeadToOfferSent(
       await go().catch(go);
     } catch (err) {
       reportError("offers.leadFollows", err, { leadId });
-      return { error: "a lead következő lépését nem sikerült menteni, állítsd be kézzel" }; // PROPOSAL copy
+      return { error: "A lead következő lépését nem sikerült menteni" }; // PROPOSAL copy
     }
   }
   return { success: true };
