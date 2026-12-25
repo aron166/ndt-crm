@@ -36,6 +36,7 @@ interface PipelineStub {
 interface AppShellProps {
   children: React.ReactNode;
   email: string;
+  business: string;
   permissions: readonly Permission[];
   overdueCount?: number;
   overdueLeadCount?: number;
@@ -44,7 +45,7 @@ interface AppShellProps {
 }
 
 export function AppShell({
-  children, email, permissions, overdueCount = 0, overdueLeadCount = 0, marketingReviewCount = 0, defaultPipeline,
+  children, email, business, permissions, overdueCount = 0, overdueLeadCount = 0, marketingReviewCount = 0, defaultPipeline,
 }: AppShellProps) {
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -86,6 +87,7 @@ export function AppShell({
         mobileNav={{ breakpoint: "lg", isOpen: drawerOpen, onOpenChange: setDrawerOpen }}
         sideNav={
           <CrmSideNav
+            business={business}
             email={email}
             late={late}
             marketingReview={marketingReviewCount}

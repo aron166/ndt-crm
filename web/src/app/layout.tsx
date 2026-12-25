@@ -29,7 +29,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "Helm CRM",
-  description: "Controllabor Kft.: Helm CRM",
+  description: "Helm CRM: customers, offers and work in one place",
 };
 
 export default async function RootLayout({

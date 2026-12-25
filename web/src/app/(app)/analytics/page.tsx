@@ -167,7 +167,7 @@ export default async function AnalyticsPage({
   return (
     <div className={`mount ${s.page}`}>
       <PageHeader
-        title={<>Analytics<span className={k.muted}> · Controllabor Kft.</span></>}
+        title="Analytics"
         help="Live data from the database. Every number is clickable."
         views={
           <Seg

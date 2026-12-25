@@ -61,7 +61,7 @@ const INTEGRATIONS: Integration[] = [
     docsUrl: "https://resend.com/api-keys",
     fields: [
       { key: "apiKey", label: "API key", placeholder: "re_...", type: "password" },
-      { key: "fromEmail", label: "Sender email", placeholder: "peter.z.nagy@controllabor.hu" },
+      { key: "fromEmail", label: "Sender email", placeholder: "name@company.com" },
       { key: "fromName", label: "Sender name", placeholder: "Nagy Péter" },
     ],
   },

@@ -50,7 +50,7 @@ export default function LoginPage() {
               Helm CRM
             </h1>
             <p className={m.sub}>
-              Controllabor · EU
+              Sign in to your business
             </p>
           </div>
 
@@ -69,7 +69,7 @@ export default function LoginPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="email@controllabor.hu"
+                  placeholder="you@company.com"
                   required
                   autoFocus
                   className={m.field}

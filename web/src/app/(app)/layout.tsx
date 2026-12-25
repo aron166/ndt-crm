@@ -35,7 +35,7 @@ export default async function AppLayout({
 
   // Replies waiting for a check are nobody's late call.
   const held = await doNotCallIds(tenantId);
-  const [overdueCount, overdueLeadCount, defaultPipeline, marketingReviewCount, permissions] = await Promise.all([
+  const [overdueCount, overdueLeadCount, defaultPipeline, marketingReviewCount, permissions, business] = await Promise.all([
     db.task.count({
       where: {
         tenantId,
@@ -59,11 +59,13 @@ export default async function AppLayout({
     }),
     countPendingForReviewer(tenantId, userId),
     userPermissions(tenantId, userId),
+    db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
   ]);
 
   return (
     <AppShell
       email={claims.email ?? ""}
+      business={business?.name ?? ""}
       permissions={permissions}
       overdueCount={overdueCount}
       overdueLeadCount={overdueLeadCount}

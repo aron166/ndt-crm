@@ -10,9 +10,11 @@ import { useTheme } from "./AstryxProviders";
 import { createClient } from "@/lib/supabase/client";
 
 export function CrmSideNav({
-  email, late, marketingReview, onSearch, onNewTask, onNewDeal,
+  email, business, late, marketingReview, onSearch, onNewTask, onNewDeal,
 }: {
   email: string;
+  /** The business you are in. */
+  business: string;
   late: Record<string, number>;
   marketingReview: number;
   onSearch: () => void;
@@ -41,7 +43,7 @@ export function CrmSideNav({
       header={
         <Link href="/" className="crm-brand">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M3 12c4-8 8 8 12 0s6-8 6 0" /></svg>
-          <span><b>Helm CRM</b><span>Controllabor</span></span>
+          <span><b>Helm CRM</b><span>{business}</span></span>
         </Link>
       }
       topContent={
