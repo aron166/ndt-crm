@@ -61,17 +61,19 @@ const STATUSES = [
 ];
 
 export function TaskModal({ open, onClose, initial }: TaskModalProps) {
+  // While a save runs the window stays: its answer may be a refusal, and a late one must not close the next window.
+  const [saving, setSaving] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <DialogContent className="sm:max-w-lg">
-        <TaskForm key={initial?.id} onClose={onClose} initial={initial} />
+        <TaskForm key={initial?.id} onSaving={setSaving} onClose={onClose} initial={initial} />
       </DialogContent>
     </Dialog>
   );
 }
 
 /** Mounted only while the window is open, so its state is always that of the task just opened. */
-function TaskForm({ onClose, initial }: Omit<TaskModalProps, "open">) {
+function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> & { onSaving: (saving: boolean) => void }) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
@@ -145,15 +147,16 @@ function TaskForm({ onClose, initial }: Omit<TaskModalProps, "open">) {
     const data = isEdit ? onlyChanged(readForm(form), opened.current) : readForm(form);
     if (initial?.parentTaskId) data.set("parentTaskId", String(initial.parentTaskId));
 
+    setError(null);
+    onSaving(true);
     startTransition(async () => {
-      const result = isEdit
-        ? await updateTask(initial!.id!, data)
-        : await createTask(data);
-      if (result?.error) {
-        setError(result.error);
-      } else {
-        onClose();
-      }
+      try {
+        const result = isEdit
+          ? await updateTask(initial!.id!, data)
+          : await createTask(data);
+        if (result?.error) setError(result.error);
+        else onClose();
+      } finally { onSaving(false); }
     });
   }
 

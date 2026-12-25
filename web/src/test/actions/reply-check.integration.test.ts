@@ -432,7 +432,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
         expect([key, (await db.lead.findUnique({ where: { id: l.id } }))!.outcome, (await openTasks(l.id)).length]).toEqual([key, "lost", 0]);
       }
     }
-  });
+  }, 20_000); // many threads on a real database: near the 5 s default on a busy machine
 
   it("a full sync opens no 'Nem lead' on a hot reply that was already there at the last sync", async () => {
     const l = await tracked("rc12");

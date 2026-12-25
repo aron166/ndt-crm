@@ -46,21 +46,25 @@ interface DealModalProps {
 }
 
 export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) {
+  // While a save runs the window stays: its answer may be a refusal, and a late one must not close the next window.
+  const [saving, setSaving] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <DialogContent className="sm:max-w-lg">
-        <DealForm key={initial?.id} onClose={onClose} pipeline={pipeline} initial={initial} />
+        <DealForm key={initial?.id} onSaving={setSaving} onClose={onClose} pipeline={pipeline} initial={initial} />
       </DialogContent>
     </Dialog>
   );
 }
 
 /** Mounted only while the window is open, so its state is always that of the deal just opened. */
-function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) {
+function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps, "open"> & { onSaving: (saving: boolean) => void }) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // As they were when the window opened: a field switched to another type by a refresh would lose what it holds.
+  const [customFields] = useState(pipeline.customFields);
 
   const [stageId, setStageId] = useState<string>(
     initial?.stageId ? String(initial.stageId)
@@ -96,12 +100,24 @@ function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) 
     const data = isEdit ? onlyChanged(readForm(form), opened.current) : readForm(form);
     data.set("pipelineId", String(pipeline.id));
 
+    // The browser checks every other required field, but knows no "at least one of these boxes".
+    const missing = customFields.find((f) => f.required && f.type === "multi_select" && form.querySelector(`[name="${CSS.escape(`cf_${f.key}[]`)}"]`)
+      && !new FormData(form).getAll(`cf_${f.key}[]`).some(Boolean));
+    if (missing) { setError(`${missing.label}: válassz legalább egyet`); return; } // PROPOSAL copy
+    // PROPOSAL copy
+    if (isEdit && data.get("companyId") && person && !data.has("personId")
+      && !confirm(`Másik céget választottál, de a kapcsolattartó ${person.label} maradt. Így mented?`)) return;
+
+    setError(null);
+    onSaving(true);
     startTransition(async () => {
-      const result = isEdit
-        ? await updateDeal(initial!.id!, data)
-        : await createDeal(data);
-      if (result?.error) setError(result.error);
-      else onClose();
+      try {
+        const result = isEdit
+          ? await updateDeal(initial!.id!, data)
+          : await createDeal(data);
+        if (result?.error) setError(result.error);
+        else onClose();
+      } finally { onSaving(false); }
     });
   }
 
@@ -161,13 +177,13 @@ function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) 
           </FormField>
 
           {/* Dynamic custom fields */}
-          {pipeline.customFields.length > 0 && (
+          {customFields.length > 0 && (
             <div style={{ borderTop: "1px solid var(--ui-border)", paddingTop: 12 }}>
               <div style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--ui-text-muted)", marginBottom: 10 }}>
                 Egyéni mezők
               </div>
               <div className="space-y-3">
-                {pipeline.customFields.map((f) => {
+                {customFields.map((f) => {
                   const savedVal = initial?.customFieldValues?.[f.key] ?? "";
                   const listed = Array.isArray(f.options) ? (f.options as string[]) : [];
                   // A saved choice taken off the list since is still offered, or saving anything else would clear it.

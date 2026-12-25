@@ -37,7 +37,7 @@ const { audit, db } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/audit", () => ({ audit }));
+vi.mock("@/lib/audit", async (orig) => ({ ...(await orig<object>()), audit }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/crypto", () => ({ encrypt: (v: string) => `enc(${v})` }));
 vi.mock("@/lib/db", () => ({ db }));

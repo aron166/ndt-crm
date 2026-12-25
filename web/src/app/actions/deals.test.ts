@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Deal stage (inventory 3.D): the board drag (moveDeal) and the modal "Fázis" select
 // (updateDeal) must have the same three effects: stage clock, deal_stage_changed, audit detail.
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+vi.mock("@/lib/audit", async (orig) => ({ ...(await orig<object>()), audit: vi.fn() }));
 vi.mock("@/lib/actor", () => ({ requireCrmUser: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/app/actions/companies", () => ({ deleteCompany: vi.fn() }));
@@ -162,5 +162,23 @@ describe("updateDeal: the company", () => {
     expect(await updateDeal(5, form({ companyId: "" }))).toEqual({ error: "Cég kötelező" });
     expect(await updateDeal(5, form({ companyId: "99" }))).toEqual({ error: "Cég nem található" });
     expect(d.deal.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateDeal: what is refused and what is recorded", () => {
+  it("a deleted company or person counts as not there", async () => {
+    d.company.findFirst.mockResolvedValue({ id: 12 });
+    d.person.findFirst.mockResolvedValue({ id: 8 });
+    await updateDeal(5, form({ companyId: "12", personId: "8" }));
+    expect(d.company.findFirst.mock.calls[0][0].where).toMatchObject({ id: 12, tenantId: 1, deletedAt: null });
+    expect(d.person.findFirst.mock.calls[0][0].where).toMatchObject({ id: 8, tenantId: 1, deletedAt: null });
+  });
+  it("the audit row holds every field that changed, an emptied own field included, and no other", async () => {
+    d.deal.findFirst.mockResolvedValue({ ...DEAL, value: 100, personId: 8, expectedCloseDate: null, customFields: { note: "régi", kept: "x" } });
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ value: "", cf_note: "", expectedCloseDate: "" })) f.set(k, v);
+    await updateDeal(5, f);
+    expect(audit).toHaveBeenCalledWith("deal", 5, "update",
+      { value: 100, customFields: { note: "régi", kept: "x" } }, { value: null, customFields: { kept: "x" } });
   });
 });
