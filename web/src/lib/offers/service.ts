@@ -6,7 +6,9 @@ import { audit } from "@/lib/audit";
 import { reportError } from "@/lib/report-error";
 import { nextQuoteNumber } from "@/lib/quotes/number";
 import { sendEmail } from "@/lib/integrations/resend";
-import { changeLeadStatus, settleOrder, type LeadCtx } from "@/lib/leads/service";
+import { entryTasks, type OfferType } from "@/lib/leads/lifecycle";
+import { agreedAhead } from "@/lib/leads/agreed";
+import { changeLeadStatus, lockLead, settleOrder, LIFECYCLE_TASK_TAG, OFFER_OWED, type LeadCtx } from "@/lib/leads/service";
 import { jobOffers, jobStart } from "@/lib/leads/deal";
 import {
   buildOffer, offerConfigFromSettings, offerTotals, issuerMissing, OFFER_TYPE_BY_TEMPLATE, OFFER_TEMPLATE_LABEL, ACCEPTANCE_TEXT,
@@ -231,9 +233,45 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Resu
   audit("quote", quoteId, "update", { status: q.status }, { status: "sent", to }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
 
   // The mail is out: now the lead moves. A refused move never undoes the send.
-  const moved = await moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx);
+  const moved = await moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx).catch((err: unknown) => {
+    // Never a failed send: the person would send it again.
+    reportError("offers.leadMove", err, { leadId: q.leadId });
+    return { error: "a mentés nem sikerült" }; // PROPOSAL copy
+  });
   if ("error" in moved) return { success: true, to, warning: `Elküldve, de a lead szakasza nem változott: ${moved.error}` };
   return { success: true, to };
+}
+
+/**
+ * An offer sent from a stage that does not move: the owed offer is done, and the next step and its follow-up calls start,
+ * all of it or nothing. What the customer has a date for before our follow-up stays the next step.
+ */
+async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, from: string, offerType: OfferType, ctx: LeadCtx): Promise<void> {
+  const own = { tenantId: ctx.tenantId, leadId };
+  const now = new Date();
+  await lockLead(tx, ctx.tenantId, leadId);
+  const row = await tx.lead.findFirst({
+    where: { id: leadId, tenantId: ctx.tenantId, status: from },
+    select: { nextAction: true, assignedToId: true, companyId: true, company: { select: { name: true } }, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
+  });
+  if (!row) return;
+  const open = { ...own, status: { in: ["created", "in_progress"] } };
+  await tx.task.updateMany({ where: { ...open, title: { startsWith: OFFER_OWED } }, data: { status: "done", completedAt: now } });
+  // A revised offer starts its own follow-up. Around a demo the demo's own dates stand, unless the lead waited for this offer.
+  const followUp = from === "offer_sent" || (from === "demo_done" && row.nextAction === OFFER_OWED);
+  const due = new Date(now.getTime() + 2 * DAY);
+  const step = followUp ? (await agreedAhead(tx, ctx.tenantId, leadId, now)).before(due) ?? { nextAction: "Ajánlat utánkövetés", nextDue: due } : null; // PROPOSAL copy
+  await tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data: { offerType, ...(step ? { nextAction: step.nextAction, nextDue: step.nextDue } : {}) } });
+  if (!followUp) return;
+  await tx.task.updateMany({ where: { ...open, type: "call", setMembership: { has: LIFECYCLE_TASK_TAG } }, data: { status: "cancelled" } }); // the old offer's calls
+  const p = row.contact?.person;
+  const who = p ? `${p.lastName} ${p.firstName}`.trim() : row.company?.name ?? `Lead #${leadId}`;
+  await tx.task.createMany({
+    data: entryTasks("offer_sent", "offer_sent", now).map((t) => ({
+      ...own, companyId: row.companyId, personId: row.contact?.personId ?? null, assignedToId: row.assignedToId ?? ctx.userId,
+      title: `${t.title}: ${who}`, type: t.type, category: "revenue_generating", status: "created", dueDate: t.dueDate, setMembership: [LIFECYCLE_TASK_TAG],
+    })),
+  });
 }
 
 /**
@@ -249,15 +287,18 @@ async function moveLeadToOfferSent(
   if (QUALIFY_EVENT[from]) steps.push(["qualified", QUALIFY_EVENT[from]]);
   if (steps.length > 0 || from === "qualified") steps.push(["offer_sent", "offer_sent"]);
   for (const [stage, event] of steps) {
-    const r = await changeLeadStatus(leadId, stage, ctx, { event, offerType, ownerId: lead.assignedToId ?? ctx.userId });
+    const r = await changeLeadStatus(leadId, stage, ctx, { event, offerType, ownerId: lead.assignedToId ?? ctx.userId, keepAgreed: true });
     if ("error" in r) return r;
   }
   if (fresh && ["offer_sent", "demo_booked", "demo_done"].includes(from)) {
-    await asActor(actorOf(ctx), (tx) => tx.lead.updateMany({
-      where: { id: leadId, tenantId: ctx.tenantId, status: from },
-      // A revised offer starts its own follow-up; around a demo the demo's own dates stand.
-      data: { offerType, ...(from === "offer_sent" ? { nextAction: "Ajánlat utánkövetés", nextDue: new Date(Date.now() + 2 * DAY) } : {}) }, // PROPOSAL copy
-    }));
+    // Once more when it fails: the offer may be with the customer already, and then nobody would do this by hand.
+    const go = () => asActor(actorOf(ctx), (tx) => offerWentOutLater(tx, leadId, from, offerType, ctx));
+    try {
+      await go().catch(go);
+    } catch (err) {
+      reportError("offers.leadFollows", err, { leadId });
+      return { error: "A lead következő lépését nem sikerült menteni" }; // PROPOSAL copy
+    }
   }
   return { success: true };
 }

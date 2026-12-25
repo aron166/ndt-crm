@@ -14,7 +14,7 @@ import {
 } from "./outcomes";
 import { callOutcomeSchema } from "./outcomes-schema";
 import {
-  addWorkdays, CLOSED_STAGES, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
+  addWorkdays, CLOSED_STAGES, entryTasks, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
   type LeadTransition, type OfferType, type TransitionInput, type TransitionPlan,
 } from "./lifecycle";
 import {
@@ -25,6 +25,7 @@ import { isMachineSale, machinePipelineIdFrom } from "./machine-sales";
 import { reportError } from "@/lib/report-error";
 import { budapestDay } from "@/lib/day";
 import { jobOffers, jobStart, sinceJob } from "./deal";
+import { agreedAhead } from "./agreed";
 import { heldVisit, offerLabel, winAccepts } from "./next-move";
 import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
 import { leavesCallOpen } from "@/lib/outreach/queue";
@@ -191,14 +192,28 @@ async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Da
 /** A visit got its date: in a stage that waits for that visit it is the next step, and an ordered job's call to arrange it is done. */
 export async function visitBooked(leadId: number, tenantId: number, startsAt: Date, kind: string, now: Date = new Date()): Promise<void> {
   // PROPOSAL copy
-  const steps: [string, string][] = kind === "job"
-    ? [["ordered", "Helyszíni munka"], ["discovery_booked", "Egyeztetés"]] : [["demo_booked", "Demó"], ["discovery_booked", "Egyeztetés"]];
-  let ordered = 0;
-  for (const [status, nextAction] of steps) {
-    const { count } = await asActor(SYSTEM, (tx) => tx.lead.updateMany({ where: { id: leadId, tenantId, status, outcome: "open" }, data: { nextAction, nextDue: startsAt } }));
-    if (status === "ordered") ordered = count;
-  }
-  if (ordered > 0) await completeOpenLeadCallTasks(db, leadId, tenantId, now);
+  // Any open stage can wait for a visit: only an order (its job) and a booked demo (that demo) do not take the other kind.
+  // It never takes the place of what comes before it: an offer we owe, a call they agreed to.
+  const visit = kind === "job" ? "Helyszíni munka" : "Demó";
+  const status = await asActor(SYSTEM, async (tx) => {
+    await lockLead(tx, tenantId, leadId);
+    const lead = await tx.lead.findFirst({ where: { id: leadId, tenantId, outcome: "open", convertedDealId: null }, select: { status: true, nextAction: true, nextDue: true } });
+    // A demo never is an ordered job's visit, nor a job's visit the demo somebody waits for.
+    if (!lead || (lead.status === "ordered" && kind !== "job") || (lead.status === "demo_booked" && kind === "job")) return null;
+    if (lead.nextAction === OFFER_OWED && lead.nextDue && lead.nextDue < startsAt) return lead.status;
+    const sooner = lead.status === "ordered" ? null : (await agreedAhead(tx, tenantId, leadId, now)).calls.find((c) => c.nextDue < startsAt);
+    const step = sooner ?? { nextAction: lead.status === "discovery_booked" ? "Egyeztetés" : visit, nextDue: startsAt };
+    await tx.lead.updateMany({
+      where: { id: leadId, tenantId },
+      data: {
+        nextAction: step.nextAction, nextDue: step.nextDue,
+        // A parked lead is read by its recall date; the reason goes along, or "unreachable" could close it on that day.
+        ...(lead.status === RECALL_STATUS ? { recallDate: step.nextDue, recallReason: "timing" } : {}),
+      },
+    });
+    return lead.status;
+  });
+  if (status === "ordered") await completeOpenLeadCallTasks(db, leadId, tenantId, now);
 }
 
 /**
@@ -217,6 +232,34 @@ async function closeHeldVisit(tx: Tx, tenantId: number, leadId: number, event: s
   if (held) await tx.task.updateMany({ where: { id: held.id, tenantId }, data: { status: "done", completedAt: now } });
 }
 
+/** The step of an offer we still have to make and send. */
+export const OFFER_OWED = entryTasks("qualified", "call_qualified", new Date())[0].title;
+
+const OFFER_STAGES = ["qualified", "offer_sent", "demo_booked", "demo_done"];
+
+/**
+ * "Ajánlatot kér" where that moves no stage: an offer is owed again, so it is a task and the lead's next step, due the next
+ * workday. Before a demo the demo stays the next step. `call` may be an old one, logged or corrected now: an offer that went
+ * out after it was the answer to it, so nothing is owed.
+ */
+async function oweOffer(tx: Tx, tenantId: number, leadId: number, lead: LeadRow, who: string, ownerId: number | null, now: Date, call: { occurredAt?: Date | null; supersedesInteractionId?: number | null }): Promise<void> {
+  const calledAt = call.occurredAt
+    ?? (call.supersedesInteractionId != null ? (await tx.interaction.findFirst({ where: { id: call.supersedesInteractionId, tenantId, leadId }, select: { occurredAt: true } }))?.occurredAt : null);
+  if (calledAt && await tx.quote.findFirst({ where: { tenantId, leadId, status: { in: ["sent", "accepted"] }, sentAt: { gt: calledAt } }, select: { id: true } })) return;
+  const [step] = entryTasks("qualified", "call_qualified", now);
+  const open = { tenantId, leadId, status: { in: ["created", "in_progress"] }, title: { startsWith: step.title } };
+  const { count } = await tx.task.updateMany({ where: open, data: { dueDate: step.dueDate } });
+  if (count === 0) {
+    await tx.task.create({
+      data: {
+        tenantId, leadId, companyId: lead.companyId, personId: lead.contact?.personId ?? null, assignedToId: ownerId,
+        title: `${step.title}: ${who}`, type: step.type, category: "revenue_generating", status: "created", dueDate: step.dueDate, setMembership: [LIFECYCLE_TASK_TAG],
+      },
+    });
+  }
+  if (lead.status !== "demo_booked") await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: step.title, nextDue: step.dueDate } });
+}
+
 /** Tag on every task the lifecycle creates, so a later stage move can retire them. */
 export const LIFECYCLE_TASK_TAG = "w2_lifecycle";
 const LEAD_CHANGED = "LEAD_CHANGED";
@@ -227,8 +270,19 @@ class Refused extends Error {}
 const NO_OFFER_OUT = "Nincs kiküldött ajánlat, amit elfogadhatna. Előbb küldd el az ajánlatot."; // PROPOSAL copy
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+/** The open calls that are done with the offer: all but the agreed ones ahead. Planned ones are retired by the move itself. */
+async function closeOtherCalls(tx: Tx, tenantId: number, leadId: number, keepIds: number[], now: Date): Promise<void> {
+  await tx.task.updateMany({
+    where: {
+      tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] }, id: { notIn: keepIds },
+      OR: [{ setMembership: { equals: null } }, { NOT: { setMembership: { has: LIFECYCLE_TASK_TAG } } }],
+    },
+    data: { status: "done", completedAt: now },
+  });
+}
+
 /** The lead before its tasks, everywhere: the sync and the checks on Ma lock in this order too, or two of us wait for each other. */
-const lockLead = (tx: Tx, tenantId: number, leadId: number) =>
+export const lockLead = (tx: Tx, tenantId: number, leadId: number) =>
   tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
 const UNREACHED_EVENTS = ["call_no_answer", "attempts_exhausted"];
 
@@ -344,6 +398,8 @@ export interface ChangeLeadStatusOpts extends Omit<TransitionInput, "tasks" | "a
   visitTaskId?: number;
   /** Written in the same transaction, before the move: both happen or neither. What it throws comes back to the caller. */
   first?: (tx: Tx) => Promise<void>;
+  /** The move only follows an offer that went out: a call they agreed to for later is not done by it. */
+  keepAgreed?: boolean;
   /** "Eredmény: Nyert" on a lead before "ordered": allowed, and logged as order_won. */
   wonByHand?: boolean;
 }
@@ -407,9 +463,14 @@ export async function changeLeadStatus(
     await closeHeldVisit(tx, ctx.tenantId, leadId, transition.event, before.statusEnteredAt, now, opts.visitTaskId);
     // Moving the card is acting on the lead: its open callback task is done.
     // EXCEPT into `recall`, which IS "call this back later".
-    if (newStatus !== RECALL_STATUS) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now, { keepLifecycle: true });
+    // Sending an offer is not that call: one they agreed to for later stands, and comes first when it is before our follow-up.
+    const agreed = newStatus === "offer_sent" || opts.keepAgreed ? await agreedAhead(tx, ctx.tenantId, leadId, now) : null;
+    if (agreed && agreed.calls.length > 0) await closeOtherCalls(tx, ctx.tenantId, leadId, agreed.calls.map((c) => c.id), now);
+    else if (newStatus !== RECALL_STATUS) await completeOpenLeadCallTasks(tx, leadId, ctx.tenantId, now, { keepLifecycle: true });
+    const first = agreed && newStatus === "offer_sent" && plan.data.nextDue ? agreed.before(plan.data.nextDue) : null;
     await writeLeadTransition(tx, {
-      leadId, tenantId: ctx.tenantId, fromStatus: before.status, transition, plan,
+      leadId, tenantId: ctx.tenantId, fromStatus: before.status, transition,
+      plan: first ? { ...plan, data: { ...plan.data, nextAction: first.nextAction, nextDue: first.nextDue } } : plan,
       companyId: before.companyId, personId: before.contact?.personId ?? null, who: leadWho(before, leadId),
       actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId, escalationUserId, now, acceptQuoteId: opts.acceptQuoteId === undefined ? wonOffer?.id : opts.acceptQuoteId,
     });
@@ -981,6 +1042,9 @@ export async function logLeadCallOutcome(
     if (input.outcome === "no_answer" && !transitionPlan && !logOnly) await retryUnanswered(tx, ctx.tenantId, leadId, calledAt);
     if (lead.companyId) {
       await tx.company.updateMany({ where: { id: lead.companyId, tenantId: ctx.tenantId }, data: { lastInteractionDate: input.occurredAt ?? now } });
+    }
+    if (input.outcome === "wants_offer" && !transitionPlan && !logOnly && OFFER_STAGES.includes(lead.status ?? "")) {
+      await oweOffer(tx, ctx.tenantId, leadId, lead, who, lead.assignedToId ?? newOwner ?? ctx.userId, now, input);
     }
     return { interaction, task, bookingTask };
   }); } catch (e) {
