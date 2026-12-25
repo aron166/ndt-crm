@@ -19,7 +19,7 @@ const PERSON = { select: { firstName: true, lastName: true, phone: true } } as c
 const contactsOf = (tenantId: number) => ({ where: { tenantId, endedAt: null }, orderBy: [{ isPrimary: "desc" }, { id: "asc" }] }) satisfies Prisma.ContactFindManyArgs;
 const callSelect = (tenantId: number) => ({
   id: true, title: true, dueDate: true, leadId: true, setMembership: true,
-  companyId: true, lead: { select: LEAD_SELECT },
+  companyId: true, personId: true, workId: true, lead: { select: LEAD_SELECT },
   person: { select: { ...PERSON.select, contacts: { ...contactsOf(tenantId), select: { phone: true, companyId: true } } } },
   company: {
     select: {
@@ -106,7 +106,7 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
     // Today's first, then the most recently late.
     db.task.findMany({
       where: { ...otherWhere, dueDate: { lt: tomorrow } },
-      select: { id: true, title: true, type: true, dueDate: true, leadId: true, company: { select: { name: true } }, lead: { select: QUEUE_SELECT } },
+      select: { id: true, title: true, type: true, dueDate: true, leadId: true, workId: true, companyId: true, personId: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } }, lead: { select: QUEUE_SELECT } },
       orderBy: [{ dueDate: "desc" }, { id: "asc" }], take: LATE_LIMIT,
     }),
     db.task.count({ where: { ...otherWhere, dueDate: { lt: tomorrow } } }),
@@ -120,12 +120,17 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
   return {
     ...built, jobs, checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked, taskTotal,
     tasks: tasks.map((t) => ({
-      id: t.id, title: t.title, type: t.type, due: t.dueDate!, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : null),
+      id: t.id, title: t.title, type: t.type, due: t.dueDate!, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : t.person ? fullName(t.person.firstName, t.person.lastName) : null),
+      href: customerHref(t) ?? `/tasks/${t.id}`,
     })),
     moreLeads: leadTotal - leads.length,
     moreCalls: callTotal - calls.length,
   };
 }
+
+/** The next step of a customer with no opportunity stands on their page: that is where it is done and the one after it set. */
+const customerHref = (t: { leadId: number | null; workId: number | null; companyId: number | null; personId: number | null }): string | null =>
+  t.leadId != null || t.workId != null ? null : t.companyId != null ? `/companies/${t.companyId}` : t.personId != null ? `/persons/${t.personId}` : null;
 
 function toCall(t: CallTask) {
   const booked = t.setMembership?.includes(CALLBACK_TAG) ?? false;
@@ -143,5 +148,5 @@ function toCall(t: CallTask) {
     phone: t.person ? firstPhone(...here.map((c) => c.phone), t.person.phone, ...elsewhere.map((c) => c.phone)) : firstPhone(contact?.phone, contact?.person.phone),
     tier: null, attempts: 0, nextAction: null, nextDue: t.dueDate, status: null, asked: null,
   };
-  return { ...base, lead, href: `/tasks/${t.id}` };
+  return { ...base, lead, href: customerHref(t) ?? `/tasks/${t.id}` };
 }

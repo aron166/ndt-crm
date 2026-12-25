@@ -9,6 +9,7 @@ import { serializeDates } from "@/lib/serialize";
 import { serializeTaskCost } from "@/lib/tasks/costing";
 import k from "@/components/astryx/page.module.css";
 import { Opportunities } from "@/components/opportunities/Opportunities";
+import { NextStepOf } from "@/components/next-step/NextStepOf";
 import { Jobs } from "@/components/work/Jobs";
 import { works } from "@/lib/work/read";
 import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
@@ -104,6 +105,7 @@ export default async function PersonDetailPage({
         initialTags={initialTags}
         auditEntries={serializeDates(auditEntries)}
         opportunities={<>
+          {!person.deletedAt && <NextStepOf of={{ personId }} name={fullName(person.firstName, person.lastName)} busy={opportunities.some((o) => !o.closed) || jobs.some((j) => !j.finished)} />}
           <Jobs rows={jobs} />
           <Opportunities rows={opportunities} of="person" action={!person.deletedAt && (
             <NewOpportunity person={{ id: person.id, name: fullName(person.firstName, person.lastName) }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />

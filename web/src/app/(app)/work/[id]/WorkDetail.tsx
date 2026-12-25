@@ -47,7 +47,7 @@ const BOOKING: Record<WorkFacts["kind"], { kind: BookingKind; kinds: BookingKind
 const EVENTS_SHOWN = 8;
 
 /** One job: whose, how far, one main button. The sale it came from is a link away and has none of this. */
-export function WorkDetail({ work, facts, users }: { work: WorkView; facts: WorkFacts; users: { id: number; name: string }[] }) {
+export function WorkDetail({ work, facts, users, next }: { work: WorkView; facts: WorkFacts; users: { id: number; name: string }[]; /** The job is over: what we do next with this customer. */ next?: React.ReactNode }) {
   const router = useRouter();
   const [asking, setAsking] = useState<Asks | null>(null);
   const [booking, setBooking] = useState(false);
@@ -139,6 +139,7 @@ export function WorkDetail({ work, facts, users }: { work: WorkView; facts: Work
             ) : !backToSale && <p className={s.last}>{facts.cancelledAt ? "Cancelled, nothing left to do." : "Finished, nothing left to do."}</p>}
           </>
         )}
+        {next}
       </section>
 
       <div className={s.side}>

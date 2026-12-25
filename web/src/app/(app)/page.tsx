@@ -100,7 +100,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 const due = dueLabel(t.due, now, true);
                 return (
                   <li key={t.id}>
-                    <Link href={`/tasks/${t.id}`} className={s.task}>
+                    <Link href={t.href} className={s.task}>
                       <span className={s.taskMain}>
                         <span className={s.taskTitle}>{en(t.title)}</span>
                         {t.context && <span className={s.muted}>{en(t.context)}</span>}

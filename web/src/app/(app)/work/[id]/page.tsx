@@ -8,6 +8,9 @@ import { withMain } from "@/lib/opportunities/main-contact";
 import { titleOf } from "@/lib/opportunities/title";
 import { factsOf, loadWork, nextVisit, openVisitsOf } from "@/lib/work/read";
 import { whoToReach } from "@/lib/work/reach";
+import { isFinished } from "@/lib/work/work";
+import { NextStepOf } from "@/components/next-step/NextStepOf";
+import { fullName } from "@/lib/utils";
 import { WorkDetail } from "./WorkDetail";
 
 export default async function WorkPage({ params }: { params: Promise<{ id: string }> }) {
@@ -40,6 +43,9 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
         })}
         facts={facts}
         users={users}
+        next={isFinished(facts) && !(facts.kind === "demo" && work.lead.outcome === "open") && (work.company
+          ? <NextStepOf of={{ companyId: work.company.id }} name={work.company.name} />
+          : work.person && <NextStepOf of={{ personId: work.person.id }} name={fullName(work.person.firstName, work.person.lastName)} />)}
       />
     </div>
   );

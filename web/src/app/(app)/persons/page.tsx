@@ -11,6 +11,8 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./persons.module.css";
 import { currentTenantId } from "@/lib/access/current";
+import { nextStepIn } from "@/lib/next-steps";
+import { StepCell } from "@/components/next-step/StepCell";
 
 const PAGE_SIZE = 30;
 
@@ -84,6 +86,8 @@ export default async function PersonsPage({
     getSavedViews("person"),
   ]);
 
+  const now = new Date();
+  const steps = await nextStepIn(tenantId, "person", persons.map((p) => p.id));
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
@@ -119,7 +123,7 @@ export default async function PersonsPage({
         <table className={k.table}>
           <thead>
             <tr>
-              {["", "Person", "Employer", "Phone"].map((h, i) => (
+              {["", "Person", "Employer", "Next step", "Phone"].map((h, i) => (
                 <th key={i}>{h}</th>
               ))}
             </tr>
@@ -127,7 +131,7 @@ export default async function PersonsPage({
           <tbody>
             {persons.length === 0 && (
               <tr>
-                <td colSpan={4}>
+                <td colSpan={5}>
                   <div className={k.empty} style={{ alignItems: "center" }}>
                     <span>No results</span>
                     {search && <Link href="/persons" className={k.link}>Clear filter</Link>}
@@ -178,7 +182,9 @@ export default async function PersonsPage({
                     )}
                   </td>
 
-                  {/* Phone — clickable */}
+                  <td><StepCell step={steps.get(p.id)} now={now} /></td>
+
+                  {/* Phone, clickable */}
                   <td className={s.nowrap}>
                     {p.phone ? (
                       <a href={`tel:${p.phone}`} className={s.secLink}>

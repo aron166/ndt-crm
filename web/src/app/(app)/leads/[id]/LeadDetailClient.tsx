@@ -127,7 +127,7 @@ const SAME_CALL_MS = 10 * 60_000;
 
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, everyone, openTasks,
-  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, jobs, closeHref, caller, edits, people = [], colleagues = [],
+  questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, jobs, next, closeHref, caller, edits, people = [], colleagues = [],
 }: {
   /** The customer's people on this opportunity, the main contact first; and who else works there. */
   people?: PersonOn[];
@@ -164,6 +164,8 @@ export function LeadDetailClient({
   check?: React.ReactNode;
   /** The jobs that came of it, one line each. What is done, invoiced and paid is said there and only there. */
   jobs?: React.ReactNode;
+  /** It is lost: what we do next with this customer. */
+  next?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -526,6 +528,7 @@ export function LeadDetailClient({
             <Moves moves={moves} phone={phone} pending={movePending} onRun={runNext} />
           </>
         )}
+        {next}
         {jobs && (
           <div className={s.jobs}>
             <h2 className={s.h3}>{closed ? "They accepted. The job is here" : "Jobs from this opportunity"}</h2>

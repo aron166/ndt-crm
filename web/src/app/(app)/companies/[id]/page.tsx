@@ -13,6 +13,7 @@ import { isConnected } from "@/lib/integrations/google_maps";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
 import { Opportunities } from "@/components/opportunities/Opportunities";
+import { NextStepOf } from "@/components/next-step/NextStepOf";
 import { Jobs } from "@/components/work/Jobs";
 import { works } from "@/lib/work/read";
 import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
@@ -133,6 +134,7 @@ export default async function CompanyDetailPage({
         auditEntries={serializeDates(auditEntries)}
         attributes={serializeDates(attributes)}
         opportunities={<>
+          {!company.deletedAt && <NextStepOf of={{ companyId }} name={company.name} busy={opportunities.some((o) => !o.closed) || jobs.some((j) => !j.finished)} />}
           <Jobs rows={jobs} />
           <Opportunities rows={opportunities} of="company" action={!company.deletedAt && (
             <NewOpportunity company={{ id: company.id, name: company.name }} people={contacts.filter((c) => !c.endedAt && !c.person.deletedAt).map((c) => ({ id: c.personId, name: fullName(c.person.firstName, c.person.lastName) }))} />
