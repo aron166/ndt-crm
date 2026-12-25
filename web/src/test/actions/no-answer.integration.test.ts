@@ -140,6 +140,32 @@ describe.skipIf(!enabled)("a call nobody answered (integration)", () => {
     });
   });
 
+  it("an owed offer is not replaced by a call agreed for weeks ahead", async () => {
+    const step = "Ajánlat összeállítása és kiküldése";
+    const { id } = await make("qualified", { nextAction: step });
+    const offer = await task(id, new Date(now() - 1000), { title: `${step}: ${MARK}`, type: "internal" });
+    const far = await task(id, new Date(now() + 14 * DAY), { title: `Visszahívás: ${MARK}`, setMembership: [] });
+    await noAnswer(id);
+    const lead = await get(id);
+    expect(lead.nextAction).toBe(step);
+    expect(afterToday(lead.nextDue)).toBe(true);
+    expect(lead.nextDue!.getTime()).toBeLessThan(now() + 5 * DAY);
+    expect(await getTask(offer.id)).toMatchObject({ status: "created", dueDate: offer.dueDate });
+    expect(await getTask(far.id)).toMatchObject({ status: "created", dueDate: far.dueDate });
+  });
+
+  it("a due follow-up call beside an owed offer does not take its place either", async () => {
+    const step = "Ajánlat összeállítása és kiküldése";
+    const { id } = await make("qualified", { nextAction: step });
+    await task(id, new Date(now() - 1000), { title: `${step}: ${MARK}`, type: "internal" });
+    await task(id, new Date(now() - 1000), { title: `Utánkövetés: ${MARK}` });
+    await task(id, new Date(now() + 14 * DAY), { title: `Visszahívás: ${MARK}`, setMembership: [] });
+    await noAnswer(id);
+    const lead = await get(id);
+    expect(lead.nextAction).toBe(step);
+    expect(lead.nextDue!.getTime()).toBeLessThan(now() + 5 * DAY);
+  });
+
   it("an older lead still being chased is not due again right after the call", async () => {
     const { id } = await make("contacting", { attempts: 1, statusEnteredAt: new Date(now() - 10 * DAY) });
     await noAnswer(id);
