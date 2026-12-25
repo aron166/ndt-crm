@@ -9,7 +9,7 @@ import { updateQuote, setQuoteStatus, deleteQuote } from "@/app/actions/quotes";
 import type { CostRateEntry } from "@/app/actions/cost-rates";
 import { COST_CODES, costCodeUnitHint } from "@/lib/tasks/costing";
 import { quoteTotals, lineAmount, discountError, discountLabel, type QuoteDiscount } from "@/lib/quotes/calc";
-import { QUOTE_STATUS_META, quoteStatusMeta, type QuoteStatus } from "@/lib/quotes/status";
+import { QUOTE_STATUS_META, isFinalQuote, quoteStatusMeta, type QuoteStatus } from "@/lib/quotes/status";
 import { formatHUF, formatDate } from "@/lib/utils";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
@@ -363,9 +363,9 @@ export function QuoteBuilderClient({
 
       {/* Action bar */}
       <div className="flex items-center justify-between">
-        <button className={k.btn} disabled={pending} onClick={handleDelete} style={{ color: "var(--ui-danger-text)" }}>
+        {isFinalQuote(quote.status) ? <span /> : <button className={k.btn} disabled={pending} onClick={handleDelete} style={{ color: "var(--ui-danger-text)" }}>
           Törlés
-        </button>
+        </button>}
         <div className="flex items-center gap-3">
           {msg && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 14, color: msg.ok ? "var(--ui-success-text)" : "var(--ui-danger-text)" }}>
@@ -373,7 +373,7 @@ export function QuoteBuilderClient({
             </span>
           )}
           {quote.sentAt && <span style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>Elküldve: {formatDate(quote.sentAt)}</span>}
-          <button className={`${k.btn} ${k.btnPrimary}`} disabled={pending} onClick={handleSave}>{pending ? "Mentés…" : "Mentés"}</button>
+          {!isFinalQuote(quote.status) && <button className={`${k.btn} ${k.btnPrimary}`} disabled={pending} onClick={handleSave}>{pending ? "Mentés…" : "Mentés"}</button>}
         </div>
       </div>
     </div>

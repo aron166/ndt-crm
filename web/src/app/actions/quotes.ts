@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit";
 import { quoteTotals, lineAmount, netTotal, discountError, templateQuoteEditError, type QuoteDiscount } from "@/lib/quotes/calc";
 import { readQuoteMeta } from "@/lib/quotes/document";
 import { nextQuoteNumber } from "@/lib/quotes/number";
-import { QUOTE_STATUSES, type QuoteStatus } from "@/lib/quotes/status";
+import { QUOTE_STATUSES, type QuoteStatus, FINAL_QUOTE_STATUSES, isFinalQuote } from "@/lib/quotes/status";
 import { requireCrmUser } from "@/lib/actor";
 
 const TENANT_ID = 1;
@@ -288,6 +288,8 @@ export async function createQuote(
   return { error: "Az árajánlat sorszámának előállítása nem sikerült, próbáld újra" };
 }
 
+const FINAL_QUOTE = "Ez az ajánlat már az ügyfélnél van, nem módosítható és nem törölhető. Készíts új ajánlatot."; // PROPOSAL copy
+
 export async function updateQuote(
   id: number,
   input: QuoteInput,
@@ -299,9 +301,10 @@ export async function updateQuote(
 
   const existing = await db.quote.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { id: true, grossAmount: true, meta: true, template: true },
+    select: { id: true, status: true, grossAmount: true, meta: true, template: true },
   });
   if (!existing) return { error: "Árajánlat nem található" };
+  if (isFinalQuote(existing.status)) return { error: FINAL_QUOTE };
   const tplErr = templateQuoteEditError(existing.template, input);
   if (tplErr) return { error: tplErr };
   const linkErr = await linkedIdError(input);
@@ -313,9 +316,12 @@ export async function updateQuote(
 
   // Replace line items wholesale inside a transaction — the items relation is the
   // source of truth and the totals are recomputed from it.
-  await db.$transaction([
-    db.quoteLineItem.deleteMany({ where: { quoteId: id } }),
-    db.quote.update({
+  const saved = await db.$transaction(async (tx) => {
+    // It may have gone out since it was read; this also locks the row until we are done.
+    const { count } = await tx.quote.updateMany({ where: { id, tenantId: TENANT_ID, status: { notIn: FINAL_QUOTE_STATUSES } }, data: { title: input.title.trim() } });
+    if (count === 0) return false;
+    await tx.quoteLineItem.deleteMany({ where: { quoteId: id } });
+    await tx.quote.update({
       where: { id },
       data: {
         personId: input.personId ?? null,
@@ -331,8 +337,10 @@ export async function updateQuote(
         meta,
         items: { create: rows.map((l) => ({ ...l, tenantId: TENANT_ID })) },
       },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!saved) return { error: FINAL_QUOTE };
 
   audit("quote", id, "update", { grossAmount: num(existing.grossAmount) }, { grossAmount: totals.gross }, { tenantId: TENANT_ID });
   revalidatePath("/quotes");
@@ -397,7 +405,8 @@ export async function deleteQuote(id: number): Promise<{ success: true } | { err
   if (!existing) return { error: "Árajánlat nem található" };
 
   // Line items cascade on the FK.
-  await db.quote.delete({ where: { id } });
+  const { count } = await db.quote.deleteMany({ where: { id, tenantId: TENANT_ID, status: { notIn: FINAL_QUOTE_STATUSES } } });
+  if (count === 0) return { error: FINAL_QUOTE };
   audit("quote", id, "delete", { quoteNumber: existing.quoteNumber }, null, { tenantId: TENANT_ID });
   revalidatePath("/quotes");
   return { success: true };
