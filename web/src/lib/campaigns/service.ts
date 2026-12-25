@@ -25,6 +25,7 @@ import { isSuppressed } from "@/lib/suppression/match";
 import { MAIN_STAGES } from "@/lib/leads/lifecycle";
 import { startHeldReply, startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { doNotCallIds, findDoNotCallCompanies } from "@/lib/leads/do-not-call";
+import { proposeLostAfterCall } from "@/lib/leads/proposals";
 import { changeLeadStatus, completeOpenLeadCallTasks } from "@/lib/leads/service";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
@@ -794,6 +795,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
         select: { id: true },
       });
       interactionId = it.id;
+      if (!followup) await proposeLostAfterCall(tx, tenantId, lockedLead, input.outcome, it.id, input.notes);
       // The call happened: the linked lead's open callback tasks are done (same as the lead path).
       if (lockedLead && (!leavesCallOpen(input.outcome, lockedLead.status) || followup)) await completeOpenLeadCallTasks(tx, lockedLead.id, tenantId, now);
       const newStatus = opts.keepStatus ? null : nextStatusFor(input.outcome, m.company.pipelineStatus);

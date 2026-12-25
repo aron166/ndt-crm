@@ -3,7 +3,7 @@
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
 import { asActor } from "@/lib/leads/actor-stamp";
-import { withdrawProposals } from "@/lib/leads/proposals";
+import { proposeLostAfterCall, withdrawProposals } from "@/lib/leads/proposals";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
 import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
@@ -338,6 +338,7 @@ export async function recordCall(
         },
       });
       if (leadId != null && (!leavesCallOpen(outcome, lead?.status) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, TENANT_ID, now);
+      if (!followupDate) await proposeLostAfterCall(tx, TENANT_ID, lead, outcome, it.id, input.notes);
       await tx.company.update({
         where: { id: company.id },
         data: { lastInteractionDate: now, updatedAt: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) },

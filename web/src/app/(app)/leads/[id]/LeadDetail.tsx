@@ -14,7 +14,7 @@ import { LazyLeadDetailClient, LazyLeadOffersPanel } from "./LazyLead";
 import { loadDeal } from "@/lib/leads/deal";
 import { offerTypeOf } from "@/lib/leads/lifecycle";
 import { getActor } from "@/lib/actor";
-import { pendingProposal } from "@/lib/leads/proposals";
+import { CALL_LOGGED, pendingProposal } from "@/lib/leads/proposals";
 import { ProposalAnswer } from "./v2/ProposalAnswer";
 
 const TENANT_ID = 1;
@@ -140,7 +140,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         check={!held && proposal ? (
           <section className={today.checkNote} aria-label="Lezárási javaslat">
             {/* PROPOSAL copy */}
-            <p>{proposal.proposedBy === "explee" ? "A levele" : sourceLabel(proposal.proposedBy, null)} szerint nem kéri. Lezárjuk?</p>
+            <p>{proposal.proposedBy === "explee" ? "A levele" : proposal.proposedBy === CALL_LOGGED ? "A hívás" /* PROPOSAL copy */ : sourceLabel(proposal.proposedBy, null)} szerint nem kéri. Lezárjuk?</p>
             {proposal.note && <blockquote className={today.reply}>{proposal.note}</blockquote>}
             <ProposalAnswer id={proposal.id} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} />
           </section>

@@ -20,6 +20,18 @@ export async function proposeLost(
   return count > 0;
 }
 
+/** proposed_by of a "no" somebody logged on the company (Hívások, Régi ügyfelek, a campaign call). */
+export const CALL_LOGGED = "calls";
+
+/**
+ * "Nem érdekli" logged on a company closes its call tasks, so its open lead must ask to be closed, or it stays open with an
+ * old date and nobody calls. A running order is not asked about: they may only want no more calls.
+ */
+export async function proposeLostAfterCall(client: Client, tenantId: number, lead: { id: number; status: string | null } | null, outcome: string, interactionId: number, note?: string | null): Promise<void> {
+  if (outcome !== "not_interested" || !lead || lead.status === "ordered") return;
+  await proposeLost({ tenantId, leadId: lead.id, reason: "no_need", by: CALL_LOGGED, signalId: `call~${interactionId}`, note }, client);
+}
+
 /** The question is out of date: they wrote that they do want it (`which` = the questions that mail answers), or a person worked on the lead since. */
 export async function withdrawProposals(client: Client, tenantId: number, leadId: number, which: Prisma.LeadProposalWhereInput = {}): Promise<void> {
   await client.leadProposal.updateMany({
