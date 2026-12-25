@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { asActor, SYSTEM } from "./actor-stamp";
+import { setNextCall } from "./next-call";
 import { withdrawProposals } from "./proposals";
 import { audit } from "@/lib/audit";
 import { resolveDemoHost } from "@/lib/booking/queries";
@@ -92,7 +93,7 @@ export async function scheduleCallback(
   });
   await asActor(scheduledById != null ? { userId: scheduledById } : SYSTEM, async (tx) => {
     await withdrawProposals(tx, tenantId, leadId); // they agreed a call: an older "close it?" is over
-    await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: "Ütemezett hívás", nextDue: due } });
+    await setNextCall(tx, tenantId, leadId, "Ütemezett hívás", due);
   });
 
   const ev = await syncCallbackEvent(tenantId, taskId, fetchImpl, scheduledById);
