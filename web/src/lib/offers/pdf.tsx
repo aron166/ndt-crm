@@ -51,8 +51,9 @@ function OfferDocument({ doc }: { doc: OfferPdfDoc }) {
   const c = doc.currency;
   const { issuer } = doc.meta;
   const cu = doc.customer;
+  // A fixed date keeps the file the same on every render: the mail service refuses a retried send whose attachment changed.
   return (
-    <Document title={`${doc.quoteNumber}: ${doc.title}`}>
+    <Document title={`${doc.quoteNumber}: ${doc.title}`} creationDate={doc.createdAt} modificationDate={doc.createdAt}>
       <Page size="A4" style={styles.page}>
         <View style={styles.headerRow}>
           <View>
