@@ -97,11 +97,11 @@ export async function completeOpenLeadCallTasks(
   const { count } = await tx.task.updateMany({
     where: {
       tenantId, leadId, type: "call", status: { in: ["created", "in_progress"] },
-      // A stage move retires lifecycle follow-ups as CANCELLED (writeLeadTransition), not done.
-      // set_membership is NULL on tasks made without tags, and NOT (NULL has x) would skip exactly those.
       ...(opts.keepIds?.length ? { id: { notIn: opts.keepIds } } : {}),
       // A result entered late says nothing about a call somebody made a date for after it.
       ...(opts.keepAgreedSince ? { AND: [{ OR: [{ createdAt: { lte: opts.keepAgreedSince } }, { setMembership: { has: LIFECYCLE_TASK_TAG } }] }] } : {}),
+      // A stage move retires lifecycle follow-ups as CANCELLED (writeLeadTransition), not done.
+      // set_membership is NULL on tasks made without tags, and NOT (NULL has x) would skip exactly those.
       ...(opts.keepLifecycle ? { OR: [{ setMembership: { equals: null } }, { NOT: { setMembership: { has: LIFECYCLE_TASK_TAG } } }] } : {}),
     },
     data: { status: "done", completedAt: now },
