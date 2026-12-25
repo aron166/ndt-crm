@@ -19,6 +19,8 @@ export function Header(p: {
   role: string | null;
   town: string | null;
   phone: string | null;
+  /** An older number of theirs, when the first one does not answer. */
+  otherPhone?: string | null;
   email: string | null;
   kind: Kind;
   canMove: boolean;
@@ -66,6 +68,7 @@ export function Header(p: {
       {(tel || p.email) && (
         <div className={s.reach}>
           {tel && <a href={tel} className={s.phone}><Phone size={16} aria-hidden />{p.phone}</a>}
+          {p.otherPhone && <a href={telHref(p.otherPhone) ?? undefined}><Phone size={16} aria-hidden />{p.otherPhone}</a>}
           {p.email && <a href={`mailto:${p.email}`}><Mail size={16} aria-hidden />{p.email}</a>}
         </div>
       )}

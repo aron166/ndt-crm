@@ -19,6 +19,7 @@ import { LeadEditModal } from "./LeadEditModal";
 import { ScheduleCallDialog } from "./ScheduleCallDialog";
 import { OfferForm } from "./OfferForm";
 import { LeadQualificationPanel } from "./LeadQualificationPanel";
+import { leadPhones } from "@/lib/leads/lead-phone";
 import { CallOutcomeModal } from "../CallOutcomeModal";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/leads/qualification";
@@ -187,7 +188,7 @@ export function LeadDetailClient({
   const cf = lead.customFields ?? {};
   const contactName = personName || (cf.contact_name as string | undefined) || null;
   const email = lead.contact?.email ?? person?.email ?? (cf.contact_email as string | undefined) ?? null;
-  const phone = lead.contact?.phone ?? person?.phone ?? (cf.contact_phone as string | undefined) ?? null;
+  const [phone = null, otherPhone = null] = leadPhones(lead);
   const displayName = lead.company?.name ?? contactName ?? lead.subject ?? "Névtelen";
   const kind = kindOf({ status, outcome: lead.outcome, workDone: deal.signed, offerOut: deal.out != null });
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
@@ -452,6 +453,7 @@ export function LeadDetailClient({
           role={lead.contact?.role ?? null}
           town={lead.company?.city ?? null}
           phone={phone}
+          otherPhone={otherPhone}
           email={email}
           kind={kind}
           canMove={!closed && stageTargets.length > 0}

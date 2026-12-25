@@ -3,14 +3,16 @@
 /** Imported cells can hold several numbers in one field ("+36...:::+36..."): a dialler needs one. */
 const SEPARATOR = /:::|[;,\n]/;
 
+/** Every number of one field; anything but text is none (JSON custom fields reach here too). */
+export const splitPhones = (field: unknown): string[] => (typeof field === "string" ? field : "").split(SEPARATOR).map((p) => p.trim()).filter(Boolean);
+
 /**
  * The first usable number of the candidates, in order: the contact's work phone, then the person's own.
  * A blank string counts as missing (`??` alone would let "" hide a good number).
  */
 export function firstPhone(...candidates: (string | null | undefined)[]): string | null {
   for (const c of candidates) {
-    // JSON custom fields reach here too: only text is a phone.
-    const hit = (typeof c === "string" ? c : "").split(SEPARATOR).map((p) => p.trim()).find((p) => telHref(p));
+    const hit = splitPhones(c).find((p) => telHref(p));
     if (hit) return hit;
   }
   return null;
