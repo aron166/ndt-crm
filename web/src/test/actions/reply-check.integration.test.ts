@@ -25,7 +25,6 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
   let sweep: typeof import("@/lib/leads/lifecycle-sweep");
   let queue: typeof import("@/app/(app)/leads/queue/queue-data");
   let getToday: (typeof import("@/app/(app)/_today/queries"))["getToday"];
-  let getDriveQueue: (typeof import("@/lib/leads/drive"))["getDriveQueue"];
   let runAutomations: (typeof import("@/lib/automations/engine"))["runAutomations"];
   let userId: number;
   let tenant2: number;
@@ -80,7 +79,6 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     sweep = await import("@/lib/leads/lifecycle-sweep");
     queue = await import("@/app/(app)/leads/queue/queue-data");
     ({ getToday } = await import("@/app/(app)/_today/queries"));
-    ({ getDriveQueue } = await import("@/lib/leads/drive"));
     ({ runAutomations } = await import("@/lib/automations/engine"));
     await clean();
     tenant2 = (await db.tenant.create({ data: { name: MARK, slug: "it-reply-check" } })).id;
@@ -142,8 +140,6 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     expect(await db.task.count({ where: { ...mine, AND: [rc.notHeldContact(held)] } })).toBe(0);
     expect((await queue.getQueueRows(userId, 1)).map((r) => [r.id, r.held ?? false]).sort()).toEqual([[old.id, true], [hot.id, false]].sort());
     expect((await queue.getQueueRows(userId, 1, 50, true)).map((r) => r.id)).toEqual([hot.id]);
-    const drive = (await getDriveQueue(1, 1000)).map((l) => l.id);
-    expect([drive.includes(old.id), drive.includes(hot.id)]).toEqual([false, true]);
   });
 
   it("the morning sweep does not escalate it and the digest does not name it", async () => {
@@ -324,7 +320,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     const list = await dailyList(1, c.slug);
     const calls = { campaign: "items" in list ? list.items.length : -1, lead: (await openTasks(lead.id)).length };
     expect(calls).toEqual({ campaign: 0, lead: 1 });
-    expect((await getDriveQueue(1, 1000)).filter((l) => l.id === lead.id)).toHaveLength(1);
+    expect((await queue.getQueueRows(null, 1, 1000, true)).filter((l) => l.id === lead.id)).toHaveLength(1);
     expect(await waits(lead.id)).toBe(false);
   });
 

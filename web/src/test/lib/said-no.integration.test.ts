@@ -21,7 +21,6 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
   let schema: typeof import("@/lib/leads/schema");
   let queue: typeof import("@/app/(app)/leads/queue/queue-data");
   let getToday: (typeof import("@/app/(app)/_today/queries"))["getToday"];
-  let getDriveQueue: (typeof import("@/lib/leads/drive"))["getDriveQueue"];
   let userId: number;
   /** Another suite counts tenant 1's leads without a date: what makes such leads runs in a tenant of its own. */
   let own: number;
@@ -65,7 +64,6 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     schema = await import("@/lib/leads/schema");
     queue = await import("@/app/(app)/leads/queue/queue-data");
     ({ getToday } = await import("@/app/(app)/_today/queries"));
-    ({ getDriveQueue } = await import("@/lib/leads/drive"));
     await db.tenant.upsert({ where: { id: 1 }, update: {}, create: { id: 1, name: "Test", slug: "it-no" } });
     own = (await db.tenant.upsert({ where: { slug: "it-no-own" }, update: {}, create: { name: MARK, slug: "it-no-own" } })).id;
     userId = (await db.user.upsert({ where: { email: "it-no@example.test" }, update: {}, create: { tenantId: 1, name: "Teszt", email: "it-no@example.test", passwordHash: "x" } })).id;
@@ -81,7 +79,6 @@ describe.skipIf(!enabled)("somebody says no (integration)", () => {
     expect(today.leads.map((l) => l.id)).not.toContain(id);
     expect(today.callbacks.map((c) => c.leadId)).not.toContain(id);
     expect((await queue.getQueueRows(userId, 1, 100, true)).map((r) => r.id)).not.toContain(id);
-    expect((await getDriveQueue(1)).map((l) => l.id)).not.toContain(id);
     expect(today.checks).toMatchObject([{ id, text: NO, proposalId: expect.any(Number) }]);
   });
 

@@ -2,8 +2,6 @@
 
 import { useDeferredValue, useState } from "react";
 import { useRouter } from "next/navigation";
-import { triggerBulkEnrichment, getProposalsByRun } from "@/app/actions/enrichment";
-import { EnrichmentDrawer } from "@/components/EnrichmentDrawer";
 import Link from "next/link";
 import { Sparkline } from "@/components/viz/Sparkline";
 import { SignalMeter } from "@/components/viz/SignalMeter";
@@ -17,7 +15,7 @@ import { SetEmployerModal } from "./SetEmployerModal";
 import { DossierTab } from "@/components/DossierTab";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { interactionDirectionLabel } from "@/lib/interactions";
-import { Loader2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { updatePerson, deletePerson, restorePerson } from "@/app/actions/persons";
 import { personLeftCompany } from "@/app/actions/contacts";
 import { employerState } from "@/lib/persons/employer";
@@ -111,9 +109,7 @@ export function PersonDetailClient({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [restoring, startRestore] = useBusy();
   const isDeleted = !!person.deletedAt;
-  const [enriching, startEnrich] = useBusy();
   const [leaving, startLeave] = useBusy();
-  const [enrichmentProposals, setEnrichmentProposals] = useState<Awaited<ReturnType<typeof getProposalsByRun>> | null>(null);
 
   function handleDelete() {
     const name = `${person.lastName ?? ""} ${person.firstName ?? ""}`.trim();
@@ -122,14 +118,6 @@ export function PersonDetailClient({
       const res = await deletePerson(person.id);
       if (res && "error" in res) { alert(res.error); return; }
       router.push("/persons");
-    });
-  }
-
-  function handleEnrich() {
-    startEnrich(async () => {
-      const runId = await triggerBulkEnrichment("person", [person.id]);
-      const proposals = await getProposalsByRun(runId);
-      setEnrichmentProposals(proposals);
     });
   }
 
@@ -178,12 +166,6 @@ export function PersonDetailClient({
         personId={person.id}
         currentCompanyName={currentContact?.company.name}
       />
-      {enrichmentProposals && (
-        <EnrichmentDrawer
-          proposals={enrichmentProposals as unknown as Parameters<typeof EnrichmentDrawer>[0]["proposals"]}
-          onClose={() => { setEnrichmentProposals(null); router.refresh(); }}
-        />
-      )}
 
       {isDeleted && (
         <div
@@ -232,14 +214,6 @@ export function PersonDetailClient({
               contextLabel={`${person.lastName ?? ""} ${person.firstName ?? ""}`.trim()}
             />
             <button className={k.btn} onClick={() => setTaskOpen(true)}>+ Task</button>
-            <button
-              className={k.btn}
-              onClick={handleEnrich}
-              disabled={enriching}
-            >
-              <Loader2 size={14} aria-hidden="true" style={{ animation: enriching ? "spin 1.2s linear infinite" : "none" }} />
-              {enriching ? "Analysing..." : "Refresh data"}
-            </button>
             {canDelete && <button
               className={`${k.btn} ${k.btnIcon}`}
               style={{ color: "var(--ui-danger-text)" }}

@@ -1,5 +1,5 @@
 "use client";
-// Prospect quick view: a side sheet over the member list or the Call mode card. Read only (the
+// Prospect quick view: a side sheet over the member list. Read only (the
 // action writes nothing). Built on the native modal <dialog>: focus moves in, Esc closes, the page
 // behind is inert, focus returns to the row. One primary action: open the company.
 

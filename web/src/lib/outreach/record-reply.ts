@@ -13,7 +13,7 @@ type Fail = { ok: false; error: string };
 
 /**
  * A prospect answered a sent touch: one lead per thread, the draft flips to `replied`,
- * the remaining touches are cancelled. Shared by the "Válasz jött" button and the IMAP intake.
+ * the remaining touches are cancelled. Used by the IMAP intake.
  * replyType null = not yet classified (a human does that).
  */
 export async function recordDraftReply(

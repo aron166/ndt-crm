@@ -9,7 +9,6 @@ import { CreateCompanyButton } from "@/components/CreateCompanyButton";
 import { TagFilter } from "@/components/tags/TagFilter";
 import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
 import { getSavedViews } from "@/app/actions/saved-views";
-import { RunEnrichmentButton } from "./RunEnrichmentButton";
 import { COMPANY_ATTR_DEFS } from "@/lib/companies/attributes";
 import {
   parseCompanyFilters, serializeCompanyFilters, type CompanyFilters,
@@ -179,7 +178,6 @@ export default async function CompaniesPage({
               <CompanyFilterBar facets={facets} />
               <TagFilter activeTagName={filters.tags?.[0]} />
               <SavedViewsDropdown entityType="company" basePath="/companies" currentParams={serialized} views={savedViews} />
-              <RunEnrichmentButton companyIds={companies.map((c) => c.id)} />
               <IncludeFa includeFA={filters.includeFA ?? false} />
             </MoreFilters>
           </>

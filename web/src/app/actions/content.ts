@@ -393,7 +393,6 @@ export async function setContentOutreachSlot(input: {
   const res = await setOutreachSlot(actor, itemId, campaign && step ? { campaign, step } : null);
   if (!res.ok) return { ok: false, error: res.error };
   revalidateContent(itemId);
-  revalidatePath("/outreach");
   return { ok: true };
 }
 

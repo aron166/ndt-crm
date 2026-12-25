@@ -1,31 +1,26 @@
 // Outreach queue — pure logic, DB-free (mirrors lib/outreach/queue.ts).
 //
 // An external agent skill drafts personalized cold emails into `email_drafts`;
-// a human reviews/approves them at /outreach; "Küldés" sends via the tenant's
-// existing Resend integration (lib/integrations/resend.ts). Nothing sends
-// itself. This module owns the three things that must never drift between the
-// UI, the server actions, and the drafting agent's payload validation:
-//   1. the draft state machine (who may edit/approve/send a row),
+// only an approved one is ever sent (campaigns/scheduled-send). This module owns
+// the three things that must never drift between the sender, the reply intake
+// and the drafting agent's payload validation:
+//   1. the draft states, and which of them may still be edited,
 //   2. the thread-key format the later reply-intake contract matches replies on,
 //   3. the consent-footer append rule (idempotent across approve→send).
 
 import { z } from "zod";
 
-// `sending` is a CLAIM, not a user-visible stage: sendDraft moves the row into
-// it in one conditional UPDATE before it talks to Resend, so a double-click, a
-// second tab, or a retried server-action POST finds nothing left to claim. A row
+// `sending` is a CLAIM, not a user-visible stage: the sender moves the row
+// into it in one conditional UPDATE before it talks to the provider, so a second
+// run finds nothing left to claim. A row
 // stuck in `sending` means the process died mid-send — deliberately NOT
 // re-sendable, because we cannot know whether the mail went out. (Vanda, #88.)
 // `cancelled` is the terminal state for a queued touch that has been overtaken
 // by events — today, the prospect replied, so touches 2-4 must not go out.
-// Without it a reply flipped only the SENT rows and a human could still send
-// cold touch 3 to someone who already answered. (Vanda, #89.)
+// Without it a reply flipped only the SENT rows and
+// cold touch 3 could still go to someone who already answered. (Vanda, #89.)
 export const DRAFT_STATUSES = ["draft", "approved", "sending", "sent", "failed", "replied", "cancelled"] as const;
 export type DraftStatus = (typeof DRAFT_STATUSES)[number];
-
-export function isDraftStatus(v: unknown): v is DraftStatus {
-  return typeof v === "string" && (DRAFT_STATUSES as readonly string[]).includes(v);
-}
 
 // The sequence step (1-4) a draft belongs to within a campaign.
 export { MAX_STEP } from "./steps";
@@ -35,22 +30,10 @@ export function isValidStep(v: unknown): boolean {
   return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_STEP;
 }
 
-// The only authority on state transitions — UI and server actions both call
-// these, so a sent row can never be edited or re-sent.
+// A sent row can never be edited.
 export function canEdit(status: DraftStatus): boolean {
   return status === "draft" || status === "failed";
 }
-
-export function canApprove(status: DraftStatus): boolean {
-  return status === "draft";
-}
-
-export function canSend(status: DraftStatus): boolean {
-  return status === "approved" || status === "failed";
-}
-
-/** The statuses sendDraft is allowed to claim. Keep in step with canSend(). */
-export const CLAIMABLE_STATUSES: DraftStatus[] = DRAFT_STATUSES.filter((s) => canSend(s));
 
 /**
  * Deterministic thread key for campaign+company, e.g. ("BirdsView Q4", 12) ->

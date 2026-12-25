@@ -1,14 +1,11 @@
-import { z } from "zod";
 import type { DraftStatus } from "./drafts";
-import { MAX_STEP, CLAIMABLE_STATUSES } from "./drafts";
+import { MAX_STEP } from "./drafts";
 
 /**
  * Campaign tracking (Kai/Áron P0, 2026-09-17) — PURE module, no DB.
  *
- * Round one of cold-email-v0 is sent BY HAND from two personal Gmail inboxes,
- * so the CRM cannot send it; it can only be TOLD it was sent. This module owns
- * the rules shared by the server actions, the /outreach UI and the dashboard:
- * the touch cadence, which rows can be marked sent, the reply types, and the
+ * The rules shared by the sender, the reply intake and the Sending view: the
+ * touch cadence, which rows can be answered, the reply types, and the
  * funnel/target math. Every number on the dashboard is computed from rows by
  * `buildFunnel` — there is no cached counter anywhere.
  */
@@ -31,15 +28,6 @@ export function dueAtForStep(firstSentAt: Date, nextStep: number): Date | null {
   return d;
 }
 
-/**
- * "Kézzel elküldve" is allowed from exactly the states the Resend path may send
- * from — a human still approves the copy first.
- */
-export const MANUAL_SENDABLE_STATUSES: DraftStatus[] = CLAIMABLE_STATUSES;
-export function canMarkSent(status: DraftStatus): boolean {
-  return MANUAL_SENDABLE_STATUSES.includes(status);
-}
-
 /** Only a touch that went out can be answered. */
 export function canMarkReplied(status: DraftStatus): boolean {
   return status === "sent";
@@ -56,18 +44,6 @@ export const REPLY_TYPES = [
   "auto_reply", // automatikus válasz (szabadság, „nem én vagyok az illetékes”)
 ] as const;
 export type ReplyType = (typeof REPLY_TYPES)[number];
-
-export const markSentSchema = z.object({
-  draftId: z.number().int().positive(),
-  /** Gmail thread id, optional — pasted from the address bar. */
-  externalThreadId: z.string().trim().max(200).optional(),
-});
-
-export const markRepliedSchema = z.object({
-  draftId: z.number().int().positive(),
-  replyType: z.enum(REPLY_TYPES),
-  note: z.string().trim().max(4000).optional(),
-});
 
 /** SEND_PLAN §5 — when we say the campaign works. */
 export const CAMPAIGN_TARGETS = {

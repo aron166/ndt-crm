@@ -1,7 +1,6 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { Prisma } from "@prisma/client";
 import {
@@ -36,7 +35,7 @@ interface RuleInput {
   actionConfig: Record<string, unknown>;
 }
 
-// Validate + normalise the shared rule payload used by create and update.
+// Validate + normalise the rule payload used by create.
 async function parseRuleForm(formData: FormData): Promise<RuleInput | { error: string }> {
   const tenantId = await currentTenantId();
   const name = (formData.get("name") as string)?.trim();
@@ -190,40 +189,6 @@ export async function createAutomation(formData: FormData) {
   audit("automation_rule", rule.id, "create", null, {
     name: parsed.name, triggerType: parsed.triggerType, actionType: parsed.actionType,
   });
-  revalidatePath("/automations");
-  return { success: true };
-}
-
-export async function updateAutomation(id: number, formData: FormData) {
-  const tenantId = await currentTenantId();
-  const denied = await requirePermission(tenantId, "settings.manage");
-  if (denied) return { error: denied };
-  const parsed = await parseRuleForm(formData);
-  if ("error" in parsed) return parsed;
-
-  const before = await db.automationRule.findFirst({
-    where: { id, tenantId },
-    select: { name: true, triggerType: true },
-  });
-  if (!before) return { error: "Rule not found" };
-
-  await db.automationRule.updateMany({
-    where: { id, tenantId },
-    data: {
-      name: parsed.name,
-      triggerType: parsed.triggerType,
-      triggerConfig: parsed.triggerConfig === null ? Prisma.JsonNull : (parsed.triggerConfig as Prisma.InputJsonValue),
-      conditions: parsed.conditions === null ? Prisma.JsonNull : (parsed.conditions as Prisma.InputJsonValue),
-      actionType: parsed.actionType,
-      actionConfig: parsed.actionConfig as Prisma.InputJsonValue,
-    },
-  });
-
-  audit("automation_rule", id, "update",
-    { name: before.name, triggerType: before.triggerType },
-    { name: parsed.name, triggerType: parsed.triggerType },
-  );
-  revalidatePath("/automations");
   return { success: true };
 }
 
@@ -242,7 +207,6 @@ export async function toggleAutomation(id: number, isActive: boolean) {
     data: { isActive },
   });
   audit("automation_rule", id, "update", { isActive: before.isActive }, { isActive });
-  revalidatePath("/automations");
   return { success: true };
 }
 
@@ -258,6 +222,5 @@ export async function deleteAutomation(id: number) {
 
   await db.automationRule.deleteMany({ where: { id, tenantId } });
   audit("automation_rule", id, "delete", { name: before.name, triggerType: before.triggerType }, null);
-  revalidatePath("/automations");
   return { success: true };
 }

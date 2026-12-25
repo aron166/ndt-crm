@@ -735,7 +735,7 @@ export interface OutcomeInput {
 
 /**
  * `callAlreadyLogged`: the call was written by the lead path (logLeadCallOutcome) or by the
- * first campaign of a /calls tap. This touch then moves only the member: no second interaction,
+ * first campaign of a call on the company. This touch then moves only the member: no second interaction,
  * no company status write, no lead move (the lead path moved it). A missing lead is still
  * created by the promotion rule.
  * `keepStatus` and `logAs`: see RecordCallInput in app/actions/outreach.ts.
@@ -848,7 +848,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
         actorUserId: ctx.userId, actorAgentId: ctx.userId == null ? ctx.appSlug ?? null : null, at: now,
       },
     });
-    // A reply logged here stops the outreach exactly like /outreach and the IMAP intake (C2):
+    // A reply logged here stops the outreach exactly like the IMAP intake (C2):
     // the newest sent touch of this campaign is the answered one.
     if (input.outcome === "reply_positive" || input.outcome === "reply_negative") {
       // The replying person's own touch; the company's newest only when the member has no person.
@@ -960,7 +960,7 @@ export async function findOpenLead(client: { lead: Pick<typeof db.lead, "findFir
 }
 
 /**
- * A call already logged elsewhere (lead path, or the first campaign of a /calls tap) advances
+ * A call already logged elsewhere (lead path, or the first campaign of a call on the company) advances
  * every other campaign member of the company waiting for a call. Never throws: the call is
  * committed, a member that cannot move is reported. Returns how many moved.
  */
@@ -1047,7 +1047,7 @@ export async function approvalHashNow(
 }
 
 /**
- * The e-mail step's work for today: a DRAFT in the Outreach queue for each queued member on an
+ * The e-mail step's work for today: a DRAFT for each queued member on an
  * e-mail step whose wait is over, with the step's live asset as subject and body. Nothing is sent
  * here: the drafts go through the existing gated sender (approval, footer, suppression), and a
  * sent draft advances its member (advanceOnSent). At most the daily cap per run; once per member and step.

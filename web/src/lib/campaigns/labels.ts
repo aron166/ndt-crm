@@ -6,8 +6,8 @@ import { MEMBER_KINDS, type CampaignKind, type CampaignStatus, type StepChannel 
 export const CREATE_KINDS: readonly { kind: CampaignKind; label: string; hint: string }[] = [
   { kind: "ad", label: "Ad", hint: "Meta, Google. Content and hand entered numbers only." },
   { kind: "organic", label: "Organic", hint: "Posts, blog. Content and hand entered numbers only." },
-  { kind: "cold_call", label: "Cold call", hint: "Calls only, in Call mode." },
-  { kind: "cold_email", label: "Cold email", hint: "Email only, in Outreach." },
+  { kind: "cold_call", label: "Cold call", hint: "Calls only." },
+  { kind: "cold_email", label: "Cold email", hint: "Email only." },
   { kind: "sequence", label: "Sequence", hint: "Email first, then a call. Everyone gets the email first." },
 ];
 
@@ -62,16 +62,6 @@ export function stepLine(s: { channel: string; waitDays?: number; wait_days?: nu
   return parts.join(", ");
 }
 
-/** Group a call list by city, keeping the list's own order inside a group and the first-seen order of cities. */
-export function groupByCity<T extends { city: string | null; company?: { city: string | null } | null }>(items: readonly T[]): { city: string; items: T[] }[] {
-  const groups = new Map<string, T[]>();
-  for (const it of items) {
-    const city = it.city ?? it.company?.city ?? "No town";
-    groups.set(city, [...(groups.get(city) ?? []), it]);
-  }
-  return [...groups.entries()].map(([city, list]) => ({ city, items: list }));
-}
-
 /**
  * The default batch id for a load started from the UI: ui-YYYYMMDD-HHMMSS-xxxx. The random tail keeps
  * two loads in the same second apart, so one undo never removes both (Vanda #190-6).
@@ -97,7 +87,7 @@ const ASSET_STATE: Record<string, string> = {
 };
 export const assetStateLabel = (st: string) => ASSET_STATE[st] ?? st;
 
-/** The hub's Sending view (the old /outreach/campaigns dashboard), keeping campaign, sender and wave. */
+/** The hub's Sending view (sends, replies and step templates), keeping campaign, sender and wave. */
 export function outreachStatsHref(params: URLSearchParams | Record<string, string | undefined>): string {
   const src = params instanceof URLSearchParams ? params : new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1]));
   const out = new URLSearchParams({ type: "outreach" });

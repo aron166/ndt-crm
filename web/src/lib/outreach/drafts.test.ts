@@ -3,16 +3,12 @@ import {
   DRAFT_STATUSES,
   MAX_BULK_DRAFTS,
   MAX_STEP,
-  canApprove,
   canEdit,
-  canSend,
   draftsUpsertSchema,
-  isDraftStatus,
   isValidStep,
   threadKeyFor,
   validateUpsert,
   withFooter,
-  type DraftStatus,
 } from "./drafts";
 
 const validDraft = {
@@ -22,17 +18,6 @@ const validDraft = {
   subject: "Hi there",
   body: "Some body text",
 };
-
-describe("isDraftStatus", () => {
-  it("accepts every known status", () => {
-    for (const s of DRAFT_STATUSES) expect(isDraftStatus(s)).toBe(true);
-  });
-  it("rejects unknown values", () => {
-    expect(isDraftStatus("bogus")).toBe(false);
-    expect(isDraftStatus(1)).toBe(false);
-    expect(isDraftStatus(undefined)).toBe(false);
-  });
-});
 
 describe("isValidStep", () => {
   it("accepts 1..MAX_STEP", () => {
@@ -47,29 +32,9 @@ describe("isValidStep", () => {
   });
 });
 
-describe("state machine predicates", () => {
-  const expected: Record<DraftStatus, { edit: boolean; approve: boolean; send: boolean }> = {
-    draft: { edit: true, approve: true, send: false },
-    approved: { edit: false, approve: false, send: true },
-    sending: { edit: false, approve: false, send: false },
-    sent: { edit: false, approve: false, send: false },
-    failed: { edit: true, approve: false, send: true },
-    replied: { edit: false, approve: false, send: false },
-    cancelled: { edit: false, approve: false, send: false },
-  };
-
-  for (const status of DRAFT_STATUSES) {
-    it(`${status}: canEdit/canApprove/canSend`, () => {
-      const e = expected[status];
-      expect(canEdit(status)).toBe(e.edit);
-      expect(canApprove(status)).toBe(e.approve);
-      expect(canSend(status)).toBe(e.send);
-    });
-  }
-
-  it("a sent row can never be edited or re-sent", () => {
-    expect(canEdit("sent")).toBe(false);
-    expect(canSend("sent")).toBe(false);
+describe("canEdit", () => {
+  it("only a draft or a failed one: a sent row can never be edited", () => {
+    expect(DRAFT_STATUSES.filter(canEdit)).toEqual(["draft", "failed"]);
   });
 });
 

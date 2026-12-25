@@ -364,7 +364,7 @@ the app key as the actor, not Péter.
 `outcome: "meeting_booked"` can now also schedule the demo. **For app-key
 callers the two fields are optional**: a payload without them behaves exactly
 as before (lead moves to `demo_aron`/`demo_peter`, no booking task). The CRM's
-own UI (call modal, `/drive`) always sends them — only human users are required
+own UI (call modal) always sends them — only human users are required
 to give a date.
 
 | field | notes |
@@ -609,10 +609,10 @@ including `null`) is rejected:
 
 The outreach queue is a drafting worklist: a drafting agent skill pulls undrafted
 companies for a campaign, writes personalized emails, and posts them back as
-`draft`-status rows for a human to review at `/outreach`. **Nothing here ever
-sends an email** — approving and sending are human actions taken in that UI
-(`Küldés`, via the tenant's Resend integration); this API can only create or
-update rows already sitting in `draft` status.
+`draft`-status rows. **Nothing here ever sends an email**: this API can only
+create or update rows already sitting in `draft` status, and only an approved row
+is ever sent (see "Scheduled sending"). The review screen was removed on
+2026-12-25; until another one exists, a draft cannot be approved in the app.
 
 ### `GET /api/outreach/targets` — undrafted companies for a campaign
 
@@ -716,7 +716,7 @@ Campaign tracking fields (optional, 2026-09-17): `senderUserId` (whose inbox
 sends the touch; must be a user of the key's tenant, otherwise stored as `null`),
 `wave` (1-52) and `dueAt` (ISO datetime, when the touch is due). Touch 1's
 `dueAt` is the wave's send morning. Later touches are rescheduled when the
-previous one is marked sent in `/outreach` (cadence day 1/4/8/15 from the real
+previous one is sent (cadence day 1/4/8/15 from the real
 send of touch 1). Leave a field out to keep its stored value.
 
 **Sender/wave defaulting (2026-09-20).** When the campaign key names a real
@@ -735,10 +735,10 @@ person holds a `Contact` at that company in the key's tenant, and silently
 dropped to `null` otherwise. Without that check an app key could address a draft
 at any person row in the database and the send would resolve their email.
 
-Sending is a separate, human act in `/outreach`, and it refuses to run at all
+Sending is a separate step ("Scheduled sending"), and it refuses to run at all
 until `tenants.settings.outreachFooter` (the consent/unsubscribe line) is set.
-A row is claimed into a `sending` status by one conditional update before Resend
-is called, so a double-click or a retried request cannot put the same email in
+A row is claimed into a `sending` status by one conditional update before the
+provider is called, so two runs at once cannot put the same email in
 front of the same company twice; a row left in `sending` means the process died
 mid-send and is deliberately **not** re-sendable.
 
@@ -1249,7 +1249,7 @@ or won. Converted = it has an accepted offer that is not a demo.
 
 Sends the next due, already-approved `approved` e-mail draft of each campaign whose `scheduled_sending` switch is on. Auth: `Authorization: Bearer <CRON_SECRET>` (`401` otherwise, also when `CRON_SECRET` is unset); an external clock calls it every few minutes. Master switch: unless the env `SCHEDULED_SENDING=on`, it returns `200 { "ok": true, "disabled": true }` and does nothing.
 
-Per campaign (status `running`, member kind, switch on, in id order) at most ONE draft per call, through the same gated sender as the Outreach send button (template gate, footer, suppression, unsubscribe headers, idempotency key `draft-<id>`). Returns `{ ok: true, campaigns: [{ slug, sentDraftId, blocked: [] }] }`. A non-empty `blocked` means nothing was sent for that campaign:
+Per campaign (status `running`, member kind, switch on, in id order) at most ONE draft per call, through the gated sender (template gate, footer, suppression, unsubscribe headers, idempotency key `draft-<id>`). Returns `{ ok: true, campaigns: [{ slug, sentDraftId, blocked: [] }] }`. A non-empty `blocked` means nothing was sent for that campaign:
 
 | `blocked` | Meaning |
 |---|---|
@@ -1330,7 +1330,7 @@ Definitions:
 | Metric | Meaning |
 |---|---|
 | window | `[from, to)` in UTC. |
-| call outcome | An interaction of type `call` whose outcome is one of the six call-outcome keys, one of the /calls ones (`interested`, `wants`, `bad_number`) or `reached` (so `transcribed` queue rows and plain notes never count). Superseded rows (a human correction of an auto-outcome) are skipped: the latest word counts. |
+| call outcome | An interaction of type `call` whose outcome is one of the six call-outcome keys, one of the company call ones (`interested`, `wants`, `bad_number`) or `reached` (so `transcribed` queue rows and plain notes never count). Superseded rows (a human correction of an auto-outcome) are skipped: the latest word counts. |
 | tier-A time to first contact | From the lead's intake `call` task (the #118 rule creates it at intake) to the first logged call outcome on that lead. A call logged before the task counts as 0 minutes. Only the INTAKE task counts (created within 5 minutes of the lead); a later callback task is ignored. This is time to first CALL from the intake task, deliberately different from the board's 'Első kontakt' (lead creation to any first contact). Median and p90 are linear-interpolated and rounded to whole minutes; uncontacted leads are excluded. |
 | `tier_a.without_task` / `awaiting_call` | Tier-A leads with no call task / with a task but no call outcome yet. |
 | demo held | A lead booking task (type meeting, `starts_at` set) starting in the window with status `done`. `scheduled` counts such tasks that are not cancelled; `booked` counts `meeting_booked` call outcomes. |
@@ -1391,7 +1391,7 @@ curl -sS -X POST "$NDT_CRM_BASE_URL/api/assistant/callnote" \
 
 ## Automations (for reference)
 
-Rules live in `/automations`. Triggers: `lead_created`, `lead_status_changed`,
+Campaign rules are edited on the campaign page; the others run as they are stored. Triggers: `lead_created`, `lead_status_changed`,
 `lead_idle` (days since last interaction, optional status filter), `deal_stage_changed`,
 `deal_idle_in_stage`. Actions: `create_task`, `send_email`, `change_lead_status`,
 `assign_lead`, `webhook_out` (POSTs `{ event, tenantId, leadId, dealId, companyId,

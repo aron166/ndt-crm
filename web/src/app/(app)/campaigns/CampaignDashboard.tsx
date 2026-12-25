@@ -6,7 +6,7 @@ import { REPLY_TYPE_LABEL } from "@/lib/outreach/labels";
 import { STATUS_LABELS } from "@/lib/marketing/types";
 import { outreachStatsHref } from "@/lib/campaigns/labels";
 import k from "@/components/astryx/page.module.css";
-import s from "../outreach.module.css";
+import s from "./dashboard.module.css";
 import type { CampaignStats, CampaignStepTemplate } from "@/app/actions/outreach-campaigns";
 
 const TIER_ORDER = ["A", "B", "C", "D", "E", "none"] as const;

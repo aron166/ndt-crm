@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { channelsFor, defaultSteps, filterByType, groupByCity, isContentOnly, outreachStatsHref, stepLine, uiBatchId } from "./labels";
+import { channelsFor, defaultSteps, filterByType, isContentOnly, outreachStatsHref, stepLine, uiBatchId } from "./labels";
 import { stepsFitKind } from "./rules";
 import { summarize, weekStart } from "./hub";
 
@@ -31,10 +31,6 @@ describe("campaign kinds in the UI", () => {
   it("step lines read like the mockup", () => {
     expect(stepLine({ channel: "call", waitDays: 3, audienceRule: "no_reply" })).toBe("Call, after 3 working days, no reply yet");
     expect(stepLine({ channel: "email", wait_days: 0 })).toBe("Email");
-  });
-  it("the call list groups by city in list order", () => {
-    const g = groupByCity([{ id: 1, city: "XI. kerület" }, { id: 2, city: null, company: { city: "Győr" } }, { id: 3, city: "XI. kerület" }]);
-    expect(g.map((x) => [x.city, x.items.map((i) => i.id)])).toEqual([["XI. kerület", [1, 3]], ["Győr", [2]]]);
   });
   it("a UI batch id is a valid batch key", () => {
     expect(uiBatchId(new Date(2026, 10, 11, 9, 5, 7), () => 0)).toBe("ui-20261111-090507-0000");

@@ -155,7 +155,6 @@ export async function POST(request: Request) {
 
     revalidatePath(`/companies/${company.id}`);
     if (input.person_id) revalidatePath(`/persons/${input.person_id}`);
-    revalidatePath("/calls");
 
     return json({ ok: true, interactionId: interaction.id }, 201);
   } catch {
@@ -302,8 +301,6 @@ async function handleLeadOutcome(
 
     if (lead.companyId) revalidatePath(`/companies/${lead.companyId}`);
     if (personId) revalidatePath(`/persons/${personId}`);
-    revalidatePath("/calls");
-    revalidatePath("/drive");
     revalidatePath("/leads");
     revalidatePath(`/leads/${leadId}`);
     revalidatePath("/tasks");

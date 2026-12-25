@@ -2,7 +2,7 @@ import "server-only";
 import Groq from "groq-sdk";
 
 // Server-side AI analysis of a call transcript. Reuses the same Groq free-tier
-// model the enrichment pipeline uses (actions/enrichment.ts). Best-effort: if
+// model the enrichment pipeline uses. Best-effort: if
 // the key is missing or Groq errors, we return null and the caller stores the
 // raw transcript anyway — analysis must never block recording the call.
 

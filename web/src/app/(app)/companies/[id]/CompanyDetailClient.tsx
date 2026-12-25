@@ -18,8 +18,6 @@ import { interactionTypeLabel, interactionDirectionLabel } from "@/lib/interacti
 import { Phone, X, MapPin, Loader2, Pencil, Trash2 } from "lucide-react";
 import { geocodeCompany, deleteCompany, updateCompany, restoreCompany } from "@/app/actions/companies";
 import { LeaveCompanyModal } from "@/components/LeaveCompanyModal";
-import { triggerBulkEnrichment, getProposalsByRun } from "@/app/actions/enrichment";
-import { EnrichmentDrawer } from "@/components/EnrichmentDrawer";
 import { CompanyMetadataTab } from "./CompanyMetadataTab";
 import { DossierTab } from "@/components/DossierTab";
 import type { AttrRow } from "@/lib/companies/attributes";
@@ -161,16 +159,6 @@ export function CompanyDetailClient({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [restoring, startRestore] = useBusy();
   const isDeleted = !!company.deletedAt;
-  const [enriching, startEnrich] = useBusy();
-  const [enrichmentProposals, setEnrichmentProposals] = useState<Awaited<ReturnType<typeof getProposalsByRun>> | null>(null);
-
-  function handleEnrich() {
-    startEnrich(async () => {
-      const runId = await triggerBulkEnrichment("company", [company.id]);
-      const proposals = await getProposalsByRun(runId);
-      setEnrichmentProposals(proposals);
-    });
-  }
 
   function handleCloseContact(contact: Contact) {
     setLeaveContact(contact);
@@ -226,12 +214,6 @@ export function CompanyDetailClient({
           companyName={company.name}
           onConfirm={handleLeaveConfirm}
           onClose={() => setLeaveContact(null)}
-        />
-      )}
-      {enrichmentProposals && (
-        <EnrichmentDrawer
-          proposals={enrichmentProposals as unknown as Parameters<typeof EnrichmentDrawer>[0]["proposals"]}
-          onClose={() => { setEnrichmentProposals(null); router.refresh(); }}
         />
       )}
 
@@ -293,10 +275,6 @@ export function CompanyDetailClient({
             />
             <button className={k.btn} onClick={() => setAddOpen(true)}>+ New contact</button>
             <NewQuoteDialog presetCompany={{ id: company.id, name: company.name }} triggerLabel="+ Offer" triggerClassName={k.btn} />
-            <button className={k.btn} onClick={handleEnrich} disabled={enriching}>
-              <Loader2 size={14} aria-hidden="true" style={{ animation: enriching ? "spin 1.2s linear infinite" : "none" }} />
-              {enriching ? "Analysing..." : "Refresh data"}
-            </button>
             {canDelete && <button
               className={`${k.btn} ${k.btnIcon}`}
               aria-label="Delete company"
