@@ -75,12 +75,17 @@ export function shouldPromptLeadStageOnComplete(task: { leadId?: number | null }
 
 export type CompletionPrompt = "log" | "stage" | "callResult";
 
+/** Starts the title of the task that asks what a call already on the lead meant (filed by /api/calls/result). */
+export const CONFIRM_CALL_TITLE = "Kimenetel megerősítése";
+
 /**
  * Which prompt(s) a completed task raises, in order. A lead's call asks for the
  * call result: that one answer logs the call on the lead, sets its next date
  * and moves the stage, so nothing else is asked. Every other lead-linked,
  * loggable type gets the log prompt first, then the stage prompt, sequential
- * rather than stacked. A task with no lead falls back to the plain
+ * rather than stacked. The question about a call that is saved already is not a
+ * call itself: logged again it would count twice and close the calls agreed
+ * since, so it asks for the stage only. A task with no lead falls back to the plain
  * log-or-nothing rule.
  */
 export function completionPromptsFor(task: {
@@ -88,10 +93,11 @@ export function completionPromptsFor(task: {
   companyId: number | null;
   personId: number | null;
   leadId?: number | null;
+  title?: string | null;
 }): CompletionPrompt[] {
   const loggable = shouldLogInteractionOnComplete(task);
   if (shouldPromptLeadStageOnComplete(task)) {
-    if (task.type === "call") return ["callResult"];
+    if (task.type === "call") return [task.title?.startsWith(CONFIRM_CALL_TITLE) ? "stage" : "callResult"];
     return loggable ? ["log", "stage"] : ["stage"];
   }
   return loggable ? ["log"] : [];

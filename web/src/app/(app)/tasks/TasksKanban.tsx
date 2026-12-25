@@ -271,6 +271,7 @@ export function TasksKanban({ tasks: initialTasks }: TasksKanbanProps) {
           : undefined;
         promptLog({
           id: task.id,
+          title: task.title,
           type: task.type,
           companyId: task.companyId,
           personId: task.personId,

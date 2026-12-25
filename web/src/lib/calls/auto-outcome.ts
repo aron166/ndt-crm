@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CALL_OUTCOMES, type CallOutcomeKey } from "@/lib/leads/outcomes";
 import { answersRecordSchema } from "@/lib/leads/qualification";
+import { CONFIRM_CALL_TITLE } from "@/lib/interactions";
 
 // Auto-outcome from a call transcript — PURE module (no DB, no network).
 //
@@ -108,7 +109,7 @@ export const AUTO_OUTCOME_LABELS = {
   autoBadgeHint: "Átiratból, {pct}%-os magabiztossággal. Egy kattintás javítani.",
   correct: "Javítás",
   /** Title of the task created when the parse is not applied. */
-  confirmTaskTitle: "Kimenetel megerősítése",
+  confirmTaskTitle: CONFIRM_CALL_TITLE,
   /** Reasons, rendered in the task body. */
   reasonLowConfidence: "A gépi olvasat bizonytalan",
   reasonHumanAct: "Ez a kimenetel emberi döntés (foglalás vagy lezárás)",

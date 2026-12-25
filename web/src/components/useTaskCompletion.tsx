@@ -16,6 +16,7 @@ const LeadCallPromptModal = dynamic(() => import("./LeadCallPromptModal").then((
 
 export interface CompletableTask {
   id: number;
+  title: string;
   type: string | null;
   companyId: number | null;
   personId: number | null;
