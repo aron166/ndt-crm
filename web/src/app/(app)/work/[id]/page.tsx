@@ -3,11 +3,11 @@ import { db } from "@/lib/db";
 import { currentTenantId } from "@/lib/access/current";
 import { en } from "@/lib/en";
 import { worksInTenant } from "@/lib/access/membership";
-import { leadPhone } from "@/lib/leads/lead-phone";
-import { firstPhone } from "@/lib/phone";
 import { serializeDates } from "@/lib/serialize";
+import { withMain } from "@/lib/opportunities/main-contact";
 import { titleOf } from "@/lib/opportunities/title";
 import { factsOf, loadWork, nextVisit, openVisitsOf } from "@/lib/work/read";
+import { whoToReach } from "@/lib/work/reach";
 import { WorkDetail } from "./WorkDetail";
 
 export default async function WorkPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,6 +22,7 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
   const now = new Date();
   const facts = factsOf(work, now);
   const open = openVisitsOf(work.tasks);
+  const { phone, email } = whoToReach(work.person, withMain(work.lead));
   const visit = nextVisit(open, now);
   const at = visit && work.tasks.find((t) => t.id === visit.id);
   return (
@@ -30,7 +31,7 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
         work={serializeDates({
           id: work.id, title: en(work.title), leadId: work.leadId, leadTitle: titleOf(work.lead), leadOpen: work.lead.outcome === "open",
           company: work.company, person: work.person, ownerId: work.assignedToId,
-          phone: leadPhone(work.lead) ?? firstPhone(work.person?.phone), email: work.lead.contact?.email ?? work.person?.email ?? null,
+          phone, email,
           acceptedAt: work.acceptedAt, acceptedVia: work.acceptedVia, acceptedNote: work.acceptedNote, acceptedBy: work.acceptedBy?.name ?? null,
           invoiceNumber: work.invoiceNumber, cancelReason: work.cancelReason, quote: work.quote, documents: work.documents,
           events: work.events.map((e) => ({ id: e.id, event: e.event, note: e.note, at: e.at, by: e.actorUser?.name ?? null })),

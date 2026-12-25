@@ -46,6 +46,7 @@ import { pickAsset, renderEmail, renderedText, segmentOf } from "./email-preview
 import { userCan, worksInTenant } from "@/lib/access/membership";
 import type { Permission } from "@/lib/access/permissions";
 import { mainIs, NO_MAIN } from "@/lib/opportunities/main-contact";
+import { companiesAtWork } from "@/lib/work/read";
 
 export interface CampaignCtx {
   tenantId: number;
@@ -407,9 +408,10 @@ export async function addMembers(ctx: CampaignCtx, slug: string, input: { dry_ru
   const steps = c.steps as StepDef[];
   const tenantId = ctx.tenantId;
 
-  const [companies, openLeads, members, suppressions] = await Promise.all([
+  const [companies, openLeads, atWork, members, suppressions] = await Promise.all([
     db.company.findMany({ where: { tenantId, deletedAt: null }, select: { id: true, name: true, vatNumber: true, status: true } }),
     db.lead.findMany({ where: { tenantId, outcome: "open", convertedDealId: null, companyId: { not: null } }, select: { companyId: true } }),
+    companiesAtWork(tenantId),
     db.campaignMember.findMany({ where: { tenantId, campaignId: c.id }, select: { companyId: true, state: true } }),
     loadSuppressionSet(tenantId),
   ]);
@@ -441,7 +443,7 @@ export async function addMembers(ctx: CampaignCtx, slug: string, input: { dry_ru
 
   const plan: MembersPlan = planMembers(input.rows, {
     aliveCompanyIds: new Set(companies.map((x) => x.id)), byVat, byName,
-    openLeadCompanyIds: new Set(openLeads.map((l) => l.companyId!)),
+    openLeadCompanyIds: new Set([...openLeads.map((l) => l.companyId!), ...atWork]),
     members: new Map(members.map((m) => [m.companyId, m.state])),
     suppressions, personByEmail, companyReach,
   }, steps);
@@ -676,13 +678,13 @@ export async function dailyList(tenantId: number, slug: string, now: Date = new 
     select: { companyId: true },
   })).map((l) => l.companyId));
   // Prospects: a company that became a lead leaves the list. Leads by stage: the reverse, a lead that closed, or said no, leaves it.
-  const saidNo = await findDoNotCallCompanies(tenantId);
+  const [saidNo, atWork] = await Promise.all([findDoNotCallCompanies(tenantId), companiesAtWork(tenantId)]);
   const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
   const sel = selectDailyList(
     // Still counted for "touched today" (the cap), never listed.
     all.map((m) => ({
       ...m,
-      state: m.state === "queued" && (leadsAudience ? !open.has(m.companyId) || saidNo.has(m.companyId) : open.has(m.companyId)) ? "has_open_lead" : m.state,
+      state: m.state === "queued" && (leadsAudience ? !open.has(m.companyId) || saidNo.has(m.companyId) : open.has(m.companyId) || atWork.has(m.companyId)) ? "has_open_lead" : m.state,
       nextEligibleOn: m.nextEligibleOn ? m.nextEligibleOn.toISOString().slice(0, 10) : null,
     })),
     callSteps, c.dailyCap, now,
@@ -1169,7 +1171,7 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
   });
   const queued = all.filter((m) => emailSteps.includes(m.stepPosition) && (m.nextEligibleOn == null || m.nextEligibleOn.toISOString().slice(0, 10) <= today));
   const companyIds = queued.map((m) => m.companyId);
-  const [done, replied, leads, contacts, suppressed, saidNo] = await Promise.all([
+  const [done, replied, leads, contacts, suppressed, saidNo, atWork] = await Promise.all([
     db.emailDraft.findMany({ where: { tenantId, campaign: c.slug, companyId: { in: companyIds } }, select: { companyId: true, step: true } }),
     // A reply in ANY campaign ends cold e-mail to that company (as the scheduler, Vanda #200-6).
     db.emailDraft.findMany({ where: { tenantId, status: "replied", companyId: { in: companyIds } }, select: { companyId: true } }),
@@ -1177,6 +1179,7 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
     db.contact.findMany({ where: { tenantId, endedAt: null, companyId: { in: companyIds } }, select: { companyId: true, personId: true, email: true, person: { select: { email: true } } } }),
     loadSuppressionSet(tenantId),
     findDoNotCallCompanies(tenantId),
+    companiesAtWork(tenantId),
   ]);
   const repliedCo = new Set(replied.map((x) => x.companyId));
   const openLead = new Set(leads.map((l) => l.companyId));
@@ -1185,7 +1188,7 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
   for (const m of queued) {
     const address = memberAddress(m, contacts);
     // A prospect with an open lead belongs to sales; a stage audience needs its lead open (Vanda #194-1).
-    const out = repliedCo.has(m.companyId) || saidNo.has(m.companyId) || (leadsAudience ? !openLead.has(m.companyId) : openLead.has(m.companyId)) || (address != null && isSuppressed(address, suppressed));
+    const out = repliedCo.has(m.companyId) || saidNo.has(m.companyId) || (leadsAudience ? !openLead.has(m.companyId) : openLead.has(m.companyId) || atWork.has(m.companyId)) || (address != null && isSuppressed(address, suppressed));
     if (!out) members.push({ ...m, address });
   }
   // Not-yet-eligible and off-e-mail-step members count as left out too.

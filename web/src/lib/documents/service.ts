@@ -1,4 +1,3 @@
-import { leadPhone } from "@/lib/leads/lead-phone";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -14,6 +13,7 @@ import {
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 import { Refused } from "@/lib/work/accept";
 import { closeVisits, lockWork, writeStep } from "@/lib/work/service";
+import { whoToReach } from "@/lib/work/reach";
 import { isFinished } from "@/lib/work/work";
 
 // The papers of a job, DB side. Nothing here sends anything to the customer.
@@ -95,7 +95,7 @@ export async function signOffWork(workId: number, input: SignOffInput, ctx: Lead
     db.work.findFirst({
       where: { id: workId, tenantId },
       select: {
-        leadId: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true, email: true, phone: true } },
+        leadId: true, company: { select: { name: true } }, person: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
         lead: { select: { customFields: true, sourceApp: true, people: MAIN_PERSON, contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true, email: true } } } } } },
       },
     }),
@@ -103,7 +103,7 @@ export async function signOffWork(workId: number, input: SignOffInput, ctx: Lead
   ]);
   if (!work) return { error: "Job not found" };
   const lead = withMain(work.lead);
-  const p = work.person ?? lead.contact?.person;
+  const { person: p, phone, email } = whoToReach(work.person, lead);
   const scopeChange = input.scopeChange ? { text: input.scopeChange.text.trim(), newNetHuf: Math.round(input.scopeChange.newNetHuf) } : null;
   let made = false;
   try {
@@ -125,8 +125,7 @@ export async function signOffWork(workId: number, input: SignOffInput, ctx: Lead
         customer: {
           company: work.company?.name ?? null,
           contactName: p ? `${p.lastName} ${p.firstName}`.trim() : null,
-          email: lead.contact?.email ?? p?.email ?? null,
-          phone: leadPhone(lead) ?? p?.phone ?? null,
+          email, phone,
         },
         orderNumber: (await papers("order"))?.number ?? null,
         signerName: input.signerName.trim(),

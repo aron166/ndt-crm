@@ -9,6 +9,8 @@ import { CORRECTED_PHONE, leadPhone, samePhone } from "@/lib/leads/lead-phone";
 import { telHref } from "@/lib/phone";
 import { getActor, requireCrmUser, requirePermission } from "@/lib/actor";
 import { asActor } from "@/lib/leads/actor-stamp";
+import { MAIN_PERSON, mainIs, withMain } from "@/lib/opportunities/main-contact";
+import { OPEN_WORK } from "@/lib/work/read";
 import { currentTenantId } from "@/lib/access/current";
 
 export async function createPerson(data: {
@@ -50,10 +52,14 @@ export async function createPerson(data: {
  */
 async function correctLeadPhones(tx: Prisma.TransactionClient, personId: number, phone: string | null): Promise<void> {
   const tenantId = await currentTenantId();
-  const leads = await tx.lead.findMany({
-    where: { tenantId, contact: { personId }, outcome: { in: ["open", "lost"] }, convertedDealId: null },
-    select: { id: true, sourceApp: true, customFields: true, contact: { select: { phone: true, person: { select: { phone: true } } } } },
-  });
+  const leads = (await tx.lead.findMany({
+    // A private person is on the lead without a company between them. A won one is still dialled while its job runs.
+    where: { tenantId, convertedDealId: null, AND: [
+      { OR: [{ contact: { personId } }, { contactId: null, ...mainIs(personId) }] },
+      { OR: [{ outcome: { in: ["open", "lost"] } }, { works: { some: OPEN_WORK } }] },
+    ] },
+    select: { id: true, sourceApp: true, customFields: true, people: MAIN_PERSON, contact: { select: { phone: true, person: { select: { phone: true } } } } },
+  })).map(withMain);
   const usable = telHref(phone) != null;
   const ids = leads.filter((l) => !usable || !samePhone(leadPhone(l), phone)).map((l) => l.id);
   if (ids.length === 0) return;

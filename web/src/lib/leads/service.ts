@@ -26,7 +26,7 @@ import { budapestDay } from "@/lib/day";
 import { jobOffers, jobStart, sinceJob } from "./deal";
 import { agreedAhead, isAgreedCall } from "./agreed";
 import { heldVisit } from "./next-move";
-import { acceptIn, dropDemos, proofIssue, Refused } from "@/lib/work/accept";
+import { acceptIn, agreedVisits, CONFIRM_YES, dropDemos, proofIssue, Refused } from "@/lib/work/accept";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
 import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
@@ -284,8 +284,6 @@ const isLeadChanged = (e: unknown) => e instanceof Error && e.message === LEAD_C
 const AGREED_SINCE = "Ez után a hívás után már új időpontot egyeztettek az ügyféllel."; // PROPOSAL copy
 const NO_OFFER_OUT = "There is no sent offer to accept. Make one and send it first";
 const ONLY_BY_OFFER = "Only an accepted offer closes it as won: press “Accepted” on the opportunity";
-/** The step a person gets when an app hears a yes. */
-export const CONFIRM_YES = "Elfogadta az ajánlatot: erősítsd meg"; // PROPOSAL copy
 /** The step of a sale while its accepted demo has no time yet. */
 const DEMO_TO_BOOK = "Demóidőpont egyeztetése"; // PROPOSAL copy
 
@@ -441,6 +439,11 @@ export async function changeLeadStatus(
   if (!transition || transition.to !== newStatus) {
     return { error: `Nem engedélyezett lépés: ${leadStatusLabel(before.status, statuses)} → ${leadStatusLabel(newStatus, statuses)}` };
   }
+  // An accepted demo is held or called off on its job, and that moves the sale. The other way round the job would be left behind.
+  if (!opts.first && from === "demo_booked" && ["demo_delivered", "demo_cancelled"].includes(transition.event)
+    && await db.work.findFirst({ where: { tenantId: ctx.tenantId, leadId, kind: "demo", doneAt: null, cancelledAt: null }, select: { id: true } })) {
+    return { error: "The demo has its own job. Mark it there as held or cancelled" };
+  }
   const note = opts.note?.trim().slice(0, LOST_NOTE_MAX) || null;
   if (from === "lost" && ctx.actor === "user" && !note) return { error: "Say why it opens again" };
   // "Ajánlat kiküldve" means one really went out: only "Elküldtem" and "Küldés e-mailben" get here, and both mark the offer first.
@@ -556,8 +559,9 @@ export async function acceptOffer(quoteId: number, proof: { via: AcceptedVia; no
   const now = new Date();
   const ownerId = lead.assignedToId ?? userId;
   let workId = 0;
+  const [booked] = move.to === "won" ? [] : await agreedVisits(db, tenantId, leadId, true, now);
   const r = await changeLeadStatus(leadId, move.to, ctx, {
-    transition: move, ownerId, ...(move.to === "won" ? {} : { nextAction: DEMO_TO_BOOK, nextDue: addWorkdays(now, 1) }),
+    transition: move, ownerId, ...(move.to === "won" ? {} : booked ? { nextAction: "Demó", nextDue: booked.at } : { nextAction: DEMO_TO_BOOK, nextDue: addWorkdays(now, 1) }),
     first: async (tx) => {
       workId = await acceptIn(tx, { tenantId, userId, leadId, ownerId, personId: lead.contact?.personId ?? null, yes: { quoteId, ...proof }, now, due: addWorkdays(now, 1) });
     },
@@ -874,7 +878,8 @@ export async function logLeadCallOutcome(
     const issue = proofIssue(input.note);
     if (issue) return { error: issue, issues: { note: [issue] } };
     callPlan.transition = acceptMove(lead.status ?? "new", yes.demo);
-    if (yes.demo) Object.assign(callPlan.input, { nextAction: DEMO_TO_BOOK, nextDue: addWorkdays(now, 1) });
+    const [booked] = yes.demo ? await agreedVisits(db, ctx.tenantId, leadId, true, now) : [];
+    if (yes.demo) Object.assign(callPlan.input, booked ? { nextAction: "Demó", nextDue: booked.at } : { nextAction: DEMO_TO_BOOK, nextDue: addWorkdays(now, 1) });
   }
   // meeting_booked: whoever holds the meeting owns the lead (was demo_aron / demo_peter).
   if (input.outcome === "meeting_booked" && input.existingBookingTaskId != null) {

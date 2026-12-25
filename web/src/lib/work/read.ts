@@ -3,6 +3,7 @@ import { en } from "@/lib/en";
 import type { Prisma } from "@prisma/client";
 import { budapestDay } from "@/lib/day";
 import { isLate } from "@/lib/due";
+import { MAIN_PERSON } from "@/lib/opportunities/main-contact";
 import { fullName } from "@/lib/utils";
 import { dueOf, isFinished, placeLabel, placeOf, stepOf, type Place, type WorkFacts, type WorkKind } from "./work";
 
@@ -59,6 +60,10 @@ export async function works(tenantId: number, where: Prisma.WorkWhereInput = {},
 /** Not finished: the same rule as the CHECK in the database. */
 export const OPEN_WORK = { nextDue: { not: null } } satisfies Prisma.WorkWhereInput;
 
+/** Companies we have a running job for: customers now, so no campaign treats them as strangers. */
+export const companiesAtWork = async (tenantId: number): Promise<Set<number>> =>
+  new Set((await db.work.findMany({ where: { tenantId, companyId: { not: null }, ...OPEN_WORK }, select: { companyId: true } })).map((w) => w.companyId!));
+
 /** The open jobs somebody has to do something about by the end of today, for this person: their own and nobody's. */
 export async function dueWorks(tenantId: number, userId: number | null, now: Date): Promise<WorkRow[]> {
   const rows = await works(tenantId, { ...OPEN_WORK, OR: [...(userId != null ? [{ assignedToId: userId }] : []), { assignedToId: null }] }, now);
@@ -76,7 +81,7 @@ export async function loadWork(tenantId: number, id: number) {
       person: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
       acceptedBy: { select: { name: true } },
       quote: { select: { id: true, quoteNumber: true } },
-      lead: { select: { id: true, outcome: true, subject: true, serviceInterest: true, customFields: true, sourceApp: true, contact: { select: { email: true, phone: true, person: { select: { phone: true } } } } } },
+      lead: { select: { id: true, outcome: true, subject: true, serviceInterest: true, customFields: true, sourceApp: true, people: MAIN_PERSON, contact: { select: { personId: true, email: true, phone: true, person: { select: { id: true, email: true, phone: true } } } } } },
       documents: { orderBy: { id: "asc" }, select: { id: true, kind: true, number: true, createdAt: true } },
       events: { orderBy: [{ at: "desc" }, { id: "desc" }], select: { id: true, event: true, note: true, at: true, actorUser: { select: { name: true } } } },
       tasks: { where: { type: "meeting" }, orderBy: { startsAt: "asc" }, select: { id: true, startsAt: true, bookingKind: true, status: true, siteAddress: true, siteSettlement: { select: { name: true } } } },

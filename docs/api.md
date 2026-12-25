@@ -90,7 +90,7 @@ condition fields now include `tier`).
 The answer comes as soon as the lead and its first call are saved. Alerts, automations and
 a slow intro mail run after it, so a slow mail service never looks like a failed intake.
 
-Response: `leadId`, `companyId`, `personId`, plus `tier` (`A|B|C|D|E|null`) and,
+Response: `leadId`, `companyId` (`null` for a private person: no company is made up), `personId`, plus `tier` (`A|B|C|D|E|null`) and,
 when `send_intro` was true and the result was known within 2 seconds, `intro` (`email` — sent and logged · `task` — a
 "Küldd el a termékismertetőt" task was created instead · `skipped` — it failed and
 was reported; the lead itself is still created).
@@ -320,8 +320,8 @@ curl -X PATCH $CRM/api/leads/12 \
 
 | field | effect |
 |---|---|
-| `status` | move to a column (must exist for the tenant) — fires `lead_status_changed`. `offer_sent` is a `400` until an offer of the lead is marked sent ("Elküldtem" or "Küldés e-mailben" on the lead page). `ordered` is a `400` while the current job has offers but none went out. `ordered` and `won` accept the offer that went out last and make the order document; the answer carries `warning` when the document could not be made. Only from `offer_sent`, `demo_done` or `ordered`: `won` from any other stage leaves the offer as it is and says so in `warning` |
-| `outcome` | `won` → converts to a deal (returns `converted_deal_id`) · `lost` — **`lost_reason` required** (3–500 chars free text); on an open lead an app only **proposes** it: the lead stays open, the answer carries `"proposed": "lost"` and a person decides in the CRM (2026-12-22; `status: "lost"` works the same) · `open` re-opens a lost lead |
+| `status` | move to a column (must exist for the tenant) — fires `lead_status_changed`. `offer_sent` is a `400` until an offer of the lead is marked sent ("Elküldtem" or "Küldés e-mailben" on the lead page). `ordered` and `won` are a `400`: only a person accepts an offer, in the CRM, and that makes the job. A demo with a job of its own is held or called off there, so `demo_done` and `recall` are a `400` from `demo_booked` while that job is open |
+| `outcome` | `won` is a `400` (only an accepted offer closes it as won) · `lost` — **`lost_reason` required** (3–500 chars free text); on an open lead an app only **proposes** it: the lead stays open, the answer carries `"proposed": "lost"` and a person decides in the CRM (2026-12-22; `status: "lost"` works the same) · `open` re-opens a lost lead |
 | `lost_reason` | only valid together with `outcome: "lost"`, and mandatory with it |
 | `assigned_to_id` | user id or `null` |
 | `custom_fields` | shallow-merged; a `null` value deletes the key (≤16 KB) |
@@ -404,7 +404,7 @@ interaction row, so re-wording or deleting a script never rewrites history.
 | `no_answer` | stage advances `new → call_1 → call_2 → call_3 → call_3_plus` |
 | `wrong_number` | logged only |
 | `wants_offer` | the lead moves to `qualified` (from `new`, `contacting`, `discovery_booked` or `recall`); `offer_type` becomes `service` when it had none; later stages keep their stage |
-| `offer_accepted` | `offer_sent` or `demo_done` → `ordered`; the offer that went out last is marked accepted (`accept_quote_id` names one: refused when another went out since) and the order document is made. Refused while the job has offers but none went out |
+| `offer_accepted` | an app only **reports** the yes: the call is saved, the lead keeps its stage, and a person gets the task to confirm it. Confirming accepts the offer and makes the job |
 | `not_interested`, `disqualified` | **requires `lost_reason`**; logged in the CRM by a person: lead `outcome = lost`, leaves the board. Sent by an app: the call is saved, the lead stays open with `proposed: "lost"` and leaves the call lists until a person answers |
 | `callback_requested` | creates a `call` task due at `callback_at` (assigned to `assigned_to_id`), moves to `recall` |
 | `meeting_booked` | moves to `demo_aron` / `demo_peter` per `demo_with` (`aron|peter`); optional `booking_at` + `booking_kind` schedule the demo — see below |
@@ -481,10 +481,8 @@ No new endpoint and no new column: a BirdsView machine sale uses the routes abov
   set with a stage move (`PATCH { "status": "qualified", "offer_type": "purchase" }`); before it is set,
   the intake `intent` decides (`purchase` / `rental`). A "credits into purchase" shape is the
   `funding_route` answer `mérési díjak beszámítása`, not an intent.
-- **Won.** Moving a machine-sale lead to `won` creates its deal in the pipeline named by
-  `tenants.settings.machineSalePipelineId` (the seed writes it), first stage; scan jobs, and
-  machine sales before the seed, go to the default (first) pipeline as before. Every converted deal
-  carries `custom_fields.saleKind` = `machine` | `scan`, plus `fromLeadId` and `offerType`.
+- **Won.** An accepted offer makes a job (`/work`), not a deal. Deals made from leads before that stay as they are,
+  with `custom_fields.saleKind` = `machine` | `scan`, `fromLeadId` and `offerType`.
 - **Deal stages and fields** of the "Gépeladás" pipeline: see `/api/deals` below.
 
 ## Deals
@@ -1244,8 +1242,8 @@ lead; an outbound rule that must never touch campaign leads takes the condition 
 
 `{ campaign, stats: { audience, needsContact, needsEmail, touched, replied, promoted, booked, declined, unreachable,
 byStep: [{ step, touched, replied, promoted }], byDay: [{ day, touches, replies, promoted }] } }`; the report route
-returns one per running campaign. Booked = the promoted lead is at `discovery_booked`, `demo_booked`, `demo_done`,
-`ordered` or won.
+returns one per running campaign. Booked = the promoted lead is at `discovery_booked`, `demo_booked`, `demo_done`
+or won. Converted = it has an accepted offer that is not a demo.
 
 ### Scheduled sending: `GET|POST /api/cron/campaign-send`
 

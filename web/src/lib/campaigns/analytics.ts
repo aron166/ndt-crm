@@ -80,7 +80,7 @@ const emptyCell = (): RevenueCell => ({ leads: 0, converted: 0, convertedValue: 
 export const emptyRevenue = (): Revenue => ({ total: emptyCell(), bySegment: [], byChannel: [], bySource: [], byCampaign: [] });
 
 /**
- * Pure. Converted = the lead became a deal; won = the lead's outcome is won. Value is the deal's value.
+ * Pure. Converted = the lead became a job that is not a demo (a deal, on an old lead); won = the lead's outcome is won. Value is the deal's value.
  * shortcut: only HUF is summed; a deal in another currency is counted in otherCurrency and left out of
  * the sums, upgrade when a second currency actually appears in deals.
  */
@@ -133,7 +133,7 @@ export async function campaignAnalytics(tenantId: number, opts: { slug?: string;
   const dealIds = leads.map((l) => l.convertedDealId).filter((v): v is number => v != null);
   const deals = dealIds.length ? await db.deal.findMany({ where: { tenantId, id: { in: dealIds } }, select: { id: true, value: true, currency: true } }) : [];
   // What they said yes to; an old lead has its price on the deal.
-  const jobs = leadIds.length ? await db.work.groupBy({ by: ["leadId"], where: { tenantId, leadId: { in: leadIds }, cancelledAt: null }, _sum: { netAmount: true } }) : [];
+  const jobs = leadIds.length ? await db.work.groupBy({ by: ["leadId", "kind"], where: { tenantId, leadId: { in: leadIds }, cancelledAt: null }, _sum: { netAmount: true } }) : [];
   return campaigns.map((c) => {
     const mine = members.filter((m) => m.campaignId === c.id);
     const seen = new Set<number>(); // one lead counts once per campaign, even if two members point at it
@@ -142,8 +142,9 @@ export async function campaignAnalytics(tenantId: number, opts: { slug?: string;
       if (!l || seen.has(l.id)) return [];
       seen.add(l.id);
       const d = deals.find((x) => x.id === l.convertedDealId);
-      const agreed = jobs.find((x) => x.leadId === l.id)?._sum.netAmount;
-      return [{ converted: l.convertedDealId != null, won: l.outcome === "won", value: (d ? d.value : agreed)?.toString() ?? null, currency: d ? d.currency : agreed != null ? "HUF" : null, channel: l.channel, source: l.source, campaign: c.slug, segment: m.segment }];
+      const own = jobs.filter((x) => x.leadId === l.id);
+      const agreed = own.some((x) => x._sum.netAmount != null) ? own.reduce((n, x) => n + Number(x._sum.netAmount ?? 0), 0) : null;
+      return [{ converted: l.convertedDealId != null || own.some((x) => x.kind !== "demo"), won: l.outcome === "won", value: (d ? d.value : agreed)?.toString() ?? null, currency: d ? d.currency : agreed != null ? "HUF" : null, channel: l.channel, source: l.source, campaign: c.slug, segment: m.segment }];
     });
     return { campaign: c, stats: aggregate(mine, events.filter((e) => e.campaignId === c.id), leads), revenue: revenueBreakdown(revenueRows) };
   });

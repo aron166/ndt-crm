@@ -633,6 +633,7 @@ model WorkEvent {
   workId      Int      @map("work_id")
   event       String
   note        String?
+  before      Json?
   actorUserId Int?     @map("actor_user_id")
   at          DateTime @default(now())
 

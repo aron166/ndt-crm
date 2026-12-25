@@ -39,7 +39,9 @@ export async function writeStep(tx: Tx, tenantId: number, userId: number | null,
   const after = { ...w.facts, ...(nextDue ? { nextDue } : {}), ...("netAmount" in data ? { net: data.netAmount as number | null } : {}), ...data } as WorkFacts;
   const due = isFinished(after) ? null : nextDue ?? dueAfter(after, addWorkdays(now, 1));
   await tx.work.updateMany({ where: { id: w.id, tenantId }, data: { ...data, nextDue: due } });
-  await tx.workEvent.create({ data: { tenantId, workId: w.id, event: s.event, note: s.note?.trim().slice(0, NOTE_MAX) || null, actorUserId: userId, at: now } });
+  await tx.workEvent.create({
+    data: { tenantId, workId: w.id, event: s.event, note: s.note?.trim().slice(0, NOTE_MAX) || null, actorUserId: userId, at: now, before: { nextDue: w.facts.nextDue?.toISOString() ?? null, net: w.facts.net } },
+  });
 }
 
 /** The visits of a job when it is over: one that took place is done, one still ahead is called off. */
@@ -162,15 +164,19 @@ export async function cancelWork(id: number, reason: string, ctx: LeadCtx): Prom
   return withLead(ctx, id, row.leadId, to, { transition: { from: "demo_booked", event: "demo_cancelled", to, action: null }, ownerId: row.lead.assignedToId ?? ctx.userId, note: why }, plan);
 }
 
-/** One wrong tap taken back. What it closed besides (a visit) stays closed. */
-export const undoWork = (id: number, ctx: LeadCtx) => takeStep(ctx, id, async (_tx, w) => {
+/** One wrong tap taken back, with the day and the price from before it. What it closed besides (a visit) stays closed. */
+export const undoWork = (id: number, ctx: LeadCtx) => takeStep(ctx, id, async (tx, w) => {
   const last = lastStep(w.facts);
   if (!last) throw new Refused("There is nothing to take back");
   const back: Record<NonNullable<typeof last>, Patch> = {
     cancelled: { cancelledAt: null, cancelReason: null }, paid: { paidAt: null }, invoiced: { invoicedAt: null, invoiceNumber: null, paymentDue: null }, done: { doneAt: null }, started: { startedAt: null },
   };
   const words = { cancelled: "Cancelled", paid: "Paid", invoiced: "Invoice sent", done: "Done", started: "Equipment handed over" };
-  return { event: "undone", note: words[last], data: back[last] };
+  const step = await tx.workEvent.findFirst({
+    where: { tenantId: ctx.tenantId, workId: id, event: { in: last === "done" ? ["done", "signed"] : [last] } }, orderBy: { id: "desc" }, select: { before: true },
+  });
+  const was = step?.before as { nextDue: string | null; net: number | null } | null | undefined; // null: from before we kept it
+  return { event: "undone", note: words[last], data: { ...back[last], ...(was?.nextDue ? { nextDue: new Date(was.nextDue) } : {}), ...(was && last === "done" ? { netAmount: was.net } : {}) } };
 });
 
 export const setWorkDate = (id: number, due: Date, ctx: LeadCtx) => takeStep(ctx, id, async (_tx, w, now) => {
@@ -182,7 +188,10 @@ export const setWorkDate = (id: number, due: Date, ctx: LeadCtx) => takeStep(ctx
 export async function assignWork(id: number, userId: number, ctx: LeadCtx): Promise<Result> {
   const user = await db.user.findFirst({ where: { id: userId, ...worksInTenant(ctx.tenantId) }, select: { name: true } });
   if (!user) return { error: "User not found" };
-  return takeStep(ctx, id, async () => ({ event: "owner", note: user.name, data: { assignedToId: userId } }));
+  return takeStep(ctx, id, async (tx, w) => {
+    await tx.task.updateMany({ where: { tenantId: ctx.tenantId, workId: id, status: { in: ["created", "in_progress"] } }, data: { assignedToId: userId } });
+    return { event: "owner", note: user.name, data: { assignedToId: userId, ...(w.facts.nextDue ? { nextDue: w.facts.nextDue } : {}) } }; // the day stays
+  });
 }
 
 /** A note changes nothing else, on a finished job neither. */

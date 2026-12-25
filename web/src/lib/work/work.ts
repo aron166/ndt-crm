@@ -82,12 +82,12 @@ const PAID: WorkMove = { key: "paid", label: "Paid" };
 
 /** The last thing that was marked, so one wrong tap can be taken back. Null: nothing to take back. */
 export function lastStep(w: WorkFacts): "cancelled" | "paid" | "invoiced" | "done" | "started" | null {
-  // The end of a demo moved the sale on, and other steps followed from it there.
-  if (w.kind === "demo" && (w.cancelledAt || (w.doneAt && !w.paidAt && !w.invoicedAt))) return null;
-  if (w.cancelledAt) return "cancelled";
+  if (w.cancelledAt) return w.kind === "demo" ? null : "cancelled";
   const marked = ([["paid", w.paidAt], ["invoiced", w.invoicedAt], ["done", w.doneAt], ["started", w.startedAt]] as const).filter((x): x is [typeof x[0], Date] => x[1] != null);
   // Money is always the later step of two marked in the same moment, so only the time decides, and the order above on a tie.
-  return marked.reduce<(typeof marked)[number] | null>((last, x) => (last && last[1] >= x[1] ? last : x), null)?.[0] ?? null;
+  const last = marked.reduce<(typeof marked)[number] | null>((last, x) => (last && last[1] >= x[1] ? last : x), null)?.[0] ?? null;
+  // The end of a demo moved the sale on, and other steps followed from it there.
+  return w.kind === "demo" && last === "done" ? null : last;
 }
 
 /** What to do now: one main button, at most two quiet ones, the rest in the menu. */

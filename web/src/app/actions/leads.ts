@@ -22,6 +22,7 @@ import { deleteCompany } from "@/app/actions/companies";
 import { deletePerson } from "@/app/actions/persons";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { leadIntakeSchema, MANUAL_LEAD_SOURCES } from "@/lib/leads/schema";
+import { OPEN_WORK } from "@/lib/work/read";
 import { asActor } from "@/lib/leads/actor-stamp";
 import { ingestLead, NO_COMPANY } from "@/lib/leads/ingest";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
@@ -255,19 +256,23 @@ export async function updateLead(id: number, formData: FormData) {
     companyId = parsed;
   }
 
-  await asActor(auth, (tx) => tx.lead.updateMany({
-    where: { id, tenantId },
-    data: {
-      ...(subject !== undefined ? { subject } : {}),
-      ...(serviceInterest !== undefined ? { serviceInterest } : {}),
-      ...(source !== undefined ? { source } : {}),
-      ...(message !== undefined ? { message } : {}),
-      ...(lostReason !== undefined ? { lostReason } : {}),
-      ...(estimatedValue !== undefined ? { estimatedValue } : {}),
-      ...(companyId !== undefined ? { companyId, ...(companyId === null ? { contactId: null } : {}) } : {}),
-      ...(campaign !== undefined ? { campaign } : {}),
-    },
-  }));
+  await asActor(auth, async (tx) => {
+    // The jobs still to be done or paid are for the corrected company too; a finished one stays as it was.
+    if (companyId !== undefined && companyId !== before.companyId) await tx.work.updateMany({ where: { tenantId, leadId: id, ...OPEN_WORK }, data: { companyId } });
+    await tx.lead.updateMany({
+      where: { id, tenantId },
+      data: {
+        ...(subject !== undefined ? { subject } : {}),
+        ...(serviceInterest !== undefined ? { serviceInterest } : {}),
+        ...(source !== undefined ? { source } : {}),
+        ...(message !== undefined ? { message } : {}),
+        ...(lostReason !== undefined ? { lostReason } : {}),
+        ...(estimatedValue !== undefined ? { estimatedValue } : {}),
+        ...(companyId !== undefined ? { companyId, ...(companyId === null ? { contactId: null } : {}) } : {}),
+        ...(campaign !== undefined ? { campaign } : {}),
+      },
+    });
+  });
 
   const beforeValue = before.estimatedValue != null ? Number(before.estimatedValue) : null;
   audit("lead", id, "update",
