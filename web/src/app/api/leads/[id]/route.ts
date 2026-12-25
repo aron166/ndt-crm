@@ -68,7 +68,7 @@ export async function PATCH(request: Request, { params }: Params) {
     }
     if (body.custom_fields) {
       const patch = body.custom_fields;
-      // Read again under the lock: the Explee sync writes here too, and neither may lose the other's part.
+      // Read again under the lock: another app may write here too, and neither may lose the other's part.
       const { before, merged } = await asActor({ userId: null, agentId: ctx.actorAgentId }, async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${id} AND "tenant_id" = ${ctx.tenantId} FOR UPDATE`;
         const before = ((await tx.lead.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { customFields: true } }))?.customFields ?? {}) as Record<string, unknown>;

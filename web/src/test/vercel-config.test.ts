@@ -11,7 +11,7 @@ describe("vercel.json", () => {
   });
   it("keeps the cron entries", () => {
     expect(cfg.crons.map((c: { path: string }) => c.path)).toEqual([
-      "/api/cron/automations", "/api/cron/content-digest", "/api/cron/weekly-report", "/api/cron/explee-sync",
+      "/api/cron/automations", "/api/cron/content-digest", "/api/cron/weekly-report",
     ]);
   });
 });

@@ -300,7 +300,7 @@ async function closeOtherCalls(tx: Tx, tenantId: number, leadId: number, keepIds
   });
 }
 
-/** The lead before its tasks, everywhere: the sync and the checks on Ma lock in this order too, or two of us wait for each other. */
+/** The lead before its tasks, everywhere: an app and the checks on Ma lock in this order too, or two of us wait for each other. */
 export const lockLead = (tx: Tx, tenantId: number, leadId: number) =>
   tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
 const UNREACHED_EVENTS = ["call_no_answer", "attempts_exhausted"];

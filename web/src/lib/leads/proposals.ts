@@ -6,10 +6,8 @@ import type { LostReason } from "./lifecycle";
 // Answering one is decide-proposal.ts; while one waits, nobody is to call the lead (do-not-call.ts).
 
 type Client = Pick<Prisma.TransactionClient, "leadProposal">;
-/** An Explee mail on the timeline. */
-export const mailCallId = (messageId: string | number) => `explee:${messageId}`;
 
-/** Same signal again (next sync, or after a person said no to it): nothing new. */
+/** Same signal again (sent twice, or after a person said no to it): nothing new. */
 export async function proposeLost(
   p: { tenantId: number; leadId: number; reason: LostReason; by: string; signalId: string; note?: string | null }, client: Client = db,
 ): Promise<boolean> {
@@ -32,23 +30,11 @@ export async function proposeLostAfterCall(client: Client, tenantId: number, lea
   await proposeLost({ tenantId, leadId: lead.id, reason: "no_need", by: CALL_LOGGED, signalId: `call~${interactionId}`, note }, client);
 }
 
-/** The question is out of date: they wrote that they do want it (`which` = the questions that mail answers), or a person worked on the lead since. */
+/** The question is out of date: a person worked on the lead since (`which` narrows it to some of the questions). */
 export async function withdrawProposals(client: Client, tenantId: number, leadId: number, which: Prisma.LeadProposalWhereInput = {}): Promise<void> {
   await client.leadProposal.updateMany({
     where: { AND: [{ tenantId, leadId, status: "pending" }, which] }, data: { status: "superseded" },
   });
-}
-
-/** They wrote a yes at `at` (ms): every question from before it is over. A mail counts from when it was written, not from when we read it. */
-export async function withdrawAnswered(tenantId: number, leadId: number, at: number, sameThread: string[]): Promise<void> {
-  const open = await db.leadProposal.findMany({ where: { tenantId, leadId, status: "pending" }, select: { id: true, externalId: true, createdAt: true } });
-  if (open.length === 0) return;
-  const mails = await db.interaction.findMany({
-    where: { tenantId, callId: { in: open.map((p) => mailCallId(p.externalId)) } }, select: { callId: true, occurredAt: true },
-  });
-  const written = new Map(mails.map((m) => [m.callId, m.occurredAt]));
-  const over = open.filter((p) => sameThread.includes(p.externalId) || (written.get(mailCallId(p.externalId)) ?? p.createdAt).getTime() < at);
-  await withdrawProposals(db, tenantId, leadId, { id: { in: over.map((p) => p.id) } });
 }
 
 export const openPending = (tenantId: number) =>

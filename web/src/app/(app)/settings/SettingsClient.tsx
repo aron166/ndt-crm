@@ -7,7 +7,6 @@ import { createAppApiKey, revokeAppApiKey, updateAppApiKeyScopes, type AppKeyRow
 import { SCOPE_INFO, SCOPE_ORDER, CORVID_PRESET } from "@/lib/app-key-scopes";
 import type { AppKeyScope } from "@/lib/app-key-auth";
 import { disconnectMyCalendar } from "@/app/actions/callbacks";
-import { testExpleeConnection, runExpleeSync } from "@/app/actions/explee";
 import { CheckCircle, Circle, ExternalLink, Zap, KeyRound, Copy, Check, Trash2, Plus, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { formatRelativeTime } from "@/lib/utils";
@@ -26,8 +25,6 @@ interface Integration {
   docsUrl?: string;
   available: boolean;
   testable?: boolean;
-  /** Shows the "Explee sync" button (admin-only on the server). */
-  syncable?: boolean;
 }
 
 const INTEGRATIONS: Integration[] = [
@@ -64,19 +61,6 @@ const INTEGRATIONS: Integration[] = [
       { key: "apiKey", label: "API key", placeholder: "re_...", type: "password" },
       { key: "fromEmail", label: "Sender email", placeholder: "name@company.com" },
       { key: "fromName", label: "Sender name", placeholder: "Nagy Péter" },
-    ],
-  },
-  {
-    slug: "explee",
-    name: "Explee",
-    description: "Replies to cold outreach: anyone interested becomes a lead with the whole thread, owned by Péter. Emails from those who say no stay on their company. Read only: nothing is written to Explee.",
-    category: "Lead sources",
-    available: true,
-    testable: true,
-    syncable: true,
-    docsUrl: "https://api.explee.com/public/api/llms.txt",
-    fields: [
-      { key: "apiKey", label: "API key", placeholder: "Explee API key", type: "password" },
     ],
   },
   {
@@ -191,23 +175,10 @@ function IntegrationCard({
   function handleTest() {
     setTestMsg(null);
     startTransition(async () => {
-      if (integration.slug === "explee") {
-        const res = await testExpleeConnection().catch(() => ({ error: "The test failed.", text: undefined }));
-        setTestMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: res.text ?? "" });
-        return;
-      }
       const res = await sendResendTest().catch(() => ({ error: "Could not send the test email." }));
       setTestMsg(res && "error" in res && res.error
         ? { ok: false, text: res.error }
         : { ok: true, text: "Test email sent to the sender address: check your inbox." });
-    });
-  }
-
-  function handleSync() {
-    setTestMsg(null);
-    startTransition(async () => {
-      const res = await runExpleeSync().catch(() => ({ error: "Sync failed.", text: undefined }));
-      setTestMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: res.text ?? "" });
     });
   }
 
@@ -265,12 +236,7 @@ function IntegrationCard({
               <>
                 {integration.testable && (
                   <button onClick={handleTest} disabled={isPending} className={k.btn}>
-                    {isPending ? "Working..." : integration.slug === "explee" ? "Test" : "Send test"}
-                  </button>
-                )}
-                {integration.syncable && (
-                  <button onClick={handleSync} disabled={isPending} className={k.btn}>
-                    Explee sync
+                    {isPending ? "Working..." : "Send test"}
                   </button>
                 )}
                 <button onClick={handleDisconnect} disabled={isPending} className={k.btn}>

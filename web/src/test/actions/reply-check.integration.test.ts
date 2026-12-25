@@ -14,8 +14,6 @@ const actor = vi.hoisted(() => ({ userId: null as number | null }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/automations/engine", async (orig) => ({ ...(await orig<object>()), runAutomations: vi.fn(async () => undefined) }));
-vi.mock("@/lib/tenant-settings", async (orig) => ({ ...(await orig<object>()), setTenantSettings: vi.fn() }));
-vi.mock("@/lib/integrations/explee", async (orig) => ({ ...(await orig<object>()), getExpleeCreds: async () => ({ apiKey: "test", projectId: 71 }) }));
 vi.mock("@/lib/actor", () => ({
   userLeadCtx: async (tenantId: number) => (actor.userId == null ? { error: "nincs jogosultság" } : { tenantId, userId: actor.userId, actor: "user" }),
 }));
@@ -52,7 +50,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     await db.user.deleteMany({ where: { email: EMAIL } });
     await db.tenant.deleteMany({ where: { name: MARK } });
   };
-  /** As the new sync saves it: nothing but the lead and the thread. */
+  /** A reply as it came in: nothing but the lead. */
   const reply = (intent: string | null, over: object = {}) => db.lead.create({
     data: {
       tenantId: 1, assignedToId: userId, subject: `${MARK} ${intent}`, status: "new", source: "explee", sourceApp: "explee",
@@ -61,7 +59,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
   });
   /** With a far date: another suite counts the unassigned leads that have none. */
   const unassigned = { assignedToId: null, nextDue: new Date(Date.now() + 30 * DAY) };
-  /** As the sync saved it before this check existed: call task, due date, and the morning sweep already ran on it. */
+  /** One from before this check existed: call task, due date, and the morning sweep already ran on it. */
   const oldReply = async (intent: string, over: object = {}) => {
     const l = await reply(intent, { ...over, nextAction: "Első hívás (SLA)", nextDue: yesterday });
     await db.leadStatusHistory.createMany({ data: ["lead_created", "sla_missed"].map((event) => ({ tenantId: 1, leadId: l.id, toStatus: "new", event, at: yesterday })) });
@@ -100,6 +98,11 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
 
     expect(await waits((await reply("hot_lead")).id)).toBe(false);
     expect(await waits((await reply("email_changed", { customFields: { explee: { intent: "email_changed", hot: true } } })).id)).toBe(false);
+    // A no outlives what they said before it, and a neutral mail after it; "elsewhere" = another lead of theirs got the call.
+    const wasHot = { intent: "question", hot: true, whyHot: "Érdekel" };
+    expect(await waits((await reply("question", { customFields: { explee: wasHot } })).id)).toBe(false);
+    expect(await waits((await reply("question", { customFields: { explee: { ...wasHot, saidNo: true } } })).id)).toBe(true);
+    expect(await waits((await reply("question", { customFields: { explee: { ...wasHot, elsewhere: true } } })).id)).toBe(true);
     expect(await waits((await reply("email_changed", { sourceApp: "landing" })).id)).toBe(false);
     expect(await waits((await reply("email_changed", { sourceApp: null })).id)).toBe(false);
     expect(await waits((await reply("email_changed", { attempts: 1 })).id)).toBe(false);
@@ -325,135 +328,14 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     expect(await waits(lead.id)).toBe(false);
   });
 
-  /** One run of the real sync over one replied contact. */
-  type Msg = { intent: string | null; ts: string | null };
-  const DAY_MS = 86_400_000;
-  /** Mails of a month ago, one a day. */
-  const wrote = (...intents: (string | null)[]): Msg[] => intents.map((intent, i) => ({ intent, ts: new Date(Date.now() - (30 - i) * DAY_MS).toISOString() }));
-  const sync = async (key: string, intent: string | null, onHotList = intent === "hot_lead", messages: Msg[] = []) => {
-    const { syncExplee } = await import("@/lib/leads/explee-sync");
-    const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { "content-type": "application/json" } });
-    const at = new Date().toISOString();
-    const f = async (input: URL | string) => {
-      const u = new URL(String(input));
-      if (u.pathname.endsWith("/autogtm/campaigns")) return json({ campaigns: [{ id: 5, name: MARK }] });
-      if (u.pathname.endsWith("/hot-leads")) return json({ leads: onHotList ? [{ person_id: key, campaign_id: 5, why_hot: "Érdekel" }] : [], has_more: false });
-      if (u.pathname.endsWith("/71/inbox")) return json({ contacts: u.searchParams.get("tab") === "need_reply" ? [{ person_id: key, campaign_id: 5, latest_intent: intent, reply_count: 1, latest_reply_at: at }] : [], has_more: false });
-      return json({ latest_intent: intent, can_reply: true, lead: { name: "Teszt Elek" }, messages: messages.map((m, i) => ({ id: `${key}-5-${i}`, type: "reply", body_text: "Válasz", ...m })) });
-    };
-    return syncExplee(1, f as typeof fetch, true);
-  };
-  const tracked = (key: string, over: object = {}) => reply("email_changed", { threadKey: `app~explee~idem~explee~5~${key}`, ...over });
-
-  it("a dismissed reply that turns hot is reopened with exactly one call, however often the sync runs", async () => {
-    const l = await tracked("rc1");
-    expect(await act.dismissReply(l.id)).toEqual({ success: true });
-    expect(await sync("rc1", "email_changed")).toMatchObject({ errors: 0 });
-    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost" });
-
-    expect((await Promise.all([sync("rc1", "hot_lead"), sync("rc1", "hot_lead")])).map((r) => "errors" in r && r.errors)).toEqual([0, 0]);
-    expect(await sync("rc1", "email_changed", true)).toMatchObject({ errors: 0 });
-    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ status: "new", outcome: "open", lostReason: null, closedAt: null });
-    expect(await openTasks(l.id)).toHaveLength(1);
-    expect(await waits(l.id)).toBe(false);
-    expect(await db.leadStatusHistory.count({ where: { leadId: l.id, event: "inbound_received" } })).toBe(1);
-    expect(runAutomations).not.toHaveBeenCalled();
-
-    // From before the check, with its old call tasks: one call as well.
-    const old = await oldReply("email_changed", { threadKey: "app~explee~idem~explee~5~rc5", assignedToId: null });
-    await act.dismissReply(old.id);
-    await sync("rc5", "hot_lead");
-    expect(await db.lead.findUnique({ where: { id: old.id } })).toMatchObject({ outcome: "open", status: "new" });
-    expect(await openTasks(old.id)).toHaveLength(1);
-
-    // Closed again, now by hand: that decision stands.
-    const { changeLeadStatus } = await import("@/lib/leads/service");
-    await changeLeadStatus(l.id, "lost", { tenantId: 1, userId, actor: "user" }, { event: "lead_lost", lostReason: "price", fireAutomations: false });
-    await sync("rc1", "hot_lead");
-    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", lostReason: "price" });
-  });
-
-  it("a no outlives every neutral mail after it; only a new hot reply opens the lead again", async () => {
-    const l = await tracked("rc6");
-    await act.dismissReply(l.id);
-    await sync("rc6", "not_interested", true); // hot and then no, between two runs
-    for (const later of ["auto_reply", "question", "email_changed", "auto_reply"]) {
-      expect(await sync("rc6", later, true)).toMatchObject({ errors: 0 });
-      expect([later, (await db.lead.findUnique({ where: { id: l.id } }))!.outcome]).toEqual([later, "lost"]);
-    }
-    await sync("rc6", "hot_lead");
-    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "open", status: "new" });
-    expect(await openTasks(l.id)).toHaveLength(1);
-  });
-
-  it("a hot reply does not reopen a lead closed for another reason or converted, its owner gets one call; a no starts nothing", async () => {
-    const { changeLeadStatus } = await import("@/lib/leads/service");
-    const other = await tracked("rc2");
-    await changeLeadStatus(other.id, "lost", { tenantId: 1, userId, actor: "user" }, { event: "lead_lost", lostReason: "unqualified", fireAutomations: false });
-    await sync("rc2", "hot_lead");
-    const no = await tracked("rc3");
-    await act.dismissReply(no.id);
-    await sync("rc3", "not_interested", true);
-    const converted = await tracked("rc4");
-    await act.dismissReply(converted.id);
-    const company = await db.company.create({ data: { tenantId: 1, name: `${MARK} Kft.` } });
-    const deal = await db.deal.create({ data: { tenantId: 1, companyId: company.id, title: MARK } });
-    await db.lead.update({ where: { id: converted.id }, data: { convertedDealId: deal.id } });
-    await sync("rc4", "hot_lead");
-    for (const [l, calls] of [[other, 1], [no, 0], [converted, 1]] as const) {
-      expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost", status: "lost" });
-      expect(await openTasks(l.id)).toHaveLength(calls);
-    }
-  });
-
-  // #238's cases: what live leads look like, closed by the old sync, with no time stored for the no.
-  it("a full sync over old threads opens no lead that said no, and tells nobody to call", async () => {
-    const undated = [{ intent: "hot_lead", ts: null }, { intent: "not_interested", ts: null }];
-    const threads: [string | null, boolean, Msg[]][] = [
-      ["not_interested", false, wrote("not_interested")],
-      ["not_interested", true, wrote("hot_lead", "not_interested")],
-      ["question", false, wrote("hot_lead", "not_interested", "question")],
-      ["question", true, wrote("hot_lead", "unsubscribe", "question")],
-      ["auto_reply", true, wrote("hot_lead", "not_interested", "auto_reply")],
-      ["question", true, wrote("hot_lead", null, "question")], // Explee did not mark the no itself
-      [null, true, wrote("not_interested")],
-      [null, true, []],
-      ["hot_lead", true, wrote("hot_lead", "not_interested")], // an out of date latest word
-      ["hot_lead", true, wrote("hot_lead", "not_interested").reverse()], // newest first
-      ["question", true, undated],
-      ["hot_lead", true, undated],
-    ];
-    const { changeLeadStatus } = await import("@/lib/leads/service");
-    for (const [n, stored] of [{ intent: "not_interested" }, { intent: "question", saidNo: true, hot: false }].entries()) {
-      for (const synced of [true, false]) for (const [i, [latest, onHotList, messages]] of threads.entries()) {
-        const key = `old${i}-${n}${synced}`;
-        const l = await tracked(key, { customFields: { explee: { ...stored, ...(synced ? { syncedAt: new Date(Date.now() - DAY_MS).toISOString() } : {}) } } });
-        await changeLeadStatus(l.id, "lost", { tenantId: 1, userId: null, actor: "agent", actorAgentId: "explee" }, { event: "lead_lost", lostReason: "no_need", fireAutomations: false });
-        for (let run = 0; run < 2; run++) expect(await sync(key, latest, onHotList, messages)).toMatchObject({ errors: 0 });
-        expect([key, (await db.lead.findUnique({ where: { id: l.id } }))!.outcome, (await openTasks(l.id)).length]).toEqual([key, "lost", 0]);
-      }
-    }
-  }, 20_000); // many threads on a real database: near the 5 s default on a busy machine
-
-  it("a full sync opens no 'Nem lead' on a hot reply that was already there at the last sync", async () => {
-    const l = await tracked("rc12");
-    const old = wrote("hot_lead", "question");
-    await db.interaction.createMany({ data: old.map((m, i) => ({ tenantId: 1, leadId: l.id, type: "email", direction: "inbound", notes: "Válasz", callId: `explee:rc12-5-${i}`, actorAgentId: "explee", occurredAt: new Date(m.ts!) })) });
-    await act.dismissReply(l.id);
-    await sync("rc12", "question", true, old);
-    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "lost" });
-    await sync("rc12", "question", true, [...old, { intent: "hot_lead", ts: new Date().toISOString() }]);
-    expect(await db.lead.findUnique({ where: { id: l.id } })).toMatchObject({ outcome: "open" });
-  });
-
-  it("a stage move or a logged call waits for the lead before it touches the tasks: no deadlock with the sync", async () => {
+  it("a stage move or a logged call waits for the lead before it touches the tasks: no deadlock with an app that writes the lead", async () => {
     const { changeLeadStatus, logLeadCallOutcome } = await import("@/lib/leads/service");
     const by = { tenantId: 1, userId, actor: "user" as const };
     for (const act of [
       (id: number) => changeLeadStatus(id, "contacting", by, { event: "call_logged", nextAction: "Hívás", nextDue: new Date(), fireAutomations: false }),
       (id: number) => logLeadCallOutcome(id, { outcome: "wants_offer", note: "Kér ajánlatot" }, by),
     ]) {
-      const l = await tracked(`zar${Math.random()}`);
+      const l = await reply("email_changed");
       await db.task.create({ data: { tenantId: 1, leadId: l.id, title: `${MARK} hívás`, type: "call", status: "created", dueDate: new Date() } });
       let running!: Promise<object>;
       await db.$transaction(async (tx) => {
@@ -466,10 +348,10 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     }
   });
 
-  it("a waiting reply that turns hot starts by itself, in the sync's name", async () => {
+  it("a waiting reply an agent starts carries the agent's name", async () => {
     const l = await reply("email_changed", unassigned);
-    expect(await sweep.startHeldReply(1, l.id, { userId: null, agentId: "explee" })).toHaveProperty("due");
-    expect(await db.leadStatusHistory.findFirst({ where: { leadId: l.id } })).toMatchObject({ event: "reply_confirmed", actorUserId: null, actorAgentId: "explee" });
+    expect(await sweep.startHeldReply(1, l.id, { userId: null, agentId: "corvid" })).toHaveProperty("due");
+    expect(await db.leadStatusHistory.findFirst({ where: { leadId: l.id } })).toMatchObject({ event: "reply_confirmed", actorUserId: null, actorAgentId: "corvid" });
     expect(await openTasks(l.id)).toHaveLength(1);
   });
 });
