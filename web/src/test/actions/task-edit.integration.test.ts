@@ -64,6 +64,15 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
     await save((await task(busy.id)).id, "2027-01-20");
     expect((await getLead(busy.id)).nextDue).toEqual(other);
   });
+  it("a parked lead whose call got another day is not closed as unreachable on that day", async () => {
+    const parked = await lead({ status: "recall", recallDate: half3 });
+    await db.lead.update({ where: { id: parked.id }, data: { recallReason: "unreachable" } });
+    const t = await task(parked.id);
+    await send(t.id, { title: `${MARK} csak a cím` });
+    expect((await getLead(parked.id)).recallReason).toBe("unreachable"); // nothing was agreed
+    await save(t.id, "2027-01-20");
+    expect(await getLead(parked.id)).toMatchObject({ recallDate: new Date("2027-01-20T13:30:00Z"), recallReason: "timing" });
+  });
   it("a visit's start goes with its day", async () => {
     const l = await lead();
     const t = await task(l.id, { type: "meeting", startsAt: half3 });
