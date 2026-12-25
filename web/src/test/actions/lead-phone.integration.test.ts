@@ -22,7 +22,7 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
   async function clean() {
     await db.lead.deleteMany({ where: mine });
     await db.contact.deleteMany({ where: mine });
-    await db.appEvent.deleteMany({ where: { sourceApp: "it-telefonszam" } });
+    await db.appEvent.deleteMany({ where: { OR: [{ sourceApp: "it-telefonszam" }, { sourceApp: "explee", payload: { path: ["contact_email"], equals: MAIL } }] } });
     await db.person.deleteMany({ where: { email: MAIL } });
     await db.company.deleteMany({ where: { name: MARK } });
     await db.user.deleteMany({ where: { email: `crm-${MAIL}` } });
@@ -39,11 +39,11 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
   afterAll(async () => { await clean(); await db.$disconnect(); });
 
   /** One form post, as the website sends it. */
-  async function post(phone: string): Promise<number> {
+  async function post(phone: string, appSlug = "it-telefonszam"): Promise<number> {
     const { ingestLead } = await import("@/lib/leads/ingest");
     const { leadIntakeSchema } = await import("@/lib/leads/schema");
     const input = leadIntakeSchema.parse({ company_name: MARK, contact_name: "Teszt Elek", contact_email: MAIL, contact_phone: phone, source: "web_form" });
-    const { leadId } = await db.$transaction((tx) => ingestLead(input, { tenantId: 1, appSlug: "it-telefonszam" }, tx));
+    const { leadId } = await db.$transaction((tx) => ingestLead(input, { tenantId: 1, appSlug }, tx));
     await db.lead.update({ where: { id: leadId }, data: { assignedToId: userId } });
     return leadId;
   }
@@ -73,5 +73,12 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
     expect(await dialled(again)).toEqual([FIXED, FIXED]);
     // What the form sent is kept as it was sent.
     expect((await db.lead.findUniqueOrThrow({ where: { id: again } })).customFields).toMatchObject({ contact_phone: SECOND });
+  });
+
+  it("a number Explee looked up comes after the one we knew", async () => {
+    await post(FIRST);
+    const id = await post(SECOND, "explee");
+    // The drive screen has no call for it yet.
+    expect((await dialled(id))[0]).toBe(FIRST);
   });
 });
