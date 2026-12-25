@@ -29,11 +29,8 @@ export interface QuoteDocRow {
   amount: number;
 }
 
-export interface QuoteDocModel {
-  issuerName: string;
-  /** Lines under the issuer name in the Ajánlattevő block, only the filled ones. */
-  issuerLines: string[];
-  footer: string;
+/** What is printed and shown: the ticked lines and the stored totals. */
+interface QuoteFigures {
   rows: QuoteDocRow[];
   discountRow: { label: string; amount: number } | null;
   subtotal: number;
@@ -41,6 +38,30 @@ export interface QuoteDocModel {
   vatRate: number;
   vat: number;
   gross: number;
+}
+
+export interface QuoteDocModel extends QuoteFigures {
+  issuerName: string;
+  /** Lines under the issuer name in the Ajánlattevő block, only the filled ones. */
+  issuerLines: string[];
+  footer: string;
+}
+
+export function quoteFigures(quote: QuoteDTO): QuoteFigures {
+  const rows = quote.items
+    .filter((i) => i.included !== false)
+    .map((i) => ({ code: i.costCode ?? "", description: i.description, quantity: i.quantity, unit: i.unit ?? "", unitRate: i.unitRate, amount: i.amount }));
+  const subtotal = rows.reduce((s, r) => s + r.amount, 0);
+  const disc = quote.discount ? discountAmount(quote.discount, subtotal) : 0;
+  return {
+    rows,
+    discountRow: quote.discount && disc > 0 ? { label: discountLabel(quote.discount), amount: -disc } : null,
+    subtotal,
+    net: quote.netAmount,
+    vatRate: quote.vatRate,
+    vat: quote.vatAmount,
+    gross: quote.grossAmount,
+  };
 }
 
 export function quoteDocModel(quote: QuoteDTO, issuer: Issuer): QuoteDocModel {
@@ -55,23 +76,7 @@ export function quoteDocModel(quote: QuoteDTO, issuer: Issuer): QuoteDocModel {
     issuer.email,
     issuer.phone,
   ].filter((s): s is string => !!s);
-  const rows = quote.items
-    .filter((i) => i.included !== false)
-    .map((i) => ({ code: i.costCode ?? "", description: i.description, quantity: i.quantity, unit: i.unit ?? "", unitRate: i.unitRate, amount: i.amount }));
-  const subtotal = rows.reduce((s, r) => s + r.amount, 0);
-  const disc = quote.discount ? discountAmount(quote.discount, subtotal) : 0;
   const footer = [issuerName, quote.quoteNumber, issuer.website, issuer.email].filter(Boolean).join(" · ")
     + " · Az árajánlat tájékoztató jellegű; az elfogadás nem minősül megrendelésnek.";
-  return {
-    issuerName,
-    issuerLines,
-    footer,
-    rows,
-    discountRow: quote.discount && disc > 0 ? { label: discountLabel(quote.discount), amount: -disc } : null,
-    subtotal,
-    net: quote.netAmount,
-    vatRate: quote.vatRate,
-    vat: quote.vatAmount,
-    gross: quote.grossAmount,
-  };
+  return { issuerName, issuerLines, footer, ...quoteFigures(quote) };
 }

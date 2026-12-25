@@ -6,7 +6,6 @@ import { AreaChart } from "@/components/viz/AreaChart";
 import { StackBar } from "@/components/viz/StackBar";
 import { LogInteractionModal } from "@/components/LogInteractionModal";
 import { SendEmailButton } from "@/components/SendEmailButton";
-import { NewQuoteDialog } from "@/app/(app)/quotes/NewQuoteDialog";
 import { AddContactModal } from "./AddContactModal";
 import { personLeftCompany } from "@/app/actions/contacts";
 import { COMPANY_ATTR_DEFS, attrValueLabel } from "@/lib/companies/attributes";
@@ -274,7 +273,6 @@ export function CompanyDetailClient({
               contextLabel={company.name}
             />
             <button className={k.btn} onClick={() => setAddOpen(true)}>+ New contact</button>
-            <NewQuoteDialog presetCompany={{ id: company.id, name: company.name }} triggerLabel="+ Offer" triggerClassName={k.btn} />
             {canDelete && <button
               className={`${k.btn} ${k.btnIcon}`}
               aria-label="Delete company"

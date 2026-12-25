@@ -84,7 +84,7 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
   let quoteId = 0;
   let newCompanyId: number | null = null;
   // Quote number = max + 1 under @@unique([tenantId, quoteNumber]): retry on a
-  // collision (double click, two users), the same 5 attempts as actions/quotes.ts.
+  // collision (double click, two users).
   for (let attempt = 0; ; attempt++) try {
     quoteId = await db.$transaction(async (tx) => {
       let companyId = lead.companyId;
@@ -378,7 +378,7 @@ export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<
   const status = offerStatus(q);
   if (!["draft", "sent", "accepted"].includes(status)) return { error: "This offer can no longer be marked as sent" };
   if (q.lead.outcome !== "open") return { error: "The lead is already closed" };
-  // Out already (marked on /quotes, or mailed while the move failed): only the stage is behind.
+  // Out already (mailed while the move failed): only the stage is behind.
   if (status !== "draft" && q.status !== "sending") return moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx, false);
   if (q.validUntil && q.validUntil.getTime() < Date.now()) return { error: "The offer has expired: make a new one" };
   const doc = await loadOfferPdfDoc(quoteId, tenantId);

@@ -1,75 +1,10 @@
-// NDT quote (árajánlat) math. Pure, DB-free. A quote is a list of line items,
-// each priced from the cost codes + rate card (decisions.md #15 — measure
-// everything, every value dynamic). This file computes line amounts and the
-// net / VAT / gross totals that get STORED on the quote at save time, so a sent
-// quote stays an immutable figure even if the rate card later changes.
-import { computeCostAmount } from "../tasks/costing";
-
-export interface QuoteLineInput {
-  costCode?: string | null;
-  description?: string | null;
-  quantity?: number | null;
-  unit?: string | null;
-  unitRate?: number | null;
-  /** false = unchecked in the editor: kept on the quote, not printed, not counted. */
-  included?: boolean | null;
-}
+// The discount of an old hand-built offer (árajánlat). Pure, DB-free. The totals are stored on the offer.
 
 /** Offer-level discount, stored in quotes.meta.discount. */
 export interface QuoteDiscount {
   type: "percent" | "amount";
   value: number;
   label?: string | null;
-}
-
-export interface QuoteTotals {
-  /** Sum of the included line amounts, before discount, in HUF. */
-  subtotal: number;
-  /** Discount in HUF (positive number), 0 when none. */
-  discount: number;
-  /** subtotal - discount, never below 0. This is what is stored as netAmount. */
-  net: number;
-  /** ÁFA on the discounted net at `vatRate` %, rounded to whole HUF. */
-  vat: number;
-  /** net + vat. */
-  gross: number;
-}
-
-/**
- * Billable amount for a single line = quantity × unit rate, in whole HUF.
- * Reuses the same rounding rule as task costing. A line missing quantity or rate
- * isn't billable yet → 0 (so an in-progress draft still totals cleanly).
- */
-export function lineAmount(line: QuoteLineInput): number {
-  return computeCostAmount(line.quantity, line.unitRate) ?? 0;
-}
-
-/** Net total across the included lines (sum of line amounts), in whole HUF. */
-export function netTotal(lines: ReadonlyArray<QuoteLineInput>): number {
-  return lines.reduce((sum, l) => sum + (l.included === false ? 0 : lineAmount(l)), 0);
-}
-
-/** Hungarian error for an invalid discount against the pre-discount net, else null. */
-export function discountError(d: QuoteDiscount | null | undefined, subtotal: number): string | null {
-  if (!d) return null;
-  if ((d.label?.length ?? 0) > 100) return "The discount label can be at most 100 characters.";
-  if (!Number.isFinite(d.value) || d.value < 0) return "The discount cannot be negative.";
-  if (d.type === "percent" && d.value > 100) return "The discount can be at most 100%.";
-  if (d.type === "amount" && d.value > Math.max(0, subtotal)) return "The discount cannot be larger than the net amount.";
-  return null;
-}
-
-/**
- * Lead-generated offers (template set) render from lib/offers/pdf.tsx, which knows no discount or
- * unchecked line; refusing both here keeps their stored totals equal to their PDF (Vanda #222-1).
- */
-export function templateQuoteEditError(
-  template: string | null,
-  input: { discount?: QuoteDiscount | null; lines: ReadonlyArray<{ included?: boolean | null }> },
-): string | null {
-  if (!template) return null;
-  if (input.discount || input.lines.some((l) => l.included === false)) return "An offer made from a lead cannot take a discount or an unticked line.";
-  return null;
 }
 
 /** Discount in whole HUF, clamped to 0..subtotal so the net never goes below 0. */
@@ -83,21 +18,4 @@ export function discountAmount(d: QuoteDiscount | null | undefined, subtotal: nu
 export function discountLabel(d: QuoteDiscount): string {
   const label = d.label?.trim() || "Kedvezmény";
   return d.type === "percent" && !d.label?.trim() ? `${label} (${new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 2 }).format(d.value)}%)` : label;
-}
-
-/**
- * Net / VAT / gross for a quote. `vatRate` is a percentage (Hungarian default 27).
- * VAT and gross are rounded to whole HUF (no fillér in practice).
- */
-export function quoteTotals(
-  lines: ReadonlyArray<QuoteLineInput>,
-  vatRate: number,
-  discount?: QuoteDiscount | null,
-): QuoteTotals {
-  const subtotal = netTotal(lines);
-  const disc = discountAmount(discount, subtotal);
-  const net = Math.max(0, subtotal - disc);
-  const rate = Number.isFinite(vatRate) && vatRate > 0 ? vatRate : 0;
-  const vat = Math.round((net * rate) / 100);
-  return { subtotal, discount: disc, net, vat, gross: net + vat };
 }

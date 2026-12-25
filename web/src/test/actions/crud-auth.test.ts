@@ -33,7 +33,6 @@ import * as quotes from "@/app/actions/quotes";
 const mockGetActor = getActor as unknown as ReturnType<typeof vi.fn>;
 const DENIED = "NOT_A_CRM_USER";
 
-const quoteInput = { companyId: 1, title: "t", vatRate: 27, lines: [] };
 
 const cases: Array<[string, () => Promise<unknown>]> = [
   ["createCompany", () => companies.createCompany({ name: "x" })],
@@ -47,11 +46,6 @@ const cases: Array<[string, () => Promise<unknown>]> = [
   ["restorePerson", () => persons.restorePerson(1)],
   ["getQuotes", () => quotes.getQuotes()],
   ["getQuote", () => quotes.getQuote(1)],
-  ["createQuote", () => quotes.createQuote(quoteInput)],
-  ["updateQuote", () => quotes.updateQuote(1, quoteInput)],
-  ["setQuoteStatus", () => quotes.setQuoteStatus(1, "sent")],
-  ["searchCompaniesForQuote", () => quotes.searchCompaniesForQuote("a")],
-  ["deleteQuote", () => quotes.deleteQuote(1)],
 ];
 
 beforeEach(() => {

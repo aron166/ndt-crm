@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { QuoteListItem } from "@/app/actions/quotes";
 import { quoteStatusMeta } from "@/lib/quotes/status";
-import { NewQuoteDialog } from "./NewQuoteDialog";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import { SaleLine } from "@/components/sale-line/SaleLine";
 import k from "@/components/astryx/page.module.css";
@@ -40,18 +39,17 @@ export function QuotesClient({ quotes, status }: { quotes: QuoteListItem[]; stat
         tab
         title="Offers"
         help="Gross prices."
-        actions={<NewQuoteDialog />}
       />
 
       {shown.length === 0 ? (
         <div className={k.empty}>
-          {quotes.length === 0 ? "No offers yet. The quickest way is from the opportunity." : "No offers in this state."}
+          {quotes.length === 0 ? <span>No offers yet. Offers are made on an opportunity. <Link href="/leads" className={k.link}>Open the pipeline</Link></span> : "No offers in this state."}
         </div>
       ) : (
         <ul className={q.list}>
           {shown.map((qt) => (
             <li key={qt.id}>
-              <Link href={`/quotes/${qt.id}`} className={q.row}>
+              <Link href={qt.leadId != null ? `/leads/${qt.leadId}` : `/quotes/${qt.id}`} className={q.row}>
                 <span className={q.main}>
                   <span className={q.company}>{qt.companyName}</span>
                   <span className={q.what}>{qt.title}</span>

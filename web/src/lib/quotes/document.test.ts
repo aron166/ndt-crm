@@ -4,7 +4,7 @@ import { offerConfigFromSettings } from "@/lib/offers/offer";
 import type { QuoteDTO } from "@/app/actions/quotes";
 
 const base: QuoteDTO = {
-  id: 1, companyId: 1, companyName: "Minta Kft.", personId: null, personName: null, leadId: null, dealId: null,
+  id: 1, companyId: 1, companyName: "Minta Kft.", personId: null, personName: null, leadId: null, dealId: null, template: null,
   quoteNumber: "AJ-2026-0001", title: "Betonvizsgálat", status: "draft", currency: "HUF", vatRate: 27,
   netAmount: 90000, vatAmount: 24300, grossAmount: 114300, validUntil: null, notes: null, sentAt: null, acceptedAt: null,
   createdAt: new Date("2026-12-14"), updatedAt: new Date("2026-12-14"),
