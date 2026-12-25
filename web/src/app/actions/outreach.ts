@@ -1,5 +1,6 @@
 "use server";
 
+import { en } from "@/lib/en";
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
 import { asActor, stampActor } from "@/lib/leads/actor-stamp";
@@ -194,21 +195,21 @@ export async function startCall(
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
   const url = process.env.CALL_WEBHOOK_URL;
-  if (!url) return { error: "Hívás webhook nincs beállítva (CALL_WEBHOOK_URL)" };
+  if (!url) return { error: "The call webhook is not set (CALL_WEBHOOK_URL)" };
 
   // Scope the company to the tenant before announcing a call for it.
   const company = await db.company.findFirst({
     where: { id: input.companyId, tenantId: TENANT_ID, deletedAt: null },
     select: { id: true, name: true },
   });
-  if (!company) return { error: "Cég nem található" };
+  if (!company) return { error: "Company not found" };
 
   if (input.personId != null) {
     const person = await db.person.findFirst({
       where: { id: input.personId, tenantId: TENANT_ID },
       select: { id: true },
     });
-    if (!person) return { error: "Személy nem található" };
+    if (!person) return { error: "Person not found" };
   }
 
   const callId = crypto.randomUUID();
@@ -232,7 +233,7 @@ export async function startCall(
     });
     if (!res.ok) return { error: `Webhook hiba (${res.status})` };
   } catch {
-    return { error: "Webhook nem elérhető" };
+    return { error: "Webhook unreachable" };
   }
   return { callId };
 }
@@ -271,31 +272,31 @@ export async function recordCall(
   input: RecordCallInput,
 ): Promise<RecordCallResult | { error: string }> {
   const ctx = await userLeadCtx(TENANT_ID);
-  if ("error" in ctx) return { error: ctx.error };
-  if (!isCallOutcome(input.outcome)) return { error: "Ismeretlen kimenetel" };
+  if ("error" in ctx) return { error: en(ctx.error) };
+  if (!isCallOutcome(input.outcome)) return { error: "Unknown outcome" };
   const outcome = input.outcome as CampaignCallOutcomeKey;
 
   const company = await db.company.findFirst({
     where: { id: input.companyId, tenantId: TENANT_ID, deletedAt: null },
     select: { id: true, name: true, pipelineStatus: true },
   });
-  if (!company) return { error: "Cég nem található" };
+  if (!company) return { error: "Company not found" };
 
   if (input.personId != null) {
     const person = await db.person.findFirst({
       where: { id: input.personId, tenantId: TENANT_ID },
       select: { id: true },
     });
-    if (!person) return { error: "Személy nem található" };
+    if (!person) return { error: "Person not found" };
   }
 
   const followupRaw = input.followupDate?.trim();
   const followupDate = followupRaw ? new Date(followupRaw) : null;
   if (followupDate && Number.isNaN(followupDate.getTime())) {
-    return { error: "Érvénytelen visszahívási dátum" };
+    return { error: "Invalid call back date" };
   }
   // The form gives a day: today is still fine.
-  if (followupDate && budapestDay(followupDate) < budapestDay(new Date())) return { error: "A hívás időpontja a jövőben legyen." };
+  if (followupDate && budapestDay(followupDate) < budapestDay(new Date())) return { error: "The call time must be in the future." };
 
   const meta = outcomeMeta(input.outcome)!;
   const logAs = input.logAs === "reached" && outcome === "note_only" ? "reached" as const : undefined;
@@ -417,5 +418,5 @@ export async function recordCall(
   revalidatePath("/calls");
   revalidatePath(`/companies/${company.id}`);
   if (leadId != null) revalidatePath(`/leads/${leadId}`);
-  return { success: true, newStatus, taskCreated: Boolean(task), ...(memberError ? { memberError } : {}) };
+  return { success: true, newStatus, taskCreated: Boolean(task), ...(memberError ? { memberError: en(memberError) } : {}) };
 }

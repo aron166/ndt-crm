@@ -1,11 +1,11 @@
 "use client";
-// Küldési út: how the campaign's e-mails leave (Resend, the Workspace mailbox, or a CSV export). Saves through
+// Send route: how the campaign's e-mails leave (Resend, the Workspace mailbox, or a CSV export). Saves through
 // updateCampaignAction; a change sends a running campaign back to approval. The mailbox prop carries no password.
-// Hungarian copy is PROPOSAL until Áron approves it.
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateCampaignAction } from "@/app/actions/campaign-hub";
 import k from "@/components/astryx/page.module.css";
+import { en } from "@/lib/en";
 import { RESEND_PROSPECT_REFUSAL, ROUTE_LABELS, SEND_ROUTES, type SendRoute } from "@/lib/campaigns/send-route";
 import s from "../campaigns.module.css";
 
@@ -27,19 +27,19 @@ export function RoutePicker({ slug, route, prospectEmail, mailbox, status }: {
   return (
     <div>
       <label className={s.field}>
-        <span>Küldési út</span>
+        <span>Send route</span>
         <select className={s.input} value={route} onChange={(e) => pick(e.target.value)} disabled={pending} style={{ maxWidth: 320 }}>
           {SEND_ROUTES.map((r) => <option key={r} value={r}>{ROUTE_LABELS[r]}</option>)}
         </select>
       </label>
       {route === "resend" && (prospectEmail
-        ? <p className={s.flag}>{RESEND_PROSPECT_REFUSAL}</p>
-        : <p className={k.muted}>Rendszerlevél-út: leadeknek és ügyfeleknek, nem hideg megkeresésre.</p>)}
+        ? <p className={s.flag}>{en(RESEND_PROSPECT_REFUSAL)}</p>
+        : <p className={k.muted}>System mail route: for leads and customers, not for cold outreach.</p>)}
       {route === "mailbox" && (mailbox.on
-        ? <p className={k.muted}>A levelek a {mailbox.user} postafiókból mennek, napi legfeljebb {mailbox.dailyCap}, egyenként 1-3 perc szünettel, csak szöveges formában.</p>
-        : <p className={s.flag}>A postafiók nincs beállítva (CAMPAIGN_SMTP_HOST, CAMPAIGN_SMTP_USER, CAMPAIGN_SMTP_PASS): ezen az úton most nem menne ki semmi.</p>)}
-      {route === "export" && <p className={k.muted}>Ezt a kampányt a CRM nem küldi: töltsd le a CSV-t, és a hidegküldő eszköz viszi tovább.</p>}
-      {status !== "draft" && <p className={k.muted}>Az út váltása után a kampány újra jóváhagyásra vár.</p>}
+        ? <p className={k.muted}>Emails go from the {mailbox.user} mailbox, at most {mailbox.dailyCap} a day, 1 to 3 minutes apart, plain text only.</p>
+        : <p className={s.flag}>The mailbox is not set up (CAMPAIGN_SMTP_HOST, CAMPAIGN_SMTP_USER, CAMPAIGN_SMTP_PASS): nothing would be sent this way now.</p>)}
+      {route === "export" && <p className={k.muted}>The CRM does not send this campaign: download the CSV and the cold mail tool takes it from there.</p>}
+      {status !== "draft" && <p className={k.muted}>After changing the route the campaign needs approval again.</p>}
       {error && <p className={k.error} role="alert">{error}</p>}
     </div>
   );

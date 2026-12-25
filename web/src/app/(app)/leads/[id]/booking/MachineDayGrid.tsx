@@ -32,7 +32,7 @@ function Blocks({ blocks, onlyCand, rank, slot, selected, onSelect }: {
             style={style}
             title={b.tip}
             aria-pressed={selected}
-            aria-label={`${rank}. javaslat, ${fmtWeekdayTime(slot!.startsAt)}`}
+            aria-label={`Suggestion ${rank}, ${fmtWeekdayTime(slot!.startsAt)}`}
             onClick={onSelect}
           >
             <span className={css.rank}>{rank}</span>
@@ -55,7 +55,7 @@ export function MachineDayGrid({ rows, slots, probes, selectedKey, keyOf, onSele
   return (
     <div className={css.stack}>
       <div className={css.scroll}>
-        <div className={css.grid} role="group" aria-label="Gép napi terhelése">
+        <div className={css.grid} role="group" aria-label="Daily load of the machine">
           <span />
           <div className={css.hours} aria-hidden="true">{HOURS.map((h) => <span key={h}>{h}</span>)}</div>
           {rows.map((day) => {
@@ -67,16 +67,16 @@ export function MachineDayGrid({ rows, slots, probes, selectedKey, keyOf, onSele
             let why = "";
             let off = false;
             if (first) why = REASON_LABEL[first.reason];
-            else if (probe === "loading") why = "Ellenőrzés..."; // PROPOSAL copy
+            else if (probe === "loading") why = "Checking...";
             else if (pm && probe && typeof probe === "object") {
               off = !probe.feasible;
-              why = off ? (blockSentences(pm)[0] ?? "Nem fér bele") : "Van hely, de rosszabb útvonal"; // PROPOSAL copy
+              why = off ? (blockSentences(pm)[0] ?? "Does not fit") : "There is room, but a worse route";
             }
             return (
               <div key={day.key} style={{ display: "contents" }}>
                 <div className={css.lbl}>
                   <span>{fmtRowLabel(day)}</span>
-                  {first ? <span className={css.muted}>{rank}. javaslat</span> : why && <span className={off ? css.whyOff : css.muted}>{why}</span>}
+                  {first ? <span className={css.muted}>Suggestion {rank}</span> : why && <span className={off ? css.whyOff : css.muted}>{why}</span>}
                 </div>
                 <div className={css.track} data-off={off}>
                   {first
@@ -90,7 +90,7 @@ export function MachineDayGrid({ rows, slots, probes, selectedKey, keyOf, onSele
           })}
         </div>
       </div>
-      <span className={css.muted}>Szürke: meglévő foglalás. Szaggatott: vezetés. Keretes: javaslat. Csíkozott: nem fér bele.</span>
+      <span className={css.muted}>Grey: existing booking. Dashed: driving. Outlined: suggestion. Striped: does not fit.</span>
     </div>
   );
 }

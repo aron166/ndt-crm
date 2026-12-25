@@ -12,7 +12,7 @@ const TENANT_ID = 1;
 export async function answerLeadProposal(id: number, close: boolean): Promise<{ success: true } | { error: string }> {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
-  if (!Number.isInteger(id) || id <= 0 || typeof close !== "boolean" || ctx.userId == null) return { error: "Érvénytelen kérés" };
+  if (!Number.isInteger(id) || id <= 0 || typeof close !== "boolean" || ctx.userId == null) return { error: "Invalid request" };
   const res = await decideProposal(id, close, { ...ctx, userId: ctx.userId });
   if (close && "success" in res) {
     // The agreed call is off, also in the calendar.

@@ -14,12 +14,12 @@ const quote = (over: Record<string, unknown>) =>
 describe("Ajánlatok list", () => {
   it("an offer without a price says so instead of 0 Ft", () => {
     const html = renderToStaticMarkup(<QuotesClient quotes={[quote({ grossAmount: 0 })]} />);
-    expect(html).toContain("Nincs ár");
+    expect(html).toContain("No price");
     expect(html).not.toMatch(/>0\s*Ft</);
   });
 
   it("a state without a label does not crash the page", () => {
-    expect(renderToStaticMarkup(<QuotesClient quotes={[quote({ status: "sending" })]} />)).toContain("Küldés alatt");
+    expect(renderToStaticMarkup(<QuotesClient quotes={[quote({ status: "sending" })]} />)).toContain("Sending");
     expect(renderToStaticMarkup(<QuotesClient quotes={[quote({ status: "odd" })]} />)).toContain("odd");
   });
 

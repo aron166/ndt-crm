@@ -16,12 +16,12 @@ export async function addContact(formData: FormData) {
   const companyId = parseInt(formData.get("companyId") as string, 10);
   const role      = (formData.get("role") as string)?.trim() || null;
 
-  if (!personId || !companyId) return { error: "Személy és cég kötelező" };
+  if (!personId || !companyId) return { error: "Person and company are required" };
 
   const existing = await db.contact.findFirst({
     where: { tenantId: TENANT_ID, personId, companyId, endedAt: null },
   });
-  if (existing) return { error: "Ez a kapcsolat már létezik" };
+  if (existing) return { error: "This contact already exists" };
 
   const contact = await db.contact.create({
     data: { tenantId: TENANT_ID, personId, companyId, role, isPrimary: false },
@@ -43,8 +43,8 @@ export async function createPersonAndLink(formData: FormData) {
   const phone     = (formData.get("phone")  as string)?.trim() || null;
   const role      = (formData.get("role")   as string)?.trim() || null;
 
-  if (!firstName && !lastName) return { error: "Név kötelező" };
-  if (!companyId) return { error: "Cég kötelező" };
+  if (!firstName && !lastName) return { error: "Name is required" };
+  if (!companyId) return { error: "Company is required" };
 
   const person = await db.person.create({
     data: {
@@ -89,16 +89,16 @@ export async function setCurrentEmployer(formData: FormData) {
   const startedAtRaw = (formData.get("startedAt") as string)?.trim();
   const startedAt = startedAtRaw ? new Date(startedAtRaw) : new Date();
   if (startedAtRaw && Number.isNaN(startedAt.getTime())) {
-    return { error: "Érvénytelen kezdő dátum" };
+    return { error: "Invalid start date" };
   }
 
-  if (!personId) return { error: "Személy kötelező" };
+  if (!personId) return { error: "Person is required" };
 
   const person = await db.person.findFirst({
     where: { id: personId, tenantId: TENANT_ID, deletedAt: null },
     select: { id: true, firstName: true, lastName: true },
   });
-  if (!person) return { error: "Személy nem található" };
+  if (!person) return { error: "Person not found" };
 
   // Resolve the target company: an existing one, or create it inline.
   let companyId = parseInt(formData.get("companyId") as string, 10);
@@ -108,11 +108,11 @@ export async function setCurrentEmployer(formData: FormData) {
       where: { id: companyId, tenantId: TENANT_ID, deletedAt: null },
       select: { id: true, name: true },
     });
-    if (!company) return { error: "Cég nem található" };
+    if (!company) return { error: "Company not found" };
     companyName = company.name;
   } else {
     const newCompanyName = (formData.get("newCompanyName") as string)?.trim();
-    if (!newCompanyName) return { error: "Válassz céget vagy add meg az új cég nevét" };
+    if (!newCompanyName) return { error: "Select a company or enter the new company name" };
     const res = await createCompany({
       name:      newCompanyName,
       vatNumber: (formData.get("newCompanyVat") as string)?.trim() || undefined,
@@ -129,12 +129,12 @@ export async function setCurrentEmployer(formData: FormData) {
     include: { company: { select: { id: true, name: true } } },
   });
   if (current && current.companyId === companyId) {
-    return { error: "Ez már a jelenlegi munkahely" };
+    return { error: "This is already the current employer" };
   }
   // Reject a new start date earlier than the current job's start — that would
   // make the old employment end before it began (an illogical range).
   if (current?.startedAt && startedAt < current.startedAt) {
-    return { error: "Az új munkahely kezdete nem lehet korábbi a jelenlegi munkahely kezdeténél" };
+    return { error: "The new employment cannot start before the current one started" };
   }
 
   const note = current
@@ -183,7 +183,7 @@ export async function personLeftCompany(contactId: number, companyId: number, pe
       },
     }),
   ]);
-  if (!contact) return { error: "Kapcsolat nem található" };
+  if (!contact) return { error: "Contact not found" };
 
   const leaveDate = endedAt ?? new Date();
 

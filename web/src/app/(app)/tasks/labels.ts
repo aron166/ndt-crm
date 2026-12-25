@@ -1,4 +1,4 @@
 export const TYPE_LABEL: Record<string, string> = {
-  call: "Hívás", email: "Email", meeting: "Találkozó",
-  document: "Dok.", field_visit: "Helyszín", internal: "Belső",
+  call: "Call", email: "Email", meeting: "Meeting",
+  document: "Doc.", field_visit: "Site", internal: "Internal",
 };

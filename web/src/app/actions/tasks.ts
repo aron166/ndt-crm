@@ -64,7 +64,7 @@ export async function createTask(formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
   const title = formData.get("title") as string;
-  if (!title?.trim()) return { error: "Cím kötelező" };
+  if (!title?.trim()) return { error: "Title is required" };
 
   const dueDateStr   = formData.get("dueDate") as string | null;
   const estStr       = formData.get("estimatedMinutes") as string | null;
@@ -120,7 +120,7 @@ export async function updateTask(id: number, formData: FormData) {
   const text = (key: string) => (formData.has(key) ? String(formData.get(key)).trim() || null : undefined);
   const int = (key: string) => { const v = text(key); return v == null ? v : parseInt(v, 10); };
   const title = text("title");
-  if (title === null) return { error: "Cím kötelező" };
+  if (title === null) return { error: "Title is required" };
 
   const before = await db.task.findFirst({
     where: { id, tenantId: TENANT_ID },
@@ -128,7 +128,7 @@ export async function updateTask(id: number, formData: FormData) {
               estimatedMinutes: true, actualMinutes: true, description: true, companyId: true, personId: true,
               costCode: true, costQuantity: true, costUnit: true, costUnitRate: true, costAmount: true },
   });
-  if (!before) return { error: "Feladat nem található" }; // PROPOSAL copy
+  if (!before) return { error: "Task not found" };
   const companyId = int("companyId"), personId = int("personId");
   const refErr = await foreignIdError(TENANT_ID, { companyId, personId });
   if (refErr) return { error: refErr };

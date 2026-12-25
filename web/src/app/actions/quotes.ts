@@ -123,11 +123,11 @@ function splitLines(lines: ReturnType<typeof prepareLines>, discount: QuoteDisco
 }
 
 function validateInput(input: QuoteInput): string | null {
-  if (!input.companyId) return "Cég kötelező";
-  if (!input.title?.trim()) return "Cím kötelező";
-  if (!Number.isFinite(input.vatRate) || input.vatRate < 0) return "Érvénytelen ÁFA-kulcs";
+  if (!input.companyId) return "Company is required";
+  if (!input.title?.trim()) return "Title is required";
+  if (!Number.isFinite(input.vatRate) || input.vatRate < 0) return "Invalid VAT rate";
   const d = input.discount;
-  if (d && ((d.type !== "percent" && d.type !== "amount") || (d.label != null && typeof d.label !== "string"))) return "Érvénytelen kedvezmény";
+  if (d && ((d.type !== "percent" && d.type !== "amount") || (d.label != null && typeof d.label !== "string"))) return "Invalid discount";
   return discountError(d, netTotal(prepareLines(input.lines ?? [])));
 }
 
@@ -185,9 +185,9 @@ function toDTO(q: {
 // Person, lead and deal ids from input must belong to this tenant.
 async function linkedIdError(input: QuoteInput): Promise<string | null> {
   const { personId, leadId, dealId } = input;
-  if (personId != null && !(await db.person.findFirst({ where: { id: personId, tenantId: TENANT_ID }, select: { id: true } }))) return "Személy nem található";
-  if (leadId != null && !(await db.lead.findFirst({ where: { id: leadId, tenantId: TENANT_ID }, select: { id: true } }))) return "Lead nem található";
-  if (dealId != null && !(await db.deal.findFirst({ where: { id: dealId, tenantId: TENANT_ID }, select: { id: true } }))) return "Üzlet nem található";
+  if (personId != null && !(await db.person.findFirst({ where: { id: personId, tenantId: TENANT_ID }, select: { id: true } }))) return "Person not found";
+  if (leadId != null && !(await db.lead.findFirst({ where: { id: leadId, tenantId: TENANT_ID }, select: { id: true } }))) return "Lead not found";
+  if (dealId != null && !(await db.deal.findFirst({ where: { id: dealId, tenantId: TENANT_ID }, select: { id: true } }))) return "Job not found";
   return null;
 }
 
@@ -236,7 +236,7 @@ export async function createQuote(
     where: { id: input.companyId, tenantId: TENANT_ID },
     select: { id: true },
   });
-  if (!company) return { error: "Cég nem található" };
+  if (!company) return { error: "Company not found" };
   const linkErr = await linkedIdError(input);
   if (linkErr) return { error: linkErr };
 
@@ -285,10 +285,10 @@ export async function createQuote(
       throw e;
     }
   }
-  return { error: "Az árajánlat sorszámának előállítása nem sikerült, próbáld újra" };
+  return { error: "Could not generate the offer number, try again" };
 }
 
-const FINAL_QUOTE = "Ez az ajánlat már az ügyfélnél van, nem módosítható és nem törölhető. Készíts új ajánlatot."; // PROPOSAL copy
+const FINAL_QUOTE = "The customer already has this offer, so it cannot be changed or deleted. Make a new one.";
 
 export async function updateQuote(
   id: number,
@@ -303,7 +303,7 @@ export async function updateQuote(
     where: { id, tenantId: TENANT_ID },
     select: { id: true, status: true, sentAt: true, acceptedAt: true, grossAmount: true, meta: true, template: true },
   });
-  if (!existing) return { error: "Árajánlat nem található" };
+  if (!existing) return { error: "Offer not found" };
   if (isFinalQuote(existing)) return { error: FINAL_QUOTE };
   const tplErr = templateQuoteEditError(existing.template, input);
   if (tplErr) return { error: tplErr };
@@ -354,16 +354,16 @@ export async function setQuoteStatus(
 ): Promise<{ success: true } | { error: string }> {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
-  if (!QUOTE_STATUSES.includes(status)) return { error: "Ismeretlen állapot" };
+  if (!QUOTE_STATUSES.includes(status)) return { error: "Unknown state" };
 
   const existing = await db.quote.findFirst({
     where: { id, tenantId: TENANT_ID },
     select: { status: true, sentAt: true, acceptedAt: true },
   });
-  if (!existing) return { error: "Árajánlat nem található" };
+  if (!existing) return { error: "Offer not found" };
 
   // The send itself decides how "sending" ends, and what the customer has is not a draft any more.
-  if (existing.status === "sending") return { error: "Az ajánlat küldése még folyamatban van, várd meg a végét." }; // PROPOSAL copy
+  if (existing.status === "sending") return { error: "The offer is still being sent, wait until it finishes." };
   if (status === "draft" && isFinalQuote(existing)) return { error: FINAL_QUOTE };
 
   const now = new Date();
@@ -377,7 +377,7 @@ export async function setQuoteStatus(
       acceptedAt: status === "accepted" && !existing.acceptedAt ? now : undefined,
     },
   });
-  if (count === 0) return { error: "Az ajánlat időközben változott, frissítsd az oldalt" };
+  if (count === 0) return { error: "The offer changed in the meantime, refresh the page" };
 
   audit("quote", id, "update", { status: existing.status }, { status }, { tenantId: TENANT_ID });
   revalidatePath("/quotes");
@@ -408,7 +408,7 @@ export async function deleteQuote(id: number): Promise<{ success: true } | { err
     where: { id, tenantId: TENANT_ID },
     select: { quoteNumber: true },
   });
-  if (!existing) return { error: "Árajánlat nem található" };
+  if (!existing) return { error: "Offer not found" };
 
   // Line items cascade on the FK.
   const { count } = await db.quote.deleteMany({ where: { id, tenantId: TENANT_ID, ...OPEN_QUOTE } });

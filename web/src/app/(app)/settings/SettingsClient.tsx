@@ -24,7 +24,7 @@ interface Integration {
   docsUrl?: string;
   available: boolean;
   testable?: boolean;
-  /** Shows the "Explee szinkron" button (admin-only on the server). */
+  /** Shows the "Explee sync" button (admin-only on the server). */
   syncable?: boolean;
 }
 
@@ -32,17 +32,17 @@ const INTEGRATIONS: Integration[] = [
   {
     slug: "google_maps",
     name: "Google Maps",
-    description: "Cégcímek geocoding, távolságszámítás, térképwidget a céglapon.",
-    category: "Helyszín",
+    description: "Geocoding company addresses, distances and a map on the company page.",
+    category: "Location",
     available: true,
     docsUrl: "https://console.cloud.google.com/apis/library/maps-backend.googleapis.com",
-    fields: [{ key: "apiKey", label: "API kulcs", placeholder: "AIza..." }],
+    fields: [{ key: "apiKey", label: "API key", placeholder: "AIza..." }],
   },
   {
     slug: "google_calendar",
     name: "Google Calendar",
-    description: "Az ütemezett hívások eseményként bekerülnek a felelős Google Naptárába, emlékeztetővel. Ha a felelős még nem kapcsolta össze a naptárát, annak a naptárába kerül, aki a hívást beütemezte.",
-    category: "Naptár",
+    description: "Scheduled calls go into the owner's Google Calendar as events with a reminder. If the owner has not connected a calendar, they go into the calendar of whoever scheduled the call.",
+    category: "Calendar",
     available: true,
     docsUrl: "https://console.cloud.google.com/apis/credentials",
     fields: [
@@ -53,51 +53,51 @@ const INTEGRATIONS: Integration[] = [
   {
     slug: "resend",
     name: "Resend (Email)",
-    description: "Kimenő emailek küldése a CRM-ből; minden küldés interakcióként naplózódik.",
-    category: "Kommunikáció",
+    description: "Send emails from the CRM; every send is logged as an interaction.",
+    category: "Communication",
     available: true,
     testable: true,
     docsUrl: "https://resend.com/api-keys",
     fields: [
-      { key: "apiKey", label: "API kulcs", placeholder: "re_...", type: "password" },
-      { key: "fromEmail", label: "Feladó email", placeholder: "peter.z.nagy@controllabor.hu" },
-      { key: "fromName", label: "Feladó név", placeholder: "Nagy Péter" },
+      { key: "apiKey", label: "API key", placeholder: "re_...", type: "password" },
+      { key: "fromEmail", label: "Sender email", placeholder: "peter.z.nagy@controllabor.hu" },
+      { key: "fromName", label: "Sender name", placeholder: "Nagy Péter" },
     ],
   },
   {
     slug: "explee",
     name: "Explee",
-    description: "A hidegmegkeresések válaszai: akit érdekel, leadként kerül a CRM-be a teljes levélváltással, felelőse Péter. Aki nemet mond, annak a levelei a cégénél maradnak meg. Az Explee-be semmit nem ír, csak olvas.",
-    category: "Lead források",
+    description: "Replies to cold outreach: anyone interested becomes a lead with the whole thread, owned by Péter. Emails from those who say no stay on their company. Read only: nothing is written to Explee.",
+    category: "Lead sources",
     available: true,
     testable: true,
     syncable: true,
     docsUrl: "https://api.explee.com/public/api/llms.txt",
     fields: [
-      { key: "apiKey", label: "API kulcs", placeholder: "Explee API kulcs", type: "password" },
+      { key: "apiKey", label: "API key", placeholder: "Explee API key", type: "password" },
     ],
   },
   {
     slug: "twilio",
     name: "Twilio",
-    description: "Hívásnapló és SMS integrálása az interakció-feedbe.",
-    category: "Kommunikáció",
+    description: "Call log and SMS in the interaction feed.",
+    category: "Communication",
     available: false,
     fields: [],
   },
   {
     slug: "szamlazz",
     name: "Számlázz.hu",
-    description: "Számlák importja és valós idejű szinkronizáció.",
-    category: "Pénzügy",
+    description: "Invoice import and live sync.",
+    category: "Finance",
     available: false,
     fields: [],
   },
   {
     slug: "nav",
     name: "NAV Online Számla",
-    description: "Közvetlen NAV adatkapcsolat számla-validációhoz.",
-    category: "Pénzügy",
+    description: "Direct NAV data link to validate invoices.",
+    category: "Finance",
     available: false,
     fields: [],
   },
@@ -114,13 +114,12 @@ interface SettingsClientProps {
   calendar: CalendarSetup;
 }
 
-// PROPOSAL copy (guide and messages)
 const GCAL_RESULT: Record<string, { ok: boolean; text: string }> = {
-  ok: { ok: true, text: "A naptárad össze van kapcsolva." },
-  bad_state: { ok: false, text: "Az összekapcsolás lejárt vagy érvénytelen volt, próbáld újra." },
-  denied: { ok: false, text: "A Google nem adott hozzáférést." },
-  missing_scope: { ok: false, text: "A Google-nál a naptár-hozzáférést is engedélyezni kell, próbáld újra." },
-  not_configured: { ok: false, text: "Előbb mentsd el a Client ID-t és a Client secretet." },
+  ok: { ok: true, text: "Your calendar is connected." },
+  bad_state: { ok: false, text: "The connection expired or was invalid, try again." },
+  denied: { ok: false, text: "Google did not grant access." },
+  missing_scope: { ok: false, text: "Allow calendar access at Google too, then try again." },
+  not_configured: { ok: false, text: "Save the Client ID and Client secret first." },
 };
 
 function CopyLine({ value }: { value: string }) {
@@ -128,7 +127,7 @@ function CopyLine({ value }: { value: string }) {
   return (
     <span className={s.intro}>
       <code className={s.code}>{value}</code>
-      <button type="button" className={`${k.btn} ${k.btnIcon}`} aria-label="Másolás"
+      <button type="button" className={`${k.btn} ${k.btnIcon}`} aria-label="Copy"
         onClick={() => { navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
         {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
       </button>
@@ -138,7 +137,7 @@ function CopyLine({ value }: { value: string }) {
 
 function CalendarSection({ calendar, connected }: { calendar: CalendarSetup; connected: boolean }) {
   const [isPending, startTransition] = useTransition();
-  const result = calendar.result ? GCAL_RESULT[calendar.result] ?? { ok: false, text: "Az összekapcsolás nem sikerült." } : null;
+  const result = calendar.result ? GCAL_RESULT[calendar.result] ?? { ok: false, text: "Connection failed." } : null;
   return (
     <div className={s.expand}>
       {result && (
@@ -150,23 +149,23 @@ function CalendarSection({ calendar, connected }: { calendar: CalendarSetup; con
         <div className={s.footer}>
           {calendar.userConnected ? (
             <button className={k.btn} disabled={isPending} onClick={() => startTransition(async () => { await disconnectMyCalendar(); })}>
-              Saját naptár leválasztása
+              Disconnect my calendar
             </button>
           ) : (
-            <a className={`${k.btn} ${k.btnPrimary}`} href="/api/google-calendar/connect">Naptár összekapcsolása</a>
+            <a className={`${k.btn} ${k.btnPrimary}`} href="/api/google-calendar/connect">Connect calendar</a>
           )}
         </div>
       )}
       <details open={!connected}>
-        <summary className={s.label}>Beállítási útmutató (egyszer kell, a Google Cloudban)</summary>
+        <summary className={s.label}>Setup guide (once, in Google Cloud)</summary>
         <ol className={k.muted}>
-          <li>Nyisd meg a Google Cloud Console-t, és hozz létre egy projektet (vagy válassz egy meglévőt).</li>
-          <li>APIs &amp; Services, Library: keresd meg a Google Calendar API-t, és kapcsold be (Enable).</li>
-          <li>OAuth consent screen: típusa External (Workspace-fióknál Internal is lehet), add meg az alkalmazás nevét és a támogatási e-mail-címet. A Scopes részhez vedd fel ezt: <CopyLine value={calendar.scope} /> Amíg az alkalmazás tesztüzemben van, a Test users közé vedd fel a naptárat használó fiókokat.</li>
-          <li>Credentials, Create credentials, OAuth client ID: az alkalmazás típusa Web application.</li>
-          <li>Az Authorized redirect URIs mezőbe pontosan ezt a címet másold be: <CopyLine value={calendar.redirectUri} /></li>
-          <li>A kapott Client ID-t és Client secretet a Csatlakozás gombbal mentsd el itt.</li>
-          <li>Ezután mindenki a saját fiókjával kattintson a Naptár összekapcsolása gombra.</li>
+          <li>Open the Google Cloud Console and create a project (or pick one).</li>
+          <li>APIs &amp; Services, Library: find the Google Calendar API and press Enable.</li>
+          <li>OAuth consent screen: type External (Internal also works for Workspace accounts), enter the app name and support email. Under Scopes add: <CopyLine value={calendar.scope} /> While the app is in testing, add the accounts that use the calendar under Test users.</li>
+          <li>Credentials, Create credentials, OAuth client ID: application type Web application.</li>
+          <li>Paste exactly this address into Authorized redirect URIs: <CopyLine value={calendar.redirectUri} /></li>
+          <li>Save the Client ID and Client secret here with the Connect button.</li>
+          <li>Then everyone presses Connect calendar with their own account.</li>
         </ol>
       </details>
     </div>
@@ -191,21 +190,21 @@ function IntegrationCard({
     setTestMsg(null);
     startTransition(async () => {
       if (integration.slug === "explee") {
-        const res = await testExpleeConnection().catch(() => ({ error: "A teszt nem sikerült.", text: undefined }));
+        const res = await testExpleeConnection().catch(() => ({ error: "The test failed.", text: undefined }));
         setTestMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: res.text ?? "" });
         return;
       }
-      const res = await sendResendTest().catch(() => ({ error: "Nem sikerült elküldeni a teszt emailt." }));
+      const res = await sendResendTest().catch(() => ({ error: "Could not send the test email." }));
       setTestMsg(res && "error" in res && res.error
         ? { ok: false, text: res.error }
-        : { ok: true, text: "Teszt email elküldve a feladó címre: nézd meg a postafiókod." });
+        : { ok: true, text: "Test email sent to the sender address: check your inbox." });
     });
   }
 
   function handleSync() {
     setTestMsg(null);
     startTransition(async () => {
-      const res = await runExpleeSync().catch(() => ({ error: "A szinkron nem sikerült.", text: undefined }));
+      const res = await runExpleeSync().catch(() => ({ error: "Sync failed.", text: undefined }));
       setTestMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: res.text ?? "" });
     });
   }
@@ -243,7 +242,7 @@ function IntegrationCard({
             <span className={s.name}>{integration.name}</span>
             <span className={s.pill}>{integration.category}</span>
             {!integration.available && (
-              <span className={`${k.muted} font-mono-ndt`}>hamarosan</span>
+              <span className={`${k.muted} font-mono-ndt`}>coming soon</span>
             )}
           </div>
           <p className={`${k.muted} ${s.desc}`}>
@@ -254,9 +253,8 @@ function IntegrationCard({
         {integration.available && (
           <div className={s.actions}>
             {integration.docsUrl && (
-              // PROPOSAL copy: aria-label "Dokumentáció megnyitása" for the icon-only docs link
               <a href={integration.docsUrl} target="_blank" rel="noopener noreferrer"
-                aria-label="Dokumentáció megnyitása" className={`${k.btn} ${k.btnIcon}`}>
+                aria-label="Open documentation" className={`${k.btn} ${k.btnIcon}`}>
                 <ExternalLink style={{ width: 13, height: 13 }} />
               </a>
             )}
@@ -264,21 +262,21 @@ function IntegrationCard({
               <>
                 {integration.testable && (
                   <button onClick={handleTest} disabled={isPending} className={k.btn}>
-                    {isPending ? "Folyamatban..." : integration.slug === "explee" ? "Teszt" : "Teszt küldése"}
+                    {isPending ? "Working..." : integration.slug === "explee" ? "Test" : "Send test"}
                   </button>
                 )}
                 {integration.syncable && (
                   <button onClick={handleSync} disabled={isPending} className={k.btn}>
-                    Explee szinkron
+                    Explee sync
                   </button>
                 )}
                 <button onClick={handleDisconnect} disabled={isPending} className={k.btn}>
-                  Lecsatlakozás
+                  Disconnect
                 </button>
               </>
             ) : (
               <button onClick={() => setExpanded((e) => !e)} className={k.btn}>
-                Csatlakozás
+                Connect
               </button>
             )}
           </div>
@@ -309,14 +307,14 @@ function IntegrationCard({
           ))}
           <div className={s.footer}>
             <button onClick={() => setExpanded(false)} className={k.btn}>
-              Mégsem
+              Cancel
             </button>
             <button
               onClick={handleSave}
               disabled={isPending || !Object.values(values).some(Boolean)}
               className={`${k.btn} ${k.btnPrimary}`}
             >
-              Mentés
+              Save
             </button>
           </div>
         </div>
@@ -359,12 +357,12 @@ function KeyRow({ appKey, isPending, run }: { appKey: AppKeyRow; isPending: bool
       <div className={s.keyMain}>
         <div className={s.titleLine}>
           <span className={`font-mono-ndt ${s.keySlug} ${appKey.isActive ? "" : s.revoked}`}>{appKey.appSlug}</span>
-          {!appKey.isActive && <span className={s.bad}>visszavonva</span>}
-          {appKey.isActive && <span className={s.ok}>aktív</span>}
-          {appKey.scopes === null && <span className={s.pill}>örökölt: csak a régi útvonalak</span>}
+          {!appKey.isActive && <span className={s.bad}>revoked</span>}
+          {appKey.isActive && <span className={s.ok}>active</span>}
+          {appKey.scopes === null && <span className={s.pill}>legacy: old routes only</span>}
         </div>
         <div className={k.muted}>
-          {appKey.label ? `${appKey.label} · ` : ""}létrehozva {new Date(appKey.createdAt).toLocaleDateString("hu-HU")} · {appKey.lastUsedAt ? `utoljára ${formatRelativeTime(appKey.lastUsedAt)}` : "még nem használt"}
+          {appKey.label ? `${appKey.label} · ` : ""}created {new Date(appKey.createdAt).toLocaleDateString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", year: "numeric" })} · {appKey.lastUsedAt ? `last used ${formatRelativeTime(appKey.lastUsedAt)}` : "never used"}
         </div>
         {appKey.scopes && (
           <div className={s.chips}>
@@ -376,13 +374,13 @@ function KeyRow({ appKey, isPending, run }: { appKey: AppKeyRow; isPending: bool
             <ScopePicker value={draft} onChange={setDraft} disabled={isPending} />
             {err && <div className={s.alert} role="alert">{err}</div>}
             <div className={s.footer}>
-              <button className={k.btn} disabled={isPending} onClick={() => { setEditing(false); setErr(""); }}>Mégsem</button>
+              <button className={k.btn} disabled={isPending} onClick={() => { setEditing(false); setErr(""); }}>Cancel</button>
               <button
                 className={`${k.btn} ${k.btnPrimary}`}
                 disabled={isPending || draft.length === 0}
                 onClick={() => run(() => updateAppApiKeyScopes(appKey.id, draft), () => setEditing(false), setErr)}
               >
-                Mentés
+                Save
               </button>
             </div>
           </div>
@@ -391,16 +389,16 @@ function KeyRow({ appKey, isPending, run }: { appKey: AppKeyRow; isPending: bool
       </div>
       {appKey.isActive && !editing && (
         <div className={s.actions}>
-          {appKey.scopes !== null && <button className={k.btn} disabled={isPending} onClick={() => { setDraft(appKey.scopes ?? []); setErr(""); setEditing(true); setConfirming(false); }}>Jogosultságok</button>}
+          {appKey.scopes !== null && <button className={k.btn} disabled={isPending} onClick={() => { setDraft(appKey.scopes ?? []); setErr(""); setEditing(true); setConfirming(false); }}>Permissions</button>}
           {confirming ? (
             <>
-              <span className={s.bad}>Biztosan visszavonod?</span>
-              <button className={k.btn} disabled={isPending} onClick={() => run(() => revokeAppApiKey(appKey.id), () => setConfirming(false), setErr)}>Igen, visszavonom</button>
-              <button className={k.btn} disabled={isPending} onClick={() => { setConfirming(false); setErr(""); }}>Mégsem</button>
+              <span className={s.bad}>Revoke this key?</span>
+              <button className={k.btn} disabled={isPending} onClick={() => run(() => revokeAppApiKey(appKey.id), () => setConfirming(false), setErr)}>Yes, revoke</button>
+              <button className={k.btn} disabled={isPending} onClick={() => { setConfirming(false); setErr(""); }}>Cancel</button>
             </>
           ) : (
             <button className={k.btn} disabled={isPending} onClick={() => { setConfirming(true); setErr(""); }}>
-              <Trash2 style={{ width: 13, height: 13 }} /> Visszavonás
+              <Trash2 style={{ width: 13, height: 13 }} /> Revoke
             </button>
           )}
         </div>
@@ -419,8 +417,7 @@ function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyR
   const [isPending, startTransition] = useTransition();
 
   if (!canManageKeys) {
-    // PROPOSAL copy
-    return <div className={`${k.muted} ${s.narrow}`}>Az app kulcsokat csak adminisztrátor kezelheti.</div>;
+    return <div className={`${k.muted} ${s.narrow}`}>Only an admin can manage app keys.</div>;
   }
 
   function handleCreate() {
@@ -459,35 +456,34 @@ function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyR
 
   return (
     <div className={`mount ${s.stack}`}>
-      {/* PROPOSAL copy */}
       <div className={`${k.muted} ${s.intro}`}>
         <KeyRound style={{ width: 14, height: 14, color: "var(--ui-mark)", flexShrink: 0 }} />
-        <span>Per-app kulcsok a CRM API-hoz. A kulcs csak hash-elve tárolódik, így a teljes érték egyszer jelenik meg, létrehozáskor.</span>
+        <span>Per app keys for the CRM API. Only a hash is stored, so the full value is shown once, when created.</span>
       </div>
 
       <section className={`${k.card} ${s.narrow}`}>
-        <h2 className={k.h2}>Új kulcs</h2>
+        <h2 className={k.h2}>New key</h2>
         <div className={s.form}>
           <div className={s.fieldGrid}>
             <div>
-              <label className={s.label} htmlFor="appkey-slug">App azonosító</label>
+              <label className={s.label} htmlFor="appkey-slug">App ID</label>
               <input id="appkey-slug" value={appSlug} onChange={(e) => setAppSlug(e.target.value)} placeholder="corvid" className={`${s.field} ${s.mono}`} />
             </div>
             <div>
-              <label className={s.label} htmlFor="appkey-label">Címke (opcionális)</label>
-              <input id="appkey-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Corvid összekötő" className={s.field} />
+              <label className={s.label} htmlFor="appkey-label">Label (optional)</label>
+              <input id="appkey-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Corvid connector" className={s.field} />
             </div>
           </div>
           <div className={s.scopeHead}>
-            <span className={s.label}>Jogosultságok</span>
-            <button type="button" className={k.btn} onClick={() => setScopes([...CORVID_PRESET])}>Corvid előbeállítás</button>
+            <span className={s.label}>Permissions</span>
+            <button type="button" className={k.btn} onClick={() => setScopes([...CORVID_PRESET])}>Corvid preset</button>
           </div>
           <ScopePicker value={scopes} onChange={setScopes} disabled={isPending} />
           {error && <div className={s.alert} role="alert">{error}</div>}
           <div className={s.footer}>
             <button onClick={handleCreate} disabled={isPending || !appSlug.trim() || scopes.length === 0} className={`${k.btn} ${k.btnPrimary}`}>
               <Plus style={{ width: 13, height: 13 }} />
-              Kulcs létrehozása
+              Create key
             </button>
           </div>
         </div>
@@ -496,25 +492,25 @@ function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyR
       {created && (
         <section className={`${s.created} ${s.narrow}`}>
           <div className={s.warnLine}>
-            <AlertTriangle size={13} aria-hidden="true" /> Másold ki most: ez az érték többé nem jelenik meg, és nem kérhető le újra.
+            <AlertTriangle size={13} aria-hidden="true" /> Copy it now: this value is never shown again and cannot be fetched.
           </div>
           <div className={s.keyLine}>
             <code className={s.keyValue}>{created.plaintext}</code>
             <button onClick={copyKey} className={k.btn}>
               {copied ? <Check style={{ width: 13, height: 13, color: "var(--ui-success-text)" }} /> : <Copy style={{ width: 13, height: 13 }} />}
-              {copied ? "Másolva" : "Másolás"}
+              {copied ? "Copied" : "Copy"}
             </button>
           </div>
           <div className={s.footer}>
-            <button className={`${k.btn} ${k.btnPrimary}`} onClick={() => { setCreated(null); setCopied(false); }}>Kész, elmentettem</button>
+            <button className={`${k.btn} ${k.btnPrimary}`} onClick={() => { setCreated(null); setCopied(false); }}>Done, saved it</button>
           </div>
         </section>
       )}
 
       <section className={`${k.card} ${s.narrow}`}>
-        <h2 className={k.h2}>Kulcsok</h2>
+        <h2 className={k.h2}>Keys</h2>
         {appKeys.length === 0 ? (
-          <div className={k.muted}>Még nincs kulcs.</div>
+          <div className={k.muted}>No keys yet.</div>
         ) : (
           <div>
             {appKeys.map((appKey) => <KeyRow key={appKey.id} appKey={appKey} isPending={isPending} run={run} />)}
@@ -523,13 +519,13 @@ function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyR
       </section>
 
       <section className={`${k.card} ${s.narrow}`}>
-        <h2 className={k.h2}>Napló</h2>
+        <h2 className={k.h2}>Log</h2>
         {keyAudit.length === 0 ? (
-          <div className={k.muted}>Még nincs bejegyzés.</div>
+          <div className={k.muted}>No entries yet.</div>
         ) : (
           keyAudit.map((l) => (
             <div key={l.id} className={`${k.muted} ${s.auditLine}`}>
-              {new Date(l.at).toLocaleString("hu-HU")} · {l.by ?? "ismeretlen"} · <span className="font-mono-ndt">{l.appSlug ?? "-"}</span> · {l.change}
+              {new Date(l.at).toLocaleString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · {l.by ?? "unknown"} · <span className="font-mono-ndt">{l.appSlug ?? "-"}</span> · {l.change}
             </div>
           ))
         )}
@@ -546,16 +542,16 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
   const tabs = (
     <div className={s.tabs}>
       <button type="button" aria-pressed={tab === "general"} className={`${s.tab} ${tab === "general" ? s.tabOn : ""}`} onClick={() => setTab("general")}>
-        Általános
+        General
       </button>
       <button type="button" aria-pressed={tab === "integrations"} className={`${s.tab} ${tab === "integrations" ? s.tabOn : ""}`} onClick={() => setTab("integrations")}>
-        Integrációk
+        Integrations
         {connectedIntegrations.length > 0 && (
           <span className={s.count}>{connectedIntegrations.length}</span>
         )}
       </button>
       <button type="button" aria-pressed={tab === "apikeys"} className={`${s.tab} ${tab === "apikeys" ? s.tabOn : ""}`} onClick={() => setTab("apikeys")}>
-        API kulcsok
+        API keys
         {appKeys.filter((ak) => ak.isActive).length > 0 && (
           <span className={s.count}>{appKeys.filter((ak) => ak.isActive).length}</span>
         )}
@@ -566,16 +562,16 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
   return (
     <div className={`mount ${s.stack}`}>
       <PageHeader
-        title="Beállítások"
+        title="Settings"
         views={tabs}
-        actions={<><Link href="/settings/profile" className={k.btn}>Feladó profil</Link><Link href="/settings/issuer" className={k.btn}>Ajánlattevő adatai</Link><Link href="/settings/suppressions" className={k.btn}>Tiltólista</Link></>}
+        actions={<><Link href="/settings/profile" className={k.btn}>Sender profile</Link><Link href="/settings/issuer" className={k.btn}>Issuer details</Link><Link href="/settings/suppressions" className={k.btn}>Suppression list</Link></>}
       />
 
       {tab === "general" && (
         <section className={`${k.card} ${s.narrow}`}>
-          <h2 className={k.h2}>Bérlő</h2>
+          <h2 className={k.h2}>Tenant</h2>
           <div className={k.kv}>
-            <span>Cégnév</span>
+            <span>Company name</span>
             <span>{tenant?.name ?? "-"}</span>
           </div>
           <div className={k.kv}>
@@ -583,7 +579,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
             <span className="font-mono-ndt">{tenant?.slug ?? "-"}</span>
           </div>
           <div className={`${k.kv} ${s.divider}`}>
-            <span>Helm CRM verzió</span>
+            <span>Helm CRM version</span>
             <span className={`font-mono-ndt ${s.accent}`}>dev · Next.js 16 + Supabase</span>
           </div>
         </section>
@@ -595,7 +591,7 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
         <div className={`mount ${s.stack}`}>
           <div className={`${k.muted} ${s.intro}`}>
             <Zap style={{ width: 14, height: 14, color: "var(--ui-mark)" }} />
-            API kulcsok titkosítva tárolódnak. Integrációk bővíthetők: minden új integrációhoz csak egy <code className={s.code}>/lib/integrations/&lt;slug&gt;.ts</code> fájl kell.
+            API keys are stored encrypted. Integrations are extensible: each new one needs only a <code className={s.code}>/lib/integrations/&lt;slug&gt;.ts</code> file.
           </div>
 
           {categories.map((cat) => (

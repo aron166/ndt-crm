@@ -78,22 +78,22 @@ export default async function CompanyDetailPage({
     typeCounts[t] = (typeCounts[t] ?? 0) + 1;
   }
   const engagementBreakdown = [
-    { label: "Hívás",              value: typeCounts.call       ?? 0, color: "var(--ui-chart-1)"   },
+    { label: "Call",              value: typeCounts.call       ?? 0, color: "var(--ui-chart-1)"   },
     { label: "Email",              value: typeCounts.email      ?? 0, color: "var(--ui-chart-2)"    },
-    { label: "Találkozó",         value: typeCounts.meeting    ?? 0, color: "var(--ui-chart-3)" },
-    { label: "Helyszíni látogatás",value: typeCounts.site_visit ?? 0, color: "var(--ui-chart-4)"  },
+    { label: "Meeting",         value: typeCounts.meeting    ?? 0, color: "var(--ui-chart-3)" },
+    { label: "Site visit",value: typeCounts.site_visit ?? 0, color: "var(--ui-chart-4)"  },
   ].filter((e) => e.value > 0);
   if (!engagementBreakdown.length) {
-    engagementBreakdown.push({ label: "Nincs adat", value: 1, color: "var(--ui-surface-muted)" });
+    engagementBreakdown.push({ label: "No data", value: 1, color: "var(--ui-surface-muted)" });
   }
 
   // KPI strip
   const openTasks = tasks.filter((t) => t.status !== "done" && t.status !== "cancelled").length;
   const kpis = [
-    { label: "Számlák",         value: invoices.length },
-    { label: "Kapcsolatok",     value: contacts.filter(c => !c.endedAt).length },
-    { label: "Nyitott feladatok", value: openTasks },
-    { label: "Interakciók",     value: interactions.length },
+    { label: "Invoices",         value: invoices.length },
+    { label: "Contacts",     value: contacts.filter(c => !c.endedAt).length },
+    { label: "Open tasks", value: openTasks },
+    { label: "Interactions",     value: interactions.length },
   ];
 
   const initials = company.name.slice(0, 3).toUpperCase();
@@ -105,7 +105,7 @@ export default async function CompanyDetailPage({
       <div className={s.topRow}>
         <Link href="/companies" className={k.back}>
           <ArrowLeft className="size-4" />
-          Vissza a cégekhez
+          Back to companies
         </Link>
         <PipelineStatusBadge status={company.pipelineStatus} />
       </div>

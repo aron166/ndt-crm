@@ -29,12 +29,12 @@ const PIPELINE_COLORS: Record<number, string> = {
   8: "var(--ui-success)",
 };
 
-const RANGE_LABEL = "Időszak"; // PROPOSAL copy
+const RANGE_LABEL = "Period";
 const RANGE_ITEMS = [
-  { key: "7d",      label: "7 nap" },
-  { key: "30d",     label: "30 nap" },
-  { key: "90d",     label: "90 nap" },
-  { key: "quarter", label: "Negyedév" },
+  { key: "7d",      label: "7 days" },
+  { key: "30d",     label: "30 days" },
+  { key: "90d",     label: "90 days" },
+  { key: "quarter", label: "Quarter" },
   { key: "ytd",     label: "YTD" },
 ];
 
@@ -167,8 +167,8 @@ export default async function AnalyticsPage({
   return (
     <div className={`mount ${s.page}`}>
       <PageHeader
-        title={<>Kimutatások<span className={k.muted}> · Controllabor Kft.</span></>}
-        help="Valós adatok az adatbázisból. Minden szám kattintható."
+        title={<>Analytics<span className={k.muted}> · Controllabor Kft.</span></>}
+        help="Live data from the database. Every number is clickable."
         views={
           <Seg
             label={RANGE_LABEL}
@@ -183,14 +183,14 @@ export default async function AnalyticsPage({
       {/* KPI strip */}
       <div className={`mount mount-1 ${s.kpis}`}>
         <div className={`${k.card} ${k.stat}`}>
-          <Link href="/companies" className={`${k.statK} ${s.plain}`}>Cégek</Link>
+          <Link href="/companies" className={`${k.statK} ${s.plain}`}>Companies</Link>
           <Link href="/companies" className={`${k.statV} ${s.plain}`}>
-            {totalCompanies.toLocaleString("hu-HU")}
+            {totalCompanies.toLocaleString("en-GB")}
           </Link>
           <span className={k.muted}>
-            {contacted.toLocaleString("hu-HU")} érintett ·{" "}
+            {contacted.toLocaleString("en-GB")} contacted ·{" "}
             <Link href="/companies?never_contacted=1" className={s.plain} style={{ color: "var(--ui-warning-text)" }}>
-              {neverContacted.toLocaleString("hu-HU")} soha
+              {neverContacted.toLocaleString("en-GB")} never
             </Link>
           </span>
           <div className={s.spark}>
@@ -199,25 +199,25 @@ export default async function AnalyticsPage({
         </div>
 
         <Link href="/persons" className={`${k.card} ${k.stat} ${s.plain}`}>
-          <span className={k.statK}>Személyek</span>
-          <span className={k.statV}>{totalPersons.toLocaleString("hu-HU")}</span>
-          <span className={k.muted}>2023-as kontakt snapshot</span>
+          <span className={k.statK}>People</span>
+          <span className={k.statV}>{totalPersons.toLocaleString("en-GB")}</span>
+          <span className={k.muted}>2023 contact snapshot</span>
         </Link>
 
         <Link href="/analytics/invoices" className={`${k.card} ${k.stat} ${s.plain}`}>
-          <span className={k.statK}>Összbevétel (HUF)</span>
+          <span className={k.statK}>Total revenue (HUF)</span>
           <span className={k.statV}>{(totalRevenue / 1_000_000).toFixed(1)}M</span>
-          <span className={k.muted}>2010–2023 · 2016 számla</span>
+          <span className={k.muted}>2010–2023 · 2016 invoices</span>
           <div className={s.spark}>
             <Sparkline data={revenueSeries.slice(-12)} width={80} height={28} color="var(--ui-chart-1)" />
           </div>
         </Link>
 
         <Link href={`/analytics?range=${range}#interactions`} className={`${k.card} ${k.stat} ${s.plain}`}>
-          <span className={k.statK}>Interakciók ({range.toUpperCase()})</span>
-          <span className={k.statV}>{recentInteractions.toLocaleString("hu-HU")}</span>
+          <span className={k.statK}>Interactions ({range.toUpperCase()})</span>
+          <span className={k.statV}>{recentInteractions.toLocaleString("en-GB")}</span>
           <span className={k.muted}>
-            {openTasks > 0 ? `${openTasks} nyitott feladat` : "Nincs nyitott feladat"}
+            {openTasks > 0 ? `${openTasks} open ${openTasks === 1 ? "task" : "tasks"}` : "No open tasks"}
           </span>
         </Link>
       </div>
@@ -225,9 +225,9 @@ export default async function AnalyticsPage({
       {/* Pipeline coverage strip */}
       <section className={`${k.section} mount mount-2`}>
         <div className={s.head}>
-          <h2 className={k.h2}>Cégek állapot szerint</h2>
+          <h2 className={k.h2}>Companies by status</h2>
           <span className={k.muted}>
-            {totalCompanies.toLocaleString("hu-HU")} cég
+            {totalCompanies.toLocaleString("en-GB")} companies
           </span>
         </div>
         <StackBar
@@ -248,7 +248,7 @@ export default async function AnalyticsPage({
               <span className={s.dot} style={{ background: p.color }} />
               <PipelineStatusBadge status={p.status} />
               <span className={`${s.count} ${k.num}`}>
-                {p.count.toLocaleString("hu-HU")}
+                {p.count.toLocaleString("en-GB")}
               </span>
             </Link>
           ))}
@@ -258,9 +258,9 @@ export default async function AnalyticsPage({
       {/* Revenue chart */}
       <section className={`${k.section} mount mount-3`}>
         <div className={s.head}>
-          <h2 className={k.h2}>Forgalom · éves bontás (M HUF)</h2>
+          <h2 className={k.h2}>Revenue · by year (M HUF)</h2>
           <span className={k.num} style={{ fontSize: 14, color: "var(--ui-text)" }}>
-            {(totalRevenue / 1_000_000).toFixed(1)}M HUF összesen
+            {(totalRevenue / 1_000_000).toFixed(1)}M HUF total
           </span>
         </div>
         <AreaChart data={revenueSeries} height={200} color="var(--ui-mark)" />
@@ -270,7 +270,7 @@ export default async function AnalyticsPage({
               key={r.year}
               href={`/analytics/invoices?year=${r.year}`}
               className={s.year}
-              title={`Számlák: ${r.year}`}
+              title={`Invoices: ${r.year}`}
             >
               <span className={k.num} style={{ fontSize: 14, color: "var(--ui-text)", fontWeight: 500 }}>
                 {(r.total / 1_000_000).toFixed(0)}M
@@ -285,13 +285,13 @@ export default async function AnalyticsPage({
       <div className={s.pair}>
         {/* Top companies by revenue */}
         <section className={`${k.section} mount`}>
-          <h2 className={k.h2}>Top cégek bevétel szerint</h2>
+          <h2 className={k.h2}>Top companies by revenue</h2>
           <div className={k.tableWrap}>
             <table className={k.table} style={{ minWidth: 0 }}>
               <thead>
                 <tr>
-                  <th>Cég</th>
-                  <th className={s.right}>Bevétel (M HUF)</th>
+                  <th>Company</th>
+                  <th className={s.right}>Revenue (M HUF)</th>
                 </tr>
               </thead>
               <tbody>
@@ -321,18 +321,18 @@ export default async function AnalyticsPage({
           <div className={s.head}>
             <h2 className={k.h2} style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--ui-warning)" }} />
-              Hívandók (90+ nap inaktív)
+              To call (inactive 90+ days)
             </h2>
             <span className={k.num} style={{ fontSize: 14, color: "var(--ui-danger-text)" }}>
-              {coldCompanies.length} cég
+              {coldCompanies.length} {coldCompanies.length === 1 ? "company" : "companies"}
             </span>
           </div>
           <div className={`${k.tableWrap} ${s.scroll}`}>
             <table className={k.table} style={{ minWidth: 0 }}>
               <thead>
                 <tr>
-                  <th>Cég</th>
-                  <th>Utolsó kontakt</th>
+                  <th>Company</th>
+                  <th>Last contact</th>
                 </tr>
               </thead>
               <tbody>
@@ -348,7 +348,7 @@ export default async function AnalyticsPage({
                           {formatDate(c.lastInteractionDate)}
                         </span>
                       ) : (
-                        <span className={k.num} style={{ fontSize: 14, color: "var(--ui-danger-text)" }}>Soha</span>
+                        <span className={k.num} style={{ fontSize: 14, color: "var(--ui-danger-text)" }}>Never</span>
                       )}
                     </td>
                   </tr>

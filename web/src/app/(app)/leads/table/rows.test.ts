@@ -41,6 +41,6 @@ describe("lead table", () => {
   });
   it("one name per door, an unknown one keeps its own", () => {
     expect([sourceLabel("explee", null), sourceLabel("Web", null), sourceLabel(null, "landing"), sourceLabel("vásár", null), sourceLabel(null, null)])
-      .toEqual(["E-mail kampány", "Weboldal", "Weboldal", "vásár", "Ismeretlen"]);
+      .toEqual(["Email campaign", "Website", "Website", "vásár", "Unknown"]);
   });
 });

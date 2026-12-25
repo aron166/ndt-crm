@@ -29,8 +29,8 @@ describe("campaign kinds in the UI", () => {
     expect(outreachStatsHref({})).toBe("/campaigns?type=outreach");
   });
   it("step lines read like the mockup", () => {
-    expect(stepLine({ channel: "call", waitDays: 3, audienceRule: "no_reply" })).toBe("Hívás, 3 munkanap után, akik nem válaszoltak");
-    expect(stepLine({ channel: "email", wait_days: 0 })).toBe("E-mail");
+    expect(stepLine({ channel: "call", waitDays: 3, audienceRule: "no_reply" })).toBe("Call, after 3 working days, no reply yet");
+    expect(stepLine({ channel: "email", wait_days: 0 })).toBe("Email");
   });
   it("the call list groups by city in list order", () => {
     const g = groupByCity([{ id: 1, city: "XI. kerület" }, { id: 2, city: null, company: { city: "Győr" } }, { id: 3, city: "XI. kerület" }]);
@@ -63,8 +63,8 @@ describe("hub summary", () => {
 describe("hub type tab labels", () => {
   it("the folded-in views show no count (the old list keeps archived rows the hub count skips)", async () => {
     const { typeTabLabel } = await import("./labels");
-    expect(typeTabLabel("marketing", "Marketing (régi)", 0)).toBe("Marketing (régi)");
-    expect(typeTabLabel("outreach", "Kiküldés", 3)).toBe("Kiküldés");
+    expect(typeTabLabel("marketing", "Marketing (old)", 0)).toBe("Marketing (old)");
+    expect(typeTabLabel("outreach", "Sending", 3)).toBe("Sending");
     expect(typeTabLabel("sequence", "Sorozat", 2)).toBe("Sorozat 2");
   });
 });
@@ -72,9 +72,9 @@ describe("hub type tab labels", () => {
 describe("what an agent is asked for (item 6, specification request)", () => {
   it("names a missing offer, audience, steps and step assets; nothing when all is there", async () => {
     const { missingForSpec } = await import("./labels");
-    expect(missingForSpec({ kind: "sequence", brief: null, steps: [] })).toEqual(["cél, ajánlat", "célközönség", "lépések"]);
+    expect(missingForSpec({ kind: "sequence", brief: null, steps: [] })).toEqual(["goal and offer", "audience", "steps"]);
     expect(missingForSpec({ kind: "sequence", brief: { offer: "x", audience: "y" }, steps: [{ position: 1, channel: "email", contentItemId: null }, { position: 2, channel: "call", contentItemId: 7 }] }))
-      .toEqual(["1. lépés anyaga (E-mail)"]);
+      .toEqual(["content for step 1 (Email)"]);
     expect(missingForSpec({ kind: "ad", brief: { offer: "x", audience: "y" }, steps: [] })).toEqual([]);
   });
 });
@@ -101,7 +101,7 @@ describe("sequence editor rows (item 4): a wait is its own row, stored as the ne
   });
   it("a trailing wait or waits past 60 working days are refused", async () => {
     const { foldRows } = await import("./labels");
-    expect(foldRows([{ kind: "email", condition: "all" }, { kind: "wait", days: 2 }])).toEqual({ error: "A sorozat végén álló várakozás nem csinál semmit" });
-    expect(foldRows([{ kind: "wait", days: 40 }, { kind: "wait", days: 30 }, { kind: "call", condition: "all" }])).toEqual({ error: "Egy lépés előtt legfeljebb 60 munkanap várakozás lehet" });
+    expect(foldRows([{ kind: "email", condition: "all" }, { kind: "wait", days: 2 }])).toEqual({ error: "A wait at the end of a sequence does nothing" });
+    expect(foldRows([{ kind: "wait", days: 40 }, { kind: "wait", days: 30 }, { kind: "call", condition: "all" }])).toEqual({ error: "The wait before a step can be at most 60 working days" });
   });
 });

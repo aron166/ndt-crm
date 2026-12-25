@@ -14,7 +14,7 @@ export function NewTaskButton() {
     <>
       <button type="button" onClick={() => setOpen(true)} className={`${k.btn} ${k.btnPrimary}`}>
         <Plus className="size-4" />
-        Új feladat
+        New task
       </button>
       <TaskModal
         open={open}

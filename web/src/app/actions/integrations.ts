@@ -13,7 +13,7 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
 
-  if (!slug || Object.keys(credentials).length === 0) return { error: "Hiányzó adatok" };
+  if (!slug || Object.keys(credentials).length === 0) return { error: "Missing data" };
 
   // Encrypt every value before storing — keys stay as plaintext labels.
   // "user:<id>" keys are per-user calendar links written only by the OAuth callback, never by a client.

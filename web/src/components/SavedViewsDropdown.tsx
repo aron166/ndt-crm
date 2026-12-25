@@ -82,7 +82,7 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
         style={activeView ? { color: "var(--ui-text-link)", borderColor: "var(--ui-mark)" } : undefined}
       >
         <Bookmark style={{ width: 12, height: 12 }} />
-        {activeView ? activeView.name : "Nézetek"}
+        {activeView ? activeView.name : "Views"}
         {views.length > 0 && !activeView && (
           <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>
             {views.length}
@@ -110,7 +110,7 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
             {views.length > 0 && (
               <>
                 <div style={{ padding: "8px 12px 4px", fontSize: 12, fontWeight: 600, color: "var(--ui-text-muted)" }}>
-                  Mentett nézetek
+                  Saved views
                 </div>
                 {views.map((v) => {
                   const active = isActiveView(v, currentParams);
@@ -132,7 +132,7 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
                         variant="ghost"
                         size="icon-xs"
                         className="size-6 min-h-6"
-                        aria-label={`Törlés: ${v.name}`} // PROPOSAL copy
+                        aria-label={`Delete: ${v.name}`}
                         onClick={() => handleDelete(v.id)}
                       >
                         <Trash2 style={{ width: 12, height: 12 }} />
@@ -153,7 +153,7 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
             {hasFilters && !saving && (
               <Button type="button" variant="ghost" className="w-full justify-start" onClick={() => setSaving(true)}>
                 <Plus style={{ width: 12, height: 12 }} />
-                Jelenlegi nézet mentése
+                Save current view
               </Button>
             )}
 
@@ -164,17 +164,17 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") handleSave(); if (e.key === "Escape") setSaving(false); }}
-                  placeholder="Nézet neve…"
+                  placeholder="View name…"
                 />
                 <Button type="button" onClick={handleSave} disabled={!name.trim() || isPending}>
-                  Ment
+                  Save
                 </Button>
               </div>
             )}
 
             {!hasFilters && views.length === 0 && (
               <div style={{ padding: "12px", fontSize: 14, color: "var(--ui-text-muted)", textAlign: "center" }}>
-                Szűrj rá valamire, majd mentsd el nézetre.
+                Filter something, then save it as a view.
               </div>
             )}
           </div>

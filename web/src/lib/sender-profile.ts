@@ -1,10 +1,9 @@
 // A sender's name and phone, as the launch check and the e-mail preview read them: users.name and
 // users.settings.phone (lib/campaigns/preview.ts emailContext). PURE validation, no DB.
-// Hungarian error text is PROPOSAL until Áron approves it.
 
 export type SenderProfile = { ok: true; name: string; phone: string | null } | { ok: false; error: string };
 
-const BAD_PHONE = "Érvénytelen telefonszám. Példa: +36 30 123 4567";
+const BAD_PHONE = "Invalid phone number. Example: +36 30 123 4567";
 
 /** National digits (no leading 0) of a Hungarian number, grouped the way it is read aloud. */
 function groupHu(n: string): string {
@@ -36,8 +35,8 @@ export function normalizeSenderPhone(raw: string): { ok: true; phone: string | n
 
 export function normalizeSenderProfile(input: { name: string; phone: string }): SenderProfile {
   const name = input.name.trim();
-  if (!name) return { ok: false, error: "A név kötelező" };
-  if (name.length > 120) return { ok: false, error: "A név legfeljebb 120 karakter" };
+  if (!name) return { ok: false, error: "Name is required" };
+  if (name.length > 120) return { ok: false, error: "Name can be at most 120 characters" };
   const p = normalizeSenderPhone(input.phone);
   return p.ok ? { ok: true, name, phone: p.phone } : p;
 }

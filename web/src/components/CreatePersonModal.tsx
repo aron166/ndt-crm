@@ -44,26 +44,26 @@ export function CreatePersonModal({ open, onClose }: Props) {
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Új személy</DialogTitle>
+          <DialogTitle>New person</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <FormField label="Vezetéknév" required>
-              <Input name="lastName" placeholder="Kovács" required autoFocus />
+            <FormField label="Last name" required>
+              <Input name="lastName" placeholder="Smith" required autoFocus />
             </FormField>
-            <FormField label="Keresztnév" required>
-              <Input name="firstName" placeholder="Béla" required />
+            <FormField label="First name" required>
+              <Input name="firstName" placeholder="Jane" required />
             </FormField>
             <FormField label="Email">
               <Input name="email" placeholder="kovacs.bela@ceg.hu" type="email" />
             </FormField>
-            <FormField label="Telefon">
+            <FormField label="Phone">
               <Input name="phone" placeholder="+36 30 123 4567" type="tel" />
             </FormField>
             <FormField label="LinkedIn URL" full>
               <Input name="linkedinUrl" placeholder="https://linkedin.com/in/..." type="url" />
             </FormField>
-            <FormField label="Megjegyzés" full>
+            <FormField label="Note" full>
               <Textarea name="notes" rows={2} />
             </FormField>
           </div>
@@ -71,9 +71,9 @@ export function CreatePersonModal({ open, onClose }: Props) {
           {error && <div style={{ fontSize: 14, color: "var(--ui-danger-text)", padding: "6px 10px", background: "var(--ui-danger-surface)", borderRadius: "var(--ui-radius-control)" }}>{error}</div>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
             <Button type="submit" disabled={pending}>
-              {pending ? "Mentés..." : "Személy létrehozása"}
+              {pending ? "Saving..." : "Create person"}
             </Button>
           </DialogFooter>
         </form>

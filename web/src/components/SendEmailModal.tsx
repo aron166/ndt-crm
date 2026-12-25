@@ -55,27 +55,27 @@ export function SendEmailModal({
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Email küldése</DialogTitle>
+          <DialogTitle>Send email</DialogTitle>
           {contextLabel && <p className="text-sm text-[var(--ui-text-muted)]">{contextLabel}</p>}
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-          <FormField label="Címzett" required>
+          <FormField label="Recipient" required>
             <Input name="to" type="email" defaultValue={defaultTo ?? ""} placeholder="nev@ceg.hu" required autoFocus={!defaultTo} />
           </FormField>
-          <FormField label="Tárgy" required>
-            <Input name="subject" placeholder="Tárgy" required autoFocus={!!defaultTo} />
+          <FormField label="Subject" required>
+            <Input name="subject" placeholder="Subject" required autoFocus={!!defaultTo} />
           </FormField>
-          <FormField label="Üzenet" required>
-            <Textarea name="text" rows={8} placeholder="Írd meg az üzenetet..." required />
+          <FormField label="Message" required>
+            <Textarea name="text" rows={8} placeholder="Write your message..." required />
           </FormField>
 
           {error && <p className="text-sm text-[var(--ui-danger-text)]">{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Cancel</Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Küldés..." : "Küldés"}
+              {isPending ? "Sending..." : "Send"}
             </Button>
           </DialogFooter>
         </form>

@@ -22,16 +22,16 @@ import { logInteraction } from "@/app/actions/interactions";
 import { FormField } from "@/components/ui/FormField";
 
 const TYPES = [
-  { value: "call",       label: "Telefonhívás" },
+  { value: "call",       label: "Phone call" },
   { value: "email",      label: "Email" },
-  { value: "meeting",    label: "Találkozó" },
-  { value: "site_visit", label: "Helyszíni látogatás" },
-  { value: "note",       label: "Megjegyzés" },
+  { value: "meeting",    label: "Meeting" },
+  { value: "site_visit", label: "Site visit" },
+  { value: "note",       label: "Note" },
 ];
 
 const DIRECTIONS = [
-  { value: "outbound", label: "Kimenő (mi hívtuk)" },
-  { value: "inbound", label: "Bejövő (ők hívtak)" },
+  { value: "outbound", label: "Outbound (we called)" },
+  { value: "inbound", label: "Inbound (they called)" },
 ];
 
 interface LogInteractionModalProps {
@@ -102,7 +102,7 @@ export function LogInteractionModal({
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Interakció naplózása</DialogTitle>
+          <DialogTitle>Log interaction</DialogTitle>
           {contextLabel && (
             <p className="text-sm text-[var(--ui-text-muted)]">{contextLabel}</p>
           )}
@@ -110,7 +110,7 @@ export function LogInteractionModal({
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Típus" required>
+            <FormField label="Type" required>
               <Select value={type} onValueChange={(v) => v && setType(v)}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -125,7 +125,7 @@ export function LogInteractionModal({
               </Select>
             </FormField>
 
-            <FormField label="Irány">
+            <FormField label="Direction">
               <Select
                 value={direction}
                 onValueChange={(v) => v && setDirection(v)}
@@ -144,10 +144,10 @@ export function LogInteractionModal({
             </FormField>
           </div>
 
-          <FormField label="Megjegyzés" required>
+          <FormField label="Note" required>
             <Textarea
               name="notes"
-              placeholder="Mi hangzott el? Mi a következő lépés?"
+              placeholder="What was said? What is the next step?"
               rows={4}
               required
               autoFocus
@@ -155,14 +155,14 @@ export function LogInteractionModal({
           </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Eredmény / státusz">
+            <FormField label="Outcome / status">
               <Input
                 name="outcome"
-                placeholder="pl. visszahív, érdeklődő..."
+                placeholder="e.g. will call back, interested..."
               />
             </FormField>
 
-            <FormField label="Időpont" required>
+            <FormField label="Time" required>
               <Input
                 type="datetime-local"
                 name="occurredAt"
@@ -172,8 +172,8 @@ export function LogInteractionModal({
             </FormField>
           </div>
 
-          <FormField label="Kampány (nem kötelező)">
-            <Input name="campaign" placeholder="pl. BirdsView Q3" />
+          <FormField label="Campaign (optional)">
+            <Input name="campaign" placeholder="e.g. BirdsView Q3" />
           </FormField>
 
           {error && <p className="text-sm text-[var(--ui-danger-text)]">{error}</p>}
@@ -185,13 +185,13 @@ export function LogInteractionModal({
               onClick={handleClose}
               disabled={isPending}
             >
-              Mégse
+              Cancel
             </Button>
             <Button
               type="submit"
               disabled={isPending}
             >
-              {isPending ? "Mentés..." : "Naplózás"}
+              {isPending ? "Saving..." : "Log"}
             </Button>
           </DialogFooter>
         </form>

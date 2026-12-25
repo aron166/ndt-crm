@@ -36,7 +36,7 @@ it("only what was changed in the window is sent; a removed contact is sent as em
   render(<DealModal {...props} open initial={{ ...deal(5, 3, 8), value: "100" }} />);
   fireEvent.change(await screen.findByDisplayValue("Munka 5"), { target: { value: "Más cím" } });
   fireEvent.change(screen.getByDisplayValue("100"), { target: { value: "" } });
-  fireEvent.click(screen.getAllByRole("button", { name: "Törlés" })[1]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Clear" })[1]);
   fireEvent.submit(screen.getByDisplayValue("Más cím").closest("form")!);
   await waitFor(() => expect(updateDeal).toHaveBeenCalledTimes(1));
   expect(sent(0)).toEqual({ title: "Más cím", value: "", personId: "" });
@@ -73,12 +73,12 @@ it("Esc while a save runs does not close the window, so a refusal is still read"
   render(<DealModal {...props} onClose={onClose} open initial={deal(5, 3, 8)} />);
   const title = await screen.findByDisplayValue("Munka 5");
   fireEvent.submit(title.closest("form")!);
-  await screen.findByText("Mentés...");
+  await screen.findByText("Saving...");
   fireEvent.keyDown(title, { key: "Escape" });
   expect(onClose).not.toHaveBeenCalled();
-  save.done({ error: "Személy nem található" });
-  expect(await screen.findByText("Személy nem található")).toBeTruthy();
-  await waitFor(() => expect(screen.queryByText("Mentés...")).toBeNull());
+  save.done({ error: "Person not found" });
+  expect(await screen.findByText("Person not found")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("Saving...")).toBeNull());
   fireEvent.keyDown(title, { key: "Escape" });
   expect(onClose).toHaveBeenCalledTimes(1);
 });
@@ -112,8 +112,8 @@ it("another company with the old contact still on the deal: asks first, and a no
   try {
     render(<DealModal {...props} open initial={deal(5, 3, 8)} />);
     await screen.findByDisplayValue("Munka 5");
-    fireEvent.click(screen.getAllByRole("button", { name: "Törlés" })[0]);
-    fireEvent.change(screen.getAllByPlaceholderText("Keresés...")[0], { target: { value: "Új" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Clear" })[0]);
+    fireEvent.change(screen.getAllByPlaceholderText("Search...")[0], { target: { value: "Új" } });
     fireEvent.click(await screen.findByRole("button", { name: "Új Kft." }));
     const form = screen.getByDisplayValue("Munka 5").closest("form")!;
     fireEvent.submit(form);

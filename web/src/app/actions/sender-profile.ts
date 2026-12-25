@@ -14,9 +14,9 @@ async function lockedBy(userId: number): Promise<string | null> {
   const c = await db.campaign.findFirst({ where: { tenantId: TENANT_ID, senderUserId: userId, status: { in: ["running", "paused"] } }, select: { name: true } });
   return c?.name ?? null;
 }
-// Hungarian copy is PROPOSAL. There is no "back to draft" button: an edit of a step or the daily cap does it (service.ts BACK_TO_DRAFT).
+// There is no "back to draft" button: an edit of a step or the daily cap does it (service.ts BACK_TO_DRAFT).
 const lockedError = (name: string) =>
-  `A „${name}” kampány ezzel a feladóval fut vagy szünetel. Jóváhagyás után a feladó neve és telefonszáma nem módosítható. Ha a kampány egy lépését vagy napi keretét módosítja, a kampány piszkozat lesz, utána mentheti.`;
+  `Campaign „${name}” is running or paused with this sender. After approval the sender name and phone cannot change. Change a step or the daily cap to make the campaign a draft, then save.`;
 const phoneInput = z.object({ userId: z.number().int().positive(), phone: z.string().max(40) });
 const phoneOf = (settings: unknown): string | null => {
   const v = (settings as { phone?: unknown } | null)?.phone;
@@ -28,13 +28,13 @@ export async function saveSenderPhone(input: { userId: number; phone: string }) 
   const { userId: actorId } = await getActor(TENANT_ID);
   if (actorId == null) return { error: NOT_A_CRM_USER };
   const parsed = phoneInput.safeParse(input);
-  if (!parsed.success) return { error: "Érvénytelen adat" };
+  if (!parsed.success) return { error: "Invalid data" };
   input = parsed.data;
   const target = await db.user.findFirst({ where: { id: input.userId, tenantId: TENANT_ID }, select: { id: true, settings: true } });
-  if (!target) return { error: "Felhasználó nem található" };
+  if (!target) return { error: "User not found" };
   if (actorId !== input.userId) {
     const actor = await db.user.findFirst({ where: { id: actorId, tenantId: TENANT_ID }, select: { role: true } });
-    if (actor?.role !== "admin") return { error: "Más telefonszámát csak admin módosíthatja" };
+    if (actor?.role !== "admin") return { error: "Only an admin can change someone else's phone number" };
   }
   const p = normalizeSenderPhone(input.phone);
   if (!p.ok) return { error: p.error };
@@ -57,7 +57,7 @@ export async function saveSenderPhone(input: { userId: number; phone: string }) 
   // 0 rows: gone, or a campaign of this sender was approved after the check above (the guard in the UPDATE, Vanda #216-1).
   if (rows === 0) {
     const locked = await lockedBy(input.userId);
-    if (!locked) return { error: "Felhasználó nem található" };
+    if (!locked) return { error: "User not found" };
     if (changed) return { error: lockedError(locked) };
     return { ok: true as const, phone };
   }

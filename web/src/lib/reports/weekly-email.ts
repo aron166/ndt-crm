@@ -6,8 +6,8 @@ import { callOutcomeLabel } from "@/lib/leads/outcomes";
 import { leadStatusLabel, type LeadStatusDef } from "@/lib/leads/statuses";
 import { getLeadStatuses } from "@/lib/leads/queries";
 import { firstName } from "@/lib/content/digest";
-import { REPORT_UI, formatMinutesOrDash, revenueLines, revenueNote } from "./labels";
-import { formatHUF } from "@/lib/utils";
+import { REPORT_UI_HU, formatMinutesOrDash, revenueLines, revenueNote } from "./labels";
+import { formatHUFHu as formatHUF } from "@/lib/utils";
 import { getWeeklyReport, previousBudapestWeek, type WeeklyReport } from "./weekly";
 
 /**
@@ -24,7 +24,7 @@ export function buildWeeklyReportEmail(input: {
   baseUrl: string;
 }): { subject: string; text: string } {
   const { report: r, statuses, recipientName, baseUrl } = input;
-  const U = REPORT_UI;
+  const U = REPORT_UI_HU;
   const section = (title: string, lines: string[]): string[] => [
     title,
     ...(lines.length > 0 ? lines : [U.empty]),
@@ -62,7 +62,7 @@ export function buildWeeklyReportEmail(input: {
       `- ${U.demosHeld}: ${r.demos.held}`,
     ]),
     ...section(U.stageTransitions, transitions),
-    ...section(U.revenue, revenueLines(r.revenue).map((x) => `- ${x.label}: ${U.revenueWon} ${x.won} (${formatHUF(x.wonValue)}), ${U.revenueConverted} ${x.converted} (${formatHUF(x.convertedValue)})`).concat(revenueNote(r.revenue) ? [`- ${revenueNote(r.revenue)}`] : [])),
+    ...section(U.revenue, revenueLines(r.revenue, U).map((x) => `- ${x.label}: ${U.revenueWon} ${x.won} (${formatHUF(x.wonValue)}), ${U.revenueConverted} ${x.converted} (${formatHUF(x.convertedValue)})`).concat(revenueNote(r.revenue, U) ? [`- ${revenueNote(r.revenue, U)}`] : [])),
     ...section(U.suppression, [
       `- ${U.suppressionAdded}: ${r.suppression.added}`,
       `- ${U.suppressionCancelled}: ${r.suppression.draftsCancelled}`,

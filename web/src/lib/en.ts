@@ -99,6 +99,7 @@ const WORDS: Record<string, string> = {
   "Csak jegyzet": "Note only", "Elértem": "Reached", "Van munka": "Has work", "Ne keressük": "Do not call", "Kedvezmény": "Discount",
   "Kiszállási díj": "Call-out fee", "Minimális rendelkezésre állási díj": "Minimum availability fee", "Dokumentációs díj": "Documentation fee",
   "Személyzeti díj": "Staff fee", "Vizsgálati díj": "Inspection fee", "A címzett tiltólistán van, nem küldünk neki.": "The recipient is on the suppression list, we do not send to them.",
+  "Az Explee nincs bekötve, vagy az API kulcs nem jó.": "Explee is not connected, or the API key is wrong.",
   "Deal nem található": "Job not found", "Szakasz nem található": "Stage not found", "A szakasz másik pipeline-hoz tartozik": "The stage belongs to another pipeline",
   // errors from shared modules (the API answers with the Hungarian ones)
   "Lead nem található": "Lead not found", "Ismeretlen státusz": "Unknown stage",
@@ -157,6 +158,7 @@ const WORDS: Record<string, string> = {
   "Az átirat nem lehet üres": "The transcript cannot be empty", "Az átirat túl hosszú": "The transcript is too long",
   "Munka": "Job",
 // call result labels on the setup table
+"Minősített": "Qualified",
   // stored next steps and seeded texts
   "Következő lépés megadása": "Set the next step", "Helyszíni munka": "On-site work", "Demó": "Demo", "SLA lejárt, hívd most": "SLA missed, call now", "Bejövő válasz: hívd vissza": "Incoming reply: call them back",
   "Küldd el a termékismertetőt": "Send the product brochure", "Névtelen lead": "Unnamed lead",
@@ -240,6 +242,8 @@ const WORDS: Record<string, string> = {
   "A Resend nem adott vissza üzenetazonosítót.": "Resend returned no message id.",
   "Nem sikerült kapcsolódni a Resendhez.": "Could not connect to Resend.",
   "Az email elment, de az utólagos CRM-naplózás nem sikerült.": "The email was sent, but logging it in the CRM failed.",
+  // automation errors
+  "Megnyert státuszba automatizmus nem léptethet": "An automation cannot move a lead to won",
 };
 
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [

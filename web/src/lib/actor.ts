@@ -54,7 +54,7 @@ export async function requireCrmUser(tenantId: number): Promise<string | null> {
   return userId == null ? NOT_A_CRM_USER : null;
 }
 
-export const NOT_AN_ADMIN = "Ehhez adminisztrátori jogosultság kell."; // PROPOSAL copy
+export const NOT_AN_ADMIN = "This needs admin rights.";
 
 /** Like requireCrmUser, and the CRM user must also have users.role = "admin" in this tenant. */
 export async function requireAdmin(tenantId: number): Promise<string | null> {

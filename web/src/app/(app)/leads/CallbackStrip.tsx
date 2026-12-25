@@ -4,6 +4,7 @@ import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { notHeldContact } from "@/lib/leads/reply-check";
 import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { budapestMidnight } from "@/lib/reports/weekly";
+import { en } from "@/lib/en";
 
 const TENANT_ID = 1;
 
@@ -22,16 +23,15 @@ export async function CallbackStrip({ userId }: { userId: number | null }) {
     select: { id: true, title: true, dueDate: true, leadId: true },
   });
   if (rows.length === 0) return null;
-  const fmt = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  // PROPOSAL copy
+  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   return (
-    <section className="card" aria-label="Esedékes ütemezett hívások" style={{ marginBlockEnd: 12 }}>
-      <strong>Esedékes ütemezett hívások ({rows.length})</strong>
+    <section className="card" aria-label="Scheduled calls due" style={{ marginBlockEnd: 12 }}>
+      <strong>Scheduled calls due ({rows.length})</strong>
       <ul>
         {rows.map((t) => (
           <li key={t.id}>
             <span style={{ color: t.dueDate! < at ? "var(--ui-danger-text)" : undefined }}>{fmt.format(t.dueDate!)}</span>{" "}
-            {t.leadId ? <Link href={`/leads/${t.leadId}`}>{t.title}</Link> : t.title}
+            {t.leadId ? <Link href={`/leads/${t.leadId}`}>{en(t.title)}</Link> : en(t.title)}
           </li>
         ))}
       </ul>

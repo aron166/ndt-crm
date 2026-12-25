@@ -51,23 +51,23 @@ describe("signOffIssue", () => {
     expect(signOffIssue({ ...ok, scopeChange: { text: "Extra fal", newNetHuf: 5000 } })).toBeNull();
   });
   it("rejects a missing name", () => {
-    expect(signOffIssue({ ...ok, signerName: " a " })).toBe("Add meg az aláíró nevét");
+    expect(signOffIssue({ ...ok, signerName: " a " })).toBe("Enter the signer's name");
   });
   it("rejects a non-PNG signature", () => {
-    expect(signOffIssue({ ...ok, signature: "data:image/jpeg;base64,AAAA" })).toBe("Hiányzik az aláírás");
-    expect(signOffIssue({ ...ok, signature: "" })).toBe("Hiányzik az aláírás");
+    expect(signOffIssue({ ...ok, signature: "data:image/jpeg;base64,AAAA" })).toBe("The signature is missing");
+    expect(signOffIssue({ ...ok, signature: "" })).toBe("The signature is missing");
   });
   it("rejects an oversized signature", () => {
     const big = "data:image/png;base64," + "A".repeat(SIGNATURE_MAX_BYTES);
-    expect(signOffIssue({ ...ok, signature: big })).toBe("Az aláírás túl nagy, töröld és írd alá újra");
+    expect(signOffIssue({ ...ok, signature: big })).toBe("The signature is too large, clear it and sign again");
   });
   it("rejects a too-short or too-long scope", () => {
-    expect(signOffIssue({ ...ok, doneScope: "ab" })).toBe("Írd le röviden az elvégzett munkát");
-    expect(signOffIssue({ ...ok, doneScope: "x".repeat(SIGNOFF_TEXT_MAX + 1) })).toBe("Az elvégzett munka leírása túl hosszú");
+    expect(signOffIssue({ ...ok, doneScope: "ab" })).toBe("Briefly describe the work done");
+    expect(signOffIssue({ ...ok, doneScope: "x".repeat(SIGNOFF_TEXT_MAX + 1) })).toBe("The description of the work done is too long");
   });
   it("rejects a scope change without text or with a negative price", () => {
-    expect(signOffIssue({ ...ok, scopeChange: { text: " ", newNetHuf: 100 } })).toBe("Írd le a módosítást");
-    expect(signOffIssue({ ...ok, scopeChange: { text: "Extra", newNetHuf: -1 } })).toBe("Add meg az új nettó árat");
+    expect(signOffIssue({ ...ok, scopeChange: { text: " ", newNetHuf: 100 } })).toBe("Describe the change");
+    expect(signOffIssue({ ...ok, scopeChange: { text: "Extra", newNetHuf: -1 } })).toBe("Enter the new net price");
   });
 });
 

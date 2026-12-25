@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { A } from "@/lib/assistant/labels";
+import { A, QUICK_HU } from "@/lib/assistant/labels";
+import { en } from "@/lib/en";
 import {
   addItemNote, deleteConversation, executeAction, getConversation, openAssistant, whatsWaiting,
   type NoteView, type WaitingView,
@@ -128,7 +129,7 @@ function turnsToMsgs(c: ConversationView): Msg[] {
   return c.messages.map((t) => (t.role === "user" ? { role: "user", content: t.content } : { role: "assistant", content: t.content, actions: t.actions }));
 }
 
-const budapestDate = (iso: string) => new Date(iso).toLocaleDateString("hu-HU", { timeZone: "Europe/Budapest" });
+const budapestDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", year: "numeric" });
 
 function WaitingList({ w }: { w: WaitingView }) {
   if (w.items.length === 0 && w.decisions.length === 0) return <p role="status" style={{ fontSize: 14, color: "var(--ui-text-muted)", margin: 0 }}>{A.nothingWaiting}</p>;
@@ -179,7 +180,7 @@ function Card({ card, st, onRun, onDismiss, locked }: { card: ActionCard; st: Ca
     <div style={{ border: "1px solid var(--ui-border)", background: "var(--ui-surface-muted)", borderRadius: "var(--ui-radius-control)", padding: 10, display: "grid", gap: 6 }}>
       <div style={{ fontSize: 14, fontWeight: 600, display: "flex", gap: 8, alignItems: "flex-start" }}>
         <Icon size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2, color: "var(--ui-success-text)" }} />
-        <span>{card.summary}</span>
+        <span>{en(card.summary)}</span>
       </div>
       {rows.map(([k, v]) => (
         <div key={k} style={{ fontSize: 13 }}>
@@ -217,9 +218,9 @@ const MsgRow = memo(function MsgRow({ m, i, cards, onRun, onDismiss, locked }: R
     <div style={m.role === "user"
       ? { justifySelf: "end", maxWidth: "85%", background: "var(--ui-success-surface)", borderRadius: "var(--ui-radius-control)", padding: "6px 10px", fontSize: 14, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }
       : { display: "grid", gap: 6 }}>
-      {m.role === "user" ? m.content : m.streaming ? (
+      {m.role === "user" ? en(m.content) : m.streaming ? (
         <div style={{ fontSize: 14, lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-          {m.status && <div style={{ ...small, marginBottom: 2 }}>{m.status}</div>}
+          {m.status && <div style={{ ...small, marginBottom: 2 }}>{en(m.status)}</div>}
           {m.deltas?.length === 0 && !m.status && <span style={small}>{A.thinking}</span>}
           {m.deltas?.map((d, j) => <span key={j} className="assistant-fade">{d}</span>)}
           <span className="assistant-caret" aria-hidden="true" />
@@ -373,7 +374,7 @@ export function AssistantDrawer({ open, pathname, itemId, onClose }: { open: boo
         setRecent((r) => r.filter((c) => c.id !== dead));
       }
       setChatError(msg);
-      setInput(message);
+      setInput(en(message));
     };
     try {
       const body: ChatRequest = { conversationId: convRef.current, pathname, itemId, message };
@@ -424,7 +425,7 @@ export function AssistantDrawer({ open, pathname, itemId, onClose }: { open: boo
   }
 
   function quickWaiting() {
-    if (configured) { void send(A.quickWaiting); return; }
+    if (configured) { void send(QUICK_HU.waiting); return; }
     setQuickWait(true);
     whatsWaiting().then((res) => {
       const w = "error" in res ? null : res.waiting;
@@ -509,7 +510,7 @@ export function AssistantDrawer({ open, pathname, itemId, onClose }: { open: boo
               <li key={c.id}>
                 <Button type="button" size="sm" variant="ghost" onClick={() => loadConversation(c.id)}
                   className="w-full justify-between" style={{ fontWeight: c.id === convRef.current ? 700 : 400 }}>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title || A.untitled}</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title ? en(c.title) : A.untitled}</span>
                   <span style={{ ...small, flexShrink: 0, alignSelf: "center" }}>{budapestDate(c.updatedAt)}</span>
                 </Button>
               </li>
@@ -528,17 +529,17 @@ export function AssistantDrawer({ open, pathname, itemId, onClose }: { open: boo
               {msgs.length === 0 && (
                 <div role="group" aria-label={A.suggestions} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <Button type="button" variant="outline" className="assistant-chip rounded-full" disabled={quickWait || streaming} onClick={quickWaiting}>{A.quickWaiting}</Button>
-                  <Button type="button" variant="outline" className="assistant-chip rounded-full" disabled={noAi || streaming} onClick={() => send(A.quickDrafts)}>{A.quickDrafts}</Button>
+                  <Button type="button" variant="outline" className="assistant-chip rounded-full" disabled={noAi || streaming} onClick={() => send(QUICK_HU.drafts)}>{A.quickDrafts}</Button>
                   {ticketChip && item ? (
-                    <Button type="button" variant="outline" className="assistant-chip rounded-full" disabled={noAi || streaming} onClick={() => send(`${A.chipTicket}: ${item.title}`)}>{A.chipTicket}</Button>
+                    <Button type="button" variant="outline" className="assistant-chip rounded-full" disabled={noAi || streaming} onClick={() => send(`${QUICK_HU.ticket}: ${item.title}`)}>{A.chipTicket}</Button>
                   ) : (
-                    <Button type="button" variant="outline" className="assistant-chip rounded-full" disabled={noAi || streaming} onClick={() => send(A.quickAbilities)}>{A.quickAbilities}</Button>
+                    <Button type="button" variant="outline" className="assistant-chip rounded-full" disabled={noAi || streaming} onClick={() => send(QUICK_HU.abilities)}>{A.quickAbilities}</Button>
                   )}
                 </div>
               )}
               {noAi && <p style={{ fontSize: 13, color: "var(--ui-text-muted)", margin: 0 }}>{A.notConfigured}</p>}
               {msgs.map((m, i) => <MsgRow key={i} m={m} i={i} cards={cards} onRun={run} onDismiss={dismissCard} locked={streaming} />)}
-              {chatError && <p role="alert" style={{ ...errStyle, margin: 0 }}>{chatError}</p>}
+              {chatError && <p role="alert" style={{ ...errStyle, margin: 0 }}>{en(chatError)}</p>}
             </div>
             <form onSubmit={(e) => { e.preventDefault(); void send(input); }} style={{ display: "flex", gap: 8, padding: "8px 12px", borderTop: "1px solid var(--ui-border)" }}>
               <Input ref={inputRef} aria-label={A.inputPlaceholder} placeholder={A.inputPlaceholder} maxLength={2000} value={input} disabled={noAi}
@@ -564,7 +565,7 @@ export function AssistantDrawer({ open, pathname, itemId, onClose }: { open: boo
                 {notes.length === 0 && <p style={{ fontSize: 13, color: "var(--ui-text-muted)", margin: 0 }}>{A.noteEmpty}</p>}
                 {notes.map((n) => (
                   <div key={n.id} style={{ borderTop: "1px solid var(--ui-border)", paddingTop: 8 }}>
-                    <div style={{ ...small, marginBottom: 4 }}>{n.author} {new Date(n.createdAt).toLocaleString("hu-HU", { timeZone: "Europe/Budapest" })}</div>
+                    <div style={{ ...small, marginBottom: 4 }}>{n.author} {new Date(n.createdAt).toLocaleString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
                     <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 14, lineHeight: 1.45 }}>{n.body}</div>
                   </div>
                 ))}

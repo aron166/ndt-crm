@@ -27,10 +27,10 @@ export async function requestSpecification(
   ctx: { tenantId: number; userId: number }, slug: string, missing: string,
 ): Promise<{ ok: true; taskId: number; created: boolean } | { error: string; status: 400 | 404 | 409 }> {
   const c = await db.campaign.findFirst({ where: { tenantId: ctx.tenantId, slug }, select: { id: true, name: true, status: true } });
-  if (!c) return { error: "Kampány nem található", status: 404 };
-  if (c.status !== "draft" && c.status !== "paused") return { error: "Javaslatot csak piszkozat vagy szüneteltetett kampány kérhet", status: 409 };
+  if (!c) return { error: "Campaign not found", status: 404 };
+  if (c.status !== "draft" && c.status !== "paused") return { error: "Only a draft or paused campaign can ask for a proposal", status: 409 };
   const text = missing.trim().slice(0, 2000);
-  if (!text) return { error: "Írd le, mi hiányzik", status: 400 };
+  if (!text) return { error: "Write what is missing", status: 400 };
   const description = `${text}\n\nKampány: ${slug}. Válasz: POST /api/campaigns/${slug}/specify (docs/api.md, Specifikáció kérések).`;
   const open = await db.task.findFirst({
     where: { tenantId: ctx.tenantId, status: { in: OPEN }, setMembership: { hasEvery: specRequestTags(slug) } },

@@ -27,7 +27,7 @@ import {
   LEAD_OUTCOMES, LEAD_OUTCOME_LABEL, callbackTone, daysSince, type LeadOutcome,
 } from "@/lib/leads/outcomes";
 import { isTier } from "@/lib/leads/tier";
-import { formatMinutes } from "@/lib/leads/first-contact";
+import { formatMinutesEn } from "@/lib/leads/first-contact";
 import type { ScriptVariant } from "@/lib/leads/scripts";
 import { displayScriptText, isPlaceholderText } from "@/lib/leads/placeholder";
 import s from "./board.module.css";
@@ -109,7 +109,7 @@ function LeadCard({
     isTier(lead.tier) && `Tier ${lead.tier}`,
     lead.attempts > 0 && `${lead.attempts} of ${MAX_ATTEMPTS} calls`,
     days === null ? "never reached" : days === 0 ? "reached today" : `reached ${days} ${days === 1 ? "day" : "days"} ago`,
-    lead.firstContactMin != null && `first contact in ${formatMinutes(lead.firstContactMin)}`,
+    lead.firstContactMin != null && `first contact in ${formatMinutesEn(lead.firstContactMin)}`,
     lead.channel === "manual" && lead.source && `from ${sourceLabel(lead.source, null)}`,
   ].filter(Boolean).join(", ");
 
@@ -216,7 +216,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
       setLeads((prev) => prev.filter((l) => l.id !== id));
       const res = await setLeadOutcomeAction(id, outcome, null, acceptOnWin(win.stage, win.out));
       if (res && "error" in res) { setLeads(snapshot); setError(res.error); return; }
-      if (res.warning) setError(res.warning);
+      if (res.warning) setError(en(res.warning));
       router.refresh();
     });
   }

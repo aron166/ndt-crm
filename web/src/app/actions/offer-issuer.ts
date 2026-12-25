@@ -30,9 +30,9 @@ export async function saveOfferIssuer(input: Record<(typeof FIELDS)[number], str
   const { userId } = await getActor(TENANT_ID);
   if (userId == null) return { error: NOT_A_CRM_USER };
   const actor = await db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { role: true } });
-  if (actor?.role !== "admin") return { error: "Az ajánlattevő adatait csak admin módosíthatja" };
+  if (actor?.role !== "admin") return { error: "Only an admin can change the issuer details" };
   const parsed = issuerInput.safeParse(input);
-  if (!parsed.success) return { error: "Érvénytelen adat" };
+  if (!parsed.success) return { error: "Invalid data" };
   const issuer = Object.fromEntries(FIELDS.map((f) => [f, parsed.data[f].trim()]).filter(([, v]) => v !== ""));
   const before = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
   await db.$executeRaw`

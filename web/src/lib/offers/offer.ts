@@ -191,7 +191,7 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
         terms = common;
         break;
       }
-      if (area == null || !(area > 0)) return { error: "Nagyobb vizsgálathoz a terület (m²) kötelező" };
+      if (area == null || !(area > 0)) return { error: "A larger survey needs the area (m²)" };
       const pkg = input.bigPackage ?? "standard";
       const rate = pkg === "unlimited" ? cfg.bigService.unlimitedPerM2Huf : cfg.bigService.standardPerM2Huf;
       title = pkg === "unlimited" ? "Betonvizsgálat, Unlimited csomag" : "Betonvizsgálat, Standard csomag";
@@ -205,7 +205,7 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
     }
     case "rental": {
       const months = input.months ?? 0;
-      if (!(months > 0)) return { error: "Add meg, hány hónapra szól a bérlés" }; // PROPOSAL copy
+      if (!(months > 0)) return { error: "Enter how many months the rental lasts" };
       title = "Eszközbérlési ajánlat";
       lines = [typed != null
         ? line(`Betonvizsgáló eszköz bérlése, ${months} hónap`, 1, "alkalom", typed) // PROPOSAL copy

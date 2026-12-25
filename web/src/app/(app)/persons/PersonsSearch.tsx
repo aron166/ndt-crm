@@ -22,7 +22,7 @@ export function PersonsSearch({ search }: { search: string }) {
 
   return (
     <Input
-      placeholder="Keresés név, email, telefon..."
+      placeholder="Search by name, email, phone..."
       value={value}
       onChange={handleChange}
       className="max-w-sm"

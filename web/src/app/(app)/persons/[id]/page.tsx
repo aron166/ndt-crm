@@ -81,7 +81,7 @@ export default async function PersonDetailPage({
     <div>
       <Link href="/persons" className={k.back}>
         <ArrowLeft className="size-4" />
-        Vissza a személyekhez
+        Back to people
       </Link>
 
       <PersonDetailClient

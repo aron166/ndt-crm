@@ -33,12 +33,12 @@ export function AnalyticsClient({
   const monthLabels = revenueByMonth.map((r) => r.month.slice(2));
 
   const entityLinks: { label: string; href: string; count: string; accent?: string }[] = [
-    { label: "Összes cég",                href: "/companies",                   count: totalCompanies.toLocaleString("hu-HU") },
-    { label: "Soha nem kontaktált",       href: "/companies?never_contacted=1", count: neverContacted.toLocaleString("hu-HU"), accent: "var(--ui-text-muted)" },
-    { label: "Összes személy",            href: "/persons",                     count: totalPersons.toLocaleString("hu-HU") },
-    { label: "Nyitott feladatok",         href: "/tasks?status=open",           count: openTasks > 0 ? openTasks.toLocaleString("hu-HU") : "-" },
-    { label: "Aktív dealek",             href: "/deals",                       count: openDeals > 0 ? openDeals.toLocaleString("hu-HU") : "-" },
-    { label: "Összes számla",            href: "/analytics/invoices",          count: "→", accent: "var(--ui-text-muted)" },
+    { label: "All companies",                href: "/companies",                   count: totalCompanies.toLocaleString("en-GB") },
+    { label: "Never contacted",       href: "/companies?never_contacted=1", count: neverContacted.toLocaleString("en-GB"), accent: "var(--ui-text-muted)" },
+    { label: "All people",            href: "/persons",                     count: totalPersons.toLocaleString("en-GB") },
+    { label: "Open tasks",         href: "/tasks?status=open",           count: openTasks > 0 ? openTasks.toLocaleString("en-GB") : "-" },
+    { label: "Active jobs",             href: "/deals",                       count: openDeals > 0 ? openDeals.toLocaleString("en-GB") : "-" },
+    { label: "All invoices",            href: "/analytics/invoices",          count: "→", accent: "var(--ui-text-muted)" },
   ];
 
   return (
@@ -50,7 +50,7 @@ export function AnalyticsClient({
           className={`${k.segItem} ${s.segBtn} ${activeSection === "revenue" ? k.segItemOn : ""}`}
           onClick={() => setActiveSection("revenue")}
         >
-          Bevétel · 24 hónap
+          Revenue · 24 months
         </button>
         <button
           type="button"
@@ -58,17 +58,17 @@ export function AnalyticsClient({
           className={`${k.segItem} ${s.segBtn} ${activeSection === "explorer" ? k.segItemOn : ""}`}
           onClick={() => setActiveSection("explorer")}
         >
-          Adatok böngészése
+          Browse data
         </button>
       </div>
 
       {activeSection === "revenue" && (
         <section className={k.section}>
           <div className={s.head}>
-            <h2 className={k.h2}>Havi forgalom · elmúlt 24 hónap (M HUF)</h2>
+            <h2 className={k.h2}>Monthly revenue · last 24 months (M HUF)</h2>
             {monthSeries.length > 0 && (
               <span className={k.num} style={{ fontSize: 14, color: "var(--ui-text)" }}>
-                {monthSeries.reduce((sum, v) => sum + v, 0).toFixed(1)}M összesen
+                {monthSeries.reduce((sum, v) => sum + v, 0).toFixed(1)}M total
               </span>
             )}
           </div>
@@ -88,7 +88,7 @@ export function AnalyticsClient({
             </>
           ) : (
             <p className={`${k.empty} ${s.center}`}>
-              Nincs számla adat az elmúlt 24 hónapra.
+              No invoice data for the last 24 months.
             </p>
           )}
         </section>
@@ -96,7 +96,7 @@ export function AnalyticsClient({
 
       {activeSection === "explorer" && (
         <section className={k.section}>
-          <h2 className={k.h2}>Adatok böngészése</h2>
+          <h2 className={k.h2}>Browse data</h2>
           <div className={s.links}>
             {entityLinks.map(({ label, href, count, accent }) => (
               <a key={label} href={href} className={s.linkTile}>

@@ -13,7 +13,7 @@ import { appBaseUrl, syncCallbackEvent, CALLBACK_TAG } from "@/lib/integrations/
 // caller needs; the Google event (if the assignee connected a calendar) follows the task.
 
 export interface CallbackInput { date: string; time: string; note?: string }
-// PROPOSAL copy (all Hungarian strings in this file)
+// The Hungarian texts below are stored on the task and the lead; errors are on screen.
 const OPEN = ["created", "in_progress"];
 
 export async function scheduleCallback(
@@ -22,14 +22,14 @@ export async function scheduleCallback(
 ): Promise<{ taskId: number; warning: string | null } | { error: string }> {
   const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.date ?? "");
   const tm = /^(\d{2}):(\d{2})$/.exec(input.time ?? "");
-  if (!dm || !tm) return { error: "Adj meg dátumot és időpontot." };
+  if (!dm || !tm) return { error: "Enter a date and time." };
   const due = atBudapest(+dm[1], +dm[2], +dm[3], +tm[1], +tm[2]);
   // Date.UTC rolls 02-31 into March: the round trip must give back exactly what was typed.
   const back = Number.isNaN(due.getTime()) ? null : budapestParts(due);
   if (!back || back.y !== +dm[1] || back.m !== +dm[2] || back.d !== +dm[3] || back.h !== +tm[1] || back.min !== +tm[2]) {
-    return { error: "Érvénytelen időpont." };
+    return { error: "Invalid time." };
   }
-  if (due.getTime() <= Date.now()) return { error: "A hívás időpontja a jövőben legyen." };
+  if (due.getTime() <= Date.now()) return { error: "The call time must be in the future." };
   const note = (input.note ?? "").trim().slice(0, 2000);
 
   const lead = await db.lead.findFirst({
@@ -40,7 +40,7 @@ export async function scheduleCallback(
       contact: { select: { personId: true, phone: true, email: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
     },
   });
-  if (!lead) return { error: "Lead nem található" };
+  if (!lead) return { error: "Lead not found" };
   const last = await db.interaction.findFirst({
     where: { tenantId, leadId }, orderBy: { occurredAt: "desc" }, select: { notes: true, occurredAt: true, type: true },
   });

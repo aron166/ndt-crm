@@ -13,6 +13,7 @@ import { EntitySearch } from "@/components/EntitySearch";
 import { createDeal, updateDeal } from "@/app/actions/deals";
 import { onlyChanged } from "@/lib/form-changes";
 import { FormField } from "@/components/ui/FormField";
+import { en } from "@/lib/en";
 
 interface CustomField {
   id: number; key: string; label: string; type: string;
@@ -103,10 +104,9 @@ function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps,
     // The browser checks every other required field, but knows no "at least one of these boxes".
     const missing = customFields.find((f) => f.required && f.type === "multi_select" && form.querySelector(`[name="${CSS.escape(`cf_${f.key}[]`)}"]`)
       && !new FormData(form).getAll(`cf_${f.key}[]`).some(Boolean));
-    if (missing) { setError(`${missing.label}: válassz legalább egyet`); return; } // PROPOSAL copy
-    // PROPOSAL copy
+    if (missing) { setError(`${missing.label}: select at least one`); return; }
     if (isEdit && data.get("companyId") && person && !data.has("personId")
-      && !confirm(`Másik céget választottál, de a kapcsolattartó ${person.label} maradt. Így mented?`)) return;
+      && !confirm(`You picked a different company, but the contact is still ${person.label}. Save anyway?`)) return;
 
     setError(null);
     onSaving(true);
@@ -127,16 +127,16 @@ function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps,
   return (
       <>
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Munka szerkesztése" : "Új munka"}</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit job" : "New job"}</DialogTitle>
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-          <FormField label="Cím" required>
-            <Input name="title" defaultValue={initial?.title} placeholder="Munka megnevezése" required autoFocus />
+          <FormField label="Title" required>
+            <Input name="title" defaultValue={initial?.title} placeholder="Job name" required autoFocus />
           </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Fázis">
+            <FormField label="Stage">
               <Select value={stageId} onValueChange={(v) => v && setStageId(v)}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -144,7 +144,7 @@ function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps,
                     <SelectItem key={s.id} value={String(s.id)}>
                       <span className="flex items-center gap-2">
                         <span style={{ width: 8, height: 8, borderRadius: "50%", background: s.color, flexShrink: 0, display: "inline-block" }} />
-                        {s.name}
+                        {en(s.name)}
                       </span>
                     </SelectItem>
                   ))}
@@ -152,27 +152,27 @@ function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps,
                     <SelectItem key={s.id} value={String(s.id)}>
                       <span className="flex items-center gap-2">
                         <span style={{ width: 8, height: 8, borderRadius: "50%", background: s.color, flexShrink: 0, display: "inline-block" }} />
-                        {s.name}
+                        {en(s.name)}
                       </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="Érték (HUF)">
-              <Input type="number" name="value" defaultValue={initial?.value} placeholder="pl. 850000" min={0} />
+            <FormField label="Value (HUF)">
+              <Input type="number" name="value" defaultValue={initial?.value} placeholder="e.g. 850000" min={0} />
             </FormField>
           </div>
 
-          <FormField label="Cég" required>
-            <EntitySearch endpoint="/api/search/companies" placeholder="Keresés..." value={company} onChange={setCompany} />
+          <FormField label="Company" required>
+            <EntitySearch endpoint="/api/search/companies" placeholder="Search..." value={company} onChange={setCompany} />
           </FormField>
 
-          <FormField label="Kapcsolattartó">
-            <EntitySearch endpoint="/api/search/persons" placeholder="Keresés..." value={person} onChange={setPerson} />
+          <FormField label="Contact">
+            <EntitySearch endpoint="/api/search/persons" placeholder="Search..." value={person} onChange={setPerson} />
           </FormField>
 
-          <FormField label="Várható zárás">
+          <FormField label="Expected close">
             <Input type="date" name="expectedCloseDate" defaultValue={initial?.expectedCloseDate} />
           </FormField>
 
@@ -180,7 +180,7 @@ function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps,
           {customFields.length > 0 && (
             <div style={{ borderTop: "1px solid var(--ui-border)", paddingTop: 12 }}>
               <div style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--ui-text-muted)", marginBottom: 10 }}>
-                Egyéni mezők
+                Custom fields
               </div>
               <div className="space-y-3">
                 {customFields.map((f) => {
@@ -190,7 +190,7 @@ function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps,
                   const saved = f.type === "multi_select" ? savedVal.split(",") : f.type === "single_select" ? [savedVal] : [];
                   const opts = [...listed, ...saved.filter((v) => v && !listed.includes(v))];
                   return (
-                    <FormField key={f.key} label={f.label} required={f.required}>
+                    <FormField key={f.key} label={en(f.label)} required={f.required}>
                       {f.type === "text" && (
                         <Input name={`cf_${f.key}`} defaultValue={savedVal} required={f.required} />
                       )}
@@ -236,9 +236,9 @@ function DealForm({ onClose, onSaving, pipeline, initial }: Omit<DealModalProps,
           {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>Cancel</Button>
             <Button type="submit" className="btn primary" disabled={isPending}>
-              {isPending ? "Mentés..." : isEdit ? "Mentés" : "Létrehozás"}
+              {isPending ? "Saving..." : isEdit ? "Save" : "Create"}
             </Button>
           </DialogFooter>
         </form>

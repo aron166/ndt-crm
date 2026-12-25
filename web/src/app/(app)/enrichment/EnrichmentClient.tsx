@@ -77,13 +77,13 @@ function SourceBadge({ source }: { source: string }) {
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; color: string }> = {
-    pending:  { label: "Várakozik", color: "var(--ui-warning-text)" },
-    running:  { label: "Fut",       color: "var(--ui-mark)" },
-    done:     { label: "Kész",      color: "var(--ui-success-text)" },
-    failed:   { label: "Hiba",      color: "var(--ui-danger-text)" },
-    approved: { label: "Jóváhagyta", color: "var(--ui-success-text)" },
-    rejected: { label: "Elutasítva", color: "var(--ui-text-muted)" },
-    partial:  { label: "Részleges",  color: "var(--ui-warning-text)" },
+    pending:  { label: "Waiting", color: "var(--ui-warning-text)" },
+    running:  { label: "Running",      color: "var(--ui-mark)" },
+    done:     { label: "Done",     color: "var(--ui-success-text)" },
+    failed:   { label: "Failed",     color: "var(--ui-danger-text)" },
+    approved: { label: "Approved", color: "var(--ui-success-text)" },
+    rejected: { label: "Rejected", color: "var(--ui-text-muted)" },
+    partial:  { label: "Partial",  color: "var(--ui-warning-text)" },
   };
   const { label, color } = map[status] ?? { label: status, color: "var(--ui-text-muted)" };
   return (
@@ -96,10 +96,10 @@ function StatusBadge({ status }: { status: string }) {
 // ─── Field label mapping ────────────────────────────────────────────────────────
 
 const FIELD_LABELS: Record<string, string> = {
-  status: "Státusz",
-  website: "Weboldal",
-  industryCode: "Iparág",
-  notes: "Megjegyzés",
+  status: "Status",
+  website: "Website",
+  industryCode: "Industry",
+  notes: "Note",
   linkedinUrl: "LinkedIn URL",
 };
 
@@ -148,7 +148,7 @@ function ProposalCard({ proposal }: { proposal: ProposalWithRun }) {
     return (
       <div className={`${k.card} ${s.done}`}>
         <span className={s.doneLine}>
-          <Check size={14} aria-hidden="true" /> Alkalmazva: {proposal.entityName}
+          <Check size={14} aria-hidden="true" /> Applied: {proposal.entityName}
         </span>
       </div>
     );
@@ -165,14 +165,14 @@ function ProposalCard({ proposal }: { proposal: ProposalWithRun }) {
           <div className={s.headLeft}>
             <Link href={entityHref} className={k.name}>{proposal.entityName}</Link>
             <span className={k.muted}>
-              {proposal.entityType === "company" ? "cég" : "személy"}
+              {proposal.entityType === "company" ? "company" : "person"}
             </span>
           </div>
-          <span className={k.muted}>Nem találtunk változtatnivalót</span>
+          <span className={k.muted}>Nothing to change</span>
         </div>
         {debug?.facts && (
           <div>
-            <div className={`${k.muted} ${s.debugTitle}`}>Debug: források</div>
+            <div className={`${k.muted} ${s.debugTitle}`}>Debug: sources</div>
             {(debug.facts as string[]).map((f: string, i: number) => (
               <div key={i} className={s.factRow}>
                 {f}
@@ -198,7 +198,7 @@ function ProposalCard({ proposal }: { proposal: ProposalWithRun }) {
             {proposal.entityName}
           </Link>
           <span className={k.muted}>
-            {proposal.entityType === "company" ? "cég" : "személy"}
+            {proposal.entityType === "company" ? "company" : "person"}
           </span>
         </div>
         <div className={s.headActions}>
@@ -208,10 +208,10 @@ function ProposalCard({ proposal }: { proposal: ProposalWithRun }) {
             className={k.btn}
             style={{ color: "var(--ui-success-text)", borderColor: "var(--ui-success)" }}
           >
-            Mind jóváhagy
+            Approve all
           </button>
           <button type="button" onClick={handleRejectAll} className={k.btn}>
-            Mind elutasít
+            Reject all
           </button>
         </div>
       </div>
@@ -236,7 +236,7 @@ function ProposalCard({ proposal }: { proposal: ProposalWithRun }) {
               </div>
               <div className={s.values}>
                 <span className={s.oldValue}>
-                  {change.current ?? "(üres)"}
+                  {change.current ?? "(empty)"}
                 </span>
                 <span className={k.muted}>→</span>
                 <span className={s.newValue}>
@@ -251,7 +251,7 @@ function ProposalCard({ proposal }: { proposal: ProposalWithRun }) {
       {/* Footer */}
       <div className={s.foot}>
         <span className={k.muted}>
-          {selected.size}/{fields.length} mező kiválasztva
+          {selected.size}/{fields.length} fields selected
         </span>
         <button
           type="button"
@@ -259,7 +259,7 @@ function ProposalCard({ proposal }: { proposal: ProposalWithRun }) {
           disabled={isPending}
           className={selected.size > 0 ? `${k.btn} ${k.btnPrimary}` : k.btn}
         >
-          {isPending ? "Alkalmazás..." : "Jóváhagyottak alkalmazása"}
+          {isPending ? "Applying..." : "Apply approved"}
         </button>
       </div>
     </div>
@@ -276,17 +276,17 @@ function RunRow({ run }: { run: RunWithCount }) {
       </td>
       <td>
         <span className={k.muted}>
-          {run.entityType === "company" ? "cég" : "személy"}
+          {run.entityType === "company" ? "company" : "person"}
         </span>
       </td>
       <td className={s.runsCell}>
-        {run.entityIds.length} entitás
+        {run.entityIds.length} {run.entityIds.length === 1 ? "record" : "records"}
       </td>
       <td>
         <StatusBadge status={run.status} />
       </td>
       <td className={s.runsCell}>
-        {run._count.proposals} javaslat
+        {run._count.proposals} {run._count.proposals === 1 ? "proposal" : "proposals"}
       </td>
       <td className={s.runsCell}>
         {run.triggeredBy ?? "-"}
@@ -306,8 +306,8 @@ export function EnrichmentClient({ runs, proposals }: Props) {
   return (
     <div>
       <PageHeader
-        title="Hiányzó cégadatok"
-        help="AI-alapú cég és személy adatfeltöltés: emberi jóváhagyással"
+        title="Missing company data"
+        help="AI filling of company and person data, with human approval"
         filters={
           <div className={k.seg}>
             <button
@@ -316,7 +316,7 @@ export function EnrichmentClient({ runs, proposals }: Props) {
               className={`${k.segItem} ${s.segBtn} ${tab === "queue" ? k.segItemOn : ""}`}
               onClick={() => setTab("queue")}
             >
-              Sor ({proposals.length})
+              Queue ({proposals.length})
             </button>
             <button
               type="button"
@@ -324,13 +324,13 @@ export function EnrichmentClient({ runs, proposals }: Props) {
               className={`${k.segItem} ${s.segBtn} ${tab === "runs" ? k.segItemOn : ""}`}
               onClick={() => setTab("runs")}
             >
-              Futtatások ({runs.length})
+              Runs ({runs.length})
             </button>
           </div>
         }
         actions={
           <span className={s.count}>
-            {proposals.length} várakozó
+            {proposals.length} waiting
           </span>
         }
       />
@@ -343,9 +343,9 @@ export function EnrichmentClient({ runs, proposals }: Props) {
               <div>
                 <SparkleIcon />
               </div>
-              <p>Nincs várakozó javaslat.</p>
+              <p>No proposals waiting.</p>
               <p className={`${k.muted} ${s.emptyNote}`}>
-                Indíts keresést a cégek listájából a „Hiányzó cégadatok keresése” gombbal.
+                Start a search from the company list with the „Find missing company data” button.
               </p>
             </div>
           ) : (
@@ -362,14 +362,14 @@ export function EnrichmentClient({ runs, proposals }: Props) {
       {tab === "runs" && (
         runs.length === 0 ? (
           <div className={`${k.empty} ${s.center}`}>
-            Még nem futott enrichment.
+            No enrichment run yet.
           </div>
         ) : (
           <div className={k.tableWrap}>
             <table className={k.table}>
               <thead>
                 <tr>
-                  {["#", "Típus", "Entitások", "Státusz", "Javaslatok", "Indította", "Létrehozva"].map((h) => (
+                  {["#", "Type", "Records", "Status", "Proposals", "Started by", "Created"].map((h) => (
                     <th key={h}>
                       {h}
                     </th>

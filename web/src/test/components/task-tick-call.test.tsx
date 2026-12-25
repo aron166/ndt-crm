@@ -27,20 +27,20 @@ describe("ticking off a lead's call task", () => {
   it("asks for the call result and logs it on the lead", async () => {
     render(<Tick />);
     fireEvent.click(screen.getByText("kész"));
-    expect(await screen.findByText("Hívás eredménye")).toBeTruthy();
+    expect(await screen.findByText("Call result")).toBeTruthy();
     expect(screen.getByText("Kiss Anna")).toBeTruthy();
-    expect(screen.queryByText("Melyik fázisba kerüljön?")).toBeNull();
-    fireEvent.change(screen.getByPlaceholderText(/Mi hangzott el/), { target: { value: "Nem vette fel" } });
-    fireEvent.click(screen.getByRole("button", { name: "Rögzítés" }));
+    expect(screen.queryByText("Which stage should it move to?")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText(/What was said/), { target: { value: "Nem vette fel" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log call" }));
     await waitFor(() => expect(act.logLeadCall).toHaveBeenCalledWith(7, expect.objectContaining({ outcome: "no_answer", note: "Nem vette fel" })));
-    await waitFor(() => expect(screen.queryByText("Hívás eredménye")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Call result")).toBeNull());
   });
 
   it("offers the results that can be true in the lead's stage", async () => {
     render(<Tick />);
     fireEvent.click(screen.getByText("kész"));
-    await screen.findByText("Hívás eredménye");
-    expect(screen.getByRole("option", { name: "Elfogadta az ajánlatot" })).toBeTruthy();
+    await screen.findByText("Call result");
+    expect(screen.getByRole("option", { name: "Accepted the offer" })).toBeTruthy();
   });
 
   it("asks nothing when the lead is closed, or when the tick was refused", async () => {
@@ -48,7 +48,7 @@ describe("ticking off a lead's call task", () => {
     const { unmount } = render(<Tick />);
     fireEvent.click(screen.getByText("kész"));
     await waitFor(() => expect(act.getLeadStagePrompt).toHaveBeenCalledWith(5));
-    expect(screen.queryByText("Hívás eredménye")).toBeNull();
+    expect(screen.queryByText("Call result")).toBeNull();
     unmount();
     act.getLeadStagePrompt.mockClear();
     act.completeTask.mockResolvedValue({ error: "nem" });
@@ -61,16 +61,16 @@ describe("ticking off a lead's call task", () => {
   it("the question about a saved call logs nothing: the call is on the lead already, and one agreed since must stay", async () => {
     render(<Tick title="Kimenetel megerősítése: Kiss Anna" />);
     fireEvent.click(screen.getByText("kész"));
-    expect(await screen.findByText("Melyik fázisba kerüljön?")).toBeTruthy();
-    expect(screen.queryByText("Hívás eredménye")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Marad ahol van" }));
-    await waitFor(() => expect(screen.queryByText("Melyik fázisba kerüljön?")).toBeNull());
+    expect(await screen.findByText("Which stage should it move to?")).toBeTruthy();
+    expect(screen.queryByText("Call result")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Keep it where it is" }));
+    await waitFor(() => expect(screen.queryByText("Which stage should it move to?")).toBeNull());
     expect(act.logLeadCall).not.toHaveBeenCalled();
   });
 
   it("any other task of a lead still asks for the stage", async () => {
     render(<Tick type="internal" />);
     fireEvent.click(screen.getByText("kész"));
-    expect(await screen.findByText("Melyik fázisba kerüljön?")).toBeTruthy();
+    expect(await screen.findByText("Which stage should it move to?")).toBeTruthy();
   });
 });

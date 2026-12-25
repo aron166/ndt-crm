@@ -4,7 +4,7 @@
 import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/integrations/resend";
 import { BOOKING_TZ, localDay, localMinuteOfDay } from "./time";
-import { BOOKING_KIND_LABEL, isBookingKind } from "./priority";
+import { BOOKING_KIND_LABEL_HU, isBookingKind } from "./priority";
 import { greetingFor } from "@/lib/campaigns/email-preview";
 
 export const BOOKING_CONFIRM_KEY = "bookingConfirmationEmail";
@@ -80,7 +80,7 @@ export function buildConfirmation(t: ConfirmTask & { now: Date }) {
   const day = localDay(t.startsAt), m = localMinuteOfDay(t.startsAt);
   const when = `${day.key}, ${WEEKDAY[day.dow]} ${pad(Math.floor(m / 60))}:${pad(m % 60)} (budapesti idő)`;
   const place = [t.siteSettlement?.name, t.siteAddress].filter(Boolean).join(", ") || null;
-  const kind = t.bookingKind && isBookingKind(t.bookingKind) ? BOOKING_KIND_LABEL[t.bookingKind] : "Demó";
+  const kind = t.bookingKind && isBookingKind(t.bookingKind) ? BOOKING_KIND_LABEL_HU[t.bookingKind] : "Demó";
   const host = t.assignedTo?.name ?? null;
   const company = t.company?.name ?? "ügyfél";
   const ics = buildIcs({

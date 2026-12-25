@@ -77,7 +77,7 @@ describe("rollupTaskCost", () => {
 
 describe("costCodeLabel / costCodeUnitHint", () => {
   it("returns the label and unit hint for a known code", () => {
-    expect(costCodeLabel("KID")).toContain("Kiszállási");
+    expect(costCodeLabel("KID")).toContain("Call-out");
     expect(costCodeUnitHint("SZD")).toBe("óra");
   });
 

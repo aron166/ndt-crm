@@ -67,36 +67,36 @@ export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModal
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Lead szerkesztése</DialogTitle>
+          <DialogTitle>Edit lead</DialogTitle>
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-          <FormField label="Tárgy">
-            <Input name="subject" defaultValue={initial.subject ?? ""} placeholder="Rövid tárgy" autoFocus />
+          <FormField label="Subject">
+            <Input name="subject" defaultValue={initial.subject ?? ""} placeholder="Short subject" autoFocus />
           </FormField>
 
-          <FormField label="Szolgáltatás / érdeklődés">
-            <Input name="serviceInterest" defaultValue={initial.serviceInterest ?? ""} placeholder="pl. UT vizsgálat" />
+          <FormField label="Service or interest">
+            <Input name="serviceInterest" defaultValue={initial.serviceInterest ?? ""} placeholder="e.g. UT inspection" />
           </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Csatorna">
-              <Input name="source" defaultValue={initial.source ?? ""} placeholder="pl. web, telefon, ajánlás" />
+            <FormField label="Channel">
+              <Input name="source" defaultValue={initial.source ?? ""} placeholder="e.g. web, telefon, referral" />
             </FormField>
-            <FormField label="Becsült érték (HUF)">
-              <Input type="number" name="estimatedValue" defaultValue={initial.estimatedValue ?? ""} placeholder="pl. 850000" min={0} />
+            <FormField label="Estimated value (HUF)">
+              <Input type="number" name="estimatedValue" defaultValue={initial.estimatedValue ?? ""} placeholder="e.g. 850000" min={0} />
             </FormField>
           </div>
 
-          <FormField label="Cég">
-            <EntitySearch endpoint="/api/search/companies" placeholder="Keresés..." value={company} onChange={setCompany} />
+          <FormField label="Company">
+            <EntitySearch endpoint="/api/search/companies" placeholder="Search..." value={company} onChange={setCompany} />
           </FormField>
 
-          <FormField label="Üzenet">
-            <Textarea name="message" defaultValue={initial.message ?? ""} placeholder="A lead üzenete / megjegyzés" rows={4} />
+          <FormField label="Message">
+            <Textarea name="message" defaultValue={initial.message ?? ""} placeholder="The lead's message or a note" rows={4} />
           </FormField>
 
-          <FormField label="Elvesztés oka">
+          <FormField label="Lost reason">
             {/* The reason is a code (Péter's list); a legacy free-text value stays selectable as is. */}
             <select name="lostReason" defaultValue={initial.lostReason ?? ""} className="input-ds">
               <option value="">-</option>
@@ -105,16 +105,16 @@ export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModal
             </select>
           </FormField>
 
-          <FormField label="Kampány">
-            <Input name="campaign" defaultValue={initial.campaign ?? ""} placeholder="pl. BirdsView Q3" />
+          <FormField label="Campaign">
+            <Input name="campaign" defaultValue={initial.campaign ?? ""} placeholder="e.g. BirdsView Q3" />
           </FormField>
 
           {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Cancel</Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Mentés..." : "Mentés"}
+              {isPending ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
         </form>

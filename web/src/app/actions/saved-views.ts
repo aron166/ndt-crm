@@ -37,7 +37,7 @@ export async function createSavedView(
   if (denied) return denied;
 
   const trimmed = name.trim();
-  if (!trimmed) return { error: "Név kötelező" };
+  if (!trimmed) return { error: "Name is required" };
 
   await db.savedView.create({
     data: {
@@ -65,11 +65,11 @@ export async function deleteSavedView(id: number): Promise<{ error?: string; suc
     where: { id, tenantId: TENANT_ID },
     select: { id: true, campaignAudiences: { select: { name: true } } },
   });
-  if (!view) return { error: "A nézet nem található" };
+  if (!view) return { error: "View not found" };
   if (view.campaignAudiences.length > 0) {
     // PROPOSAL (unreviewed HU)
     return {
-      error: `Ez a nézet egy kampány kimenő listája (${view.campaignAudiences.map((c) => c.name).join(", ")}). Előbb vedd le a kampányról.`,
+      error: `This view is the send list of a campaign (${view.campaignAudiences.map((c) => c.name).join(", ")}). Remove it from the campaign first.`,
     };
   }
 

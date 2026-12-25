@@ -11,6 +11,7 @@ import { CheckCircle2, RotateCcw, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@astryxdesign/core/Badge";
 import k from "@/components/astryx/page.module.css";
+import { en } from "@/lib/en";
 
 interface Task {
   id: number;
@@ -39,7 +40,7 @@ interface TasksClientProps {
 }
 
 // Calendar-like: "nov. 17." fits the when-column; the year only matters past this year, and the group says late or later.
-const shortDay = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", month: "short", day: "numeric" });
+const shortDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", month: "short", day: "numeric" });
 const budapestFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest", year: "numeric", month: "2-digit", day: "2-digit" });
 function budapestDayKey(d: Date): string {
   return budapestFmt.format(d);
@@ -49,12 +50,12 @@ type GroupKey = "overdue" | "today" | "tomorrow" | "later" | "none" | "done";
 
 // PROPOSAL copy (Holnap, Később, Nincs határidő, Kész group labels; ma, holnap relative days)
 const GROUPS: { key: GroupKey; label: string }[] = [
-  { key: "overdue", label: "Lejárt" },
-  { key: "today", label: "Ma" },
-  { key: "tomorrow", label: "Holnap" },
-  { key: "later", label: "Később" },
-  { key: "none", label: "Nincs határidő" },
-  { key: "done", label: "Kész" },
+  { key: "overdue", label: "Late" },
+  { key: "today", label: "Today" },
+  { key: "tomorrow", label: "Tomorrow" },
+  { key: "later", label: "Later" },
+  { key: "none", label: "No due date" },
+  { key: "done", label: "Done" },
 ];
 
 function groupOf(t: Task): GroupKey {
@@ -75,7 +76,7 @@ function dateOnly(d: Date) {
   return x.getUTCHours() === 0 && x.getUTCMinutes() === 0;
 }
 
-const REL: Partial<Record<GroupKey, string>> = { overdue: "lejárt", today: "ma", tomorrow: "holnap" };
+const REL: Partial<Record<GroupKey, string>> = { overdue: "late", today: "today", tomorrow: "tomorrow" };
 
 export function TasksClient({ tasks }: TasksClientProps) {
   const router = useRouter();
@@ -112,7 +113,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
   }
 
   function handleDelete(id: number) {
-    if (!confirm("Biztosan törlöd ezt a feladatot?")) return;
+    if (!confirm("Delete this task?")) return;
     startTransition(async () => {
       await deleteTask(id);
       router.refresh();
@@ -153,7 +154,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
 
       {tasks.length === 0 && (
         <div className={k.empty}>
-          <span>Nincs feladat ebben a nézetben.</span>
+          <span>No tasks in this view.</span>
         </div>
       )}
       {GROUPS.map((g) => {
@@ -173,7 +174,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
                   <span className={k.bar} />
                   <div className={k.cell}>
                     <div className={k.nameLine}>
-                      <Link href={`/tasks/${t.id}`} className={k.name}>{t.title}</Link>
+                      <Link href={`/tasks/${t.id}`} className={k.name}>{en(t.title)}</Link>
                       {t.type && <Badge variant="neutral" label={TYPE_LABEL[t.type] ?? t.type} />}
                     </div>
                   </div>
@@ -193,7 +194,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
                       <>
                         <span className={k.time}>
                           {timed && !dateOnly(t.dueDate)
-                            ? new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(t.dueDate))
+                            ? new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(t.dueDate))
                             : shortDay.format(new Date(t.dueDate))}
                         </span>
                         {REL[g.key] && <span className={k.muted}>{REL[g.key]}</span>}
@@ -202,22 +203,22 @@ export function TasksClient({ tasks }: TasksClientProps) {
                   </div>
                   <div className={k.cellEnd}>
                     {!done && (
-                      <button type="button" className={`${k.btn} ${g.key === "overdue" || g.key === "today" ? k.btnPrimary : ""}`} onClick={() => handleComplete(t)} title="Kész">
+                      <button type="button" className={`${k.btn} ${g.key === "overdue" || g.key === "today" ? k.btnPrimary : ""}`} onClick={() => handleComplete(t)} title="Done">
                         <CheckCircle2 className="size-4" />
-                        Kész
+                        Done
                       </button>
                     )}
-                    <button type="button" className={`${k.btn} ${k.btnIcon}`} aria-label="Szerkesztés" title="Szerkesztés"
+                    <button type="button" className={`${k.btn} ${k.btnIcon}`} aria-label="Edit" title="Edit"
                       onClick={() => { setEditTask(t); setModalOpen(true); }}>
                       <Pencil className="size-4" />
                     </button>
                     {done && (
-                      <button type="button" className={`${k.btn} ${k.btnIcon}`} aria-label="Újranyitás" title="Újranyitás"
+                      <button type="button" className={`${k.btn} ${k.btnIcon}`} aria-label="Reopen" title="Reopen"
                         onClick={() => handleReopen(t.id)}>
                         <RotateCcw className="size-4" />
                       </button>
                     )}
-                    <button type="button" className={`${k.btn} ${k.btnIcon}`} style={{ marginLeft: 8 }} aria-label="Törlés" title="Törlés"
+                    <button type="button" className={`${k.btn} ${k.btnIcon}`} style={{ marginLeft: 8 }} aria-label="Delete" title="Delete"
                       onClick={() => handleDelete(t.id)}>
                       <Trash2 className="size-4" />
                     </button>
@@ -228,9 +229,8 @@ export function TasksClient({ tasks }: TasksClientProps) {
           </section>
         );
       })}
-      {/* PROPOSAL copy */}
       {tasks.length >= 200 && (
-        <p className={k.muted}>Az első 200 feladat látszik, szűkíts a szűrőkkel.</p>
+        <p className={k.muted}>Showing the first 200 tasks, narrow them with the filters.</p>
       )}
     </>
   );

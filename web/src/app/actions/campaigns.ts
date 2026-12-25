@@ -93,7 +93,7 @@ const outreachSchema = z.object({
 async function checkSender(senderUserId: number | null | undefined): Promise<string | null> {
   if (senderUserId == null) return null;
   const u = await db.user.findFirst({ where: { id: senderUserId, tenantId: TENANT_ID }, select: { id: true } });
-  return u ? null : "Felhasználó nem található";
+  return u ? null : "User not found";
 }
 
 export async function createCampaign(input: {
@@ -108,10 +108,10 @@ export async function createCampaign(input: {
   if (denied) return denied;
 
   const name = input.name?.trim();
-  if (!name) return { error: "A kampány neve kötelező" };
+  if (!name) return { error: "Campaign name is required" };
 
   const outreach = outreachSchema.safeParse(input);
-  if (!outreach.success) return { error: "Érvénytelen adat" };
+  if (!outreach.success) return { error: "Invalid data" };
   const senderError = await checkSender(outreach.data.senderUserId);
   if (senderError) return { error: senderError };
 
@@ -168,16 +168,16 @@ export async function setCampaignOutreach(id: number, input: {
     where: { id, tenantId: TENANT_ID },
     select: { id: true, status: true, senderUserId: true, currentWave: true },
   });
-  if (!campaign) return { error: "Kampány nem található" };
+  if (!campaign) return { error: "Campaign not found" };
 
   const parsed = outreachSchema.safeParse(input);
-  if (!parsed.success) return { error: "Érvénytelen adat" };
+  if (!parsed.success) return { error: "Invalid data" };
   const senderError = await checkSender(parsed.data.senderUserId);
   if (senderError) return { error: senderError };
   // The sender's name and phone are in every mail but not in the approval hash: after approval a
   // change would send under another person's name unreviewed. Draft only.
   if (parsed.data.senderUserId !== undefined && parsed.data.senderUserId !== campaign.senderUserId && campaign.status !== "draft") {
-    return { error: "Jóváhagyás után a feladó nem módosítható. Állítsd vissza a kampányt piszkozatra, majd válts feladót." };
+    return { error: "The sender cannot change after approval. Put the campaign back to draft, then change the sender." };
   }
 
   const data: { senderUserId?: number | null; currentWave?: number | null } = {};
@@ -200,10 +200,10 @@ export async function updateCampaign(id: number, input: { name: string; descript
     where: { id, tenantId: TENANT_ID },
     select: { id: true, name: true, description: true },
   });
-  if (!campaign) return { error: "Kampány nem található" };
+  if (!campaign) return { error: "Campaign not found" };
 
   const name = input.name?.trim();
-  if (!name) return { error: "A kampány neve kötelező" };
+  if (!name) return { error: "Campaign name is required" };
   const description = input.description?.trim() || null;
 
   await db.campaign.update({ where: { id }, data: { name, description } });
@@ -224,7 +224,7 @@ export async function setCampaignAudience(id: number, viewId: number | null): Pr
     where: { id, tenantId: TENANT_ID },
     select: { id: true, audienceViewId: true },
   });
-  if (!campaign) return { error: "Kampány nem található" };
+  if (!campaign) return { error: "Campaign not found" };
 
   if (viewId !== null) {
     // Only a COMPANY saved view of the same tenant can be an audience.
@@ -232,7 +232,7 @@ export async function setCampaignAudience(id: number, viewId: number | null): Pr
       where: { id: viewId, tenantId: TENANT_ID, entityType: "company" },
       select: { id: true },
     });
-    if (!view) return { error: "A kiválasztott szegmens nem érvényes" };
+    if (!view) return { error: "The chosen segment is not valid" };
   }
 
   await db.campaign.update({ where: { id }, data: { audienceViewId: viewId } });
@@ -252,7 +252,7 @@ export async function setCampaignArchived(id: number, isArchived: boolean): Prom
     where: { id, tenantId: TENANT_ID },
     select: { id: true, isArchived: true },
   });
-  if (!campaign) return { error: "Kampány nem található" };
+  if (!campaign) return { error: "Campaign not found" };
 
   await db.campaign.update({ where: { id }, data: { isArchived } });
   audit("campaign", id, "update", { isArchived: campaign.isArchived }, { isArchived });

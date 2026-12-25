@@ -27,9 +27,9 @@ export type SignOffActionInput = z.input<typeof signOffSchema>;
 export async function signOffLeadAction(leadId: number, input: SignOffActionInput) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
-  if (!Number.isInteger(leadId) || leadId <= 0) return { error: "Érvénytelen lead" };
+  if (!Number.isInteger(leadId) || leadId <= 0) return { error: "Invalid lead" };
   const parsed = signOffSchema.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid data" };
   const r = await signOffLead(leadId, parsed.data, ctx);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
@@ -40,7 +40,7 @@ export async function signOffLeadAction(leadId: number, input: SignOffActionInpu
 export async function markLeadInvoicedAction(leadId: number) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
-  if (!Number.isInteger(leadId) || leadId <= 0) return { error: "Érvénytelen lead" };
+  if (!Number.isInteger(leadId) || leadId <= 0) return { error: "Invalid lead" };
   const r = await markLeadInvoiced(leadId, ctx);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);

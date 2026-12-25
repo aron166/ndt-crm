@@ -33,7 +33,7 @@ function Row({ item, autoPct, onCorrect }: { item: TimelineItem; autoPct?: numbe
       {item.body && (
         <p className={`${s.tlBody} ${long && !open ? s.clamp : ""}`}>
           {item.body}
-          {long && <button type="button" className={s.linkBtn} onClick={() => setOpen(!open)}>{open ? "Kevesebb" : /* PROPOSAL copy */ "Tovább"}</button>}
+          {long && <button type="button" className={s.linkBtn} onClick={() => setOpen(!open)}>{open ? "Less" : "More"}</button>}
         </p>
       )}
     </li>
@@ -53,7 +53,7 @@ export function Timeline({ items, phone, autoPct, onCorrect }: {
   return (
     <>
       {items.length === 0 && (
-        <p className={s.muted}>{/* PROPOSAL copy */}Még nincs esemény.{phone && <> Hívd fel: <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a></>}</p>
+        <p className={s.muted}>No events yet.{phone && <> Call them: <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a></>}</p>
       )}
       <ul className={s.tl}>
         {shown.map((it) => (
@@ -61,7 +61,7 @@ export function Timeline({ items, phone, autoPct, onCorrect }: {
         ))}
       </ul>
       {!all && items.length > SHOWN && (
-        <button type="button" className={`${s.linkBtn} ${s.more}`} onClick={() => setAll(true)}>{/* PROPOSAL copy */}{`Korábbiak (${items.length - SHOWN})`}</button>
+        <button type="button" className={`${s.linkBtn} ${s.more}`} onClick={() => setAll(true)}>{`Earlier (${items.length - SHOWN})`}</button>
       )}
     </>
   );

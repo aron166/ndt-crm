@@ -1,5 +1,6 @@
 "use server";
 
+import { en } from "@/lib/en";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { setTenantSettings } from "@/lib/tenant-settings";
@@ -152,7 +153,7 @@ export async function listDrafts(
         externalThreadId: r.externalThreadId,
         replyType: r.replyType,
         repliedAt: r.repliedAt?.toISOString() ?? null,
-        templateBlockedReason: gate.ok ? null : gate.error,
+        templateBlockedReason: gate.ok ? null : en(gate.error),
       };
     }),
     campaigns: campaignRows.map((c) => c.campaign),
@@ -167,12 +168,12 @@ export async function getDraftBody(id: number): Promise<{ ok: true; body: string
     where: { id, tenantId: TENANT_ID },
     select: { body: true, campaign: true, step: true, toEmail: true, personId: true, companyId: true },
   });
-  if (!row) return { ok: false, error: "Piszkozat nem található" };
-  if (await isAddressSuppressed(TENANT_ID, await resolveDraftRecipient(TENANT_ID, row))) return { ok: false, error: SUPPRESSED_ERROR };
+  if (!row) return { ok: false, error: "Draft not found" };
+  if (await isAddressSuppressed(TENANT_ID, await resolveDraftRecipient(TENANT_ID, row))) return { ok: false, error: en(SUPPRESSED_ERROR) };
   // §6b: a draft whose step has an unapproved template may not be copied out
   // of the CRM. An empty slot passes - round one predates templates.
   const gate = await gateDraft(TENANT_ID, row.campaign, row.step);
-  if (!gate.ok) return { ok: false, error: gate.error };
+  if (!gate.ok) return { ok: false, error: en(gate.error) };
   return { ok: true, body: row.body };
 }
 
@@ -205,7 +206,7 @@ export async function saveOutreachSettings(input: {
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await isCrmUser())) return DENIED;
   const replyTo = input.replyTo.trim();
-  if (replyTo && !EMAIL_RE.test(replyTo)) return { ok: false, error: "Érvénytelen válaszcím" };
+  if (replyTo && !EMAIL_RE.test(replyTo)) return { ok: false, error: "Invalid reply-to address" };
   const footer = input.footer.trim();
 
   const beforeSettings = await setTenantSettings(TENANT_ID, {
@@ -233,14 +234,14 @@ export async function updateDraft(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await isCrmUser())) return DENIED;
   const row = await db.emailDraft.findFirst({ where: { id, tenantId: TENANT_ID } });
-  if (!row) return { ok: false, error: "Piszkozat nem található" };
+  if (!row) return { ok: false, error: "Draft not found" };
   if (!canEdit(row.status as DraftStatus)) {
-    return { ok: false, error: "Ez a piszkozat már nem szerkeszthető" };
+    return { ok: false, error: "This draft can no longer be edited" };
   }
   const subject = input.subject.trim();
   const body = input.body.trim();
-  if (!subject) return { ok: false, error: "Hiányzó tárgy" };
-  if (!body) return { ok: false, error: "Hiányzó szöveg" };
+  if (!subject) return { ok: false, error: "Subject missing" };
+  if (!body) return { ok: false, error: "Text missing" };
 
   await db.emailDraft.update({ where: { id }, data: { subject, body } });
   await audit(AUDIT_TYPE, id, "update", { subject: row.subject, body: row.body }, { subject, body });
@@ -252,9 +253,9 @@ export async function updateDraft(
 export async function approveDraft(id: number): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await isCrmUser())) return DENIED;
   const row = await db.emailDraft.findFirst({ where: { id, tenantId: TENANT_ID } });
-  if (!row) return { ok: false, error: "Piszkozat nem található" };
+  if (!row) return { ok: false, error: "Draft not found" };
   if (!canApprove(row.status as DraftStatus)) {
-    return { ok: false, error: "Ez a piszkozat nem jóváhagyható ebben az állapotban" };
+    return { ok: false, error: "This draft cannot be approved in its current state" };
   }
   await db.emailDraft.update({ where: { id }, data: { status: "approved" } });
   await audit(AUDIT_TYPE, id, "update", { status: row.status }, { status: "approved" });
@@ -305,12 +306,12 @@ export async function approveAll(
 export async function sendDraft(id: number): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await isCrmUser())) return DENIED;
   const row = await db.emailDraft.findFirst({ where: { id, tenantId: TENANT_ID } });
-  if (!row) return { ok: false, error: "Piszkozat nem található" };
+  if (!row) return { ok: false, error: "Draft not found" };
   if (!canSend(row.status as DraftStatus)) {
-    return { ok: false, error: "Ez a piszkozat nem küldhető ebben az állapotban" };
+    return { ok: false, error: "This draft cannot be sent in its current state" };
   }
   const prep = await prepareDraftSend(TENANT_ID, row);
-  if (!prep.ok) return prep;
+  if (!prep.ok) return { ok: false, error: en(prep.error) };
   // Before the claim: a throw here must not leave the row stuck in `sending` (Vanda #200-7).
   const { userId } = await getActor(TENANT_ID);
 
@@ -321,11 +322,11 @@ export async function sendDraft(id: number): Promise<{ ok: true } | { ok: false;
   });
   if (claim.count === 0) {
     revalidatePath("/outreach");
-    return { ok: false, error: "Ez a piszkozat épp küldés alatt van, vagy már elment" };
+    return { ok: false, error: "This draft is being sent right now, or has already gone" };
   }
   const result = await deliverClaimedDraft(TENANT_ID, row, prep, { userId });
   revalidatePath("/outreach");
-  return result;
+  return result.ok ? result : { ...result, error: en(result.error) };
 }
 
 /**
@@ -336,10 +337,10 @@ export async function sendDraft(id: number): Promise<{ ok: true } | { ok: false;
 export async function settleStuckDraftAction(id: number, outcome: "sent" | "not_sent"): Promise<{ ok: true } | { ok: false; error: string }> {
   const { userId } = await getActor(TENANT_ID);
   if (userId == null) return DENIED;
-  if (!Number.isInteger(id) || id <= 0 || (outcome !== "sent" && outcome !== "not_sent")) return { ok: false, error: "Érvénytelen adat" };
+  if (!Number.isInteger(id) || id <= 0 || (outcome !== "sent" && outcome !== "not_sent")) return { ok: false, error: "Invalid data" };
   const u = await db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { role: true } });
-  if (!u || !OPERATOR_ROLES.includes(u.role)) return { ok: false, error: "Ehhez admin vagy manager szerep kell" };
+  if (!u || !OPERATOR_ROLES.includes(u.role)) return { ok: false, error: "This needs the admin or manager role" };
   const r = await settleStuckDraft(TENANT_ID, id, outcome, { userId });
   revalidatePath("/outreach");
-  return r;
+  return r.ok ? r : { ...r, error: en(r.error) };
 }

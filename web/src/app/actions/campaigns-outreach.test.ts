@@ -21,7 +21,7 @@ describe("setCampaignOutreach: the sender is part of what was approved", () => {
     it(`refuses a sender change on a ${status} campaign`, async () => {
       db.campaign.findFirst.mockResolvedValue({ id: 1, status, senderUserId: 2, currentWave: null });
       const r = await setCampaignOutreach(1, { senderUserId: 9 });
-      expect(r.error).toMatch(/piszkozat/);
+      expect(r.error).toMatch(/draft/);
       expect(db.campaign.update).not.toHaveBeenCalled();
     });
   }

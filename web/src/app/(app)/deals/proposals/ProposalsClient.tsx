@@ -4,6 +4,7 @@
 import { useState, useTransition } from "react";
 import k from "@/components/astryx/page.module.css";
 import { decideStageProposal } from "@/app/actions/stage-proposals";
+import { en } from "@/lib/en";
 
 export function ProposalActions({ id }: { id: number }) {
   const [note, setNote] = useState("");
@@ -16,10 +17,10 @@ export function ProposalActions({ id }: { id: number }) {
     });
   return (
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Megjegyzés (nem kötelező)" maxLength={1000} aria-label="Megjegyzés" disabled={pending} />
-      <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={pending} onClick={() => decide("accept")}>Elfogad</button>
-      <button type="button" className={k.btn} disabled={pending} onClick={() => decide("reject")}>Elutasít</button>
-      {error && <span role="alert" style={{ color: "var(--ui-danger-text)" }}>{error}</span>}
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={1000} aria-label="Note" disabled={pending} />
+      <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={pending} onClick={() => decide("accept")}>Accept</button>
+      <button type="button" className={k.btn} disabled={pending} onClick={() => decide("reject")}>Reject</button>
+      {error && <span role="alert" style={{ color: "var(--ui-danger-text)" }}>{en(error)}</span>}
     </div>
   );
 }

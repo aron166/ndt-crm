@@ -1,9 +1,10 @@
+import { en } from "@/lib/en";
 import { db } from "@/lib/db";
 import type { LostReason } from "./lifecycle";
 import { openPending } from "./proposals";
 import { changeLeadStatus, type LeadCtx } from "./service";
 
-const DECIDED = "Erről már döntött valaki."; // PROPOSAL copy
+const DECIDED = "Someone has already decided on this.";
 
 /** `close` = the person agrees and the lead is lost; otherwise it stays open and the same mail never asks again. */
 export async function decideProposal(id: number, close: boolean, ctx: LeadCtx & { userId: number }, now: Date = new Date()): Promise<{ success: true } | { error: string }> {
@@ -22,7 +23,7 @@ export async function decideProposal(id: number, close: boolean, ctx: LeadCtx & 
       // In the same transaction as the close: both happen or neither, and two clicks decide once.
       first: async (tx) => { if ((await claim(tx)).count === 0) { taken = true; throw new Error(DECIDED); } },
     });
-    return "error" in res ? { error: res.error } : { success: true };
+    return "error" in res ? { error: en(res.error) } : { success: true };
   } catch (err) {
     if (taken) return { error: DECIDED };
     throw err;

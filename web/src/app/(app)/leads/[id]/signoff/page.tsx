@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
-import { heldVisit, visitLabel } from "@/lib/leads/next-move";
+import { heldVisit, visitLabelHu } from "@/lib/leads/next-move";
 import { jobStart, loadDeal, sinceJob } from "@/lib/leads/deal";
 import { SignOffForm } from "./SignOffForm";
 
@@ -36,7 +36,7 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
       </p>
       {/* PROPOSAL copy */}
       <p style={{ fontSize: 16, color: "var(--ui-text-muted)", margin: "0 0 16px" }}>
-        Megrendelő: {order?.number ?? "nincs"}{held && `, időpont: ${visitLabel(held)}`}
+        Megrendelő: {order?.number ?? "nincs"}{held && `, időpont: ${visitLabelHu(held)}`}
       </p>
       <SignOffForm leadId={leadId} visitTaskId={held?.id} />
     </div>

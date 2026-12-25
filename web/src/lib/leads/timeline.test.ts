@@ -40,7 +40,7 @@ describe("buildTimeline", () => {
     expect([kind("i-1"), kind("i-2"), kind("i-3"), kind("t-4"), kind("t-5"), kind("o-8")]).toEqual(["call", "email", "note", "booking", "task", "offer"]);
     expect(t.find((x) => x.id === "t-6")).toBeUndefined();
     expect(t.find((x) => x.id === "t-7")).toBeUndefined();
-    expect(t.find((x) => x.id === "o-8")?.title).toBe("Ajánlat elküldve: A-1");
+    expect(t.find((x) => x.id === "o-8")?.title).toBe("Offer sent: A-1");
   });
 
   it("shows a stage change logged in audit and history once", () => {
@@ -56,15 +56,15 @@ describe("buildTimeline", () => {
     });
     const stages = t.filter((x) => x.kind === "stage");
     expect(stages.map((x) => x.id)).toEqual(["h-1", "a-12"]);
-    expect(stages[0].title).toBe("Szakasz: Minősített → Ajánlat kiküldve");
+    expect(stages[0].title).toBe("Stage: Qualified → Offer sent");
   });
 
-  it("shows non-stage audit rows as a compact Módosítás row", () => {
+  it("shows non-stage audit rows as a compact Change row", () => {
     const t = buildTimeline({
       ...base,
       auditEntries: [{ id: 11, occurredAt: "2026-11-04T09:00:00Z", changes: { before: { assignedToId: 1 }, after: { assignedToId: 2 } } }],
     });
-    expect(t.find((x) => x.id === "a-11")).toMatchObject({ kind: "note", title: "Módosítás" });
+    expect(t.find((x) => x.id === "a-11")).toMatchObject({ kind: "note", title: "Change" });
   });
 
   it("never shows X -> X for a same-stage event", () => {
@@ -73,19 +73,19 @@ describe("buildTimeline", () => {
       stageLabels: { offer_sent: "Ajánlat kiküldve" },
       statusHistory: [{ id: 2, fromStatus: "offer_sent", toStatus: "offer_sent", event: "offer_silent", at: "2026-11-03T09:00:00Z" }],
     });
-    expect(t.find((x) => x.id === "h-2")?.title).toBe("Szakasz: Ajánlat kiküldve");
+    expect(t.find((x) => x.id === "h-2")?.title).toBe("Stage: Offer sent");
   });
 });
 
 describe("who changed what", () => {
   const users = [{ id: 1, name: "Péter" }, { id: 2, name: "Áron" }];
   it("names the field with its old and new value, in words", () => {
-    expect(editTitle({ assigned_to_id: { from: 1, to: 2 } }, users)).toBe("Felelős: Péter → Áron");
-    expect(editTitle({ source: { from: "cold_email", to: "corvid" } }, users)).toBe("Forrás: E-mail kampány → Corvid");
-    expect(editTitle({ estimated_value: { from: null, to: 5000 } }, users)).toMatch(/^Érték: nincs → 5.?000 Ft$/);
+    expect(editTitle({ assigned_to_id: { from: 1, to: 2 } }, users)).toBe("Owner: Péter → Áron");
+    expect(editTitle({ source: { from: "cold_email", to: "corvid" } }, users)).toBe("Source: Email campaign → Corvid");
+    expect(editTitle({ estimated_value: { from: null, to: 5000 } }, users)).toMatch(/^Value: none → 5.?000 Ft$/);
   });
   it("text we do not keep is only named, and upkeep is no row", () => {
-    expect(editTitle({ message: {} }, users)).toBe("Üzenet");
+    expect(editTitle({ message: {} }, users)).toBe("Message");
     expect(editTitle({ status: { from: "new", to: "contacting" }, next_due: { from: null, to: "x" }, custom_fields: {} }, users)).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import { outcomeMeta } from "@/lib/outreach/queue";
 import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
 import { splitAddresses } from "@/lib/suppression/match";
 import { PAST_OUTCOMES, type PastOutcome } from "@/app/(app)/companies/past/past";
+import { en, enError } from "@/lib/en";
 
 const TENANT_ID = 1;
 
@@ -44,19 +45,18 @@ export async function logPastCall(input: { companyId: number; contactId: number 
   if ("error" in ctx) return { error: ctx.error };
   const userId = ctx.userId;
   if (userId == null) return { error: NOT_A_CRM_USER };
-  // PROPOSAL copy (error strings)
   const button = PAST_OUTCOMES.find((o) => o.key === input.outcome);
-  if (!button) return { error: "Ismeretlen kimenetel" };
-  if (!Number.isInteger(input.companyId)) return { error: "Cég nem található" };
+  if (!button) return { error: "Unknown outcome" };
+  if (!Number.isInteger(input.companyId)) return { error: "Company not found" };
   const company = await db.company.findFirst({
     where: { id: input.companyId, tenantId: TENANT_ID, deletedAt: null }, select: { id: true, name: true },
   });
-  if (!company) return { error: "Cég nem található" };
+  if (!company) return { error: "Company not found" };
   const contact = input.contactId == null ? null : await db.contact.findFirst({
     where: { id: input.contactId, tenantId: TENANT_ID, companyId: company.id },
     select: { id: true, email: true, person: { select: { id: true, email: true } } },
   });
-  if (input.contactId != null && !contact) return { error: "Kapcsolattartó nem található" };
+  if (input.contactId != null && !contact) return { error: "Contact not found" };
 
   let leadId: number | null = null;
   if (input.outcome === "work") {
@@ -75,7 +75,7 @@ export async function logPastCall(input: { companyId: number; contactId: number 
   });
   if (!repeated) {
     const call = await recordCall({ companyId: company.id, personId: contact?.person.id ?? null, outcome, notes: button.label, keepStatus, logAs });
-    if ("error" in call) return call;
+    if ("error" in call) return enError(call);
   }
 
   let suppressed = false;
@@ -109,7 +109,7 @@ export async function logPastCall(input: { companyId: number; contactId: number 
       const closed = await changeLeadStatus(lead.id, "lost", { ...ctx, userId }, {
         event: "lead_lost", lostReason: "other", lostNote: `${button.label} (Régi ügyfelek)`, skipAutomationActions: OUTBOUND_ACTION_TYPES,
       });
-      if ("error" in closed) return { error: `A hívás mentve, de a lead nyitva maradt: ${closed.error}` };
+      if ("error" in closed) return { error: `The call is saved, but the lead stayed open: ${en(closed.error)}` };
     }
     // Won and lost leads can hold open calls too. Only the running order keeps its own.
     const openCalls: Prisma.TaskWhereInput = {

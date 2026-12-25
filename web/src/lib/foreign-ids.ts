@@ -9,9 +9,9 @@ export async function foreignIdError(tenantId: number, ids: {
 }): Promise<string | null> {
   const { companyId, personId, pipelineId, stageId } = ids;
   const select = { id: true };
-  if (companyId != null && !(await db.company.findFirst({ where: { id: companyId, tenantId, deletedAt: null }, select }))) return "Cég nem található";
-  if (personId != null && !(await db.person.findFirst({ where: { id: personId, tenantId, deletedAt: null }, select }))) return "Személy nem található";
-  if (pipelineId != null && !(await db.pipeline.findFirst({ where: { id: pipelineId, tenantId }, select }))) return "Pipeline nem található";
-  if (stageId != null && !(await db.pipelineStage.findFirst({ where: { id: stageId, pipeline: { tenantId } }, select }))) return "Szakasz nem található";
+  if (companyId != null && !(await db.company.findFirst({ where: { id: companyId, tenantId, deletedAt: null }, select }))) return "Company not found";
+  if (personId != null && !(await db.person.findFirst({ where: { id: personId, tenantId, deletedAt: null }, select }))) return "Person not found";
+  if (pipelineId != null && !(await db.pipeline.findFirst({ where: { id: pipelineId, tenantId }, select }))) return "Pipeline not found";
+  if (stageId != null && !(await db.pipelineStage.findFirst({ where: { id: stageId, pipeline: { tenantId } }, select }))) return "Stage not found";
   return null;
 }

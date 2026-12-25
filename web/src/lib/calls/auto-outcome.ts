@@ -79,13 +79,13 @@ export function toCallOutcome(parsed: ParsedCall): Record<string, unknown> {
   };
 }
 
-// ⚠️ HU strings below are PROPOSALS — unreviewed by Áron.
+// Screen labels in English; the task title and reasons are stored and stay Hungarian.
 export const AUTO_OUTCOME_LABELS = {
   /** Badge on an interaction whose outcome the parse applied. */
-  autoBadge: "Gépi kimenetel",
+autoBadge: "Automatic outcome",
   /** Tooltip / subtitle under the badge; `{pct}` = confidence in percent. */
-  autoBadgeHint: "Átiratból, {pct}%-os magabiztossággal. Egy kattintás javítani.",
-  correct: "Javítás",
+  autoBadgeHint: "From the transcript, {pct}% confidence. One click to correct it.",
+correct: "Correct",
   /** Title of the task created when the parse is not applied. */
   confirmTaskTitle: "Kimenetel megerősítése",
   /** Reasons, rendered in the task body. */
@@ -93,9 +93,9 @@ export const AUTO_OUTCOME_LABELS = {
   reasonHumanAct: "Ez a kimenetel emberi döntés (foglalás vagy lezárás)",
   reasonIncomplete: "A gépi olvasatból hiányzik a visszahívás időpontja",
   /** /drive: the dictate-and-submit button + its states. */
-  analyze: "Átirat mentése",
-  analyzeHint: "Diktáld be a hívást, a kimenetelt utána olvassuk ki belőle.",
-  analyzeQueued: "Átirat mentve, elemzés folyamatban.",
+  analyze: "Save transcript",
+  analyzeHint: "Dictate the call, the outcome is read from it afterwards.",
+  analyzeQueued: "Transcript saved, analysing.",
 } as const;
 
 export const AUTO_OUTCOME_REASON_LABEL: Record<Exclude<AutoOutcomeDecision["reason"], null>, string> = {

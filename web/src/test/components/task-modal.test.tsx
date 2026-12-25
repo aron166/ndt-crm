@@ -48,7 +48,7 @@ it.each([
     description: "régi", companyId: 70, personId: null, leadId: null, parentTaskId: null, company: { id: 70, name: "Minta Kft." }, person: null,
     costCode: "KID", costQuantity: 80, costUnit: "km", costUnitRate: 300, _count: { subTasks: 0 },
   }));
-  fireEvent.click(screen.getByRole("button", { name: "Szerkesztés" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.change(await screen.findByDisplayValue("régi"), { target: { value: "" } });
   fireEvent.change(screen.getByDisplayValue("80"), { target: { value: "90" } });
   fireEvent.submit(screen.getByDisplayValue("Hívd vissza").closest("form")!);
@@ -63,9 +63,9 @@ it("Esc while a save runs does not close the window, so a refusal is still read"
   render(<TaskModal open onClose={onClose} initial={{ id: 5, title: "Hívd vissza" }} />);
   const title = await screen.findByDisplayValue("Hívd vissza");
   fireEvent.submit(title.closest("form")!);
-  await screen.findByText("Mentés...");
+  await screen.findByText("Saving...");
   fireEvent.keyDown(title, { key: "Escape" });
   expect(onClose).not.toHaveBeenCalled();
-  done({ error: "Cég nem található" });
-  expect(await screen.findByText("Cég nem található")).toBeTruthy();
+  done({ error: "Company not found" });
+  expect(await screen.findByText("Company not found")).toBeTruthy();
 });

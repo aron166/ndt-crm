@@ -43,8 +43,8 @@ function CompaniesSearchInner({ search }: { search: string }) {
 
   return (
     <Input
-      placeholder="Cég, adószám vagy város" // PROPOSAL copy
-      aria-label="Keresés a cégek között"
+      placeholder="Company, tax number or town"
+      aria-label="Search companies"
       value={value}
       onChange={handleChange}
       className="w-full max-w-sm"
@@ -57,7 +57,7 @@ function IncludeFaInner({ includeFA }: { includeFA: boolean }) {
   return (
     <label className={`flex min-h-11 items-center gap-2 cursor-pointer ${k.muted}`}>
       <input type="checkbox" checked={includeFA} onChange={(e) => push("fa", e.target.checked ? "1" : "")} className="rounded" />
-      F.A. cégek is {/* PROPOSAL copy */}
+      Include companies in liquidation
     </label>
   );
 }

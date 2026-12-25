@@ -20,7 +20,7 @@ interface Props {
   triggerClassName?: string;
 }
 
-export function NewQuoteDialog({ presetCompany, leadId, triggerLabel = "+ Új árajánlat", triggerClassName = `${k.btn} ${k.btnPrimary}` }: Props) {
+export function NewQuoteDialog({ presetCompany, leadId, triggerLabel = "+ New offer", triggerClassName = `${k.btn} ${k.btnPrimary}` }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -51,8 +51,8 @@ export function NewQuoteDialog({ presetCompany, leadId, triggerLabel = "+ Új á
 
   function handleSubmit() {
     setError(null);
-    if (!companyId) { setError("Válassz céget"); return; }
-    if (!title.trim()) { setError("Adj meg tárgyat"); return; }
+    if (!companyId) { setError("Select a company"); return; }
+    if (!title.trim()) { setError("Enter a subject"); return; }
     startTransition(async () => {
       const res = await createQuote({
         companyId, title: title.trim(), vatRate: 27, lines: [],
@@ -69,25 +69,25 @@ export function NewQuoteDialog({ presetCompany, leadId, triggerLabel = "+ Új á
       <DialogTrigger render={<button className={triggerClassName} />}>{triggerLabel}</DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Új árajánlat</DialogTitle>
+          <DialogTitle>New offer</DialogTitle>
           <DialogDescription>
-            {presetCompany ? presetCompany.name : "Válaszd ki a céget"}: a tételeket a következő lépésben adod meg.
+            {presetCompany ? presetCompany.name : "Select the company"}: you add the line items in the next step.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-3">
           {!presetCompany && (
-            <FormField label="Cég">
+            <FormField label="Company">
               {companyId ? (
                 <div className={`flex items-center justify-between gap-2 mt-1 ${q.input}`}>
                   <span>{companyLabel}</span>
                   <button type="button" style={{ color: "var(--ui-text-muted)", fontSize: 14 }}
-                    onClick={() => { setCompanyId(null); setCompanyLabel(""); setQuery(""); }}>módosít</button>
+                    onClick={() => { setCompanyId(null); setCompanyLabel(""); setQuery(""); }}>change</button>
                 </div>
               ) : (
                 <div className="relative mt-1">
                   <input className={q.input} value={query} autoFocus
-                    onChange={(e) => setQuery(e.target.value)} placeholder="Cég keresése…" />
+                    onChange={(e) => setQuery(e.target.value)} placeholder="Search company…" />
                   {results.length > 0 && (
                     <div className="absolute z-10 mt-1 w-full overflow-hidden"
                       style={{ background: "var(--ui-surface)", border: "1px solid var(--ui-border)", borderRadius: "var(--ui-radius-control)", boxShadow: "var(--ui-shadow-overlay)" }}>
@@ -106,10 +106,10 @@ export function NewQuoteDialog({ presetCompany, leadId, triggerLabel = "+ Új á
             </FormField>
           )}
 
-          <FormField label="Tárgy">
+          <FormField label="Subject">
             <input className={q.input} style={{ marginTop: 4 }} value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="pl. Hegesztési varratok UT vizsgálata" />
+              placeholder="e.g. UT testing of welds" />
           </FormField>
 
           {error && (
@@ -119,9 +119,9 @@ export function NewQuoteDialog({ presetCompany, leadId, triggerLabel = "+ Új á
           )}
 
           <div className="flex justify-end gap-2 mt-1">
-            <button className={k.btn} onClick={() => setOpen(false)} disabled={pending}>Mégse</button>
+            <button className={k.btn} onClick={() => setOpen(false)} disabled={pending}>Cancel</button>
             <button className={`${k.btn} ${k.btnPrimary}`} onClick={handleSubmit} disabled={pending}>
-              {pending ? "Létrehozás…" : "Létrehozás"}
+              {pending ? "Creating…" : "Create"}
             </button>
           </div>
         </div>

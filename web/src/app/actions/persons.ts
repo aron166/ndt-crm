@@ -24,7 +24,7 @@ export async function createPerson(data: {
   if (denied) return { error: denied };
   const firstName = data.firstName.trim();
   const lastName  = data.lastName.trim();
-  if (!firstName && !lastName) return { error: "A személy neve kötelező" };
+  if (!firstName && !lastName) return { error: "The person's name is required" };
 
   const person = await db.person.create({
     data: {
@@ -84,7 +84,7 @@ export async function updatePerson(
   const person = await db.person.findFirst({
     where: { id, tenantId: TENANT_ID, deletedAt: null },
   });
-  if (!person) return { error: "Személy nem található" };
+  if (!person) return { error: "Person not found" };
 
   const before = {
     firstName: person.firstName, lastName: person.lastName, email: person.email,
@@ -125,7 +125,7 @@ export async function deletePerson(id: number) {
     where: { id, tenantId: TENANT_ID, deletedAt: null },
     select: { firstName: true, lastName: true },
   });
-  if (!person) return { error: "Személy nem található" };
+  if (!person) return { error: "Person not found" };
 
   await db.person.update({ where: { id }, data: { deletedAt: new Date() } });
   await audit("person", id, "delete", { firstName: person.firstName, lastName: person.lastName }, null);
@@ -141,7 +141,7 @@ export async function restorePerson(id: number) {
     where: { id, tenantId: TENANT_ID },
     select: { firstName: true, lastName: true, deletedAt: true },
   });
-  if (!person) return { error: "Személy nem található" };
+  if (!person) return { error: "Person not found" };
   if (!person.deletedAt) return { success: true }; // already active
 
   await db.person.update({ where: { id }, data: { deletedAt: null } });

@@ -10,63 +10,63 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./automations.module.css";
 
-// ── Static option sets (Hungarian labels) ──────────────────────────
+// ── Static option sets ──────────────────────────
 
 const TRIGGERS = [
-  { v: "lead_created", l: "Új lead érkezett" },
-  { v: "lead_status_changed", l: "Lead státusz változott" },
-  { v: "lead_idle", l: "Lead X napja nem volt megkeresve (időzített)" },
-  { v: "deal_stage_changed", l: "Munka fázisa változott" },
-  { v: "deal_idle_in_stage", l: "Munka X napja egy fázisban (időzített)" },
+  { v: "lead_created", l: "New lead arrived" },
+  { v: "lead_status_changed", l: "Lead stage changed" },
+  { v: "lead_idle", l: "Lead not contacted for X days (timed)" },
+  { v: "deal_stage_changed", l: "Job stage changed" },
+  { v: "deal_idle_in_stage", l: "Job in one stage for X days (timed)" },
 ] as const;
 
 const OPS = [
-  { v: "eq", l: "egyenlő" },
-  { v: "ne", l: "nem egyenlő" },
-  { v: "gt", l: "nagyobb mint" },
-  { v: "lt", l: "kisebb mint" },
-  { v: "contains", l: "tartalmazza" },
-  { v: "is_empty", l: "üres" },
-  { v: "is_not_empty", l: "nem üres" },
+  { v: "eq", l: "equals" },
+  { v: "ne", l: "does not equal" },
+  { v: "gt", l: "greater than" },
+  { v: "lt", l: "less than" },
+  { v: "contains", l: "contains" },
+  { v: "is_empty", l: "is empty" },
+  { v: "is_not_empty", l: "is not empty" },
 ] as const;
 
 const TASK_TYPES = [
-  { v: "call", l: "Hívás" },
+  { v: "call", l: "Call" },
   { v: "email", l: "Email" },
-  { v: "meeting", l: "Találkozó" },
-  { v: "document", l: "Dokumentum" },
-  { v: "field_visit", l: "Helyszíni" },
-  { v: "internal", l: "Belső" },
+  { v: "meeting", l: "Meeting" },
+  { v: "document", l: "Document" },
+  { v: "field_visit", l: "Field visit" },
+  { v: "internal", l: "Internal" },
 ] as const;
 
 const CATEGORIES = [
-  { v: "revenue_generating", l: "Bevételtermelő" },
-  { v: "non_revenue", l: "Nem bevételtermelő" },
+  { v: "revenue_generating", l: "Revenue generating" },
+  { v: "non_revenue", l: "Not revenue generating" },
 ] as const;
 
 const LEAD_FIELDS = [
-  { key: "source", label: "Csatorna" },
-  { key: "serviceInterest", label: "Szolgáltatás" },
-  { key: "estimatedValue", label: "Becsült érték" },
-  { key: "message", label: "Üzenet" },
-  { key: "sourceApp", label: "Forrás app" },
-  { key: "status", label: "Státusz" },
-  { key: "outcome", label: "Kimenetel (open/won/lost)" },
-  { key: "channel", label: "Csatorna (channel)" },
-  { key: "tier", label: "Minősítés (A–E)" },
-  { key: "callOutcome", label: "Hívás eredménye (kulcs)" },
-  { key: "idleDays", label: "Tétlen napok (lead_idle)" },
+  { key: "source", label: "Source" },
+  { key: "serviceInterest", label: "Service" },
+  { key: "estimatedValue", label: "Estimated value" },
+  { key: "message", label: "Message" },
+  { key: "sourceApp", label: "Source app" },
+  { key: "status", label: "Status" },
+  { key: "outcome", label: "Outcome (open/won/lost)" },
+  { key: "channel", label: "Channel" },
+  { key: "tier", label: "Tier (A–E)" },
+  { key: "callOutcome", label: "Call outcome (key)" },
+  { key: "idleDays", label: "Idle days (lead_idle)" },
   // Company attributes (auto-merged by the engine for richer targeting):
-  { key: "company_warmth", label: "Cég: hőfok" },
-  { key: "company_pipeline", label: "Cég: állapot" },
-  { key: "company_county", label: "Cég: megye" },
-  { key: "company_city", label: "Cég: város" },
-  { key: "company_industry", label: "Cég: iparág (TEÁOR betű)" },
-  { key: "company_teaor", label: "Cég: TEÁOR kód" },
+  { key: "company_warmth", label: "Company: warmth" },
+  { key: "company_pipeline", label: "Company: status" },
+  { key: "company_county", label: "Company: county" },
+  { key: "company_city", label: "Company: town" },
+  { key: "company_industry", label: "Company: industry (TEÁOR letter)" },
+  { key: "company_teaor", label: "Company: TEÁOR code" },
 ];
 const DEAL_FIELDS = [
-  { key: "value", label: "Érték" },
-  { key: "stageId", label: "Fázis (ID)" },
+  { key: "value", label: "Value" },
+  { key: "stageId", label: "Stage (ID)" },
 ];
 
 function fieldsForTrigger(t: string) {
@@ -227,23 +227,23 @@ export function AutomationsClient({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name.trim()) { setError("Név kötelező"); return; }
+    if (!form.name.trim()) { setError("Name is required"); return; }
     const isEmail = form.actionType === "send_email";
     const isTask = form.actionType === "create_task";
     let dueInDays: number | undefined;
     let dueInMinutes: number | undefined;
     if (isEmail) {
-      if (!form.subjectTemplate.trim()) { setError("Az email tárgya kötelező"); return; }
-      if (!form.bodyTemplate.trim()) { setError("Az email szövege kötelező"); return; }
+      if (!form.subjectTemplate.trim()) { setError("Email subject is required"); return; }
+      if (!form.bodyTemplate.trim()) { setError("Email body is required"); return; }
     } else if (isTask) {
-      if (!form.titleTemplate.trim()) { setError("A létrehozandó feladat címe kötelező"); return; }
+      if (!form.titleTemplate.trim()) { setError("Task title is required"); return; }
       if (form.dueInDays !== "") {
         dueInDays = Number(form.dueInDays);
-        if (!Number.isFinite(dueInDays) || dueInDays < 0) { setError("A határidő (nap) érvénytelen"); return; }
+        if (!Number.isFinite(dueInDays) || dueInDays < 0) { setError("Invalid due time (days)"); return; }
       }
       if (form.dueInMinutes !== "") {
         dueInMinutes = Number(form.dueInMinutes);
-        if (!Number.isInteger(dueInMinutes) || dueInMinutes < 1) { setError("A határidő (perc) érvénytelen"); return; }
+        if (!Number.isInteger(dueInMinutes) || dueInMinutes < 1) { setError("Invalid due time (minutes)"); return; }
       }
     }
 
@@ -297,7 +297,7 @@ export function AutomationsClient({
     });
   }
   function handleDelete(id: number) {
-    if (!confirm("Biztosan törlöd ezt a szabályt?")) return;
+    if (!confirm("Delete this rule?")) return;
     startTransition(async () => {
       const res = await deleteAutomation(id);
       if (res && "error" in res && res.error) { setError(res.error); return; }
@@ -308,11 +308,11 @@ export function AutomationsClient({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Automatizálások"
-        help="Szabályok: ha egy esemény bekövetkezik, automatikusan létrejön egy feladat."
+        title="Automations"
+        help="Rules: when an event happens, a task is created automatically."
         actions={showForm ? undefined : (
           <button type="button" onClick={openCreate} className={`${k.btn} ${k.btnPrimary}`}>
-            <Plus style={{ width: 14, height: 14 }} /> Új szabály
+            <Plus style={{ width: 14, height: 14 }} /> New rule
           </button>
         )}
       />
@@ -335,7 +335,7 @@ export function AutomationsClient({
       {/* Rule list */}
       {rules.length === 0 ? (
         <div className={`${k.card} ${k.muted}`}>
-          Még nincs automatizálási szabály. Hozz létre egyet a fenti gombbal.
+          No automation rules yet. Create one with the button above.
         </div>
       ) : (
         <div className={s.list}>
@@ -367,7 +367,7 @@ function describeTrigger(r: RuleRow, leadStatuses: Opt[], stages: StageOpt[]): s
   }
   if (r.triggerType === "deal_idle_in_stage" || r.triggerType === "lead_idle") {
     const st = tc.status ? ` · ${leadStatuses.find((x) => x.key === tc.status)?.label ?? tc.status}` : "";
-    return `${base} (${tc.idleDays ?? "?"} nap)${st}`;
+    return `${base} (${tc.idleDays ?? "?"} days)${st}`;
   }
   return base;
 }
@@ -381,10 +381,10 @@ function RuleCard({
   const ac = (rule.actionConfig ?? {}) as Record<string, unknown>;
   const actionSummary =
     rule.actionType === "send_email" ? `email: „${(ac.subjectTemplate as string | undefined) ?? "-"}”`
-    : rule.actionType === "change_lead_status" ? `lead státusz → ${leadStatuses.find((s) => s.key === ac.toStatus)?.label ?? ac.toStatus}`
-    : rule.actionType === "assign_lead" ? `felelős → #${ac.assignedToId}`
+    : rule.actionType === "change_lead_status" ? `lead stage → ${leadStatuses.find((s) => s.key === ac.toStatus)?.label ?? ac.toStatus}`
+    : rule.actionType === "assign_lead" ? `owner → #${ac.assignedToId}`
     : rule.actionType === "webhook_out" ? `webhook → ${ac.url}`
-    : `feladat: „${(ac.titleTemplate as string | undefined) ?? "-"}”`;
+    : `task: „${(ac.titleTemplate as string | undefined) ?? "-"}”`;
   const condCount = Array.isArray(rule.conditions) ? rule.conditions.length : 0;
   return (
     <div className={k.card} style={{ opacity: rule.isActive ? 1 : 0.6 }}>
@@ -393,23 +393,23 @@ function RuleCard({
           <div className={s.ruleName}>
             <Zap style={{ width: 14, height: 14, color: rule.isActive ? "var(--ui-mark)" : "var(--ui-text-muted)" }} />
             <span className={s.name}>{rule.name}</span>
-            {!rule.isActive && <span className={k.muted}>inaktív</span>}
+            {!rule.isActive && <span className={k.muted}>inactive</span>}
           </div>
           <div className={k.muted}>
             {describeTrigger(rule, leadStatuses, stages)}
-            {condCount > 0 && <span> · {condCount} feltétel</span>}
+            {condCount > 0 && <span> · conditions: {condCount}</span>}
             <span> → {actionSummary}</span>
           </div>
         </div>
         <div className={s.ruleActions}>
           <label className={s.toggle}>
             <input type="checkbox" checked={rule.isActive} onChange={onToggle} disabled={pending} />
-            aktív
+            active
           </label>
-          <button type="button" onClick={onEdit} disabled={pending} title="Szerkesztés" aria-label="Szerkesztés" className={`${k.btn} ${k.btnIcon}`}>
+          <button type="button" onClick={onEdit} disabled={pending} title="Edit" aria-label="Edit" className={`${k.btn} ${k.btnIcon}`}>
             <Pencil style={{ width: 13, height: 13 }} />
           </button>
-          <button type="button" onClick={onDelete} disabled={pending} title="Törlés" aria-label="Törlés" className={`${k.btn} ${k.btnIcon} ${s.danger}`}>
+          <button type="button" onClick={onDelete} disabled={pending} title="Delete" aria-label="Delete" className={`${k.btn} ${k.btnIcon} ${s.danger}`}>
             <Trash2 style={{ width: 13, height: 13 }} />
           </button>
         </div>
@@ -436,20 +436,20 @@ function RuleForm({
   const condFields = fieldsForTrigger(form.triggerType);
   return (
     <form onSubmit={onSubmit} className={s.form}>
-      <h2 className={k.h2}>{editing ? "Szabály szerkesztése" : "Új szabály"}</h2>
+      <h2 className={k.h2}>{editing ? "Edit rule" : "New rule"}</h2>
       <section className={k.card}>
         <div>
-          <label className={s.label}>Név</label>
-          <input className={s.field} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="pl. Új lead → megkeresési feladat" autoFocus />
+          <label className={s.label}>Name</label>
+          <input className={s.field} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. New lead → contact task" autoFocus />
         </div>
       </section>
 
       {/* Trigger */}
       <section className={k.card}>
-          <h3 className={k.h2}>Trigger: amikor…</h3>
+          <h3 className={k.h2}>Trigger: when…</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={s.label}>Esemény</label>
+              <label className={s.label}>Event</label>
               <select className={s.field} value={form.triggerType} onChange={(e) => { set("triggerType", e.target.value); set("conditions", []); }}>
                 {TRIGGERS.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}
               </select>
@@ -457,9 +457,9 @@ function RuleForm({
 
             {form.triggerType === "lead_status_changed" && (
               <div>
-                <label className={s.label}>Célállapot (üres = bármelyik)</label>
+                <label className={s.label}>Target stage (empty = any)</label>
                 <select className={s.field} value={form.toStatus} onChange={(e) => set("toStatus", e.target.value)}>
-                  <option value="">Bármelyik státusz</option>
+                  <option value="">Any stage</option>
                   {leadStatuses.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                 </select>
               </div>
@@ -467,9 +467,9 @@ function RuleForm({
 
             {form.triggerType === "deal_stage_changed" && (
               <div>
-                <label className={s.label}>Célfázis (üres = bármelyik)</label>
+                <label className={s.label}>Target stage (empty = any)</label>
                 <select className={s.field} value={form.toStageId} onChange={(e) => set("toStageId", e.target.value)}>
-                  <option value="">Bármelyik fázis</option>
+                  <option value="">Any stage</option>
                   {stages.map((s) => <option key={s.id} value={String(s.id)}>{s.label}</option>)}
                 </select>
               </div>
@@ -478,14 +478,14 @@ function RuleForm({
             {form.triggerType === "deal_idle_in_stage" && (
               <>
                 <div>
-                  <label className={s.label}>Fázis (üres = bármelyik)</label>
+                  <label className={s.label}>Stage (empty = any)</label>
                   <select className={s.field} value={form.stageId} onChange={(e) => set("stageId", e.target.value)}>
-                    <option value="">Bármelyik fázis</option>
+                    <option value="">Any stage</option>
                     {stages.map((s) => <option key={s.id} value={String(s.id)}>{s.label}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className={s.label}>Tétlen napok száma</label>
+                  <label className={s.label}>Idle days</label>
                   <input type="number" min={1} className={s.field} value={form.idleDays} onChange={(e) => set("idleDays", e.target.value)} />
                 </div>
               </>
@@ -493,14 +493,14 @@ function RuleForm({
             {form.triggerType === "lead_idle" && (
               <>
                 <div>
-                  <label className={s.label}>Lead státusz (üres = bármelyik nyitott)</label>
+                  <label className={s.label}>Lead stage (empty = any open)</label>
                   <select className={s.field} value={form.leadIdleStatus} onChange={(e) => set("leadIdleStatus", e.target.value)}>
-                    <option value="">Bármelyik</option>
+                    <option value="">Any</option>
                     {leadStatuses.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className={s.label}>Napok az utolsó kapcsolat óta</label>
+                  <label className={s.label}>Days since last contact</label>
                   <input type="number" min={1} className={s.field} value={form.idleDays} onChange={(e) => set("idleDays", e.target.value)} />
                 </div>
               </>
@@ -508,7 +508,7 @@ function RuleForm({
           </div>
           {(form.triggerType === "deal_idle_in_stage" || form.triggerType === "lead_idle") && (
             <p className={`${k.muted} ${s.hint}`}>
-              Az időzített triggert a napi ütemezett futás (07:00 UTC) értékeli ki; egy szabály leadenként / fázisonként egyszer fut le.
+              Timed triggers are checked by the daily run (07:00 UTC); a rule runs once per lead or stage.
             </p>
           )}
       </section>
@@ -516,13 +516,13 @@ function RuleForm({
       {/* Conditions */}
       <section className={k.card}>
           <div className={s.stepHead}>
-            <h3 className={k.h2}>Feltételek (opcionális, ÉS kapcsolat)</h3>
+            <h3 className={k.h2}>Conditions (optional, all must match)</h3>
             <button type="button" onClick={addCondition} className={k.btn}>
-              <Plus style={{ width: 12, height: 12 }} /> Feltétel
+              <Plus style={{ width: 12, height: 12 }} /> Condition
             </button>
           </div>
           {form.conditions.length === 0 ? (
-            <p className={k.muted}>Nincs feltétel: a szabály minden ilyen eseményre lefut.</p>
+            <p className={k.muted}>No conditions: the rule runs on every such event.</p>
           ) : (
             <div className="space-y-2">
               {form.conditions.map((c, i) => {
@@ -536,8 +536,8 @@ function RuleForm({
                       {OPS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
                     </select>
                     <input className={s.field} style={{ flex: 1, opacity: noValue ? 0.4 : 1 }} value={c.value} disabled={noValue}
-                      onChange={(e) => updateCondition(i, { value: e.target.value })} placeholder={noValue ? "-" : "érték"} />
-                    <button type="button" onClick={() => removeCondition(i)} title="Törlés" aria-label="Törlés" className={`${k.btn} ${k.btnIcon}`}>
+                      onChange={(e) => updateCondition(i, { value: e.target.value })} placeholder={noValue ? "-" : "value"} />
+                    <button type="button" onClick={() => removeCondition(i)} title="Delete" aria-label="Delete" className={`${k.btn} ${k.btnIcon}`}>
                       <X style={{ width: 14, height: 14 }} />
                     </button>
                   </div>
@@ -549,34 +549,34 @@ function RuleForm({
 
       {/* Action */}
       <section className={k.card}>
-          <h3 className={k.h2}>Művelet</h3>
+          <h3 className={k.h2}>Action</h3>
           <div className="space-y-3">
             <div>
-              <label className={s.label}>Művelet típusa</label>
+              <label className={s.label}>Action type</label>
               <select className={s.field} value={form.actionType} onChange={(e) => set("actionType", e.target.value)}>
-                <option value="create_task">Feladat létrehozása</option>
-                <option value="send_email">Email küldése</option>
-                <option value="change_lead_status">Lead státusz módosítása</option>
-                <option value="assign_lead">Lead felelős beállítása</option>
-                <option value="webhook_out">Webhook hívása (POST JSON)</option>
+                <option value="create_task">Create task</option>
+                <option value="send_email">Send email</option>
+                <option value="change_lead_status">Change lead stage</option>
+                <option value="assign_lead">Set lead owner</option>
+                <option value="webhook_out">Call webhook (POST JSON)</option>
               </select>
             </div>
 
             {form.actionType === "change_lead_status" && (
               <div>
-                <label className={s.label}>Új státusz</label>
+                <label className={s.label}>New stage</label>
                 <select className={s.field} value={form.toStatus2} onChange={(e) => set("toStatus2", e.target.value)}>
-                  <option value="">válassz</option>
+                  <option value="">pick one</option>
                   {leadStatuses.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                 </select>
-                <p className={`${k.muted} ${s.hint}`}>Csak lead-triggerekkel működik. Az így beállított státusz nem indít újabb szabályt (nincs láncolás).</p>
+                <p className={`${k.muted} ${s.hint}`}>Works with lead triggers only. A stage set this way does not start another rule (no chaining).</p>
               </div>
             )}
             {form.actionType === "assign_lead" && (
               <div>
-                <label className={s.label}>Felelős</label>
+                <label className={s.label}>Owner</label>
                 <select className={s.field} value={form.assignedToId} onChange={(e) => set("assignedToId", e.target.value)}>
-                  <option value="">válassz</option>
+                  <option value="">pick one</option>
                   {users.map((u) => <option key={u.id} value={String(u.id)}>{u.name}</option>)}
                 </select>
               </div>
@@ -585,68 +585,68 @@ function RuleForm({
               <div>
                 <label className={s.label}>Webhook URL</label>
                 <input className={s.field} value={form.webhookUrl} onChange={(e) => set("webhookUrl", e.target.value)} placeholder="https://n8n.example.com/webhook/…" />
-                <p className={`${k.muted} ${s.hint}`}>POST JSON: esemény, lead/munka/cég/személy azonosítók, mezők. 5 mp időkorlát. Csak <strong>https://</strong>: nincs auth fejléc, a titkot az URL-be tedd.</p>
+                <p className={`${k.muted} ${s.hint}`}>POST JSON: event, lead, job, company and person IDs, fields. 5 s time limit. <strong>https://</strong> only: there is no auth header, so put the secret in the URL.</p>
               </div>
             )}
 
             {form.actionType === "send_email" ? (
               <>
                 <div>
-                  <label className={s.label}>Tárgy</label>
-                  <input className={s.field} value={form.subjectTemplate} onChange={(e) => set("subjectTemplate", e.target.value)} placeholder="pl. Ajánlatunk: {company}" />
+                  <label className={s.label}>Subject</label>
+                  <input className={s.field} value={form.subjectTemplate} onChange={(e) => set("subjectTemplate", e.target.value)} placeholder="e.g. Ajánlatunk: {company}" />
                 </div>
                 <div>
-                  <label className={s.label}>Üzenet</label>
+                  <label className={s.label}>Message</label>
                   <textarea className={`${s.field} ${s.textarea}`} value={form.bodyTemplate} onChange={(e) => set("bodyTemplate", e.target.value)} placeholder={"Tisztelt Cím!\n\n..."} />
                 </div>
                 <p className={k.muted}>
-                  Helyettesíthető: {"{company}"}, {"{message}"}, {"{sourceApp}"}. A címzettet a lead/cég
-                  elsődleges kapcsolattartójának emailje adja. A Resend integrációnak beállítva kell lennie.
+                  Placeholders: {"{company}"}, {"{message}"}, {"{sourceApp}"}. The recipient is the email of the
+                  lead or company's main contact. The Resend integration must be set up.
                 </p>
                 <label className={s.toggle}>
                   <input type="checkbox" checked={form.sendOnce} onChange={(e) => set("sendOnce", e.target.checked)} />
-                  Csak egyszer küldd el címzettenként (ne ismételje)
+                  Send only once per recipient
                 </label>
               </>
             ) : form.actionType !== "create_task" ? null : (
               <>
                 <div>
-                  <label className={s.label}>Feladat címe</label>
-                  <input className={s.field} value={form.titleTemplate} onChange={(e) => set("titleTemplate", e.target.value)} placeholder="pl. Lead megkeresése: {company}" />
-                  <p className={`${k.muted} ${s.hint}`}>Helyettesíthető: {"{company}"}, {"{message}"}, {"{sourceApp}"}</p>
+                  <label className={s.label}>Task title</label>
+                  <input className={s.field} value={form.titleTemplate} onChange={(e) => set("titleTemplate", e.target.value)} placeholder="e.g. Lead megkeresése: {company}" />
+                  <p className={`${k.muted} ${s.hint}`}>Placeholders: {"{company}"}, {"{message}"}, {"{sourceApp}"}</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className={s.label}>Típus</label>
+                    <label className={s.label}>Type</label>
                     <select className={s.field} value={form.taskType} onChange={(e) => set("taskType", e.target.value)}>
                       {TASK_TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className={s.label}>Kategória</label>
+                    <label className={s.label}>Category</label>
                     <select className={s.field} value={form.category} onChange={(e) => set("category", e.target.value)}>
                       {CATEGORIES.map((c) => <option key={c.v} value={c.v}>{c.l}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className={s.label}>Határidő (nap múlva)</label>
-                    <input type="number" min={0} className={s.field} value={form.dueInDays} onChange={(e) => set("dueInDays", e.target.value)} placeholder="pl. 1" />
+                    <label className={s.label}>Due (in days)</label>
+                    <input type="number" min={0} className={s.field} value={form.dueInDays} onChange={(e) => set("dueInDays", e.target.value)} placeholder="e.g. 1" />
                   </div>
                   <div>
-                    <label className={s.label}>Határidő (perc)</label>
-                    <input type="number" min={1} className={s.field} value={form.dueInMinutes} onChange={(e) => set("dueInMinutes", e.target.value)} placeholder="pl. 60" />
+                    <label className={s.label}>Due (minutes)</label>
+                    <input type="number" min={1} className={s.field} value={form.dueInMinutes} onChange={(e) => set("dueInMinutes", e.target.value)} placeholder="e.g. 60" />
                   </div>
                   <div>
-                    <label className={s.label}>Felelős</label>
+                    <label className={s.label}>Owner</label>
                     <select className={s.field} value={form.assignedToId} onChange={(e) => set("assignedToId", e.target.value)}>
-                      <option value="">Nincs</option>
+                      <option value="">None</option>
                       {users.map((u) => <option key={u.id} value={String(u.id)}>{u.name}</option>)}
                     </select>
                   </div>
                 </div>
                 <div>
-                  <label className={s.label}>Leírás (opcionális)</label>
-                  <input className={s.field} value={form.descriptionTemplate} onChange={(e) => set("descriptionTemplate", e.target.value)} placeholder="pl. Új lead a(z) {sourceApp} csatornán." />
+                  <label className={s.label}>Description (optional)</label>
+                  <input className={s.field} value={form.descriptionTemplate} onChange={(e) => set("descriptionTemplate", e.target.value)} placeholder="e.g. New lead from {sourceApp}." />
                 </div>
               </>
             )}
@@ -656,9 +656,9 @@ function RuleForm({
       {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
 
       <div className={s.footer}>
-        <button type="button" onClick={onCancel} disabled={pending} className={k.btn}>Mégse</button>
+        <button type="button" onClick={onCancel} disabled={pending} className={k.btn}>Cancel</button>
         <button type="submit" disabled={pending} className={`${k.btn} ${k.btnPrimary}`}>
-          {pending ? "Mentés…" : editing ? "Mentés" : "Létrehozás"}
+          {pending ? "Saving…" : editing ? "Save" : "Create"}
         </button>
       </div>
     </form>

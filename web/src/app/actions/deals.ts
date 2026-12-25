@@ -9,6 +9,7 @@ import { deletePerson } from "@/app/actions/persons";
 import { requireCrmUser } from "@/lib/actor";
 import { foreignIdError } from "@/lib/foreign-ids";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
+import { en } from "@/lib/en";
 
 const TENANT_ID = 1;
 
@@ -23,8 +24,8 @@ export async function createDeal(formData: FormData) {
   const personIdStr  = formData.get("personId") as string | null;
   const closeDate    = formData.get("expectedCloseDate") as string | null;
 
-  if (!title) return { error: "Cím kötelező" };
-  if (!companyIdStr) return { error: "Cég kötelező" };
+  if (!title) return { error: "Title is required" };
+  if (!companyIdStr) return { error: "Company is required" };
 
   // collect custom field values (prefixed cf_)
   const customFields = customFieldsFromForm(formData);
@@ -70,12 +71,12 @@ export async function updateDeal(id: number, formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
   const title = formData.has("title") ? String(formData.get("title")).trim() : undefined;
-  if (title === "") return { error: "Cím kötelező" };
+  if (title === "") return { error: "Title is required" };
 
   const valueStr  = formData.get("value") as string | null;
   const closeDate = formData.get("expectedCloseDate") as string | null;
   const companyIdStr = formData.get("companyId") as string | null;
-  if (companyIdStr === "") return { error: "Cég kötelező" };
+  if (companyIdStr === "") return { error: "Company is required" };
   const personIdStr = formData.get("personId") as string | null;
   const stageIdStr  = formData.get("stageId") as string | null;
 
@@ -96,7 +97,7 @@ export async function updateDeal(id: number, formData: FormData) {
 
   // Every check moveDealToStage makes (deal, tenant stage) is done before the first write,
   // so a modal save is never left half-applied by a refused stage.
-  if (!before) return { error: "Deal nem található" };
+  if (!before) return { error: "Job not found" };
   const stageId = stageIdStr ? parseInt(stageIdStr) : null;
   const stageMove = stageId != null && stageId !== before.stageId;
 
@@ -121,7 +122,7 @@ export async function updateDeal(id: number, formData: FormData) {
   // "Fázis" in the modal = a drag on the board: stage clock, audit with the stages, deal_stage_changed.
   if (stageMove && stageId != null) {
     const moved = await moveDealToStage(TENANT_ID, id, stageId);
-    if ("error" in moved) return { error: moved.error };
+    if ("error" in moved) return { error: en(moved.error) };
   }
   revalidatePath("/deals");
   return { success: true };
@@ -170,7 +171,7 @@ export async function createPipeline(formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
   const name = (formData.get("name") as string)?.trim();
-  if (!name) return { error: "Név kötelező" };
+  if (!name) return { error: "Name is required" };
 
   const pipeline = await db.pipeline.create({
     data: { tenantId: TENANT_ID, name, position: 0 },
@@ -192,7 +193,7 @@ export async function upsertStage(formData: FormData) {
   const isTerminalWon  = formData.get("isTerminalWon") === "true";
   const isTerminalLost = formData.get("isTerminalLost") === "true";
 
-  if (!name) return { error: "Név kötelező" };
+  if (!name) return { error: "Name is required" };
 
   if (stageIdStr) {
     await db.pipelineStage.updateMany({
@@ -204,7 +205,7 @@ export async function upsertStage(formData: FormData) {
       where: { id: pipelineId, tenantId: TENANT_ID },
       select: { id: true },
     });
-    if (!pipeline) return { error: "Pipeline nem található" };
+    if (!pipeline) return { error: "Pipeline not found" };
     await db.pipelineStage.create({
       data: { pipelineId, name, color, probability, position, isTerminalWon, isTerminalLost },
     });
@@ -223,7 +224,7 @@ export async function reorderStages(pipelineId: number, orderedIds: number[]) {
     where: { id: pipelineId, tenantId: TENANT_ID },
     select: { id: true },
   });
-  if (!pipeline) return { error: "Pipeline nem található" };
+  if (!pipeline) return { error: "Pipeline not found" };
 
   // Persist the new column order. Scope each update to the pipeline so a stray
   // id from another pipeline can't be repositioned.

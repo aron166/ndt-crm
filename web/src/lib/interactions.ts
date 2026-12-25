@@ -1,18 +1,18 @@
 export const INTERACTION_TYPE_LABEL: Record<string, string> = {
-  call: "Telefonhívás",
+  call: "Phone call",
   email: "Email",
-  meeting: "Találkozó",
-  site_visit: "Helyszíni látogatás",
-  note: "Megjegyzés",
+  meeting: "Meeting",
+  site_visit: "Site visit",
+  note: "Note",
 };
 
 export const INTERACTION_DIRECTION_LABEL: Record<string, string> = {
-  outbound: "Kimenő",
-  inbound: "Bejövő",
+  outbound: "Outbound",
+  inbound: "Inbound",
 };
 
 export function interactionTypeLabel(type: string | null): string {
-  if (!type) return "Ismeretlen";
+  if (!type) return "Unknown";
   return INTERACTION_TYPE_LABEL[type] ?? type;
 }
 
@@ -115,8 +115,8 @@ export interface LogInteractionInput {
 }
 
 export function validateInteractionInput(input: LogInteractionInput): string | null {
-  if (!input.type?.trim()) return "Típus kötelező";
-  if (!input.notes?.trim()) return "Megjegyzés kötelező";
-  if (!input.occurredAt) return "Dátum kötelező";
+  if (!input.type?.trim()) return "Type is required";
+  if (!input.notes?.trim()) return "Note is required";
+  if (!input.occurredAt) return "Date is required";
   return null;
 }

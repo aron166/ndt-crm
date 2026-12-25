@@ -1,13 +1,12 @@
 import type { ReplyType } from "./campaign";
 
-// ⚠️ HU PROPOSALS — not signed off by Áron (translating-english-to-hungarian pass only).
 export const REPLY_TYPE_LABEL: Record<ReplyType | "unknown", string> = {
-  interested: "Érdeklődik",
-  question: "Kérdez",
-  forwarded: "Továbbküldte",
+  interested: "Interested",
+  question: "Asks a question",
+  forwarded: "Forwarded it",
   not_now: "Most nem",
-  no: "Nem kér",
+  no: "Does not want it",
   unsubscribed: "Leiratkozott",
-  auto_reply: "Automatikus válasz",
+  auto_reply: "Automatic reply",
   unknown: "Nincs megadva",
 };

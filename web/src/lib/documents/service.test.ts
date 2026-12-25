@@ -52,7 +52,7 @@ describe("createOrderDocument", () => {
   });
   it("refuses a quote that is not accepted", async () => {
     d.quote.findFirst.mockResolvedValue(null as never);
-    expect(await createOrderDocument(42, ctx)).toEqual({ error: "Csak elfogadott ajánlatból készül megrendelő" });
+    expect(await createOrderDocument(42, ctx)).toEqual({ error: "An order form is only made from an accepted offer" });
     expect(d.leadDocument.create).not.toHaveBeenCalled();
   });
   it("creates one order document with quoteId", async () => {
@@ -81,7 +81,7 @@ describe("signOffLead", () => {
     expect(d.leadDocument.create).not.toHaveBeenCalled();
   });
   it("refuses invalid input before any DB write", async () => {
-    expect(await signOffLead(7, { ...input, signerName: "" }, ctx)).toEqual({ error: "Add meg az aláíró nevét" });
+    expect(await signOffLead(7, { ...input, signerName: "" }, ctx)).toEqual({ error: "Enter the signer's name" });
     expect(d.lead.findFirst).not.toHaveBeenCalled();
     expect(d.leadDocument.create).not.toHaveBeenCalled();
   });

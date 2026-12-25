@@ -1,4 +1,3 @@
-// Hungarian copy is PROPOSAL until Áron approves it.
 "use client";
 
 import { useState, useTransition } from "react";
@@ -11,22 +10,22 @@ type Key = keyof Vals;
 
 const GROUPS: { title: string; fields: { key: Key; label: string; type?: string; inputMode?: "tel" }[] }[] = [
   {
-    title: "Márka",
+    title: "Brand",
     fields: [
-      { key: "brand", label: "Márkanév" },
-      { key: "website", label: "Weboldal" },
-      { key: "email", label: "E-mail", type: "email" },
-      { key: "phone", label: "Telefonszám", inputMode: "tel" },
+      { key: "brand", label: "Brand name" },
+      { key: "website", label: "Website" },
+      { key: "email", label: "Email", type: "email" },
+      { key: "phone", label: "Phone number", inputMode: "tel" },
     ],
   },
   {
-    title: "Cégadatok",
+    title: "Company details",
     fields: [
-      { key: "legalName", label: "Cégnév" },
-      { key: "address", label: "Székhely" },
-      { key: "taxNumber", label: "Adószám" },
-      { key: "companyRegNo", label: "Cégjegyzékszám" },
-      { key: "bankAccount", label: "Bankszámlaszám" },
+      { key: "legalName", label: "Company name" },
+      { key: "address", label: "Registered address" },
+      { key: "taxNumber", label: "Tax number" },
+      { key: "companyRegNo", label: "Company registration number" },
+      { key: "bankAccount", label: "Bank account" },
     ],
   },
 ];
@@ -69,9 +68,9 @@ export function OfferIssuerForm({ initial }: { initial: Vals }) {
         </div>
       ))}
       {msg?.error && <p className={k.error} role="alert">{msg.error}</p>}
-      {msg?.saved && <p className={k.muted} role="status">Mentve.</p>}
+      {msg?.saved && <p className={k.muted} role="status">Saved.</p>}
       <div className={s.footer}>
-        <button type="submit" disabled={pending} className={`${k.btn} ${k.btnPrimary}`}>{pending ? "Mentés..." : "Mentés"}</button>
+        <button type="submit" disabled={pending} className={`${k.btn} ${k.btnPrimary}`}>{pending ? "Saving..." : "Save"}</button>
       </div>
     </form>
   );

@@ -16,10 +16,10 @@ export default function AppError({
         className="text-xs px-2 py-0.5 rounded"
         style={{ background: "var(--ui-surface-muted)", color: "var(--ui-danger-text)" }}
       >
-        HIBA
+        ERROR
       </div>
       <p style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>
-        Valami hiba történt.
+        Something went wrong.
       </p>
       {error.digest && (
         <p className="ui-code" style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>
@@ -31,7 +31,7 @@ export default function AppError({
         className="btn"
         style={{ marginTop: 8 }}
       >
-        Újra
+        Try again
       </button>
     </div>
   );

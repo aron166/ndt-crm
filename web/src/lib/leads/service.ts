@@ -394,9 +394,9 @@ export async function settleOrder(leadId: number, stage: string, ctx: LeadCtx): 
     problem = await ensureOrderDocument(leadId, stage, ctx);
   } catch (err) {
     reportError("leads.settleOrder", err, { leadId });
-    problem = "váratlan hiba";
+    problem = "unexpected error";
   }
-  return problem ? `Mentve, de a megrendelő nem készült el: ${problem}` : null; // PROPOSAL copy
+  return problem ? `Saved, but the order form was not made: ${problem}` : null;
 }
 
 function leadWho(lead: LeadRow, leadId: number): string {
@@ -520,7 +520,7 @@ export async function changeLeadStatus(
     auditOpts(ctx));
 
   const warning = plan.self ? null : won && !wonOffer
-    ? `Megnyerve, de a kiküldött ajánlat (${offerLabel(won)}) nincs elfogadva, így megrendelő sem készült.` // PROPOSAL copy
+    ? `Won, but the sent offer (${offerLabel(won)}) is not accepted, so no order form was made.`
     : await settleOrder(leadId, newStatus, ctx);
   if (opts.fireAutomations !== false && !plan.self) {
     await runAutomations({

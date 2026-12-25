@@ -227,7 +227,7 @@ describe("saveContentVersion", () => {
 describe("setMyDigestEnabled", () => {
   it("rejects a non-boolean value without touching the transaction", async () => {
     const res = await setMyDigestEnabled("yes" as unknown as boolean);
-    expect(res).toEqual({ ok: false, error: "Érvénytelen adat" });
+    expect(res).toEqual({ ok: false, error: "Invalid data" });
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 

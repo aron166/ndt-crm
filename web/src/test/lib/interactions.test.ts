@@ -7,16 +7,16 @@ import {
 } from "@/lib/interactions";
 
 describe("interactionTypeLabel", () => {
-  it("returns Hungarian label for known types", () => {
-    expect(interactionTypeLabel("call")).toBe("Telefonhívás");
+  it("returns the screen label for known types", () => {
+    expect(interactionTypeLabel("call")).toBe("Phone call");
     expect(interactionTypeLabel("email")).toBe("Email");
-    expect(interactionTypeLabel("meeting")).toBe("Találkozó");
-    expect(interactionTypeLabel("site_visit")).toBe("Helyszíni látogatás");
-    expect(interactionTypeLabel("note")).toBe("Megjegyzés");
+    expect(interactionTypeLabel("meeting")).toBe("Meeting");
+    expect(interactionTypeLabel("site_visit")).toBe("Site visit");
+    expect(interactionTypeLabel("note")).toBe("Note");
   });
 
-  it("returns Ismeretlen for null", () => {
-    expect(interactionTypeLabel(null)).toBe("Ismeretlen");
+  it("returns Unknown for null", () => {
+    expect(interactionTypeLabel(null)).toBe("Unknown");
   });
 
   it("returns the raw value for unknown types", () => {
@@ -25,9 +25,9 @@ describe("interactionTypeLabel", () => {
 });
 
 describe("interactionDirectionLabel", () => {
-  it("returns Hungarian label for known directions", () => {
-    expect(interactionDirectionLabel("outbound")).toBe("Kimenő");
-    expect(interactionDirectionLabel("inbound")).toBe("Bejövő");
+  it("returns the screen label for known directions", () => {
+    expect(interactionDirectionLabel("outbound")).toBe("Outbound");
+    expect(interactionDirectionLabel("inbound")).toBe("Inbound");
   });
 
   it("returns empty string for null", () => {

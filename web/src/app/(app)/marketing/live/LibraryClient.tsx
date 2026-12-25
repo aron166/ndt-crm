@@ -63,7 +63,7 @@ function Card({ row }: { row: LibraryRow }) {
           // files are counted here and open with the item.
           <div className={`${k.muted} ${s.iconText}`}>
             <Paperclip size={14} aria-hidden="true" />
-            {row.assets.length} fájl
+            {row.assets.length} {row.assets.length === 1 ? "file" : "files"}
           </div>
         )}
         {row.usedBy.length > 0 && (

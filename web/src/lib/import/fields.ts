@@ -4,7 +4,7 @@ export type ImportEntity = "company" | "person";
 
 export interface ImportField {
   key: string;
-  label: string; // Hungarian UI label
+  label: string; // UI label
   synonyms: string[]; // header variants we auto-detect (matched accent/case-insensitively)
   required?: boolean;
   hint?: string;
@@ -13,36 +13,36 @@ export interface ImportField {
 // Company columns we let the user map. `name` is the only hard requirement;
 // everything else is optional and only written when present.
 export const COMPANY_FIELDS: ImportField[] = [
-  { key: "name", label: "Cégnév", required: true, synonyms: ["cégnév", "cegnev", "név", "name", "company", "company name", "ügyfél", "partner", "vállalat"] },
-  { key: "vatNumber", label: "Adószám", synonyms: ["adószám", "adoszam", "vat", "tax number", "tax id", "vat number"], hint: "erős egyezési kulcs" },
-  { key: "shortCode", label: "Rövid kód", synonyms: ["rövid kód", "kód", "short code", "code"] },
-  { key: "status", label: "Státusz", synonyms: ["státusz", "status", "állapot"] },
-  { key: "accountType", label: "Ügyféltípus", synonyms: ["típus", "account type", "kategória", "type"] },
-  { key: "city", label: "Város", synonyms: ["város", "city", "település", "helység"] },
-  { key: "county", label: "Megye", synonyms: ["megye", "county"] },
-  { key: "zipCode", label: "Irányítószám", synonyms: ["irányítószám", "irsz", "zip", "postal", "postal code", "iranyitoszam"] },
-  { key: "address", label: "Cím", synonyms: ["cím", "address", "utca", "street"] },
-  { key: "country", label: "Ország", synonyms: ["ország", "country", "orszag"] },
-  { key: "website", label: "Weboldal", synonyms: ["weboldal", "honlap", "website", "web", "url", "domain"] },
-  { key: "teaorCode", label: "TEÁOR kód", synonyms: ["teáor kód", "teaor", "teáor", "teaor kod"] },
-  { key: "teaorDescription", label: "TEÁOR leírás", synonyms: ["teáor leírás", "tevékenység", "tevekenyseg", "activity"] },
-  { key: "industryCode", label: "Iparág (TEÁOR betű)", synonyms: ["iparág", "industry", "industry code", "szektor", "sector"] },
-  { key: "warmth", label: "Hőfok", synonyms: ["hőfok", "warmth", "hofok"] },
+  { key: "name", label: "Company name", required: true, synonyms: ["cégnév", "cegnev", "név", "name", "company", "company name", "ügyfél", "partner", "vállalat"] },
+  { key: "vatNumber", label: "Tax number", synonyms: ["adószám", "adoszam", "vat", "tax number", "tax id", "vat number"], hint: "strong match key" },
+  { key: "shortCode", label: "Short code", synonyms: ["rövid kód", "kód", "short code", "code"] },
+  { key: "status", label: "Status", synonyms: ["státusz", "status", "állapot"] },
+  { key: "accountType", label: "Account type", synonyms: ["típus", "account type", "kategória", "type"] },
+  { key: "city", label: "Town", synonyms: ["város", "city", "település", "helység"] },
+  { key: "county", label: "County", synonyms: ["megye", "county"] },
+  { key: "zipCode", label: "Postcode", synonyms: ["irányítószám", "irsz", "zip", "postal", "postal code", "iranyitoszam"] },
+  { key: "address", label: "Address", synonyms: ["cím", "address", "utca", "street"] },
+  { key: "country", label: "Country", synonyms: ["ország", "country", "orszag"] },
+  { key: "website", label: "Website", synonyms: ["weboldal", "honlap", "website", "web", "url", "domain"] },
+  { key: "teaorCode", label: "TEÁOR code", synonyms: ["teáor kód", "teaor", "teáor", "teaor kod"] },
+  { key: "teaorDescription", label: "TEÁOR description", synonyms: ["teáor leírás", "tevékenység", "tevekenyseg", "activity"] },
+  { key: "industryCode", label: "Industry (TEÁOR letter)", synonyms: ["iparág", "industry", "industry code", "szektor", "sector"] },
+  { key: "warmth", label: "Warmth", synonyms: ["hőfok", "warmth", "hofok"] },
   { key: "linkedinUrl", label: "LinkedIn", synonyms: ["linkedin", "linkedin url"] },
-  { key: "notes", label: "Megjegyzés", synonyms: ["megjegyzés", "notes", "comment", "leírás", "megjegyzes"] },
+  { key: "notes", label: "Note", synonyms: ["megjegyzés", "notes", "comment", "leírás", "megjegyzes"] },
 ];
 
 // Person columns. A person is linked to a company via `companyName` or
 // `companyVat`; work email/phone/role become the Contact at that company.
 export const PERSON_FIELDS: ImportField[] = [
-  { key: "lastName", label: "Vezetéknév", synonyms: ["vezetéknév", "last name", "családnév", "vezeteknev", "surname"] },
-  { key: "firstName", label: "Keresztnév", synonyms: ["keresztnév", "first name", "utónév", "keresztnev", "given name"] },
-  { key: "fullName", label: "Teljes név", required: true, synonyms: ["név", "name", "teljes név", "kapcsolattartó", "contact", "kapcsolattarto", "full name"], hint: "ha nincs külön vezeték/keresztnév" },
-  { key: "companyName", label: "Cég (név szerint)", synonyms: ["cégnév", "cég", "company", "munkahely", "cegnev"], hint: "ehhez a céghez kötjük" },
-  { key: "companyVat", label: "Cég adószáma", synonyms: ["cég adószám", "adószám", "vat", "company vat", "adoszam"] },
+  { key: "lastName", label: "Last name", synonyms: ["vezetéknév", "last name", "családnév", "vezeteknev", "surname"] },
+  { key: "firstName", label: "First name", synonyms: ["keresztnév", "first name", "utónév", "keresztnev", "given name"] },
+  { key: "fullName", label: "Full name", required: true, synonyms: ["név", "name", "teljes név", "kapcsolattartó", "contact", "kapcsolattarto", "full name"], hint: "if there is no separate last and first name" },
+  { key: "companyName", label: "Company (by name)", synonyms: ["cégnév", "cég", "company", "munkahely", "cegnev"], hint: "linked to this company" },
+  { key: "companyVat", label: "Company tax number", synonyms: ["cég adószám", "adószám", "vat", "company vat", "adoszam"] },
   { key: "email", label: "E-mail", synonyms: ["email", "e-mail", "mail", "e mail"] },
-  { key: "phone", label: "Telefon", synonyms: ["telefon", "phone", "mobil", "tel", "telefonszám"] },
-  { key: "role", label: "Beosztás", synonyms: ["beosztás", "pozíció", "role", "title", "munkakör", "beosztas"] },
+  { key: "phone", label: "Phone", synonyms: ["telefon", "phone", "mobil", "tel", "telefonszám"] },
+  { key: "role", label: "Job title", synonyms: ["beosztás", "pozíció", "role", "title", "munkakör", "beosztas"] },
 ];
 
 export function fieldsFor(entity: ImportEntity): ImportField[] {

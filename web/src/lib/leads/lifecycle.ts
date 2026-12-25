@@ -22,7 +22,7 @@ export const isOpenStage = (s: string | null) => s != null && !CLOSED_STAGES.inc
 export const MAX_ATTEMPTS = 8;
 
 // Péter's words first (Áron, 2026-11-09), then the older W2 codes. Keys stay
-// English slugs (stored in leads.lost_reason); labels are what Péter sees.
+// English slugs (stored in leads.lost_reason). The Hungarian labels are what a typed or stored reason is matched against.
 export const LOST_REASONS = [
   "unqualified", "not_our_service", "offer_declined", "unreachable", "price", "chose_competitor",
   "project_cancelled", "other",
@@ -30,7 +30,7 @@ export const LOST_REASONS = [
 ] as const;
 export type LostReason = (typeof LOST_REASONS)[number];
 export const isLostReason = (s: unknown): s is LostReason => (LOST_REASONS as readonly unknown[]).includes(s);
-export const LOST_REASON_LABEL: Record<LostReason, string> = {
+export const LOST_REASON_LABEL_HU: Record<LostReason, string> = {
   unqualified: "Minősíthetetlen (nem releváns megkeresés)",
   not_our_service: "Nem ez kell neki",
   offer_declined: "Nem fogadta el az ajánlatot",
@@ -39,11 +39,26 @@ export const LOST_REASON_LABEL: Record<LostReason, string> = {
   chose_competitor: "Mást választott",
   project_cancelled: "Projekt elmaradt",
   other: "Egyéb (megjegyzés kötelező)",
-  // PROPOSAL labels (not from Péter's list):
+
   no_need: "Nincs rá szüksége",
   invalid_contact: "Hibás elérhetőség / spam",
   did_in_house: "Saját maga megoldotta",
   bought_machine_elsewhere: "Máshol vett gépet",
+};
+/** On screen. */
+export const LOST_REASON_LABEL: Record<LostReason, string> = {
+  unqualified: "Unqualified (not a relevant enquiry)",
+  not_our_service: "Not what they need",
+  offer_declined: "Turned down the offer",
+  unreachable: "Unreachable",
+  price: "Could not agree on price",
+  chose_competitor: "Chose someone else",
+  project_cancelled: "Project cancelled",
+  other: "Other (note required)",
+  no_need: "No need for it",
+  invalid_contact: "Wrong contact details or spam",
+  did_in_house: "Did it themselves",
+  bought_machine_elsewhere: "Bought the machine elsewhere",
 };
 export const lostReasonLabel = (key: string | null | undefined): string =>
   key ? (isLostReason(key) ? LOST_REASON_LABEL[key] : key) : "-";
@@ -53,8 +68,9 @@ export function matchLostReason(text: string | null | undefined): LostReason | n
   if (!t) return null;
   if (isLostReason(t)) return t;
   for (const k of LOST_REASONS) {
-    const label = LOST_REASON_LABEL[k].toLowerCase();
-    if (t === label || t === label.replace(/\s*\(.*\)\s*$/, "")) return k;
+    for (const label of [LOST_REASON_LABEL_HU[k].toLowerCase(), LOST_REASON_LABEL[k].toLowerCase()]) {
+      if (t === label || t === label.replace(/\s*\(.*\)\s*$/, "")) return k;
+    }
   }
   return null;
 }
@@ -68,13 +84,12 @@ export const REPLY_DISMISSED_EVENT = "reply_dismissed";
 
 export const RECALL_REASONS = ["timing", "budget_cycle", "no_decision", "unreachable", "no_show"] as const;
 export type RecallReason = (typeof RECALL_REASONS)[number];
-/** PROPOSAL labels. */
 export const RECALL_REASON_LABEL: Record<RecallReason, string> = {
-  timing: "Most nem aktuális (saját időpont)",
-  budget_cycle: "Költségkeret: jövő év",
-  no_decision: "Nem döntött",
-  unreachable: "Nem elérhető",
-  no_show: "Nem jelent meg",
+  timing: "Not now (their own date)",
+  budget_cycle: "Budget: next year",
+  no_decision: "No decision",
+  unreachable: "Unreachable",
+  no_show: "Did not show up",
 };
 
 export const BUYER_TYPES = ["company", "private"] as const;
@@ -101,9 +116,8 @@ export function w2FieldsFromAnswers(answers: Record<string, string>): { intent?:
 }
 
 export const OFFER_TYPES = ["service", "rental", "purchase"] as const;
-/** PROPOSAL labels. */
 export const OFFER_TYPE_LABEL: Record<(typeof OFFER_TYPES)[number], string> = {
-  service: "Szolgáltatás (vizsgálat)", rental: "Eszközbérlés", purchase: "Eszközvásárlás",
+  service: "Service (survey)", rental: "Equipment rental", purchase: "Equipment purchase",
 };
 export type OfferType = (typeof OFFER_TYPES)[number];
 /** What the lead buys: what was set, else what they said they want, else a survey (what nearly every lead asks for). */

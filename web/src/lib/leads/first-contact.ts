@@ -36,7 +36,11 @@ export function tierAFlag(
   return (now.getTime() - createdAt.getTime()) / 60000 > TIER_A_CALL_WINDOW_MIN ? "overdue" : "due";
 }
 
-/** 42 -> "42 p", 185 -> "3 ó 5 p", 2 days 4 h -> "2 n 4 ó". Two largest units, zeros dropped. */
+/** For the screen: 42 -> "42 min", 185 -> "3 h 5 min", 2 days 4 h -> "2 d 4 h". */
+export const formatMinutesEn = (m: number): string =>
+  formatMinutes(m).replace(/ p\b/, " min").replace(/ ó(?= |$)/, " h").replace(/ n(?= |$)/, " d");
+
+/** For the weekly mail. 42 -> "42 p", 185 -> "3 ó 5 p", 2 days 4 h -> "2 n 4 ó". Two largest units, zeros dropped. */
 export function formatMinutes(m: number): string {
   const d = Math.floor(m / 1440);
   const h = Math.floor((m % 1440) / 60);

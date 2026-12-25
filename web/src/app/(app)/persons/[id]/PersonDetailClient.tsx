@@ -25,6 +25,7 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import { Badge } from "@astryxdesign/core/Badge";
 import k from "@/components/astryx/page.module.css";
 import s from "../persons.module.css";
+import { en } from "@/lib/en";
 
 interface Contact {
   id: number; companyId: number; role: string | null;
@@ -65,8 +66,8 @@ const TYPE_COLOR: Record<string, string> = {
   site_visit: "var(--ui-text-muted)", note: "var(--ui-text-muted)",
 };
 const TYPE_LABEL: Record<string, string> = {
-  call: "Hívás", email: "Email", meeting: "Találkozó",
-  site_visit: "Helyszíni", note: "Megjegyzés",
+  call: "Call", email: "Email", meeting: "Meeting",
+  site_visit: "On site", note: "Note",
 };
 
 interface Props {
@@ -112,7 +113,7 @@ export function PersonDetailClient({
 
   function handleDelete() {
     const name = `${person.lastName ?? ""} ${person.firstName ?? ""}`.trim();
-    if (!confirm(`Biztosan törölni szeretnéd ${name} személyt?\nEz a művelet nem vonható vissza.`)) return;
+    if (!confirm(`Delete ${name}?\nThis cannot be undone.`)) return;
     startDelete(async () => {
       await deletePerson(person.id);
       router.push("/persons");
@@ -133,7 +134,7 @@ export function PersonDetailClient({
 
   function handleLeftConfirm() {
     if (!currentContact) return;
-    if (!confirm(`Biztosan kilépett innen: ${currentContact.company.name}? A munkahely ezután ismeretlen lesz, az előzmények megmaradnak.`)) return;
+    if (!confirm(`Has this person left ${currentContact.company.name}? The employer will then be unknown, the history is kept.`)) return;
     setLeaveError(null);
     startLeave(async () => {
       // The action is auth-gated, so it can come back denied. Refreshing on a
@@ -144,19 +145,19 @@ export function PersonDetailClient({
       router.refresh();
     });
   }
-  const signalLabel = signalLevel >= 5 ? "Aktív: 7 napon belül érintkezés"
-    : signalLevel >= 3 ? "Stabil: negyedéves kapcsolattartás"
-    : "Hideg: 90+ nap inaktivitás";
+  const signalLabel = signalLevel >= 5 ? "Active: contact within 7 days"
+    : signalLevel >= 3 ? "Steady: quarterly contact"
+    : "Cold: 90+ days without activity";
 
   const TABS = [
-    { key: "activity",      label: "Interakciók",  count: interactions.length },
-    { key: "career",        label: "Karrierút",    count: contacts.length },
-    { key: "tasks",         label: "Feladatok",    count: tasks.filter(t => t.status !== "done").length },
+    { key: "activity",      label: "Interactions",  count: interactions.length },
+    { key: "career",        label: "Career",    count: contacts.length },
+    { key: "tasks",         label: "Tasks",    count: tasks.filter(t => t.status !== "done").length },
     ...(conversations.length > 0
-      ? [{ key: "conversations", label: "AI Beszélgetések", count: conversations.length }]
+      ? [{ key: "conversations", label: "AI conversations", count: conversations.length }]
       : []),
-    { key: "adatok",        label: "Adatok",       count: 0 },
-    { key: "dossier",       label: "Dosszié",      count: 0 },
+    { key: "adatok",        label: "Details",       count: 0 },
+    { key: "dossier",       label: "Dossier",      count: 0 },
   ];
 
   return (
@@ -188,15 +189,14 @@ export function PersonDetailClient({
           }}
         >
           <span style={{ fontSize: 14, color: "var(--ui-text)", flex: 1 }}>
-            Ez a személy törölve van: nem jelenik meg a keresésben, és az adatai nem
-            menthetők, amíg vissza nem állítod.
+            This person is deleted: they do not show in search, and their data cannot be saved until you restore them.
           </span>
           <button
             className={`${k.btn} ${k.btnPrimary}`}
             disabled={restoring}
             onClick={() => startRestore(async () => { await restorePerson(person.id); router.refresh(); })}
           >
-            {restoring ? "Visszaállítás..." : "Visszaállítás"}
+            {restoring ? "Restoring..." : "Restore"}
           </button>
         </div>
       )}
@@ -226,22 +226,22 @@ export function PersonDetailClient({
               defaultTo={person.email || undefined}
               contextLabel={`${person.lastName ?? ""} ${person.firstName ?? ""}`.trim()}
             />
-            <button className={k.btn} onClick={() => setTaskOpen(true)}>+ Feladat</button>
+            <button className={k.btn} onClick={() => setTaskOpen(true)}>+ Task</button>
             <button
               className={k.btn}
               onClick={handleEnrich}
               disabled={enriching}
             >
               <Loader2 size={14} aria-hidden="true" style={{ animation: enriching ? "spin 1.2s linear infinite" : "none" }} />
-              {enriching ? "Elemzés folyamatban..." : "Adatfrissítés"}
+              {enriching ? "Analysing..." : "Refresh data"}
             </button>
             <button
               className={`${k.btn} ${k.btnIcon}`}
               style={{ color: "var(--ui-danger-text)" }}
               onClick={handleDelete}
               disabled={deleting}
-              title="Személy törlése"
-              aria-label="Személy törlése"
+              title="Delete person"
+              aria-label="Delete person"
             >
               <Trash2 style={{ width: 14, height: 14 }} />
             </button>
@@ -256,19 +256,19 @@ export function PersonDetailClient({
             pass fires on every switch, so it would flash. (Vanda, PR #83.) */}
         <div>
           <div className={k.card} style={{ marginBottom: 16 }}>
-            <span className={k.statK}>Aktivitás · elmúlt 24 hét</span>
+            <span className={k.statK}>Activity · last 24 weeks</span>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 24 }}>
               <div className={k.stat}>
                 <span className={k.statV}>{interactions.length}</span>
-                <span className={k.statK}>interakció</span>
+                <span className={k.statK}>interactions</span>
               </div>
               <div className={k.stat}>
                 <span className={k.statV}>{tasks.filter(t => t.status !== "done").length}</span>
-                <span className={k.statK}>nyitott feladat</span>
+                <span className={k.statK}>open tasks</span>
               </div>
               <div className={k.stat}>
                 <span className={k.statV}>{contacts.length}</span>
-                <span className={k.statK}>munkahely</span>
+                <span className={k.statK}>employers</span>
               </div>
               <div style={{ flex: "1 1 200px", minWidth: 0, maxWidth: "100%", overflow: "hidden" }}>
                 <Sparkline data={engagementSeries} width={240} height={48} color="var(--ui-mark)" />
@@ -292,7 +292,7 @@ export function PersonDetailClient({
 
           {/* Quick action strip — always visible below tabs */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "16px 0" }}>
-            <button className={k.btn} onClick={() => setTaskOpen(true)}>+ Feladat</button>
+            <button className={k.btn} onClick={() => setTaskOpen(true)}>+ Task</button>
           </div>
 
           <div inert={switching}>
@@ -300,7 +300,7 @@ export function PersonDetailClient({
             {shownTab === "activity" && (
               <div className={k.card}>
                 {interactions.length === 0 ? (
-                  <div className={k.empty}>Nincs interakció rögzítve.</div>
+                  <div className={k.empty}>No interactions recorded.</div>
                 ) : (
                   <div className={k.list}>
                     {interactions.map((r) => {
@@ -311,7 +311,7 @@ export function PersonDetailClient({
                           <div className={k.cell}>
                             <span className={k.nameLine}>
                               <span style={{ color: accent, fontWeight: 500 }}>
-                                {TYPE_LABEL[r.type ?? ""] ?? r.type ?? "Ismeretlen"}
+                                {TYPE_LABEL[r.type ?? ""] ?? r.type ?? "Unknown"}
                               </span>
                               {r.direction && (
                                 <span className={k.muted}>· {interactionDirectionLabel(r.direction)}</span>
@@ -320,9 +320,9 @@ export function PersonDetailClient({
                             </span>
                             {(r.notes || r.outcome) && (
                               <p className={s.note}>
-                                {r.notes}
+                                {en(r.notes)}
                                 {r.notes && r.outcome && <br />}
-                                {r.outcome && <span className={k.muted}>Eredmény: {r.outcome}</span>}
+                                {r.outcome && <span className={k.muted}>Outcome: {en(r.outcome)}</span>}
                               </p>
                             )}
                           </div>
@@ -338,16 +338,16 @@ export function PersonDetailClient({
             {shownTab === "career" && (
               <div className={k.card}>
                 <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-                  <h2 className={k.h2}>Karrierút</h2>
+                  <h2 className={k.h2}>Career</h2>
                   <span className={`${k.muted} ${k.num}`}>
-                    {contacts.length} munkahely
+                    {contacts.length} employers
                   </span>
                   <button className={k.btn} style={{ marginLeft: "auto" }} onClick={() => setEmployerOpen(true)}>
-                    + Munkahelyváltás
+                    + Change employer
                   </button>
                   {currentContact && (
                     <button className={k.btn} disabled={leaving} onClick={handleLeftConfirm}>
-                      Kilépett
+                      Left
                     </button>
                   )}
                 </div>
@@ -356,7 +356,7 @@ export function PersonDetailClient({
                 )}
                 {employerState(contacts).kind === "unknown" && (
                   <span className={k.muted}>
-                    Jelenlegi munkahely ismeretlen.
+                    Current employer unknown.
                   </span>
                 )}
                 <div className={k.list}>
@@ -365,7 +365,7 @@ export function PersonDetailClient({
                       <span className={k.bar} style={{ background: c.endedAt ? "var(--ui-border-strong)" : "var(--ui-mark)" }} />
                       <div className={k.cell}>
                         <span className={k.nameLine}>
-                          <span className={k.strong}>{c.role ?? "Munkatárs"}</span>
+                          <span className={k.strong}>{c.role ?? "Staff"}</span>
                           <span className={k.muted}>at</span>
                           <Link href={`/companies/${c.companyId}`} className={k.link}>{c.company.name}</Link>
                           {!c.endedAt && <Badge variant="blue" label="current" />}
@@ -375,15 +375,15 @@ export function PersonDetailClient({
                         <span className={k.muted}>{c.company.city}{c.company.city ? " · " : ""}{c.company.vatNumber ?? ""}</span>
                       </div>
                       <span className={`${k.muted} ${k.num}`}>
-                        {c.startedAt ? formatDate(c.startedAt) : "?"} → {c.endedAt ? formatDate(c.endedAt) : "jelenleg"}
+                        {c.startedAt ? formatDate(c.startedAt) : "?"} → {c.endedAt ? formatDate(c.endedAt) : "now"}
                       </span>
                     </div>
                   ))}
                 </div>
                 <div className={k.cardMuted}>
-                  <div className={k.strong} style={{ marginBottom: 4 }}>Miért tároljuk a karriertörténetet</div>
+                  <div className={k.strong} style={{ marginBottom: 4 }}>Why we keep career history</div>
                   <span className={k.muted}>
-                    Ha a személy céget vált, a teljes kapcsolati történet követi. A kapcsolat az érték: nem az adott munkáltatónál lévő rekord.
+                    When a person changes company, the whole relationship history follows them. The relationship is the value, not the record at one employer.
                   </span>
                 </div>
               </div>
@@ -451,10 +451,10 @@ export function PersonDetailClient({
               <div className={k.card}>
                 {(
                   [
-                    { key: "lastName",   label: "Vezetéknév",  type: "text"  },
-                    { key: "firstName",  label: "Keresztnév",  type: "text"  },
+                    { key: "lastName",   label: "Last name",  type: "text"  },
+                    { key: "firstName",  label: "First name",  type: "text"  },
                     { key: "email",      label: "Email",       type: "email" },
-                    { key: "phone",      label: "Telefon",     type: "tel"   },
+                    { key: "phone",      label: "Phone",     type: "tel"   },
                     { key: "linkedinUrl", label: "LinkedIn URL", type: "url" },
                   ] as { key: keyof typeof form; label: string; type: string }[]
                 ).map(({ key, label, type }) => (
@@ -473,7 +473,7 @@ export function PersonDetailClient({
                   </div>
                 ))}
                 <div>
-                  <div className={k.muted}>Megjegyzés</div>
+                  <div className={k.muted}>Note</div>
                   <textarea
                     value={form.notes}
                     onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
@@ -505,7 +505,7 @@ export function PersonDetailClient({
                       });
                     }}
                   >
-                    {saving ? "Mentés..." : "Mentés"}
+                    {saving ? "Saving..." : "Save"}
                   </button>
                   <button
                     className={k.btn}
@@ -518,7 +518,7 @@ export function PersonDetailClient({
                       notes:       person.notes       ?? "",
                     })}
                   >
-                    Mégse
+                    Cancel
                   </button>
                 </div>
                 {saveError && (
@@ -533,7 +533,7 @@ export function PersonDetailClient({
                 enrichment={person.enrichment}
                 closenessScore={person.closenessScore ?? null}
                 enrichmentUpdatedAt={person.enrichmentUpdatedAt ?? null}
-                emptyText="Ehhez a személyhez még nincs dosszié."
+                emptyText="No dossier for this person yet."
               />
             )}
           </div>
@@ -558,13 +558,13 @@ export function PersonDetailClient({
             )}
             {person.phone && (
               <div className={k.kv}>
-                <span>Telefon</span>
+                <span>Phone</span>
                 <a href={`tel:${person.phone}`} className={k.link}>{person.phone}</a>
               </div>
             )}
             {currentContact?.company.city && (
               <div className={k.kv}>
-                <span>Város</span> {/* PROPOSAL copy */}
+                <span>Town</span>
                 <span>{currentContact.company.city}</span>
               </div>
             )}
@@ -582,11 +582,11 @@ export function PersonDetailClient({
           {/* Current employer */}
           {!currentContact && (
             <div className={k.card}>
-              <h2 className={k.h2}>Jelenlegi munkahely</h2>
-              <span className={k.muted}>Nincs rögzített munkahely.</span>
+              <h2 className={k.h2}>Current employer</h2>
+              <span className={k.muted}>No employer recorded.</span>
               <div>
                 <button className={`${k.btn} ${k.btnPrimary}`} onClick={() => setEmployerOpen(true)}>
-                  + Munkahely beállítása
+                  + Set employer
                 </button>
               </div>
             </div>
@@ -594,9 +594,9 @@ export function PersonDetailClient({
           {currentContact && (
             <div className={k.card}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <h2 className={k.h2}>Jelenlegi munkahely</h2>
+                <h2 className={k.h2}>Current employer</h2>
                 <button className={k.btn} onClick={() => setEmployerOpen(true)}>
-                  Módosítás
+                  Change
                 </button>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -626,13 +626,13 @@ export function PersonDetailClient({
               )}
               {currentContact.role && (
                 <div className={k.kv}>
-                  <span>Beosztás</span>
+                  <span>Role</span>
                   <span>{currentContact.role}</span>
                 </div>
               )}
               <div className={k.kv}>
-                <span>Munkaviszony kezdete</span>
-                <span className={k.num}>{currentContact.startedAt ? formatDate(currentContact.startedAt) : "Ismeretlen"}</span>
+                <span>Employed since</span>
+                <span className={k.num}>{currentContact.startedAt ? formatDate(currentContact.startedAt) : "Unknown"}</span>
               </div>
             </div>
           )}

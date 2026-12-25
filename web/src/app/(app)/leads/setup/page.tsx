@@ -36,12 +36,12 @@ export default async function LeadStatusSetupPage() {
     <div className="mount">
       <Link href="/leads?view=board" className={k.back}>
         <ArrowLeft style={{ width: 14, height: 14 }} />
-        Vissza a leadekhez
+Back to leads
       </Link>
 
       <PageHeader
-        title="Lead státuszok"
-        help="A leadek táblájának oszlopai. Húzd át az átrendezéshez; jelöld ki a kezdő oszlopot, ahová a beérkező leadek kerülnek."
+        title="Lead stages"
+        help="Columns of the lead board. Drag to reorder; mark the first column, where new leads arrive."
       />
 
       <LeadStatusSetupClient statuses={statuses} />

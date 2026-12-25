@@ -5,6 +5,7 @@ import { DealsKanban } from "./DealsKanban";
 import { Settings } from "lucide-react";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
+import { en } from "@/lib/en";
 
 const TENANT_ID = 1;
 
@@ -30,12 +31,12 @@ export default async function DealsPage({
   if (pipelines.length === 0) {
     return (
       <div className={k.empty} style={{ alignItems: "center", textAlign: "center", minHeight: "60vh", justifyContent: "center" }}>
-        <span className={k.strong}>Még nincs munkafolyamat</span>
+        <span className={k.strong}>No pipeline yet</span>
         <p className={k.muted} style={{ maxWidth: 360, margin: 0 }}>
-          Hozz létre egyet, és itt követheted a megnyert munkákat.
+          Create one to follow your won jobs here.
         </p>
         <Link href="/deals/setup" className={`${k.btn} ${k.btnPrimary}`}>
-          Folyamat létrehozása
+          Create pipeline
         </Link>
       </div>
     );
@@ -89,32 +90,32 @@ export default async function DealsPage({
     <div className="mount">
       <PageHeader
         tab
-        title="Munkák"
+        title="Jobs"
         eyebrow={
           <>
-            {openDeals} aktív
-            {staleDeals > 0 && <span style={{ color: "var(--ui-danger-text)" }}> · {staleDeals} lejárt</span>}
-            {" · "}Várható forgalom:{" "}
+            {openDeals} active
+            {staleDeals > 0 && <span style={{ color: "var(--ui-danger-text)" }}> · {staleDeals} late</span>}
+            {" · "}Forecast:{" "}
             <span className={k.num} style={{ color: "var(--ui-text)", fontWeight: 600 }}>
-              {Math.round(forecast).toLocaleString("hu-HU")} HUF
+              {Math.round(forecast).toLocaleString("en-GB")} Ft
             </span>
           </>
         }
         views={
           pipelines.length > 1 ? (
             <Seg
-              label="Folyamat"
+              label="Pipeline"
               current={String(activePipeline.id)}
-              items={pipelines.map((p) => ({ key: String(p.id), label: p.name, href: `/deals?pipeline=${p.id}` }))}
+              items={pipelines.map((p) => ({ key: String(p.id), label: en(p.name), href: `/deals?pipeline=${p.id}` }))}
             />
           ) : undefined
         }
         actions={
           <>
-            <Link href="/deals/proposals" className={k.btn}>Javaslatok ({proposalCount})</Link>
+            <Link href="/deals/proposals" className={k.btn}>Suggestions ({proposalCount})</Link>
             <Link href="/deals/setup" className={k.btn}>
               <Settings style={{ width: 14, height: 14 }} />
-              Beállítás
+              Setup
             </Link>
           </>
         }

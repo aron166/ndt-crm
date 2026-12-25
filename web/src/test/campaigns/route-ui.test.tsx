@@ -13,6 +13,7 @@ vi.mock("@/app/actions/campaign-hub", () => A);
 import { LaunchPanel, launchBlockers, type LaunchData } from "@/app/(app)/campaigns/[slug]/LaunchPanel";
 import { RoutePicker } from "@/app/(app)/campaigns/[slug]/RoutePicker";
 import { RESEND_PROSPECT_REFUSAL } from "@/lib/campaigns/send-route";
+import { en } from "@/lib/en";
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -26,23 +27,23 @@ const MB_OFF = { on: false, user: null, dailyCap: null };
 
 describe("send route in the launch tab", () => {
   it("launchBlockers refuses a prospect e-mail on Resend only", () => {
-    expect(launchBlockers({ ...READY, route: "resend", prospectEmail: true })).toContain(RESEND_PROSPECT_REFUSAL);
-    expect(launchBlockers({ ...READY, route: "mailbox", prospectEmail: true })).not.toContain(RESEND_PROSPECT_REFUSAL);
-    expect(launchBlockers({ ...READY, route: "resend", prospectEmail: false })).not.toContain(RESEND_PROSPECT_REFUSAL);
+    expect(launchBlockers({ ...READY, route: "resend", prospectEmail: true })).toContain(en(RESEND_PROSPECT_REFUSAL));
+    expect(launchBlockers({ ...READY, route: "mailbox", prospectEmail: true })).not.toContain(en(RESEND_PROSPECT_REFUSAL));
+    expect(launchBlockers({ ...READY, route: "resend", prospectEmail: false })).not.toContain(en(RESEND_PROSPECT_REFUSAL));
   });
   it("the approve button is disabled and the refusal shown", () => {
     render(<LaunchPanel d={{ ...READY, route: "resend", prospectEmail: true }} isAron />);
-    expect((screen.getByRole("button", { name: "Jóváhagyás és indítás" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(RESEND_PROSPECT_REFUSAL)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Approve and launch" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(en(RESEND_PROSPECT_REFUSAL))).toBeTruthy();
   });
   it("the confirm sentence names the route", () => {
     render(<LaunchPanel d={{ ...READY, route: "mailbox" }} isAron />);
-    expect(screen.getByText(/küldési út: Postafiók \(Google Workspace\)\. Bármely módosítás/)).toBeTruthy();
+    expect(screen.getByText(/send route: Mailbox \(Google Workspace\)\. Any change/)).toBeTruthy();
   });
   it("RoutePicker saves the picked route", async () => {
     A.updateCampaignAction.mockResolvedValue({ ok: true });
     render(<RoutePicker slug="bp" route="resend" prospectEmail={false} mailbox={MB_OFF} status="draft" />);
-    await userEvent.selectOptions(screen.getByLabelText("Küldési út"), "export");
+    await userEvent.selectOptions(screen.getByLabelText("Send route"), "export");
     expect(A.updateCampaignAction).toHaveBeenCalledWith("bp", { send_route: "export" });
   });
   it("mailbox off names the missing settings; on shows user and cap, no password", () => {
@@ -50,7 +51,7 @@ describe("send route in the launch tab", () => {
     expect(screen.getByText(/CAMPAIGN_SMTP_HOST/)).toBeTruthy();
     unmount();
     const { container } = render(<RoutePicker slug="bp" route="mailbox" prospectEmail mailbox={{ on: true, user: "ivo@example.hu", dailyCap: 30 }} status="draft" />);
-    expect(container.textContent).toMatch(/ivo@example\.hu postafiókból mennek, napi legfeljebb 30/);
+    expect(container.textContent).toMatch(/from the ivo@example\.hu mailbox, at most 30 a day/);
     expect(container.textContent).not.toMatch(/pass/i);
   });
 });

@@ -20,11 +20,11 @@ export default async function OutreachPage() {
   return (
     <div className={s.stack}>
       <PageHeader
-        title="Outreach piszkozatok"
-        eyebrow="Kampányonként megírt emailek jóváhagyása és küldése"
+        title="Outreach drafts"
+        eyebrow="Approve and send emails written per campaign"
         actions={
           <Link href="/campaigns?type=outreach" className={k.btn}>
-            Kampány-áttekintés →
+            Campaign overview →
           </Link>
         }
       />

@@ -11,6 +11,7 @@ import {
 } from "@/lib/leads/lifecycle";
 
 import { END_JOB_CONFIRM, endsJob, wonConfirm } from "@/lib/leads/next-move";
+import { en } from "@/lib/en";
 
 /** Stage-move dialog: collects the optional details, the server decides if the move is allowed. */
 export function LeadMoveDialog({
@@ -72,37 +73,31 @@ export function LeadMoveDialog({
     <Dialog open onOpenChange={(o) => !o && !pending && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          {/* PROPOSAL copy */}
-          <DialogTitle>Áthelyezés: {targetLabel}</DialogTitle>
+          <DialogTitle>Move to: {en(targetLabel)}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div>
-            {/* PROPOSAL copy */}
-            {label("Következő lépés", "move-next-action")}
+            {label("Next step", "move-next-action")}
             <Input id="move-next-action" type="text" value={nextAction} onChange={(e) => setNextAction(e.target.value)} />
           </div>
           <div>
-            {/* PROPOSAL copy */}
-            {label("Határidő", "move-next-due")}
+            {label("Due", "move-next-due")}
             <Input id="move-next-due" type="datetime-local" value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
           </div>
           {target === "qualified" && (
             <div>
-              {/* PROPOSAL copy */}
-              {label("Ajánlat típusa", "move-offer-type")}
+              {label("Offer type", "move-offer-type")}
               {select("move-offer-type", offerType, setOfferType, OFFER_TYPES, OFFER_TYPE_LABEL)}
             </div>
           )}
           {target === "lost" && (
             <>
               <div>
-                {/* PROPOSAL copy */}
-                {label("Elvesztés oka", "move-lost-reason")}
-                {select("move-lost-reason", lostReason, setLostReason, LOST_REASONS, LOST_REASON_LABEL, "Válassz okot" /* PROPOSAL copy */)}
+                {label("Lost reason", "move-lost-reason")}
+                {select("move-lost-reason", lostReason, setLostReason, LOST_REASONS, LOST_REASON_LABEL, "Choose a reason")}
               </div>
               <div>
-                {/* PROPOSAL copy */}
-                {label(lostReason === "other" ? "Megjegyzés (kötelező)" : "Megjegyzés", "move-lost-note")}
+                {label(lostReason === "other" ? "Note (required)" : "Note", "move-lost-note")}
                 <Textarea id="move-lost-note" rows={3} value={lostNote} onChange={(e) => setLostNote(e.target.value)} />
               </div>
             </>
@@ -110,13 +105,11 @@ export function LeadMoveDialog({
           {target === "recall" && (
             <>
               <div>
-                {/* PROPOSAL copy */}
-                {label("Visszahívás oka", "move-recall-reason")}
+                {label("Call back reason", "move-recall-reason")}
                 {select("move-recall-reason", recallReason, setRecallReason, RECALL_REASONS, RECALL_REASON_LABEL)}
               </div>
               <div>
-                {/* PROPOSAL copy */}
-                {label("Visszahívás dátuma", "move-recall-date")}
+                {label("Call back date", "move-recall-date")}
                 <Input id="move-recall-date" type="datetime-local" value={recallDate} onChange={(e) => setRecallDate(e.target.value)} />
               </div>
             </>
@@ -124,10 +117,9 @@ export function LeadMoveDialog({
         </div>
         {error && <p role="alert" className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
         <DialogFooter>
-          {/* PROPOSAL copy */}
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Mégse</Button>
+          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
           <Button type="button" onClick={submit} disabled={pending}>
-            {pending ? "Mentés…" : "Áthelyezés"}
+            {pending ? "Saving…" : "Move"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -31,6 +31,6 @@ export async function GET(
     });
   } catch (err) {
     reportError("document-pdf", err, { documentId: doc.id });
-    return new Response("A dokumentum PDF előállítása nem sikerült", { status: 500 });
+    return new Response("Could not create the document PDF", { status: 500 });
   }
 }

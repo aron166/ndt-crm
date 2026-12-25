@@ -24,27 +24,27 @@ export async function addSuppression(formData: FormData) {
 
   const target = ((formData.get("target") as string) || "").trim();
   const parsed = parseSuppressionTarget(target);
-  if (!parsed) return { error: "Érvénytelen email cím." };
+  if (!parsed) return { error: "Invalid email address." };
   const email = "email" in parsed ? parsed.email : null;
   const domain = "domain" in parsed ? parsed.domain : null;
 
   const requestedRaw = ((formData.get("requestedAt") as string) || "").trim();
   const requestedAt = new Date(`${requestedRaw}T00:00:00.000Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedRaw) || Number.isNaN(requestedAt.getTime())) {
-    return { error: "Add meg a kérés dátumát." };
+    return { error: "Enter the date of the request." };
   }
   if (requestedRaw > new Date().toISOString().slice(0, 10)) {
-    return { error: "A kérés dátuma nem lehet a jövőben." };
+    return { error: "The request date cannot be in the future." };
   }
 
   const channelRaw = ((formData.get("channel") as string) || "").trim();
-  if (channelRaw && !CHANNELS.includes(channelRaw)) return { error: "Érvénytelen csatorna." };
+  if (channelRaw && !CHANNELS.includes(channelRaw)) return { error: "Invalid channel." };
   const channel = channelRaw || null;
 
   const source = ((formData.get("source") as string) || "").trim() || null;
-  if (source && source.length > 200) return { error: "A forrás legfeljebb 200 karakter lehet." };
+  if (source && source.length > 200) return { error: "The source can be at most 200 characters." };
   const note = ((formData.get("note") as string) || "").trim() || null;
-  if (note && note.length > 1000) return { error: "A megjegyzés legfeljebb 1000 karakter lehet." };
+  if (note && note.length > 1000) return { error: "The note can be at most 1000 characters." };
 
   let row;
   try {
@@ -52,7 +52,7 @@ export async function addSuppression(formData: FormData) {
       data: { tenantId: TENANT_ID, email, domain, requestedAt, channel, source, note, createdById: userId },
     });
   } catch (e) {
-    if ((e as { code?: string }).code === "P2002") return { error: "Ez a cím vagy domain már tiltólistán van." };
+    if ((e as { code?: string }).code === "P2002") return { error: "This address or domain is already on the suppression list." };
     throw e;
   }
 

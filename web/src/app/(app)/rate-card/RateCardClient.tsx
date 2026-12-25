@@ -34,7 +34,7 @@ export function RateCardClient({ initialRates }: { initialRates: CostRateEntry[]
       return !Number.isFinite(n) || n < 0;
     });
     if (invalid.length) {
-      setMsg({ ok: false, text: `Érvénytelen egységár: ${invalid.map((r) => costCodeLabel(r.code)).join(", ")}` });
+      setMsg({ ok: false, text: `Invalid unit price: ${invalid.map((r) => costCodeLabel(r.code)).join(", ")}` });
       return;
     }
     startTransition(async () => {
@@ -43,7 +43,7 @@ export function RateCardClient({ initialRates }: { initialRates: CostRateEntry[]
         if (res?.error) { setMsg({ ok: false, text: `${costCodeLabel(r.code)}: ${res.error}` }); return; }
       }
       router.refresh();
-      setMsg({ ok: true, text: "Díjszabás mentve." });
+      setMsg({ ok: true, text: "Rates saved." });
     });
   }
 
@@ -53,7 +53,7 @@ export function RateCardClient({ initialRates }: { initialRates: CostRateEntry[]
         <table className={k.table} style={{ minWidth: 0 }}>
           <thead>
             <tr>
-              {["Költségkód", "Egység", "Egységár (Ft)"].map((h) => (
+              {["Cost code", "Unit", "Unit price (Ft)"].map((h) => (
                 <th key={h}>{h}</th>
               ))}
             </tr>
@@ -76,7 +76,7 @@ export function RateCardClient({ initialRates }: { initialRates: CostRateEntry[]
 
       <div className="flex items-center gap-3 mt-4">
         <button className={`${k.btn} ${k.btnPrimary}`} disabled={pending} onClick={handleSave}>
-          {pending ? "Mentés…" : "Mentés"}
+          {pending ? "Saving…" : "Save"}
         </button>
         {msg && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 14, color: msg.ok ? "var(--ui-success-text)" : "var(--ui-danger-text)" }}>

@@ -1,5 +1,4 @@
-// Feladó profil: the name and phone the e-mail preview and the campaign launch check read.
-// Hungarian copy is PROPOSAL until Áron approves it.
+// Sender profile: the name and phone the e-mail preview and the campaign launch check read.
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getActor } from "@/lib/actor";
@@ -9,7 +8,7 @@ import s from "../settings.module.css";
 import { SenderProfileForm } from "./SenderProfileForm";
 
 const TENANT_ID = 1;
-export const metadata = { title: "Feladó profil: Helm CRM" };
+export const metadata = { title: "Sender profile: Helm CRM" };
 export const dynamic = "force-dynamic";
 
 export default async function SenderProfilePage() {
@@ -21,8 +20,8 @@ export default async function SenderProfilePage() {
   return (
     <div className={`mount ${s.stack}`}>
       <PageHeader
-        title="Feladó profil"
-        help="A kampány e-mailjeibe ez kerül a feladó nevéhez és telefonszámához. A kampány Indítás fülén választod ki, ki a feladó."
+        title="Sender profile"
+        help="The sender name and phone used in campaign emails. Pick the sender on the campaign's Launch tab."
       />
       <section className={k.card}>
         <SenderProfileForm name={me.name} phone={typeof phone === "string" ? phone : ""} />

@@ -27,7 +27,7 @@ export default function LoginPage() {
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      setError("Hibás email cím vagy jelszó.");
+      setError("Wrong email address or password.");
       setLoading(false);
     } else {
       router.push("/");
@@ -57,7 +57,7 @@ export default function LoginPage() {
           {/* Card */}
           <section className={`${k.card} ${m.card}`}>
             <h2 className={m.heading}>
-              Bejelentkezés
+              Sign in
             </h2>
 
             <form onSubmit={handleSubmit} className={m.form}>
@@ -78,7 +78,7 @@ export default function LoginPage() {
 
               <div>
                 <label className={m.label}>
-                  Jelszó
+                  Password
                 </label>
                 <input
                   type="password"
@@ -102,7 +102,7 @@ export default function LoginPage() {
                 disabled={loading}
                 className={`${k.btn} ${k.btnPrimary} ${m.submit}`}
               >
-                {loading ? "Bejelentkezés..." : "Bejelentkezés"}
+                {loading ? "Signing in..." : "Sign in"}
               </button>
             </form>
           </section>

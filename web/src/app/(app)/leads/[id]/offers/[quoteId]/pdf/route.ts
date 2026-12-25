@@ -37,6 +37,6 @@ export async function GET(
     });
   } catch (err) {
     reportError("offer-pdf", err, { quoteId: owned.id });
-    return new Response("Az ajánlat PDF előállítása nem sikerült", { status: 500 });
+    return new Response("Could not create the offer PDF", { status: 500 });
   }
 }

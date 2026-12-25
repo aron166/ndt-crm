@@ -26,7 +26,7 @@ interface CampaignRow {
   contentCount: number;
 }
 
-/** The pre-v2 segment campaigns list, rendered inside the Kampányok hub (type=marketing). */
+/** The pre-v2 segment campaigns list, rendered inside the campaigns hub (type=marketing). */
 export function CampaignsClient({
   campaigns, senders,
 }: {
@@ -83,17 +83,16 @@ export function CampaignsClient({
   return (
     <div>
       <div className={k.groupHead}>
-        <span className={k.muted}>Kampányok és célközönségük: szegmensből kimenő lista.</span>
-        {/* PROPOSAL copy */}
+        <span className={k.muted}>Campaigns and their audiences: the outbound list comes from a segment.</span>
         <button type="button" className={k.btn} onClick={() => setOpen(true)}>
-          <Plus className="size-4" /> Új szegmens-kampány
+          <Plus className="size-4" /> New segment campaign
         </button>
       </div>
 
       {campaigns.length === 0 ? (
         <div className={`${k.empty} ${s.emptyC}`}>
           <Megaphone className="size-6 mx-auto mb-2" style={{ opacity: 0.5 }} />
-          Még nincs kampány. Hozz létre egyet, és rendelj hozzá célközönséget.
+          No campaigns yet. Create one and give it an audience.
         </div>
       ) : (
         <div className={s.stackLg}>
@@ -101,7 +100,7 @@ export function CampaignsClient({
           {archived.length > 0 && (
             <div>
               <div className={k.groupHead}>
-                <h2 className={k.groupTitle}>Archivált</h2>
+                <h2 className={k.groupTitle}>Archived</h2>
                 <span className={`${k.muted} ${k.num}`}>{archived.length}</span>
               </div>
               <CampaignGroup rows={archived} />
@@ -113,49 +112,45 @@ export function CampaignsClient({
       <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Új kampány</DialogTitle>
+            <DialogTitle>New campaign</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4">
-            <FormField label="Név" required>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Pl. Q3 NDT outreach" autoFocus />
+            <FormField label="Name" required>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Q3 NDT outreach" autoFocus />
             </FormField>
-            <FormField label="Leírás">
-              <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Opcionális" rows={3} />
+            <FormField label="Description">
+              <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional" rows={3} />
             </FormField>
-            {/* PROPOSAL (unreviewed HU) */}
             <FormField
-              label="Kimenő kulcs (slug)"
-              hint="Ez kerül rá minden ehhez a kampányhoz tartozó hideg e-mailre. Üresen hagyva a névből képezzük."
+              label="Outbound key (slug)"
+              hint="Goes on every cold email in this campaign. Left empty, it is made from the name."
             >
-              <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="Opcionális" />
+              <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="Optional" />
             </FormField>
-            {/* PROPOSAL (unreviewed HU) */}
-            <FormField label="Küldő">
+            <FormField label="Sender">
               <select
                 value={senderUserId}
                 onChange={(e) => setSenderUserId(e.target.value)}
                 className={s.field}
                 style={{ width: "100%" }}
               >
-                {/* PROPOSAL (unreviewed HU) */}
-                <option value="">Nincs még küldő</option>
+                <option value="">No sender yet</option>
                 {senders.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </FormField>
-            {/* PROPOSAL (unreviewed HU) */}
-            <FormField label="Hullám">
+            <FormField label="Wave">
               <Input
                 type="number" min={1} max={52}
                 value={currentWave}
                 onChange={(e) => setCurrentWave(e.target.value)}
-                placeholder="Opcionális"
+                placeholder="Optional"
               />
             </FormField>
             {error && <p className={k.error}>{error}</p>}
             <DialogFooter>
-              <button type="button" className={k.btn} onClick={handleClose} disabled={isPending}>Mégse</button>
+              <button type="button" className={k.btn} onClick={handleClose} disabled={isPending}>Cancel</button>
               <button type="submit" className={`${k.btn} ${k.btnPrimary}`} disabled={isPending}>
-                {isPending ? "Létrehozás..." : "Létrehozás"}
+                {isPending ? "Creating..." : "Create"}
               </button>
             </DialogFooter>
           </form>
@@ -167,7 +162,7 @@ export function CampaignsClient({
 
 function CampaignGroup({ rows }: { rows: CampaignRow[] }) {
   if (rows.length === 0) {
-    return <p className={k.muted}>Nincs aktív kampány.</p>;
+    return <p className={k.muted}>No active campaigns.</p>;
   }
   return (
     <div>
@@ -179,20 +174,20 @@ function CampaignGroup({ rows }: { rows: CampaignRow[] }) {
             <span className={k.muted}>
               {c.slug}
               {c.senderName && ` · ${c.senderName}`}
-              {c.currentWave != null && ` · ${c.currentWave}. hullám`}
+              {c.currentWave != null && ` · wave ${c.currentWave}`}
             </span>
           </div>
           <div className={k.cell}>
             {c.description && <span className={k.muted}>{c.description}</span>}
           </div>
           <div className={k.cell}>
-            <span className={`${k.muted} ${s.iconText}`} title="Célközönség">
+            <span className={`${k.muted} ${s.iconText}`} title="Audience">
               <Users className="size-3.5" />
               {c.audienceName ?? "-"}
             </span>
           </div>
           <div className={k.cellEnd}>
-            <span className={`${k.muted} ${k.num} ${s.iconText}`} title="Tartalmak">
+            <span className={`${k.muted} ${k.num} ${s.iconText}`} title="Content">
               <FileText className="size-3.5" />
               {c.contentCount}
             </span>

@@ -28,14 +28,14 @@ export interface CallViewData {
 
 /** The five taps of the mockup, same keys and labels as Hívás mód (lib/outreach/queue CALL_OUTCOMES). */
 export const CAMPAIGN_OUTCOMES = [
-  { key: "no_answer", label: "Nem vették fel" },
-  { key: "interested", label: "Érdeklődik" },
-  { key: "wants", label: "Kéri / akarja" },
-  { key: "not_interested", label: "Nem érdekli" },
-  { key: "bad_number", label: "Rossz szám" },
+  { key: "no_answer", label: "No answer" },
+  { key: "interested", label: "Interested" },
+  { key: "wants", label: "Wants it" },
+  { key: "not_interested", label: "Not interested" },
+  { key: "bad_number", label: "Wrong number" },
 ] as const;
 
-const LAST: Record<string, string> = { no_answer: "nem vették fel", email_sent: "e-mail elment" };
+const LAST: Record<string, string> = { no_answer: "no answer", email_sent: "e-mail elment" };
 
 export function CampaignCallView({ slug, data }: { slug: string; data: CallViewData }) {
   const card = useRef<HTMLElement>(null);
@@ -62,11 +62,11 @@ export function CampaignCallView({ slug, data }: { slug: string; data: CallViewD
     try {
       r = await recordCampaignOutcomeAction(slug, { member_id: current.id, outcome, ...(notes.trim() ? { notes: notes.trim() } : {}) });
     } catch {
-      return setMsg({ ok: false, text: "Hálózati hiba, próbáld újra" });
+      return setMsg({ ok: false, text: "Network error, try again" });
     } finally {
       setBusy(false);
     }
-    if ("error" in r) return setMsg({ ok: false, text: r.error ?? "Hiba" });
+    if ("error" in r) return setMsg({ ok: false, text: r.error ?? "Error" });
     // Next in the order shown (grouped by city), wrapping to the top.
     const ordered = groups.flatMap((g) => g.items);
     const at = ordered.findIndex((i) => i.id === current.id);
@@ -75,8 +75,8 @@ export function CampaignCallView({ slug, data }: { slug: string; data: CallViewD
     setSelected(next?.id ?? null);
     setNotesBy((n) => ({ ...n, [current.id]: "" }));
     setMsg(r.lead
-      ? { ok: true, text: `${current.company.name}: lead lett, a Leadek oldalon a megfelelő oszlopban, SLA feladat nélkül.`, leadId: r.lead.id }
-      : { ok: true, text: `${current.company.name}: rögzítve.` });
+      ? { ok: true, text: `${current.company.name}: now a lead, in its column on the Leads page, without an SLA task.`, leadId: r.lead.id }
+      : { ok: true, text: `${current.company.name}: saved.` });
     // No router.refresh(): the action's revalidatePath("/calls") already returns the fresh list (Vanda #191-4).
   }
 
@@ -88,20 +88,20 @@ export function CampaignCallView({ slug, data }: { slug: string; data: CallViewD
 
   return (
     <div>
-      <h1 className={`${k.title} ${s.callTitle}`}>Hívás mód</h1>
+      <h1 className={`${k.title} ${s.callTitle}`}>Call mode</h1>
       <p className={k.muted}>
-        <span className={k.strong}>{data.campaign.name}</span> · Ma {data.touchedToday} / {data.campaign.dailyCap} · hátra {Math.max(0, data.remaining)}
+        <span className={k.strong}>{data.campaign.name}</span> · Today {data.touchedToday} / {data.campaign.dailyCap} · left {Math.max(0, data.remaining)}
       </p>
       {msg && (
         <p className={msg.ok ? s.ok : s.err} role="status">
-          {msg.text} {msg.leadId && <Link href={`/leads/${msg.leadId}`} className={k.link}>Lead megnyitása</Link>}
+          {msg.text} {msg.leadId && <Link href={`/leads/${msg.leadId}`} className={k.link}>Open lead</Link>}
         </p>
       )}
       {items.length === 0 ? (
-        <div className={k.empty}>Mára nincs több hívás ebben a kampányban.</div>
+        <div className={k.empty}>No more calls in this campaign today.</div>
       ) : (
         <div className={s.callSplit}>
-          <nav aria-label="Mai hívólista">
+          <nav aria-label="Today's call list">
             {groups.map((g) => (
               <div key={g.city}>
                 <div className={s.cityHead}>{g.city}</div>
@@ -109,7 +109,7 @@ export function CampaignCallView({ slug, data }: { slug: string; data: CallViewD
                   <button key={it.id} type="button" className={s.callRow} aria-current={current?.id === it.id ? "true" : undefined} onClick={() => pick(it.id)}>
                     <b>{it.company.name}</b>
                     <span className={k.muted}>
-                      {[personName(it.person), it.tier, it.attempts > 0 ? `${it.attempts + 1}. próba` : null, it.lastOutcome ? LAST[it.lastOutcome] ?? null : null].filter(Boolean).join(" · ")}
+                      {[personName(it.person), it.tier, it.attempts > 0 ? `attempt ${it.attempts + 1}` : null, it.lastOutcome ? LAST[it.lastOutcome] ?? null : null].filter(Boolean).join(" · ")}
                     </span>
                   </button>
                 ))}
@@ -117,40 +117,40 @@ export function CampaignCallView({ slug, data }: { slug: string; data: CallViewD
             ))}
           </nav>
           {current && (
-            <section ref={card} className={`${k.card} ${s.callCard}`} aria-label="Kiválasztott cég">
+            <section ref={card} className={`${k.card} ${s.callCard}`} aria-label="Selected company">
               <div>
                 <h2 className={k.groupTitle}>{current.company.name}</h2>
-                {current.why && <p className={k.muted} style={{ margin: "4px 0 0" }}>Miért: {current.why}</p>}
-                <button type="button" className={k.link} style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }} aria-haspopup="dialog" onClick={() => setPeek(current.id)}>Részletek és az elküldött e-mail</button>
+                {current.why && <p className={k.muted} style={{ margin: "4px 0 0" }}>Why: {current.why}</p>}
+                <button type="button" className={k.link} style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }} aria-haspopup="dialog" onClick={() => setPeek(current.id)}>Details and the email sent</button>
               </div>
               {current.person && (
                 <div>
                   <div className={k.strong}>{personName(current.person)}</div>
                   {current.person.phone
                     ? <a href={`tel:${current.person.phone.replace(/\s+/g, "")}`} className={s.callPhone}>{current.person.phone}</a>
-                    : <span className={k.muted}>Nincs telefonszám</span>}
+                    : <span className={k.muted}>No phone number</span>}
                 </div>
               )}
               <div className={s.panel}>
                 {script ? (
                   <>
-                    <div className={k.strong}>{script.title} (Anyagok, élő)</div>
+                    <div className={k.strong}>{script.title} (Assets, live)</div>
                     <div className={s.script}>{script.body}</div>
                   </>
                 ) : (
-                  <p className={k.muted} style={{ margin: 0 }}>Nincs jóváhagyott hívásszkript ehhez a kampányhoz. A szkript az Anyagok jóváhagyási sorából jön.</p>
+                  <p className={k.muted} style={{ margin: 0 }}>No approved call script for this campaign. The script comes from the approval queue in Assets.</p>
                 )}
               </div>
               <label className={s.field}>
-                <span>Jegyzet</span>
+                <span>Note</span>
                 <textarea className={s.input} value={notes} onChange={(e) => current && setNotesBy((n) => ({ ...n, [current.id]: e.target.value }))} maxLength={2000} disabled={busy} />
               </label>
-              <div className={s.outcomes} role="group" aria-label="Kimenetel">
+              <div className={s.outcomes} role="group" aria-label="Outcome">
                 {CAMPAIGN_OUTCOMES.map((o) => (
                   <button key={o.key} type="button" className={k.btn} disabled={busy} onClick={() => tap(o.key)}>{o.label}</button>
                 ))}
               </div>
-              <p className={k.muted} style={{ margin: 0 }}>Érdeklődik vagy Kéri után a cég lead lesz a Leadek oldalon, a megfelelő oszlopban, SLA feladat nélkül.</p>
+              <p className={k.muted} style={{ margin: 0 }}>After Interested or Wants it, the company becomes a lead in its column on the Leads page, without an SLA task.</p>
             </section>
           )}
         </div>

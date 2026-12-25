@@ -40,8 +40,8 @@ export async function addTag(
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
   const trimmed = name.trim();
-  if (!trimmed) return { error: "Üres tag" };
-  if (!(await entityInTenant(taggableType, taggableId))) return { error: "Nem található" };
+  if (!trimmed) return { error: "Empty tag" };
+  if (!(await entityInTenant(taggableType, taggableId))) return { error: "Not found" };
 
   const tag = await db.tag.upsert({
     where: { tenantId_name: { tenantId: TENANT_ID, name: trimmed } },
@@ -71,7 +71,7 @@ export async function removeTag(
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
   const tag = await db.tag.findFirst({ where: { id: tagId, tenantId: TENANT_ID }, select: { id: true } });
-  if (!tag || !(await entityInTenant(taggableType, taggableId))) return { error: "Nem található" };
+  if (!tag || !(await entityInTenant(taggableType, taggableId))) return { error: "Not found" };
 
   const existing = await db.tagging.findUnique({
     where: { tagId_taggableType_taggableId: { tagId, taggableType, taggableId } },

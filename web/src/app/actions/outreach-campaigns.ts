@@ -1,5 +1,6 @@
 "use server";
 
+import { en } from "@/lib/en";
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -62,12 +63,12 @@ export async function setCampaignTarget(input: {
     senderUserId: z.number().int().positive().nullable().optional(),
     wave: z.number().int().min(1).max(52).nullable().optional(),
   }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { campaign, companyId, senderUserId, wave } = parsed.data;
 
   if (senderUserId != null) {
     const u = await db.user.findFirst({ where: { id: senderUserId, tenantId: TENANT_ID }, select: { id: true } });
-    if (!u) return { ok: false, error: "Felhasználó nem található" };
+    if (!u) return { ok: false, error: "User not found" };
   }
   const data: { senderUserId?: number | null; wave?: number | null } = {};
   if (senderUserId !== undefined) data.senderUserId = senderUserId;
@@ -97,30 +98,30 @@ export async function markDraftSentManually(
   const me = await requireUser();
   if ("ok" in me) return me;
   const parsed = markSentSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { draftId, externalThreadId } = parsed.data;
 
   const row = await db.emailDraft.findFirst({ where: { id: draftId, tenantId: TENANT_ID } });
-  if (!row) return { ok: false, error: "Piszkozat nem található" };
-  if (await isAddressSuppressed(TENANT_ID, await resolveDraftRecipient(TENANT_ID, row))) return { ok: false, error: SUPPRESSED_ERROR };
+  if (!row) return { ok: false, error: "Draft not found" };
+  if (await isAddressSuppressed(TENANT_ID, await resolveDraftRecipient(TENANT_ID, row))) return { ok: false, error: en(SUPPRESSED_ERROR) };
   if (!MANUAL_SENDABLE_STATUSES.includes(row.status as DraftStatus)) {
-    return { ok: false, error: "Előbb hagyd jóvá, vagy ez az érintés már elment" };
+    return { ok: false, error: "Approve it first, or this touch has already gone" };
   }
 
   // §6b: a step whose template exists but is not approved cannot be booked as
   // sent, the same gate the copy button and the Resend path use.
   const gate = await gateDraft(TENANT_ID, row.campaign, row.step);
-  if (!gate.ok) return { ok: false, error: gate.error };
+  if (!gate.ok) return { ok: false, error: en(gate.error) };
 
   // Same rule as the Resend path: no unsubscribe line, no cold email. The copy
   // button appends it; this refuses to book a send while none is configured.
   const tenant = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
   const footer = (tenant?.settings as Record<string, unknown> | null)?.outreachFooter;
   if (typeof footer !== "string" || !footer.trim()) {
-    return { ok: false, error: "Hiányzik a leiratkozási lábléc: töltsd ki a beállításokban" };
+    return { ok: false, error: "Unsubscribe footer missing: fill it in under settings" };
   }
   const blocked = await campaignSendBlock(TENANT_ID, row.campaign);
-  if (blocked) return { ok: false, error: blocked };
+  if (blocked) return { ok: false, error: en(blocked) };
 
   const now = new Date();
   const lead = await db.lead.findFirst({
@@ -159,7 +160,7 @@ export async function markDraftSentManually(
   });
   if (nextDueAt === undefined) {
     revalidatePath("/outreach");
-    return { ok: false, error: "Ez az érintés már el lett könyvelve" };
+    return { ok: false, error: "This touch has already been recorded" };
   }
 
   audit("email_draft", draftId, "update", { status: row.status },
@@ -183,14 +184,14 @@ export async function markDraftReplied(
   const me = await requireUser();
   if ("ok" in me) return me;
   const parsed = markRepliedSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { draftId, replyType, note } = parsed.data;
   const res = await recordDraftReply(TENANT_ID, { draftId, replyType, note, appSlug: "crm-ui" });
   if (res.ok) {
     revalidatePath("/outreach");
     revalidatePath("/leads");
   }
-  return res;
+  return res.ok ? res : { ...res, error: en(res.error) };
 }
 
 export interface DueTouch {
@@ -275,7 +276,7 @@ export async function getDueTouches(campaign?: string): Promise<DueTouch[]> {
       status: r.status,
       dueAt: r.dueAt!.toISOString(),
       senderUserId: r.senderUserId,
-      templateBlockedReason: gate.ok ? null : gate.error,
+      templateBlockedReason: gate.ok ? null : en(gate.error),
     };
   });
 }
@@ -321,7 +322,7 @@ export async function getCampaignStats(input: {
     senderUserId: z.number().int().positive().nullable().optional(),
     wave: z.number().int().min(1).max(52).nullable().optional(),
   }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { campaign, senderUserId, wave } = parsed.data;
 
   const allDrafts = await db.emailDraft.findMany({

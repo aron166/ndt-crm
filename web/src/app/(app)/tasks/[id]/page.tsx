@@ -10,6 +10,7 @@ import { AuditLogTab } from "@/components/AuditLogTab";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
+import { en } from "@/lib/en";
 
 const TENANT_ID = 1;
 
@@ -54,17 +55,17 @@ export default async function TaskDetailPage({
     <div>
       <Link href="/tasks" className={k.back}>
         <ArrowLeft className="size-4" />
-        Vissza a feladatokhoz
+        Back to tasks
       </Link>
 
       <PageHeader
-        title={task.title}
+        title={en(task.title)}
         eyebrow={
           task.parentTask ? (
             <>
-              Alfeladata:{" "}
+              Subtask of:{" "}
               <Link href={`/tasks/${task.parentTask.id}`} className={k.link}>
-                {task.parentTask.title}
+                {en(task.parentTask.title)}
               </Link>
             </>
           ) : undefined
@@ -75,15 +76,15 @@ export default async function TaskDetailPage({
         <div>
           {task.description && (
             <section className={k.section}>
-              <h2 className={k.h2}>Leírás</h2> {/* PROPOSAL copy */}
-              <p style={{ margin: 0, whiteSpace: "pre-line", color: "var(--ui-text)" }}>{task.description}</p>
+              <h2 className={k.h2}>Description</h2>
+              <p style={{ margin: 0, whiteSpace: "pre-line", color: "var(--ui-text)" }}>{en(task.description)}</p>
             </section>
           )}
 
           {costRollup.byCode.length > 0 && (
             <section className={k.section}>
               <div className={k.kv}>
-                <h2 className={k.h2}>Elszámolás</h2>
+                <h2 className={k.h2}>Billing</h2>
                 <span className={k.num}><strong>{formatHUF(costRollup.total)}</strong></span>
               </div>
               <div className={k.tableWrap}>
@@ -99,7 +100,7 @@ export default async function TaskDetailPage({
                 </table>
               </div>
               <span className={k.muted}>
-                A feladat és alfeladatai költségkódonként összesítve · ebből készül a számla.
+                This task and its subtasks summed by cost code · the invoice is made from this.
               </span>
             </section>
           )}
@@ -115,7 +116,7 @@ export default async function TaskDetailPage({
 
           <section className={k.section}>
             <details>
-              <summary className={k.muted} style={{ cursor: "pointer" }}>Előzmények</summary>
+              <summary className={k.muted} style={{ cursor: "pointer" }}>History</summary>
               <div style={{ marginTop: 12 }}>
                 <AuditLogTab type="task" id={task.id} />
               </div>
@@ -124,32 +125,32 @@ export default async function TaskDetailPage({
         </div>
 
         <aside className={`${k.card} ${k.asideFirst}`}>
-          <div className={k.kv}><span>Státusz</span> {/* PROPOSAL copy */}<TaskStatusBadge status={task.status} /></div>
-          <div className={k.kv}><span>Típus</span><span>{(task.type ?? "internal").replace("_", " ")}</span></div>
-          <div className={k.kv}><span>Kategória</span><span>{task.category ?? "-"}</span></div>
-          {task.dueDate && <div className={k.kv}><span>Határidő</span><span>{formatDate(task.dueDate)}</span></div>}
+          <div className={k.kv}><span>Status</span><TaskStatusBadge status={task.status} /></div>
+          <div className={k.kv}><span>Type</span><span>{(task.type ?? "internal").replace("_", " ")}</span></div>
+          <div className={k.kv}><span>Category</span><span>{task.category ?? "-"}</span></div>
+          {task.dueDate && <div className={k.kv}><span>Due</span><span>{formatDate(task.dueDate)}</span></div>}
           {task.company && (
             <div className={k.kv}>
-              <span>Cég</span> {/* PROPOSAL copy */}
+              <span>Company</span>
               <Link href={`/companies/${task.company.id}`} className={k.link}>{task.company.name}</Link>
             </div>
           )}
           {task.person && (
             <div className={k.kv}>
-              <span>Személy</span> {/* PROPOSAL copy */}
+              <span>Person</span>
               <Link href={`/persons/${task.person.id}`} className={k.link}>{task.person.lastName} {task.person.firstName}</Link>
             </div>
           )}
           {task.estimatedMinutes && (
             <div className={k.kv}>
-              <span>Tervezett</span>
+              <span>Planned</span>
               <span>
-                {task.estimatedMinutes} perc
-                {task.actualMinutes && ` / tényleges: ${task.actualMinutes} perc`}
+                {task.estimatedMinutes} min
+                {task.actualMinutes && ` / actual: ${task.actualMinutes} min`}
               </span>
             </div>
           )}
-          {task.completedAt && <div className={k.kv}><span>Befejezve</span><span>{formatDateTime(task.completedAt)}</span></div>}
+          {task.completedAt && <div className={k.kv}><span>Completed</span><span>{formatDateTime(task.completedAt)}</span></div>}
         </aside>
       </div>
     </div>

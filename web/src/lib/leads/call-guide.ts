@@ -25,11 +25,11 @@ export interface GuideFacts {
 }
 
 const WHY: Record<string, string> = {
-  "Weboldal": "A honlapunkon hagyta meg az elérhetőségét, ezért hívom.",
-  "Hirdetés": "A hirdetésünkre jelentkezett, ezért hívom.",
-  "E-mail kampány": "Válaszolt a levelünkre, ezért hívom.",
+"Website": "A honlapunkon hagyta meg az elérhetőségét, ezért hívom.",
+"Advert": "A hirdetésünkre jelentkezett, ezért hívom.",
+"Email campaign": "Válaszolt a levelünkre, ezért hívom.",
   "Corvid": "Válaszolt a levelünkre, ezért hívom.",
-  "Ajánlás": "Önt ajánlották nekünk, ezért hívom.",
+"Referral": "Önt ajánlották nekünk, ezért hívom.",
 };
 
 const SCAN: GuideQuestion[] = [

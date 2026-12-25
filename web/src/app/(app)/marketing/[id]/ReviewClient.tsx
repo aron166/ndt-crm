@@ -1,5 +1,6 @@
 "use client";
 
+import { en } from "@/lib/en";
 import { useState, useTransition, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Link2, Upload, X, Check, PencilLine, RotateCcw, Pencil } from "lucide-react";
@@ -40,10 +41,10 @@ const CHECK_STATE_LABEL: Record<string, string> = {
 };
 
 const METRIC_FIELDS: { key: string; label: string }[] = [
-  { key: "impressions", label: "Megjelenések" },
-  { key: "reactions", label: "Reakciók" },
-  { key: "comments", label: "Hozzászólások" },
-  { key: "clicks", label: "Kattintások" },
+  { key: "impressions", label: "Impressions" },
+  { key: "reactions", label: "Reactions" },
+  { key: "comments", label: "Comments" },
+  { key: "clicks", label: "Clicks" },
   { key: "leads", label: "Leadek" },
 ];
 
@@ -150,7 +151,7 @@ export function ReviewClient({
         after?.();
         router.refresh();
       } catch {
-        setActionError("Váratlan hiba történt. Próbáld újra.");
+        setActionError("Something went wrong. Try again.");
       }
     });
   }
@@ -193,7 +194,7 @@ export function ReviewClient({
       // A saved version that breaks a blocking rule goes back to the AI queue;
       // say so instead of reporting a plain save (Vanda, #104).
       if (res.violations.length > 0) {
-        setActionError(`${UI.ruleViolations} ${res.violations.map((v) => v.message).join(" ")}`);
+        setActionError(`${UI.ruleViolations} ${res.violations.map((v) => en(v.message)).join(" ")}`);
       }
       router.refresh();
     });
@@ -202,7 +203,7 @@ export function ReviewClient({
   async function handleFiles(files: FileList) {
     for (const file of Array.from(files)) {
       const uid = `${file.name}-${Date.now()}-${Math.random()}`;
-      setUploading((u) => [...u, { id: uid, name: file.name, status: "feltöltés…" }]);
+      setUploading((u) => [...u, { id: uid, name: file.name, status: "uploading…" }]);
       try {
         const res = await requestAssetUpload({
           itemId: item.id, fileName: file.name, mimeType: file.type, sizeBytes: file.size,
@@ -213,7 +214,7 @@ export function ReviewClient({
         setNewUploads((list) => [...list, { path: res.path, caption: "" }]);
         setUploading((u) => u.filter((x) => x.id !== uid));
       } catch {
-        setUploading((u) => u.map((x) => (x.id === uid ? { ...x, status: "Váratlan hiba történt. Próbáld újra." } : x)));
+        setUploading((u) => u.map((x) => (x.id === uid ? { ...x, status: "Something went wrong. Try again." } : x)));
       }
     }
   }
@@ -480,7 +481,7 @@ export function ReviewClient({
                       return (
                         <div key={a.id} className="asset-file">
                           <FileText size={16} aria-hidden />
-                          <a href={href} target="_blank" rel="noopener noreferrer">Megnyitás</a>
+                          <a href={href} target="_blank" rel="noopener noreferrer">Open</a>
                           <a href={href} download>{UI.download}</a>
                           {a.caption && <span className="asset-caption">{a.caption}</span>}
                         </div>
@@ -557,7 +558,7 @@ export function ReviewClient({
                     <div key={i} className="editor-file-row">
                       <Upload size={14} aria-hidden />
                       <input
-                        placeholder="Felirat"
+                        placeholder="Caption"
                         className="editor-caption-input"
                         value={u.caption}
                         onChange={(e) => setNewUploads((list) => list.map((x, j) => (j === i ? { ...x, caption: e.target.value } : x)))}
@@ -606,7 +607,7 @@ export function ReviewClient({
               {addingLink && (
                 <div className="editor-link-row">
                   <input placeholder="Link" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} />
-                  <input placeholder="Felirat" value={linkCaption} onChange={(e) => setLinkCaption(e.target.value)} />
+                  <input placeholder="Caption" value={linkCaption} onChange={(e) => setLinkCaption(e.target.value)} />
                   <button type="button" className={k.btn} disabled={!isHttpUrl(linkUrl)} onClick={confirmAddLink}>{UI.addLink}</button>
                   <button type="button" className={k.btn} onClick={() => { setAddingLink(false); setLinkUrl(""); setLinkCaption(""); }}>{UI.cancel}</button>
                 </div>
@@ -614,7 +615,7 @@ export function ReviewClient({
 
               {actionError && (
                 <p className="review-error">
-                  {actionError} <button type="button" className={k.btn} onClick={() => router.refresh()}>frissítés</button>
+                  {actionError} <button type="button" className={k.btn} onClick={() => router.refresh()}>refresh</button>
                 </p>
               )}
 
@@ -663,7 +664,7 @@ export function ReviewClient({
                       />
                     </div>
                   ))}
-                  <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={isPending} onClick={saveMetrics}>Metrikák mentése</button>
+                  <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={isPending} onClick={saveMetrics}>Save metrics</button>
                 </div>
               )}
             </section>
@@ -776,7 +777,7 @@ export function ReviewClient({
                   const acting = checkAction?.id === c.id;
                   return (
                     <li key={c.id} className="check-item">
-                      <p className="check-question">{c.question}</p>
+                      <p className="check-question">{en(c.question)}</p>
                       <div className="check-meta">
                         <span className={cx("check-chip", `check-${c.state}`)}>
                           {CHECK_STATE_LABEL[c.state] ?? c.state}
@@ -786,7 +787,7 @@ export function ReviewClient({
                       </div>
                       {c.answer && (
                         <p className="check-answer">
-                          {c.answer}
+                          {en(c.answer)}
                           {c.resolvedBy && <span className="check-resolved-by">{", "}{c.resolvedBy}</span>}
                         </p>
                       )}
@@ -911,7 +912,7 @@ export function ReviewClient({
                         {isLive && <span className="version-flag live">{UI.live}</span>}
                       </div>
                       <div className="version-meta">
-                        {authorLabel}{authorName ? ` · ${authorName}` : ""} · {new Date(v.createdAt).toLocaleDateString("hu-HU")}
+                        {authorLabel}{authorName ? ` · ${authorName}` : ""} · {new Date(v.createdAt).toLocaleDateString("en-GB", { timeZone: "Europe/Budapest" })}
                       </div>
                       {v.selfScore !== null && (
                         <div className="version-meta">{UI.selfScore(Math.round(v.selfScore * 100))}</div>
@@ -936,7 +937,7 @@ export function ReviewClient({
                       <div className="comment-head">
                         <span className="comment-author">{r.reviewerName}</span>
                         <span className={cx("comment-verdict", `verdict-${r.verdict}`)}>{VERDICT_LABEL[r.verdict as Verdict]}</span>
-                        <span className="comment-date">{new Date(r.at).toLocaleDateString("hu-HU")}</span>
+                        <span className="comment-date">{new Date(r.at).toLocaleDateString("en-GB", { timeZone: "Europe/Budapest" })}</span>
                       </div>
                       {r.comment && <p className="comment-text">{r.comment}</p>}
                     </div>

@@ -27,6 +27,7 @@ vi.mock("@/lib/outreach/template", () => ({
 
 import { getActor } from "@/lib/actor";
 import { SUPPRESSED_ERROR } from "@/lib/suppression";
+import { en } from "@/lib/en";
 import { getDraftBody } from "@/app/actions/email-drafts";
 import { markDraftSentManually } from "@/app/actions/outreach-campaigns";
 
@@ -39,7 +40,7 @@ beforeEach(() => {
 describe("suppressed recipient", () => {
   it("getDraftBody refuses and returns no body", async () => {
     db.emailDraft.findFirst.mockResolvedValue({ body: "secret", campaign: "w1", step: 1, toEmail: "x@tilos.hu" });
-    expect(await getDraftBody(1)).toEqual({ ok: false, error: SUPPRESSED_ERROR });
+    expect(await getDraftBody(1)).toEqual({ ok: false, error: en(SUPPRESSED_ERROR) });
   });
 
   it("getDraftBody still serves a clean address", async () => {
@@ -50,7 +51,7 @@ describe("suppressed recipient", () => {
   it("markDraftSentManually refuses before booking anything", async () => {
     db.emailDraft.findFirst.mockResolvedValue({ id: 1, status: "approved", campaign: "w1", step: 1, toEmail: "X@Iroda.Tilos.hu" });
     const res = await markDraftSentManually({ draftId: 1 });
-    expect(res).toEqual({ ok: false, error: SUPPRESSED_ERROR });
+    expect(res).toEqual({ ok: false, error: en(SUPPRESSED_ERROR) });
     expect(db.emailDraft.updateMany).not.toHaveBeenCalled();
   });
 });

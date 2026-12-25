@@ -13,7 +13,7 @@ const TIER_ORDER = ["A", "B", "C", "D", "E", "none"] as const;
 
 function fmtPct(v: number | null): string {
   if (v === null) return "–";
-  return `${(v * 100).toFixed(1).replace(".", ",")}%`;
+  return `${(v * 100).toFixed(1)}%`;
 }
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
@@ -49,7 +49,7 @@ function TargetRow({ label, met }: { label: string; met: boolean }) {
   return (
     <Row
       label={label}
-      value={met ? "teljesítve" : "még nem"}
+      value={met ? "met" : "not yet"}
       valueColor={met ? "var(--ui-success-text)" : "var(--ui-text-muted)"}
     />
   );
@@ -85,14 +85,13 @@ export default function CampaignDashboard({
     router.push(outreachStatsHref(params));
   }
 
-  // Rendered inside the Kampányok hub (type=outreach), which owns the page header.
+  // Rendered inside the campaigns hub (type=outreach), which owns the page header.
   return (
     <div>
-      <div className={s.embeddedFilters} aria-label="Kiküldés szűrők">
+      <div className={s.embeddedFilters} aria-label="Send filters">
             <select
               className={s.field}
-              // PROPOSAL copy
-              aria-label="Kampány"
+              aria-label="Campaign"
               value={campaign}
               onChange={(e) => navigate({ campaign: e.target.value })}
             >
@@ -102,25 +101,24 @@ export default function CampaignDashboard({
             </select>
             <select
               className={s.field}
-              // PROPOSAL copy
-              aria-label="Küldő"
+              aria-label="Sender"
               value={senderUserId ?? ""}
               onChange={(e) => navigate({ sender: e.target.value ? parseInt(e.target.value, 10) : null })}
             >
-              <option value="">Minden küldő</option>
+              <option value="">All senders</option>
               {senders.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
             <select
               className={s.field}
-              aria-label="Hullám"
+              aria-label="Wave"
               value={wave ?? ""}
               onChange={(e) => navigate({ wave: e.target.value ? parseInt(e.target.value, 10) : null })}
             >
-              <option value="">Minden hullám</option>
+              <option value="">All waves</option>
               {(stats?.waves ?? []).map((w) => (
-                <option key={w} value={w}>{w}. hullám</option>
+                <option key={w} value={w}>Wave {w}</option>
               ))}
             </select>
       </div>
@@ -128,7 +126,7 @@ export default function CampaignDashboard({
       <div className={s.stack}>
         <section className={k.group}>
           <div className={k.groupHead}>
-            <h2 className={k.groupTitle}>Sablonok lépésenként</h2>
+            <h2 className={k.groupTitle}>Templates by step</h2>
           </div>
           {stepTemplates.map((st) => (
             <div key={st.step} className={k.row} data-u={st.template ? (st.template.live ? "done" : undefined) : undefined}>
@@ -139,9 +137,9 @@ export default function CampaignDashboard({
                     {st.template.title}
                   </Link>
                 ) : (
-                  <span className={k.muted}>Nincs sablon ehhez a lépéshez</span>
+                  <span className={k.muted}>No template for this step</span>
                 )}
-                <span className={k.muted}>{st.step}. érintés</span>
+                <span className={k.muted}>Touch {st.step}</span>
               </div>
               <div className={k.cell}>
                 {st.template && (
@@ -153,14 +151,14 @@ export default function CampaignDashboard({
               <div className={k.cell}>
                 {st.template && (
                   <span className={k.strong} style={{ color: st.template.live ? "var(--ui-success-text)" : "var(--ui-text-muted)" }}>
-                    {st.template.live ? "Élő" : "Nem élő"}
+                    {st.template.live ? "Live" : "Not live"}
                   </span>
                 )}
               </div>
               <div className={k.cellEnd}>
                 {st.template && st.staleCount > 0 && (
                   <span className={k.muted} style={{ color: "var(--ui-warning-text)" }}>
-                    {st.staleCount} piszkozat régebbi sablonváltozatból
+                    {st.staleCount} {st.staleCount === 1 ? "draft" : "drafts"} from an older template version
                   </span>
                 )}
               </div>
@@ -170,52 +168,51 @@ export default function CampaignDashboard({
 
         {!stats ? (
           <div className={`${k.empty} ${s.emptyC}`}>
-            Nincs adat ehhez a kampányhoz.
+            No data for this campaign.
           </div>
         ) : (
           <div className={k.cards}>
-            <Card title="Megkeresett cégek">
-              <Row label="Cégek" value={`${stats.companiesContacted} / ${stats.targetsTotal}`} />
+            <Card title="Companies contacted">
+              <Row label="Companies" value={`${stats.companiesContacted} / ${stats.targetsTotal}`} />
               {stats.audienceTotal != null && (
-                // PROPOSAL (unreviewed HU)
-                <Row label="Célközönség" value={stats.audienceTotal} />
+                <Row label="Audience" value={stats.audienceTotal} />
               )}
             </Card>
 
-            <Card title="Elküldött érintések">
+            <Card title="Touches sent">
               {stats.sentByStep.map((n, i) => (
-                <Row key={i} label={`${i + 1}. érintés`} value={n} />
+                <Row key={i} label={`Touch ${i + 1}`} value={n} />
               ))}
             </Card>
 
-            <Card title="Válaszok érintésenként">
+            <Card title="Replies by touch">
               {stats.repliesByStep.map((n, i) => (
-                <Row key={i} label={`${i + 1}. érintés`} value={n} />
+                <Row key={i} label={`Touch ${i + 1}`} value={n} />
               ))}
             </Card>
 
-            <Card title="Válaszok típus szerint">
+            <Card title="Replies by type">
               {Object.entries(stats.repliesByType).map(([type, n]) => (
                 <Row key={type} label={REPLY_TYPE_LABEL[type as keyof typeof REPLY_TYPE_LABEL] ?? type} value={n} />
               ))}
             </Card>
 
-            <Stat title="Válaszarány" value={fmtPct(stats.replyRate)} />
-            <Stat title="Hívások" value={stats.calls} />
-            <Stat title="Találkozók / demók" value={stats.meetings} />
+            <Stat title="Reply rate" value={fmtPct(stats.replyRate)} />
+            <Stat title="Calls" value={stats.calls} />
+            <Stat title="Meetings / demos" value={stats.meetings} />
 
-            <Card title="Leadek tier szerint">
+            <Card title="Leads by tier">
               {TIER_ORDER.map((t) => (
-                <Row key={t} label={t === "none" ? "Nincs tier" : t} value={stats.leadsByTier[t] ?? 0} />
+                <Row key={t} label={t === "none" ? "No tier" : t} value={stats.leadsByTier[t] ?? 0} />
               ))}
             </Card>
 
-            <Stat title="Megnyert" value={stats.won} />
+            <Stat title="Won" value={stats.won} />
 
-            <Card title="Célok">
-              <TargetRow label="Válaszarány (cél: ≥25%)" met={stats.targets.replyRate} />
-              <TargetRow label="Hívások (cél: ≥4)" met={stats.targets.calls} />
-              <TargetRow label="A/B tier lead (cél: ≥1)" met={stats.targets.tierAB} />
+            <Card title="Targets">
+              <TargetRow label="Reply rate (target: ≥25%)" met={stats.targets.replyRate} />
+              <TargetRow label="Calls (target: ≥4)" met={stats.targets.calls} />
+              <TargetRow label="A/B tier leads (target: ≥1)" met={stats.targets.tierAB} />
             </Card>
           </div>
         )}

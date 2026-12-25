@@ -58,7 +58,7 @@ export async function submitContentReview(
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = reviewInput.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
 
   const res = await submitReview(actor, parsed.data.versionId, parsed.data.verdict, parsed.data.comment, parsed.data.reason);
   if (!res.ok) return { ok: false, error: res.error };
@@ -134,13 +134,13 @@ export async function requestAssetUpload(input: {
     mimeType: z.string().max(100),
     sizeBytes: z.number().int().positive(),
   }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { itemId, fileName, mimeType, sizeBytes } = parsed.data;
-  if (!ALLOWED_MIME[mimeType]) return { ok: false, error: "Ez a fájltípus nem tölthető fel (kép, mp4/webm videó vagy PDF)" };
-  if (sizeBytes > MAX_ASSET_BYTES) return { ok: false, error: "A fájl legfeljebb 50 MB lehet" };
+  if (!ALLOWED_MIME[mimeType]) return { ok: false, error: "This file type cannot be uploaded (image, mp4/webm video or PDF)" };
+  if (sizeBytes > MAX_ASSET_BYTES) return { ok: false, error: "The file can be 50 MB at most" };
   const item = await db.contentItem.findFirst({ where: { id: itemId, tenantId: TENANT_ID }, select: { id: true, status: true } });
-  if (!item) return { ok: false, error: "Nem található" };
-  if (item.status === "archived") return { ok: false, error: "Archivált anyaghoz nem tölthető fel fájl" };
+  if (!item) return { ok: false, error: "Not found" };
+  if (item.status === "archived") return { ok: false, error: "Files cannot be uploaded to archived content" };
   // ponytail: staging objects of abandoned edits are never deleted. Add a sweep of
   // `staging/` objects no content_assets.storage_path references (> 1 day old) when
   // the bucket grows.
@@ -150,7 +150,7 @@ export async function requestAssetUpload(input: {
     return { ok: true, path, signedUrl, token };
   } catch (err) {
     reportError("content.requestAssetUpload", err, { itemId });
-    return { ok: false, error: "A feltöltés most nem indítható" };
+    return { ok: false, error: "The upload cannot start right now" };
   }
 }
 
@@ -174,14 +174,14 @@ async function resolveAssets(
   const keep = keepAssetIds === undefined ? base : base.filter((a) => keepAssetIds.includes(a.id));
   const out: NewAssetInput[] = keep.map(({ id: _id, ...a }) => a);
   for (const u of uploads ?? []) {
-    if (!isPathForItem(u.path, TENANT_ID, itemId)) return { ok: false, error: "Érvénytelen fájl" };
+    if (!isPathForItem(u.path, TENANT_ID, itemId)) return { ok: false, error: "Invalid file" };
     // ponytail: size is the stored object's real size, but the MIME type is the
     // Content-Type the browser sent — a renamed file keeps a wrong label. Files are
     // served from the Supabase origin via signed URLs, so no XSS on the CRM origin.
     const stat = await statObject(u.path);
-    if (!stat) return { ok: false, error: "A feltöltött fájl nem található: töltsd fel újra" };
+    if (!stat) return { ok: false, error: "The uploaded file was not found: upload it again" };
     const kind = ALLOWED_MIME[stat.mimeType];
-    if (!kind || stat.size > MAX_ASSET_BYTES) return { ok: false, error: "A feltöltött fájl típusa vagy mérete nem megengedett" };
+    if (!kind || stat.size > MAX_ASSET_BYTES) return { ok: false, error: "The type or size of the uploaded file is not allowed" };
     // A missing/failed thumbnail never blocks the save — generateThumbnail
     // reports and swallows its own errors, returning null.
     const thumb = kind === "image" ? await generateThumbnail(u.path) : null;
@@ -191,7 +191,7 @@ async function resolveAssets(
     });
   }
   for (const l of links ?? []) {
-    if (!isHttpUrl(l.url)) return { ok: false, error: "Csak http/https link adható meg" };
+    if (!isHttpUrl(l.url)) return { ok: false, error: "Only http or https links can be given" };
     out.push({ kind: "link", url: l.url, caption: l.caption ?? null });
   }
   return out;
@@ -204,9 +204,9 @@ export async function saveContentVersion(
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = versionInput.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { itemId, keepAssetIds, uploads, links, ...rest } = parsed.data;
-  if (!rest.body.trim()) return { ok: false, error: "A szöveg nem lehet üres" };
+  if (!rest.body.trim()) return { ok: false, error: "The text cannot be empty" };
 
   const assets = await resolveAssets(itemId, rest.basedOnVersionId, keepAssetIds, uploads, links);
   if (assets && !Array.isArray(assets)) return assets;
@@ -219,7 +219,7 @@ export async function saveContentVersion(
 export async function archiveContent(itemId: number): Promise<{ ok: true } | Fail> {
   const actor = await userActor();
   if ("ok" in actor) return actor;
-  if (!Number.isInteger(itemId) || itemId <= 0) return { ok: false, error: "Érvénytelen adat" };
+  if (!Number.isInteger(itemId) || itemId <= 0) return { ok: false, error: "Invalid data" };
   const res = await archiveItem(actor, itemId);
   if (!res.ok) return { ok: false, error: res.error };
   revalidateContent(itemId);
@@ -254,24 +254,24 @@ export async function saveContentReviewers(userIds: number[]): Promise<{ ok: tru
   // and publish alone (Vanda, #104 critical).
   const current = await getContentReviewers(TENANT_ID);
   if (current.length > 0 && !current.includes(actor.userId)) {
-    return { ok: false, error: "Csak bíráló módosíthatja a bírálók listáját" };
+    return { ok: false, error: "Only a reviewer can change the reviewer list" };
   }
   const parsed = z.array(z.number().int().positive()).min(MIN_REVIEWERS).max(MAX_REVIEWERS).safeParse(userIds);
   const ids = parsed.success ? [...new Set(parsed.data)] : [];
   if (ids.length < MIN_REVIEWERS || ids.length > MAX_REVIEWERS) {
-    return { ok: false, error: `Egy vagy két bírálót adj meg` };
+    return { ok: false, error: `Give one or two reviewers` };
   }
   // Bootstrap (no reviewer yet): whoever sets the list must be in it, so nobody
   // can hand the approval power to someone else and stay out of the audit trail.
   if (current.length === 0 && !ids.includes(actor.userId)) {
-    return { ok: false, error: "Magadat is add meg bírálóként" };
+    return { ok: false, error: "Include yourself as a reviewer" };
   }
   // Four eyes must not become one eye by one click: a reviewer may step down
   // (take themselves off), but may never take the OTHER reviewer off (Vanda, #104).
   const dropped = current.filter((id) => !ids.includes(id) && id !== actor.userId);
-  if (dropped.length > 0) return { ok: false, error: "Másik bírálót nem vehetsz le a listáról" };
+  if (dropped.length > 0) return { ok: false, error: "You cannot remove another reviewer from the list" };
   const found = await db.user.count({ where: { tenantId: TENANT_ID, id: { in: ids }, passwordHash: "supabase-auth" } });
-  if (found !== ids.length) return { ok: false, error: "Ismeretlen felhasználó" };
+  if (found !== ids.length) return { ok: false, error: "Unknown user" };
   const before = await setTenantSettings(TENANT_ID, { contentReviewers: ids });
   audit("tenant", TENANT_ID, "update", before, { contentReviewers: ids }, { tenantId: TENANT_ID });
   revalidateContent();
@@ -302,7 +302,7 @@ export async function setMyDigestEnabled(enabled: boolean): Promise<{ ok: true }
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = z.boolean().safeParse(enabled);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
 
   const { before, next } = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT "id" FROM "tenants" WHERE "id" = ${TENANT_ID} FOR UPDATE`;
@@ -336,7 +336,7 @@ export async function setContentCheck(input: {
     state: z.enum(CHECK_STATES),
     text: z.string().max(CHECK_ANSWER_MAX).optional(),
   }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const res = await setCheckState(actor, parsed.data.checkId, parsed.data.state, parsed.data.text);
   if (!res.ok) return { ok: false, error: res.error };
   revalidateContent();
@@ -354,7 +354,7 @@ export async function addContentCheck(input: {
     question: z.string().trim().min(3).max(CHECK_QUESTION_MAX),
     forWhom: z.enum(CHECK_FOR).optional(),
   }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const res = await addChecks(actor, parsed.data.itemId, [{ question: parsed.data.question, forWhom: parsed.data.forWhom }]);
   if (!res.ok) return { ok: false, error: res.error };
   revalidateContent(parsed.data.itemId);
@@ -375,11 +375,11 @@ export async function setContentOutreachSlot(input: {
     campaign: z.string().trim().min(1).max(80).nullable(),
     step: z.number().int().min(1).max(MAX_STEP).nullable(),
   }).safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const { itemId, campaign, step } = parsed.data;
   // Both or neither: half a slot is not a slot.
   if ((campaign === null) !== (step === null)) {
-    return { ok: false, error: "Add meg a kampányt és az érintés sorszámát is" };
+    return { ok: false, error: "Give both the campaign and the touch number" };
   }
   const res = await setOutreachSlot(actor, itemId, campaign && step ? { campaign, step } : null);
   if (!res.ok) return { ok: false, error: res.error };
@@ -404,7 +404,7 @@ export async function listOutreachCampaignKeys(): Promise<string[]> {
 export async function restoreContent(itemId: number): Promise<{ ok: true; status: string } | Fail> {
   const actor = await userActor();
   if ("ok" in actor) return actor;
-  if (!Number.isInteger(itemId) || itemId <= 0) return { ok: false, error: "Érvénytelen adat" };
+  if (!Number.isInteger(itemId) || itemId <= 0) return { ok: false, error: "Invalid data" };
   const res = await restoreItem(actor, itemId);
   if (!res.ok) return { ok: false, error: res.error };
   revalidateContent(itemId);
@@ -429,7 +429,7 @@ export async function deleteContent(itemIds: number[]): Promise<{ ok: true; dele
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = z.array(z.number().int().positive()).min(1).max(50).safeParse(itemIds);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
 
   const deleted: number[] = [];
   const refused: { itemId: number; reason: string }[] = [];
@@ -452,7 +452,7 @@ export async function archiveContentBulk(itemIds: number[]): Promise<{ ok: true;
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = z.array(z.number().int().positive()).min(1).max(200).safeParse(itemIds);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const archived: number[] = [];
   const refused: { itemId: number; reason: string }[] = [];
   for (const id of parsed.data) {
@@ -469,7 +469,7 @@ export async function restoreContentBulk(itemIds: number[]): Promise<{ ok: true;
   const actor = await userActor();
   if ("ok" in actor) return actor;
   const parsed = z.array(z.number().int().positive()).min(1).max(200).safeParse(itemIds);
-  if (!parsed.success) return { ok: false, error: "Érvénytelen adat" };
+  if (!parsed.success) return { ok: false, error: "Invalid data" };
   const restored: number[] = [];
   for (const id of parsed.data) {
     const res = await restoreItem(actor, id);
@@ -499,7 +499,7 @@ export async function saveContentApprovals(input: {
   // How many approvals are needed is a reviewer decision, not any user's.
   const currentReviewers = await getContentReviewers(TENANT_ID);
   if (currentReviewers.length > 0 && !currentReviewers.includes(actor.userId)) {
-    return { ok: false, error: "Csak bíráló módosíthatja a jóváhagyási szabályt" };
+    return { ok: false, error: "Only a reviewer can change the approval rule" };
   }
   const count = z.union([z.literal(1), z.literal(2)]);
   // A partial update must be allowed: z.record(z.enum(...)) is EXHAUSTIVE in
@@ -512,9 +512,9 @@ export async function saveContentApprovals(input: {
     const unknown = Object.keys(parsed.data.byCategory).filter(
       (k) => !(CONTENT_CATEGORIES as readonly string[]).includes(k),
     );
-    if (unknown.length > 0) return { ok: false, error: "Ismeretlen kategória" };
+    if (unknown.length > 0) return { ok: false, error: "Unknown category" };
   }
-  if (!parsed.success) return { ok: false, error: "Egy vagy két jóváhagyás adható meg" };
+  if (!parsed.success) return { ok: false, error: "One or two approvals can be set" };
   const tenant = await db.tenant.findUnique({ where: { id: TENANT_ID }, select: { settings: true } });
   const before = approvalsFromSettings(tenant?.settings);
   // Merge, do not replace: sending {default: 1} must not silently drop the

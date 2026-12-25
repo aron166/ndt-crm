@@ -5,6 +5,7 @@ import {
   CALL_OUTCOME_EVENT, CALL_OUTCOME_LOST_REASON, MAX_ATTEMPTS, addWorkdays, cadenceTask, findTransition,
   type LeadTransition, type LifecycleLead, type TransitionInput,
 } from "./lifecycle";
+import { en } from "@/lib/en";
 import { endsJob } from "./next-move";
 
 // Lead call-outcome logging — PURE module (no DB), shared by the UI modal, the
@@ -16,9 +17,9 @@ import { endsJob } from "./next-move";
 export const LEAD_OUTCOMES = ["open", "won", "lost"] as const;
 export type LeadOutcome = (typeof LEAD_OUTCOMES)[number];
 export const LEAD_OUTCOME_LABEL: Record<LeadOutcome, string> = {
-  open: "Nyitott",
-  won: "Nyert",
-  lost: "Vesztett",
+open: "Open",
+  won: "Won",
+  lost: "Lost",
 };
 
 export const CALL_OUTCOMES = [
@@ -39,13 +40,15 @@ export const offerIsOut = (stage: string | null) => stage === "offer_sent" || st
 /** A lost lead only logs the call: what needs a working lead waits until it is reopened. */
 const NEEDS_OPEN: readonly CallOutcomeKey[] = ["wants_offer", "callback_requested", "meeting_booked"];
 
-/** The full list for the board and the drive screen; "accepted" only where an offer is out (null = stage not known). */
+/** The full list for the board and the drive screen; "accepted" only where an offer is out (null = stage not known).
+ *  Labels for the screen; CALL_OUTCOMES itself stays Hungarian (weekly mail, task text). */
 export const outcomesFor = (stage: string | null) =>
-  CALL_OUTCOMES.filter((o) => (o.key !== "offer_accepted" || offerIsOut(stage)) && !(stage === "lost" && NEEDS_OPEN.includes(o.key)));
+CALL_OUTCOMES.filter((o) => (o.key !== "offer_accepted" || offerIsOut(stage)) && !(stage === "lost" && NEEDS_OPEN.includes(o.key)))
+    .map((o) => ({ key: o.key, label: en(o.label) }));
 
 /**
  * The results the lead page offers after a call, by stage: only the ones that can be true there. `disqualified` is a
- * reason of "Nem kéri", so it has no button. PROPOSAL copy.
+ * reason of "Not wanted", so it has no button.
  */
 export interface CallResult { key: CallOutcomeKey; label: string }
 export function callResultsFor(stage: string): CallResult[] {
@@ -65,13 +68,13 @@ export function callResultsFor(stage: string): CallResult[] {
 
 /**
  * Call LABELS (raw60 D20, Péter): what kind of call it was, deliberately NOT a
- * numbered sequence. Counts per lead are a signal. Labels are PROPOSAL copy.
+ * numbered sequence. Counts per lead are a signal.
  */
 export const CALL_TYPES = [
-  { key: "qualification",  label: "Minősítő hívás" },
-  { key: "support",        label: "Kérdés / árkifogás / tisztázás" },
-  { key: "booking",        label: "Időpont-egyeztetés (elfogadás után)" },
-  { key: "offer_followup", label: "Gépajánlat utánkövetése" },
+  { key: "qualification",  label: "Qualification call" },
+  { key: "support",        label: "Question, price objection or clarification" },
+  { key: "booking",        label: "Arranging a time (after acceptance)" },
+  { key: "offer_followup", label: "Machine offer follow-up" },
 ] as const;
 export type CallTypeKey = (typeof CALL_TYPES)[number]["key"];
 export const CALL_TYPE_KEYS = CALL_TYPES.map((t) => t.key) as [CallTypeKey, ...CallTypeKey[]];

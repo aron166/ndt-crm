@@ -1,5 +1,6 @@
 "use client";
 
+import { en } from "@/lib/en";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -52,7 +53,7 @@ function Row({ row }: { row: DecisionRow }) {
           <span className="badge-ds slate">{sourceLabel(row.source)}</span>
         </div>
         <div className={k.strong} style={{ lineHeight: 1.4 }}>
-          {row.question}
+          {en(row.question)}
         </div>
         <div className={k.muted}>
           {UI.decisionsBlocks}{" "}
@@ -64,7 +65,7 @@ function Row({ row }: { row: DecisionRow }) {
 
       <div className={k.cell}>
         <textarea
-          aria-label={row.question}
+          aria-label={en(row.question)}
           placeholder={UI.decisionsAnswerPlaceholder}
           value={text}
           onChange={(e) => setText(e.target.value)}

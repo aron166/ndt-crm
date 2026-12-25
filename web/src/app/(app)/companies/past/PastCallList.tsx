@@ -11,6 +11,7 @@ import { CallButton } from "../../leads/queue/CallButton";
 import { useDeferredCall, DEFER_MS } from "../../leads/[id]/v2/useDeferredCall";
 import s from "../../_today/today.module.css";
 import { PAST_OUTCOMES, lastCallLabel, type PastOutcome, type PastRow } from "./past";
+import { en } from "@/lib/en";
 
 type Item = { row: PastRow; outcome: PastOutcome };
 
@@ -30,16 +31,16 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
   const fail = (id: number, error: string) => { undo(id); setOpen(id); toast({ body: error, type: "error", autoHideDuration: 10000 }); };
   // The tap that is sent later goes in a request that outlives the page; "Van munka" waits here for its lead.
   const save = ({ row, outcome }: Item) => (outcome === "work" ? logPastCall : sendPastCall)({ companyId: row.id, contactId: row.contactId, outcome })
-    .catch(() => ({ error: `Nem sikerült menteni: ${row.name}. Próbáld újra.` }));
+    .catch(() => ({ error: `Could not save: ${row.name}. Try again.` }));
 
   const later = useDeferredCall<Item>((item) => {
     void save(item).then((r) => {
       if ("error" in r) { fail(item.row.id, r.error); return; }
       if (item.outcome === "do_not_call" && !r.suppressed) {
-        toast({ body: `${item.row.name} lekerült a listáról. A tiltólistára nem került, mert nincs e-mail-címe.`, autoHideDuration: 10000 });
+        toast({ body: `${item.row.name} is off the list. It was not added to the suppression list because there is no email address.`, autoHideDuration: 10000 });
       }
       if (r.keptLeadId != null) {
-        toast({ body: `${item.row.name}: van futó megrendelése, ezért az a lead nyitva maradt.`, autoHideDuration: 10000 });
+        toast({ body: `${item.row.name}: has a running order, so that lead stays open.`, autoHideDuration: 10000 });
       }
       router.refresh();
       undo(item.row.id); // the refreshed row carries the stored result
@@ -60,7 +61,7 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
     setDone((d) => ({ ...d, [row.id]: outcome }));
     setOpen(null);
     const dismiss = undoToast(toast, `${row.name}: ${label(outcome)}`, () => {
-      if (later.cancel(key)) { undo(row.id); setOpen(row.id); } else toast({ body: "Már elmentve", autoHideDuration: 3000 });
+      if (later.cancel(key)) { undo(row.id); setOpen(row.id); } else toast({ body: "Already saved", autoHideDuration: 3000 });
     });
     later.bindDismiss(key, dismiss);
   }
@@ -71,27 +72,27 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
         <li key={r.id} className={`${s.row} ${s.compact}`}>
           <Link href={`/companies/${r.id}`} className={s.body}>
             <span className={s.name}>{r.name}</span>
-            <span className={s.muted}>{[r.city, r.contact ?? "nincs kapcsolattartó"].filter(Boolean).join(" · ")}</span>
+            <span className={s.muted}>{[r.city, r.contact ?? "no contact"].filter(Boolean).join(" · ")}</span>
             <span className={s.due}>
-              <strong>{r.invoices} számla</strong>
-              {r.lastYear && <span>utolsó számla: {r.lastYear}</span>}
+              <strong>{r.invoices} {r.invoices === 1 ? "invoice" : "invoices"}</strong>
+              {r.lastYear && <span>last invoice: {r.lastYear}</span>}
               {done[r.id]
-                ? <strong>most: {label(done[r.id])}</strong>
+                ? <strong>now: {label(done[r.id])}</strong>
                 : r.lastCall && <strong>{day(r.lastCall.at)}: {lastCallLabel(r.lastCall.outcome)}</strong>}
             </span>
           </Link>
           <div className={s.call}>
             <CallButton id={r.id} name={r.name} phone={r.phone} primary={false} href={`/companies/${r.id}`} onDial={() => setOpen(r.id)} />
-            <span className={s.number}>{r.phone ?? "Nincs telefonszám"}</span>
+            <span className={s.number}>{r.phone ?? "No phone number"}</span>
             {r.phone && !done[r.id] && open !== r.id && (
-              <button type="button" className={s.resultToggle} onClick={() => setOpen(r.id)} aria-label={`Hívás eredménye: ${r.name}`}>Eredmény</button>
+              <button type="button" className={s.resultToggle} onClick={() => setOpen(r.id)} aria-label={`Call outcome: ${r.name}`}>Outcome</button>
             )}
           </div>
           {open === r.id && (
-            <div className={s.results} role="group" aria-label={`Hívás eredménye: ${r.name}`}>
+            <div className={s.results} role="group" aria-label={`Call outcome: ${r.name}`}>
               {PAST_OUTCOMES.map((o) => (
                 <button key={o.key} type="button" disabled={opening} onClick={() => pick(r, o.key)}
-                  className={`${s.result} ${o.key === "work" ? s.resultMain : ""}`}>{o.label}</button>
+                  className={`${s.result} ${o.key === "work" ? s.resultMain : ""}`}>{en(o.label)}</button>
               ))}
             </div>
           )}
@@ -105,10 +106,10 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
 function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () => void): () => void {
   const dismiss = toast({
     body, autoHideDuration: DEFER_MS,
-    endContent: <Button variant="ghost" size="sm" label="Visszavonás" onClick={() => { onUndo(); dismiss(); }} />,
+    endContent: <Button variant="ghost" size="sm" label="Undo" onClick={() => { onUndo(); dismiss(); }} />,
   });
   return dismiss;
 }
 
-const label = (k: PastOutcome) => PAST_OUTCOMES.find((o) => o.key === k)!.label.toLowerCase();
-const day = (d: Date) => d.toLocaleDateString("hu-HU", { timeZone: "Europe/Budapest", month: "long", day: "numeric" });
+const label = (k: PastOutcome) => en(PAST_OUTCOMES.find((o) => o.key === k)!.label).toLowerCase();
+const day = (d: Date) => d.toLocaleDateString("en-GB", { timeZone: "Europe/Budapest", month: "long", day: "numeric" });

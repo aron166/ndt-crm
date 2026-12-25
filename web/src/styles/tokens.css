@@ -89,7 +89,7 @@
   --color-overlay-hover: light-dark(rgb(82 108 145 / 0.1), rgb(166 183 242 / 0.1));
   --color-overlay: light-dark(rgb(23 30 46 / 0.42), rgb(6 10 18 / 0.62));
   --color-text-primary: light-dark(#171a22, #edf1f8);
-  --color-text-secondary: light-dark(#515a6e, #a9b5c8);
+  --color-text-secondary: light-dark(#4a5367, #adb9cc);
   --color-text-accent: light-dark(#3a557e, #a6b7f2);
   --color-text-disabled: light-dark(#7c86a0, #7e8fa9);
   --color-border: light-dark(#dde2f0, #31425a);
@@ -107,7 +107,7 @@
   --color-info-muted: light-dark(#e1e8f8, #2d3f5e);
   --color-error: light-dark(#b8431d, #ec8a68);
   --color-on-error: light-dark(#ffffff, #1b1210);
-  --color-text-error: light-dark(#a83512, #f5a184);
+  --color-text-error: light-dark(#9c2f0e, #f8ab90);
   --color-error-muted: light-dark(#fbe8e3, #46302f);
   --radius-element: 20px;
   --radius-container: 24px;
@@ -135,19 +135,19 @@
   --ui-panel: light-dark(#171d29, #1c2738);
   --ui-panel-fill: linear-gradient(172deg, light-dark(#12161f, #1a2434) 0%, light-dark(#202d3b, #223147) 62%, light-dark(#33465f, #2f425e) 100%);
   --ui-panel-scene:
-    radial-gradient(70% 150% at 100% 118%, light-dark(#a8848f, #7d6478) 0%, transparent 62%),
-    radial-gradient(60% 150% at 62% 130%, light-dark(#566f98, #4a628a) 0%, transparent 70%),
+    radial-gradient(70% 150% at 100% 118%, light-dark(#8b6b79, #6a5468) 0%, transparent 62%),
+    radial-gradient(60% 150% at 62% 130%, light-dark(#4c648b, #40567c) 0%, transparent 70%),
     linear-gradient(115deg, light-dark(#10141d, #17202f) 12%, light-dark(#202d3b, #22314a) 58%, light-dark(#34465f, #344a69) 100%);
   --ui-panel-raised: rgb(255 255 255 / 0.13);
   --ui-panel-hover: rgb(255 255 255 / 0.07);
   --ui-panel-line: rgb(255 255 255 / 0.16);
   --ui-on-panel: #f4f6fc;
-  --ui-on-panel-muted: #bcc7da;
+  --ui-on-panel-muted: #cbd4e4;
 
   /* the warm tile: what is due */
   --ui-warm-fill:
     radial-gradient(110% 120% at 0% 0%, light-dark(#c3cdee, #3a4a70) 0%, transparent 62%),
-    linear-gradient(160deg, light-dark(#d8c8de, #46415f) 10%, light-dark(#efc5b3, #735061) 100%);
+    linear-gradient(160deg, light-dark(#d8c8de, #46415f) 10%, light-dark(#f2ccbb, #64465a) 100%);
   --ui-edge-late: light-dark(#dda59b, #8a5a58);
 
   /* a stage keeps its colour everywhere: line, dot, segment. Never a text colour. */
@@ -157,7 +157,7 @@
   --ui-stage-ordered: light-dark(#2e9c93, #62c4bb);
   --ui-stage-done: light-dark(#5a9e4f, #90cd84);
   --ui-stage-paid: light-dark(#526c91, #c3cfe8);
-  --ui-stage-lost: light-dark(#c9664a, #e79079);
+  --ui-stage-lost: light-dark(#8b93a5, #8892a6);
 
   --ui-radius-tile: 28px;
 }

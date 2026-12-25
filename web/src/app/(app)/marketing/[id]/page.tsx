@@ -39,7 +39,7 @@ export default async function ContentReviewPage({
     <div>
       <RefreshOnFocus />
       <Link href="/marketing" className={k.back}>
-        ← Anyagok
+        ← Content
       </Link>
 
       <ReviewClient

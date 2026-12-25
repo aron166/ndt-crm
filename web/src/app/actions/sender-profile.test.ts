@@ -103,7 +103,7 @@ describe("a sender's phone or name is part of what was approved (AC6)", () => {
     getActor.mockResolvedValue({ userId: 9, email: "p@b.hu" });
     campaignFind.mockResolvedValue({ name: "Budapest indulás" });
     const r = await saveSenderPhone({ userId: 9, phone: "06301234567" });
-    expect(r).toMatchObject({ error: expect.stringMatching(/piszkozat/) });
+    expect(r).toMatchObject({ error: expect.stringMatching(/draft/) });
     expect(campaignFind.mock.calls[0][0].where).toMatchObject({ tenantId: 1, senderUserId: 9, status: { in: ["running", "paused"] } });
     expect(exec).not.toHaveBeenCalled();
   });
@@ -115,7 +115,7 @@ describe("a sender's phone or name is part of what was approved (AC6)", () => {
   it("the profile page follows the same rule for a changed name or phone", async () => {
     getActor.mockResolvedValue({ userId: 5, email: "a@b.hu" });
     campaignFind.mockResolvedValue({ name: "Fut" });
-    expect(await saveSenderProfile({ name: "Más Név", phone: "06301234567" })).toMatchObject({ error: expect.stringMatching(/piszkozat/) });
+    expect(await saveSenderProfile({ name: "Más Név", phone: "06301234567" })).toMatchObject({ error: expect.stringMatching(/draft/) });
     expect(exec).not.toHaveBeenCalled();
     expect(await saveSenderProfile({ name: "A B", phone: "06301234567" })).toEqual({ ok: true });
   });
@@ -127,22 +127,22 @@ describe("Vanda #216 findings", () => {
     campaignFind.mockResolvedValueOnce(null).mockResolvedValue({ name: "Budapest indulás" });
     exec.mockResolvedValue(0); // the UPDATE's NOT EXISTS guard saw the running campaign
     const r = await saveSenderPhone({ userId: 9, phone: "06301234567" });
-    expect(r).toMatchObject({ error: expect.stringMatching(/piszkozat/) });
+    expect(r).toMatchObject({ error: expect.stringMatching(/draft/) });
     expect(exec.mock.calls[0][0].join("?")).toMatch(/NOT EXISTS[\s\S]*campaigns[\s\S]*running/);
   });
   it("#216-1 the profile page write carries the same guard", async () => {
     getActor.mockResolvedValue({ userId: 5, email: "a@b.hu" });
     campaignFind.mockResolvedValueOnce(null).mockResolvedValue({ name: "Fut" });
     exec.mockResolvedValue(0);
-    expect(await saveSenderProfile({ name: "Más Név", phone: "" })).toMatchObject({ error: expect.stringMatching(/piszkozat/) });
+    expect(await saveSenderProfile({ name: "Más Név", phone: "" })).toMatchObject({ error: expect.stringMatching(/draft/) });
     expect(exec.mock.calls[0][0].join("?")).toMatch(/NOT EXISTS[\s\S]*campaigns/);
   });
   it("#216-2 the lock message names a path that exists (an edit sends the campaign back to draft)", async () => {
     getActor.mockResolvedValue({ userId: 9, email: "p@b.hu" });
     campaignFind.mockResolvedValue({ name: "Budapest indulás" });
     const r = await saveSenderPhone({ userId: 9, phone: "06301234567" });
-    expect(r.error).toMatch(/napi keret/);
-    expect(r.error).not.toMatch(/Állítsa vissza/);
+    expect(r.error).toMatch(/daily cap/);
+    expect(r.error).not.toMatch(/back to draft|Put the campaign back/i);
   });
   it("#216-3 malformed input is refused with a message, not thrown", async () => {
     getActor.mockResolvedValue({ userId: 6, email: "a@b.hu" });

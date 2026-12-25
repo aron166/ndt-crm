@@ -1,4 +1,5 @@
 import { budapestDay, isDayOnly } from "@/lib/day";
+import { isLate } from "@/lib/due";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
@@ -29,17 +30,12 @@ export interface QueueRow {
 }
 
 export const GROUP_LABEL: Record<GroupKey, string> = {
-overdue: "Late", today: "Today", tomorrow: "Tomorrow", later: "Later", none: "No due date",
+  overdue: "Late", today: "Today", tomorrow: "Tomorrow", later: "Later", none: "No due date",
   check: "Waiting for a check",
 };
 const ORDER: GroupKey[] = ["overdue", "today", "tomorrow", "later", "none", "check"];
 
-export { budapestDay, isDayOnly };
-
-/** Late: its moment has passed, or its whole day when no hour was given. */
-export function isLate(due: Date, now: Date): boolean {
-  return isDayOnly(due) ? budapestDay(due) < budapestDay(now) : due < now;
-}
+export { budapestDay, isDayOnly, isLate };
 
 export function groupKey(nextDue: Date | null, now: Date): GroupKey {
   if (!nextDue) return "none";

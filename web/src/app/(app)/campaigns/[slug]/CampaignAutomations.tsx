@@ -1,8 +1,7 @@
 "use client";
-// Kampány > Automatizálás (item 5): the automation rules scoped to THIS campaign, on the existing
+// Campaign > Automations (item 5): the automation rules scoped to THIS campaign, on the existing
 // engine (trigger_config.campaignId). Safe internal actions by default; send_email and webhook_out
 // only while the campaign's outbound switch is on (Áron's, part of the approval hash). Seeds nothing.
-// Hungarian copy is PROPOSAL until Áron approves it.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,18 +16,18 @@ export interface CampaignRule {
 }
 
 export const CAMPAIGN_TRIGGER_LABEL: Record<string, string> = {
-  campaign_member_replied: "Egy tag válaszolt",
-  campaign_member_promoted: "Egy tagból lead lett",
-  campaign_call_outcome: "Hívás eredményt rögzítettek",
-  campaign_step_completed: "Kiment egy e-mail lépés",
+  campaign_member_replied: "A member replied",
+  campaign_member_promoted: "A member became a lead",
+  campaign_call_outcome: "A call outcome was logged",
+  campaign_step_completed: "An email step was sent",
 };
-const REPLY_LABEL: Record<string, string> = { reply_positive: "Pozitív válasz", reply_negative: "Elutasító válasz" };
+const REPLY_LABEL: Record<string, string> = { reply_positive: "Positive reply", reply_negative: "Negative reply" };
 const OUTCOME_LABEL: Record<string, string> = {
-  no_answer: "Nem vették fel", interested: "Érdeklődik", wants: "Kéri / akarja", not_interested: "Nem érdekli", bad_number: "Rossz szám",
+  no_answer: "No answer", interested: "Interested", wants: "Wants it", not_interested: "Not interested", bad_number: "Bad number",
 };
 const ACTION_LABEL: Record<string, string> = {
-  create_task: "Feladat létrehozása", change_lead_status: "Lead státusz léptetése", assign_lead: "Lead felelőse", add_note: "Jegyzet a cégre",
-  send_email: "E-mail küldése (kimenő)", webhook_out: "Webhook (kimenő)",
+  create_task: "Create task", change_lead_status: "Move lead stage", assign_lead: "Set lead owner", add_note: "Note on the company",
+  send_email: "Send email (outbound)", webhook_out: "Webhook (outbound)",
 };
 const SAFE = ["create_task", "change_lead_status", "assign_lead", "add_note"];
 const OUTBOUND = OUTBOUND_ACTION_TYPES;
@@ -66,7 +65,7 @@ export function CampaignAutomations({ campaignId, rules, outbound, leadStatuses,
       else { setMsg({ ok: true, text: done }); router.refresh(); }
       return !r.error;
     } catch {
-      setMsg({ ok: false, text: "Hálózati hiba, próbáld újra" });
+      setMsg({ ok: false, text: "Network error, try again" });
       return false;
     } finally {
       setBusy(false);
@@ -90,22 +89,22 @@ export function CampaignAutomations({ campaignId, rules, outbound, leadStatuses,
     f.set("actionType", action);
     f.set("triggerConfig", JSON.stringify({ campaignId, ...((trigger === "campaign_call_outcome" || trigger === "campaign_member_replied") && outcome ? { outcome } : {}) }));
     f.set("actionConfig", JSON.stringify(config()));
-    if (await run(() => createAutomation(f), "Szabály mentve")) { setOpen(false); setName(""); setText(""); }
+    if (await run(() => createAutomation(f), "Rule saved")) { setOpen(false); setName(""); setText(""); }
   }
 
   return (
-    <section className={k.section} aria-label="Automatizálás">
+    <section className={k.section} aria-label="Automations">
       <div className={k.groupHead}>
-        <h2 className={k.groupTitle}>Automatizálás</h2>
-        {!open && <button type="button" className={k.btn} onClick={() => setOpen(true)}>Új szabály</button>}
+        <h2 className={k.groupTitle}>Automations</h2>
+        {!open && <button type="button" className={k.btn} onClick={() => setOpen(true)}>New rule</button>}
       </div>
       <p className={k.muted}>
-        Csak ennek a kampánynak az eseményeire futnak. Belső műveletek: feladat, lead státusz, felelős, jegyzet.
-        {outbound ? " A kimenő automatizmus be van kapcsolva (Áron): e-mail és webhook is választható." : " Kimenő művelet (e-mail, webhook) csak akkor, ha Áron bekapcsolja a kampány kimenő automatizmusát."}
-        {" "}Telegram értesítés művelet még nincs a rendszerben. Megnyitás (opened) esemény nincs: nem mérjük.
+        These run only on this campaign's events. Internal actions: task, lead stage, owner, note.
+        {outbound ? " Outbound automations are on (Áron): email and webhook can be picked." : " Outbound actions (email, webhook) only when Áron turns on the campaign's outbound automations."}
+        {" "}There is no Telegram notice action yet. There is no opened event: we do not track opens.
       </p>
       {rules.length === 0 ? (
-        <p className={k.muted}>Nincs szabály ehhez a kampányhoz.</p>
+        <p className={k.muted}>No rules for this campaign.</p>
       ) : (
         <ul className={s.ruleList}>
           {rules.map((r) => {
@@ -114,11 +113,11 @@ export function CampaignAutomations({ campaignId, rules, outbound, leadStatuses,
               <li key={r.id} className={k.kv}>
                 <span>
                   <span className={k.strong}>{r.name}</span>
-                  <span className={k.muted}> {describe(r)}{inert ? " (nem fut: a kimenő automatizmus ki van kapcsolva)" : ""}{r.lastRunAt ? `, utoljára ${r.lastRunAt.slice(0, 10)}` : ""}</span>
+                  <span className={k.muted}> {describe(r)}{inert ? " (not running: outbound automations are off)" : ""}{r.lastRunAt ? `, last run ${r.lastRunAt.slice(0, 10)}` : ""}</span>
                 </span>
                 <span className={k.actions}>
-                  <button type="button" className={k.btn} disabled={busy} onClick={() => run(() => toggleAutomation(r.id, !r.isActive), r.isActive ? "Kikapcsolva" : "Bekapcsolva")}>{r.isActive ? "Kikapcsolás" : "Bekapcsolás"}</button>
-                  <button type="button" className={k.btn} disabled={busy} onClick={() => { if (confirm("Biztosan törlöd ezt a szabályt?")) run(() => deleteAutomation(r.id), "Törölve"); }}>Törlés</button>
+                  <button type="button" className={k.btn} disabled={busy} onClick={() => run(() => toggleAutomation(r.id, !r.isActive), r.isActive ? "Turned off" : "Turned on")}>{r.isActive ? "Turn off" : "Turn on"}</button>
+                  <button type="button" className={k.btn} disabled={busy} onClick={() => { if (confirm("Delete this rule?")) run(() => deleteAutomation(r.id), "Deleted"); }}>Delete</button>
                 </span>
               </li>
             );
@@ -126,54 +125,54 @@ export function CampaignAutomations({ campaignId, rules, outbound, leadStatuses,
         </ul>
       )}
       {open && (
-        <form onSubmit={create} className={s.ruleForm} aria-label="Új kampány szabály">
-          <label className={s.field}><span>Név</span><input className={s.input} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
-          <label className={s.field}><span>Amikor</span>
+        <form onSubmit={create} className={s.ruleForm} aria-label="New campaign rule">
+          <label className={s.field}><span>Name</span><input className={s.input} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
+          <label className={s.field}><span>When</span>
             <select className={s.input} value={trigger} onChange={(e) => { setTrigger(e.target.value); setOutcome(""); }}>
               {Object.entries(CAMPAIGN_TRIGGER_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
           {(trigger === "campaign_call_outcome" || trigger === "campaign_member_replied") && (
-            <label className={s.field}><span>{trigger === "campaign_member_replied" ? "Válasz" : "Eredmény"}</span>
+            <label className={s.field}><span>{trigger === "campaign_member_replied" ? "Reply" : "Outcome"}</span>
               <select className={s.input} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-                <option value="">Bármelyik</option>
+                <option value="">Any</option>
                 {Object.entries(trigger === "campaign_member_replied" ? REPLY_LABEL : OUTCOME_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </label>
           )}
-          <label className={s.field}><span>Akkor</span>
+          <label className={s.field}><span>Then</span>
             <select className={s.input} value={action} onChange={(e) => setAction(e.target.value)}>
               {actions.map((a) => <option key={a} value={a}>{ACTION_LABEL[a]}</option>)}
             </select>
           </label>
           {action === "change_lead_status" ? (
-            <label className={s.field}><span>Célstátusz</span>
+            <label className={s.field}><span>Target stage</span>
               <select className={s.input} value={status} onChange={(e) => setStatus(e.target.value)} required>
-                <option value="">Válassz</option>
+                <option value="">Pick one</option>
                 {leadStatuses.filter((x) => x.key !== "won").map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
               </select>
             </label>
           ) : action === "assign_lead" ? (
-            <label className={s.field}><span>Felelős</span>
+            <label className={s.field}><span>Owner</span>
               <select className={s.input} value={user} onChange={(e) => setUser(e.target.value)} required>
-                <option value="">Válassz</option>
+                <option value="">Pick one</option>
                 {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </label>
           ) : action === "send_email" ? (
             <>
-              <label className={s.field}><span>E-mail tárgya</span><input className={s.input} value={subject} onChange={(e) => setSubject(e.target.value)} required maxLength={200} /></label>
-              <label className={s.field}><span>E-mail szövege</span><textarea className={s.input} rows={6} value={text} onChange={(e) => setText(e.target.value)} required maxLength={5000} /></label>
+              <label className={s.field}><span>Email subject</span><input className={s.input} value={subject} onChange={(e) => setSubject(e.target.value)} required maxLength={200} /></label>
+              <label className={s.field}><span>Email body</span><textarea className={s.input} rows={6} value={text} onChange={(e) => setText(e.target.value)} required maxLength={5000} /></label>
             </>
           ) : (
             <label className={s.field}>
-              <span>{action === "create_task" ? "Feladat címe ({company} beírható)" : action === "add_note" ? "Jegyzet ({company} beírható)" : "https webhook URL"}</span>
+              <span>{action === "create_task" ? "Task title ({company} can be used)" : action === "add_note" ? "Note ({company} can be used)" : "https webhook URL"}</span>
               <input className={s.input} value={text} onChange={(e) => setText(e.target.value)} required maxLength={2000} />
             </label>
           )}
           <div className={k.actions}>
-            <button type="submit" className={`${k.btn} ${k.btnPrimary}`} disabled={busy}>Mentés</button>
-            <button type="button" className={k.btn} disabled={busy} onClick={() => setOpen(false)}>Mégse</button>
+            <button type="submit" className={`${k.btn} ${k.btnPrimary}`} disabled={busy}>Save</button>
+            <button type="button" className={k.btn} disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
           </div>
         </form>
       )}

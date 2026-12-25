@@ -6,7 +6,7 @@ import k from "@/components/astryx/page.module.css";
 import s from "../analytics.module.css";
 
 const TENANT_ID = 1;
-const YEAR_LABEL = "Év"; // PROPOSAL copy
+const YEAR_LABEL = "Year";
 
 interface SearchParams {
   year?: string;
@@ -14,7 +14,7 @@ interface SearchParams {
 }
 
 function formatHUF(n: number) {
-  return new Intl.NumberFormat("hu-HU", { style: "decimal", maximumFractionDigits: 0 }).format(n) + " Ft";
+  return new Intl.NumberFormat("en-GB", { style: "decimal", maximumFractionDigits: 0 }).format(n) + " Ft";
 }
 
 export default async function InvoicesDrillPage({
@@ -62,7 +62,7 @@ export default async function InvoicesDrillPage({
   const invoiceCount = summaryAgg._count.id;
 
   const yearItems = [
-    { key: "all", label: "Mind", href: search ? `/analytics/invoices?search=${search}` : "/analytics/invoices" },
+    { key: "all", label: "All", href: search ? `/analytics/invoices?search=${search}` : "/analytics/invoices" },
     ...availableYears.map((y) => ({
       key: String(y),
       label: String(y),
@@ -73,14 +73,14 @@ export default async function InvoicesDrillPage({
   return (
     <div className="mount space-y-6">
       <Link href="/analytics" className={k.back}>
-        ← Kimutatások
+        ← Analytics
       </Link>
 
       <PageHeader
-        title="Számlák"
+        title="Invoices"
         eyebrow={
           <>
-            {invoiceCount.toLocaleString("hu-HU")} számla ·{" "}
+            {invoiceCount.toLocaleString("en-GB")} invoices ·{" "}
             <span className={k.num} style={{ color: "var(--ui-text)" }}>
               {(totalAmount / 1_000_000).toFixed(1)}M HUF
             </span>
@@ -102,7 +102,7 @@ export default async function InvoicesDrillPage({
               <input
                 name="search"
                 defaultValue={search}
-                placeholder="Cég neve..."
+                placeholder="Company name..."
                 className={s.field}
               />
             </form>
@@ -116,17 +116,17 @@ export default async function InvoicesDrillPage({
           <table className={k.table}>
             <thead>
               <tr>
-                <th>Cég</th>
-                <th>Számlaszám</th>
-                <th className={s.right}>Nettó összeg</th>
-                <th className={s.right}>Kiállítás dátuma</th>
+                <th>Company</th>
+                <th>Invoice number</th>
+                <th className={s.right}>Net amount</th>
+                <th className={s.right}>Issue date</th>
               </tr>
             </thead>
             <tbody>
               {invoices.length === 0 && (
                 <tr>
                   <td colSpan={4} className={`${s.emptyCell} ${k.muted}`}>
-                    Nincs találat.
+                    No results.
                   </td>
                 </tr>
               )}
@@ -163,7 +163,7 @@ export default async function InvoicesDrillPage({
         </div>
         {invoiceCount > 200 && (
           <div className={`${k.muted} ${s.note}`}>
-            Első 200 találat megjelenítve · {invoiceCount.toLocaleString("hu-HU")} összesen
+            Showing the first 200 · {invoiceCount.toLocaleString("en-GB")} total
           </div>
         )}
       </div>

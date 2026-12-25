@@ -28,6 +28,7 @@ import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
+import { en, enError } from "@/lib/en";
 
 const TENANT_ID = 1;
 
@@ -46,7 +47,7 @@ export async function deleteLead(
       companyId: true, contact: { select: { personId: true } },
     },
   });
-  if (!lead) return { error: "Lead nem található" };
+  if (!lead) return { error: "Lead not found" };
 
   // Leads are thin process trackers — deleting one removes the tracker only;
   // the company, person/contact, interactions and any converted deal persist
@@ -74,7 +75,7 @@ const moveDetailsSchema = z.object({
   recallDate: z.coerce.date().optional(),
   /** Entering "ordered": the offer the page showed, null = none. */
   acceptQuoteId: z.number().int().positive().nullable().optional(),
-  /** "Demó megvolt": the visit the button named. */
+  /** "Demo held": the visit the button named. */
   visitTaskId: z.number().int().positive().optional(),
 }).strict();
 export type MoveLeadDetails = z.input<typeof moveDetailsSchema>;
@@ -83,9 +84,9 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
   const parsed = moveDetailsSchema.safeParse(details);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
+  if (!parsed.success) return { error: en(parsed.error.issues[0]?.message ?? "Invalid data") };
   const res = await changeLeadStatus(leadId, newStatus, ctx, parsed.data);
-  if ("error" in res) return res;
+  if ("error" in res) return enError(res);
   await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
@@ -100,7 +101,7 @@ export async function getWinOffer(leadId: number): Promise<{ stage: string | nul
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
   const lead = await db.lead.findFirst({ where: { id: leadId, tenantId: TENANT_ID }, select: { status: true } });
-  if (!lead) return { error: "Lead nem található" };
+  if (!lead) return { error: "Lead not found" };
   const { out } = await jobOffers(db, TENANT_ID, leadId, await jobStart(db, TENANT_ID, leadId), lead.status === "ordered");
   return { stage: lead.status, out: offerRef(out) };
 }
@@ -109,9 +110,9 @@ export async function getWinOffer(leadId: number): Promise<{ stage: string | nul
 export async function setLeadOutcomeAction(leadId: number, outcome: LeadOutcome, lostReason?: string | null, acceptQuoteId?: number | null) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
-  if (acceptQuoteId != null && !Number.isInteger(acceptQuoteId)) return { error: "Ajánlat nem található" };
+  if (acceptQuoteId != null && !Number.isInteger(acceptQuoteId)) return { error: "Offer not found" };
   const res = await setLeadOutcome(leadId, outcome, ctx, lostReason, acceptQuoteId);
-  if ("error" in res) return res;
+  if ("error" in res) return enError(res);
   await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
@@ -123,14 +124,14 @@ export async function assignLeadAction(leadId: number, assignedToId: number | nu
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
   const res = await assignLead(leadId, assignedToId, ctx);
-  if ("error" in res) return res;
+  if ("error" in res) return enError(res);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   return { success: true };
 }
 
 /**
- * "Hívás eredménye" — the UI adapter over the shared logLeadCallOutcome. The
+ * "Call result": the UI adapter over the shared logLeadCallOutcome. The
  * note-required / callback rules are validated in the service, not here.
  */
 export async function logLeadCall(leadId: number, input: {
@@ -181,7 +182,7 @@ export async function logLeadCall(leadId: number, input: {
     if (other) return other;
     throw err;
   });
-  if ("error" in res) return { error: res.error };
+  if ("error" in res) return { error: en(res.error) };
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/tasks");
@@ -205,7 +206,7 @@ export async function updateLead(id: number, formData: FormData) {
       campaign: true,
     },
   });
-  if (!before) return { error: "Lead nem található" };
+  if (!before) return { error: "Lead not found" };
 
   // Absent key → field not submitted, leave unchanged. Empty string → clear to null.
   const text = (k: string): string | null | undefined => {
@@ -222,12 +223,12 @@ export async function updateLead(id: number, formData: FormData) {
   const lostReason = text("lostReason");
   const campaign = text("campaign");
   if (campaign !== undefined && campaign !== null && campaign.length > 80) {
-    return { error: "A kampány neve legfeljebb 80 karakter" };
+    return { error: "The campaign name can be at most 80 characters" };
   }
   // Editing must not be a back door around the mandatory-reason rule: a lost lead
   // keeps a reason (setLeadOutcome enforces it on the way in).
   if (before.outcome === "lost" && lostReason === null) {
-    return { error: "A vesztett kimenetelhez indok kötelező" };
+    return { error: "A lost lead needs a reason" };
   }
 
   let estimatedValue: number | null | undefined = undefined;
@@ -237,7 +238,7 @@ export async function updateLead(id: number, formData: FormData) {
     if (s === "") estimatedValue = null;
     else {
       const n = Number(s);
-      if (!Number.isFinite(n) || n < 0) return { error: "A becsült érték érvénytelen" };
+      if (!Number.isFinite(n) || n < 0) return { error: "The estimated value is invalid" };
       estimatedValue = n;
     }
   }
@@ -246,14 +247,14 @@ export async function updateLead(id: number, formData: FormData) {
   const companyIdRaw = formData.get("companyId");
   if (companyIdRaw !== null) {
     const s = String(companyIdRaw).trim();
-    if (s === "") return { error: "A leadhez tartoznia kell cégnek" };
+    if (s === "") return { error: "The lead must have a company" };
     const parsed = parseInt(s, 10);
-    if (!Number.isInteger(parsed)) return { error: "Érvénytelen cég" };
+    if (!Number.isInteger(parsed)) return { error: "Invalid company" };
     if (parsed !== before.companyId) {
       const company = await db.company.findFirst({
         where: { id: parsed, tenantId: TENANT_ID }, select: { id: true },
       });
-      if (!company) return { error: "Cég nem található" };
+      if (!company) return { error: "Company not found" };
     }
     companyId = parsed;
   }
@@ -315,7 +316,7 @@ export async function createLeadStatus(formData: FormData) {
   if ("error" in auth) return { error: auth.error };
   const label = (formData.get("label") as string)?.trim();
   const color = (formData.get("color") as string) || DEFAULT_DATA_COLOR;
-  if (!label) return { error: "Név kötelező" };
+  if (!label) return { error: "Name is required" };
 
   // Generate a unique slug key for this tenant.
   const base = slugifyStatusKey(label);
@@ -355,16 +356,16 @@ export async function upsertLeadStatus(formData: FormData) {
   // Absent key → not submitted, leave unchanged. Empty string → clear to null.
   const descRaw = formData.get("description");
   const description = descRaw === null ? undefined : (String(descRaw).trim().slice(0, STAGE_DESCRIPTION_MAX) || null);
-  if (!id) return { error: "Hiányzó azonosító" };
-  if (!label) return { error: "Név kötelező" };
+  if (!id) return { error: "Missing ID" };
+  if (!label) return { error: "Name is required" };
 
   const existing = await db.leadStatus.findFirst({ where: { id, tenantId: TENANT_ID } });
-  if (!existing) return { error: "Státusz nem található" };
+  if (!existing) return { error: "Stage not found" };
   // Same guard as deleteLeadStatus: the tenant must never end up with zero initial
   // statuses. Without this, un-checking the flag here silently leaves the board with
   // no entry column, so leads with a null/deleted status stop rendering anywhere.
   if (existing.isInitial && !isInitial) {
-    return { error: "A kezdő státusz jelölése nem vehető le: előbb jelölj ki másikat." };
+    return { error: "The first stage flag cannot be removed: mark another one first." };
   }
 
   // Exactly one initial status and one commitment status (the megrendelés
@@ -399,11 +400,11 @@ export async function deleteLeadStatus(id: number) {
   const auth = await userLeadCtx(TENANT_ID);
   if ("error" in auth) return { error: auth.error };
   const status = await db.leadStatus.findFirst({ where: { id, tenantId: TENANT_ID } });
-  if (!status) return { error: "Státusz nem található" };
-  if (status.isInitial) return { error: "A kezdő státusz nem törölhető: előbb jelölj ki másikat." };
+  if (!status) return { error: "Stage not found" };
+  if (status.isInitial) return { error: "The first stage cannot be deleted: mark another one first." };
 
   const remaining = await db.leadStatus.count({ where: { tenantId: TENANT_ID } });
-  if (remaining <= 1) return { error: "Legalább egy státusznak maradnia kell." };
+  if (remaining <= 1) return { error: "At least one stage must remain." };
 
   // Reassign any leads in this column to the initial status so none are orphaned.
   const initial = await db.leadStatus.findFirst({ where: { tenantId: TENANT_ID, isInitial: true } });
@@ -422,7 +423,7 @@ export async function seedDefaultLeadStatuses() {
   const auth = await userLeadCtx(TENANT_ID);
   if ("error" in auth) return { error: auth.error };
   const count = await db.leadStatus.count({ where: { tenantId: TENANT_ID } });
-  if (count > 0) return { error: "Már léteznek státuszok" };
+  if (count > 0) return { error: "Stages already exist" };
   await db.leadStatus.createMany({
     data: DEFAULT_LEAD_STATUSES.map((s) => ({ tenantId: TENANT_ID, ...s })),
   });
@@ -438,7 +439,7 @@ export async function reorderLeadStatuses(orderedIds: number[]) {
   const owned = await db.leadStatus.count({
     where: { tenantId: TENANT_ID, id: { in: orderedIds } },
   });
-  if (owned !== orderedIds.length) return { error: "Érvénytelen sorrend" };
+  if (owned !== orderedIds.length) return { error: "Invalid order" };
 
   await db.$transaction(
     orderedIds.map((id, index) =>
@@ -461,7 +462,7 @@ export async function saveLeadQualification(leadId: number, answers: Record<stri
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
   const res = await setLeadQualification(leadId, answers, ctx);
-  if ("error" in res) return res;
+  if ("error" in res) return enError(res);
   revalidatePath(`/leads/${leadId}`);
   return { success: true };
 }
@@ -488,23 +489,23 @@ export async function saveQualificationQuestions(
   if ("error" in ctx) return ctx;
 
   const parsed = parseQuestionList(questions);
-  if ("error" in parsed) return parsed;
+  if ("error" in parsed) return enError(parsed);
   const parsedSets = parseQuestionSets(sets);
-  if ("error" in parsedSets) return parsedSets;
+  if ("error" in parsedSets) return enError(parsedSets);
 
   // A question pointing at a set that does not exist would never be asked
   // anywhere and would be invisible in the editor.
   const setKeys = new Set(parsedSets.map((s) => s.key));
   for (const q of parsed) {
     for (const key of q.sets ?? []) {
-      if (!setKeys.has(key)) return { error: `Ismeretlen kérdéscsoport: ${key}` };
+      if (!setKeys.has(key)) return { error: `Unknown question set: ${key}` };
     }
   }
 
   const url = (introUrl ?? "").trim();
   // https-only, same rule as webhook_out: this link goes out in customer email.
-  if (url && !/^https:\/\//i.test(url)) return { error: "A termékismertető linkje https:// címmel kezdődjön" };
-  if (url.length > 500) return { error: "A link túl hosszú" };
+  if (url && !/^https:\/\//i.test(url)) return { error: "The product brochure link must start with https://" };
+  if (url.length > 500) return { error: "The link is too long" };
 
   const next = {
     qualificationQuestions: parsed,
@@ -525,7 +526,7 @@ export async function saveScriptVariants(text: string) {
   if ("error" in ctx) return ctx;
 
   const parsed = parseScriptBlocks(text);
-  if ("error" in parsed) return parsed;
+  if ("error" in parsed) return enError(parsed);
 
   const before = await setTenantSettings(TENANT_ID, { scriptVariants: parsed });
   await audit("tenant", TENANT_ID, "update", before, { scriptVariants: parsed });
@@ -541,7 +542,7 @@ export async function saveScriptVariants(text: string) {
 // ── Task → kanban: ticking a call task must never advance the stage silently ──
 
 /**
- * What the "melyik fázisba kerüljön?" prompt needs, fetched lazily when the
+ * What the "which stage should it move to?" prompt needs, fetched lazily when the
  * modal opens (not on every task render). Returns null when the task serves no
  * lead, and the caller then shows no prompt at all.
  *
@@ -589,15 +590,14 @@ export async function getLeadStagePrompt(taskId: number) {
 
 const blankToUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optText = (max: number) => z.preprocess(blankToUndef, z.string().trim().max(max).optional());
-// PROPOSAL copy (error strings)
 const manualLeadSchema = z.object({
-  name: z.string().trim().min(1, "A név kötelező.").max(300),
+  name: z.string().trim().min(1, "Name is required.").max(300),
   phone: optText(100),
-  email: z.preprocess(blankToUndef, z.string().trim().email("Érvénytelen e-mail-cím.").max(300).optional()),
+  email: z.preprocess(blankToUndef, z.string().trim().email("Invalid email address.").max(300).optional()),
   company: optText(300),
   source: z.preprocess(blankToUndef, z.enum(MANUAL_LEAD_SOURCES).default("telefon")),
   note: optText(2000),
-}).refine((d) => d.phone || d.email, { message: "Telefonszám vagy e-mail-cím megadása kötelező." });
+}).refine((d) => d.phone || d.email, { message: "A phone number or email address is required." });
 export type ManualLeadInput = z.input<typeof manualLeadSchema>;
 
 /**
@@ -610,7 +610,7 @@ export async function createLead(input: ManualLeadInput) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return { error: ctx.error };
   const parsed = manualLeadSchema.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
+  if (!parsed.success) return { error: en(parsed.error.issues[0]?.message ?? "Invalid data") };
   const { name, phone, email, company, source, note } = parsed.data;
 
   // No company typed: the landing's per-person fallback, so private leads never share one company row.
@@ -619,7 +619,7 @@ export async function createLead(input: ManualLeadInput) {
     contact_name: name, contact_email: email, contact_phone: phone,
     message: note, source, channel: "manual",
   });
-  if (!intake.success) return { error: intake.error.issues[0]?.message ?? "Érvénytelen adat" };
+  if (!intake.success) return { error: en(intake.error.issues[0]?.message ?? "Invalid data") };
 
   // Ingest makes a new lead even for a known person (it reuses the person by email), so say so.
   // Phones compare on the last 9 digits: "+36 30 123 4567", "06 30 123 4567" and "+36301234567" are one number.

@@ -45,14 +45,14 @@ function CompanyActiveFiltersInner({ chips }: { chips: ActiveChip[] }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2 mb-4" style={{ fontSize: 14 }}>
-      <span className={k.muted}>Szűrő:</span>
+      <span className={k.muted}>Filter:</span>
       {chips.map((chip, i) => (
         <button
           key={`${chip.param}-${chip.value ?? "flag"}-${i}`}
           type="button"
           onClick={() => removeChip(chip)}
           className={`${s.chip} ${s.chipBtn}`}
-          title="Eltávolítás"
+          title="Remove"
         >
           {chip.label}
           <X className="size-3" />
@@ -64,7 +64,7 @@ function CompanyActiveFiltersInner({ chips }: { chips: ActiveChip[] }) {
           onClick={clearAll}
           className={s.linkBtn}
         >
-          × mind törlése
+          × clear all
         </button>
       )}
     </div>

@@ -1,9 +1,9 @@
 const STATUS_MAP = {
-  created:     { label: "Kiírva",      tone: "slate" },
-  not_started: { label: "Kiírva",      tone: "slate" },
-  in_progress: { label: "Folyamatban", tone: "sky" },
-  done:        { label: "Elvégezve",   tone: "mint" },
-  cancelled:   { label: "Törölve",     tone: "coral" },
+  created:     { label: "To do",      tone: "slate" },
+  not_started: { label: "To do",      tone: "slate" },
+  in_progress: { label: "In progress", tone: "sky" },
+  done:        { label: "Done",   tone: "mint" },
+  cancelled:   { label: "Deleted",     tone: "coral" },
 } as const;
 
 type TaskStatus = keyof typeof STATUS_MAP;

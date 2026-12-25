@@ -42,14 +42,14 @@ export function parseMemberFile(text: string): { rows: Raw[] } | { error: string
   try {
     raw = JSON.parse(text);
   } catch {
-    return { error: "A fájl nem érvényes JSON" };
+    return { error: "The file is not valid JSON" };
   }
   const list = Array.isArray(raw) ? raw : (raw as { rows?: unknown })?.rows;
-  if (!Array.isArray(list)) return { error: "A fájlban nincs sorlista (JSON tömb vagy { rows: [...] })" };
+  if (!Array.isArray(list)) return { error: "The file has no list of rows (a JSON array or { rows: [...] })" };
   const rows = (list as Raw[])
     .filter((r) => r && typeof r === "object")
     .filter((r) => !r.crm_lost)
     .map((r) => (isBuilderRow(r) ? mapBuilderRow(r) : r));
-  if (rows.length === 0) return { error: "A fájl üres" };
+  if (rows.length === 0) return { error: "The file is empty" };
   return { rows };
 }

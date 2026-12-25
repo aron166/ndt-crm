@@ -11,7 +11,7 @@ const PAGE_SIZE = 50;
 interface SearchParams { year?: string; search?: string; page?: string; }
 
 function formatHUF(n: number) {
-  return new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 0 }).format(n) + " Ft";
+  return new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 }).format(n) + " Ft";
 }
 
 export default async function InvoicesPage({
@@ -56,11 +56,11 @@ export default async function InvoicesPage({
     <div className="mount">
       <PageHeader
         tab
-        title="Számlák"
+        title="Invoices"
         eyebrow={
           <>
-            {total.toLocaleString("hu-HU")}
-            {totalAmount > 0 && <span className={k.num}> · {(totalAmount / 1e6).toLocaleString("hu-HU", { maximumFractionDigits: 1 })}M HUF</span>}
+            {total.toLocaleString("en-GB")}
+            {totalAmount > 0 && <span className={k.num}> · {(totalAmount / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 1 })}M Ft</span>}
           </>
         }
         views={
@@ -69,8 +69,8 @@ export default async function InvoicesPage({
             <input
               name="search"
               defaultValue={search}
-              placeholder="Cég neve…"
-              aria-label="Cég neve" /* PROPOSAL copy */
+              placeholder="Company name…"
+              aria-label="Company name"
               className={q.input}
               style={{ width: 200 }}
             />
@@ -78,10 +78,10 @@ export default async function InvoicesPage({
         }
         filters={
           <Seg
-            label="Év" /* PROPOSAL copy */
+            label="Year"
             current={yearFilter ? String(yearFilter) : "all"}
             items={[
-              { key: "all", label: "Mind", href: search ? `/invoices?search=${encodeURIComponent(search)}` : "/invoices" },
+              { key: "all", label: "All", href: search ? `/invoices?search=${encodeURIComponent(search)}` : "/invoices" },
               ...availableYears.map((y) => ({
                 key: String(y),
                 label: String(y),
@@ -96,7 +96,7 @@ export default async function InvoicesPage({
         <table className={k.table}>
           <thead>
             <tr>
-              {["Cég", "Számlaszám", "Kiállítás", "Összeg"].map((h, i) => (
+              {["Company", "Invoice number", "Issued", "Amount"].map((h, i) => (
                 <th key={i} style={i === 3 ? { textAlign: "right" } : undefined}>{h}</th>
               ))}
             </tr>
@@ -105,7 +105,7 @@ export default async function InvoicesPage({
             {invoices.length === 0 && (
               <tr>
                 <td colSpan={4} style={{ padding: "48px 14px", textAlign: "center", color: "var(--ui-text-muted)" }}>
-                  Nincs találat
+                  No results
                 </td>
               </tr>
             )}
@@ -135,18 +135,18 @@ export default async function InvoicesPage({
 
       {totalPages > 1 && (
         <div className={k.pager}>
-          <span className={`${k.muted} ${k.num}`}>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total.toLocaleString("hu-HU")}</span>
+          <span className={`${k.muted} ${k.num}`}>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total.toLocaleString("en-GB")}</span>
           <div className="flex gap-2">
             {page > 1 && (
               <Link href={`/invoices?${yearFilter ? `year=${yearFilter}&` : ""}${search ? `search=${encodeURIComponent(search)}&` : ""}page=${page - 1}`}
                 className={k.btn}>
-                ← Előző
+                ← Previous
               </Link>
             )}
             {page < totalPages && (
               <Link href={`/invoices?${yearFilter ? `year=${yearFilter}&` : ""}${search ? `search=${encodeURIComponent(search)}&` : ""}page=${page + 1}`}
                 className={k.btn}>
-                Következő →
+                Next →
               </Link>
             )}
           </div>

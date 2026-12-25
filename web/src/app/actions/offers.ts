@@ -36,7 +36,7 @@ export async function createLeadOfferAction(leadId: number, input: CreateOfferIn
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
   const parsed = createSchema.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Érvénytelen adat" };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid data" };
   const r = await createLeadOffer(leadId, parsed.data, ctx);
   revalidateLead(leadId);
   return r;
@@ -60,7 +60,7 @@ export async function sendLeadOfferAction(quoteId: number, again = false) {
 export async function markLeadOfferSentAction(quoteId: number) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
-  if (!Number.isInteger(quoteId)) return { error: "Ajánlat nem található" };
+  if (!Number.isInteger(quoteId)) return { error: "Offer not found" };
   const r = await markLeadOfferSent(quoteId, ctx);
   const leadId = await leadOfQuote(quoteId);
   if (leadId) revalidateLead(leadId);

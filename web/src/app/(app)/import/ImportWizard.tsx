@@ -7,6 +7,7 @@ import { Upload, ArrowLeft, CheckCircle2, AlertTriangle, Loader2 } from "lucide-
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { en } from "@/lib/en";
 import { fieldsFor, guessMapping, type ImportEntity } from "@/lib/import/fields";
 import type { ImportResult } from "@/lib/import/types";
 import k from "@/components/astryx/page.module.css";
@@ -59,7 +60,7 @@ export function ImportWizard() {
       fd.append("file", file);
       const res = await fetch("/api/import/parse", { method: "POST", body: fd });
       const data = await res.json();
-      if (!res.ok) { setError(data.error ?? "Hiba a feldolgozás során."); return; }
+      if (!res.ok) { setError(en(data.error) ?? "Could not process the file."); return; }
       const parsed: ParsedSheet[] = data.sheets;
       setSheets(parsed);
       setSheetIdx(0);
@@ -68,7 +69,7 @@ export function ImportWizard() {
       setMapping(guessMapping(parsed[0].columns, entity));
       setStep("map");
     } catch {
-      setError("Nem sikerült beolvasni a fájlt.");
+      setError("Could not read the file.");
     } finally {
       setLoading(false);
     }
@@ -101,11 +102,11 @@ export function ImportWizard() {
         body: JSON.stringify({ entity, mapping, rows: activeSheet.rows, dryRun, fileName }),
       });
       const data = await res.json();
-      if (!res.ok) { setError(data.error ?? "Hiba az importálás során."); return; }
+      if (!res.ok) { setError(en(data.error) ?? "Import error."); return; }
       if (dryRun) { setDryResult(data); setStep("result"); }
       else { setFinalResult(data); router.refresh(); }
     } catch {
-      setError("Nem sikerült az importálás.");
+      setError("Import failed.");
     } finally {
       setLoading(false);
     }
@@ -131,7 +132,7 @@ export function ImportWizard() {
           {loading ? <Loader2 className="size-6 animate-spin" style={{ color: "var(--ui-mark)" }} />
             : <Upload className="size-6" style={{ color: "var(--ui-text-muted)" }} />}
           <span className={s.dropText}>
-            {loading ? "Feldolgozás…" : "Kattints a fájl kiválasztásához (.xlsx vagy .csv)"}
+            {loading ? "Processing…" : "Choose a file (.xlsx or .csv)"}
           </span>
           <input
             ref={fileRef}
@@ -155,25 +156,25 @@ export function ImportWizard() {
       <div className={k.card}>
         <div className="flex items-center justify-between mb-4">
           <h2 className={k.h2}>
-            {done ? "Importálás kész" : "Előnézet (még nem mentett)"}
+            {done ? "Import done" : "Preview (not saved yet)"}
           </h2>
           {done && <CheckCircle2 className="size-5" style={{ color: "var(--ui-success-text)" }} />}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-          <Stat label="Új" value={r.created} accent="var(--ui-success-text)" />
-          <Stat label="Meglévő" value={r.matched} accent="var(--ui-text-muted)" />
-          <Stat label="Kihagyva" value={r.skipped} accent="var(--ui-warning-text)" />
-          <Stat label="Hiba" value={r.errors.length} accent="var(--ui-danger-text)" />
+          <Stat label="New" value={r.created} accent="var(--ui-success-text)" />
+          <Stat label="Existing" value={r.matched} accent="var(--ui-text-muted)" />
+          <Stat label="Skipped" value={r.skipped} accent="var(--ui-warning-text)" />
+          <Stat label="Errors" value={r.errors.length} accent="var(--ui-danger-text)" />
         </div>
         {r.notesAppended > 0 && (
           <p className={`${k.muted} mb-3`}>
-            {r.notesAppended} meglévő cégnél import megjegyzés {done ? "hozzáfűzve" : "hozzáfűzésre kerül"}.
+            Import note {done ? "added to" : "to be added to"} existing companies: {r.notesAppended}.
           </p>
         )}
         {entity === "person" && (r.companiesCreated > 0 || r.contactsCreated > 0) && (
           <p className={`${k.muted} mb-3`}>
-            +{r.companiesCreated} új cég, {r.contactsCreated} kapcsolat (személy ↔ cég){done ? " létrehozva" : " lesz"}.
+            {done ? "Created" : "Will create"}: companies {r.companiesCreated}, contacts (person ↔ company) {r.contactsCreated}.
           </p>
         )}
 
@@ -181,14 +182,14 @@ export function ImportWizard() {
           <table className={k.table}>
             <thead>
               <tr>
-                <th>Sor</th><th>Megnevezés</th><th>Állapot</th>
+                <th>Row</th><th>Name</th><th>Status</th>
               </tr>
             </thead>
             <tbody>
               {r.sample.map((row) => (
                 <tr key={row.row}>
                   <td className={`${k.num} ${k.muted}`}>{row.row}</td>
-                  <td>{row.label}</td>
+                  <td>{en(row.label)}</td>
                   <td><StatusPill status={row.status} detail={row.detail} /></td>
                 </tr>
               ))}
@@ -196,7 +197,7 @@ export function ImportWizard() {
           </table>
         </div>
         {r.sample.length < r.total && (
-          <p className={`${k.muted} mt-2`}>Az első {r.sample.length} sor látszik a {r.total}-ból.</p>
+          <p className={`${k.muted} mt-2`}>Showing the first {r.sample.length} of {r.total} rows.</p>
         )}
 
         {error && <ErrorLine text={error} />}
@@ -205,7 +206,7 @@ export function ImportWizard() {
           {!done ? (
             <>
               <button type="button" onClick={() => setStep("map")} disabled={loading} className={k.btn}>
-                <ArrowLeft className="size-4 mr-1" /> Vissza
+                <ArrowLeft className="size-4 mr-1" /> Back
               </button>
               <button
                 type="button"
@@ -214,7 +215,7 @@ export function ImportWizard() {
                 disabled={loading || r.created + r.matched + r.contactsCreated === 0}
               >
                 {loading ? <Loader2 className="size-4 mr-1 animate-spin" /> : null}
-                Importálás véglegesítése ({r.created} új)
+                Confirm import ({r.created} new)
               </button>
             </>
           ) : (
@@ -223,9 +224,9 @@ export function ImportWizard() {
                 href={entity === "company" ? "/companies" : "/persons"}
                 className={`${k.btn} ${k.btnPrimary}`}
               >
-                {entity === "company" ? "Cégek megnyitása" : "Személyek megnyitása"}
+                {entity === "company" ? "Open companies" : "Open people"}
               </Link>
-              <button type="button" onClick={reset} className={k.btn}>Új importálás</button>
+              <button type="button" onClick={reset} className={k.btn}>New import</button>
             </>
           )}
         </div>
@@ -238,17 +239,17 @@ export function ImportWizard() {
     <div className={k.card}>
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className={k.h2}>Oszlopok párosítása</h2>
+          <h2 className={k.h2}>Match columns</h2>
           <p className={`${k.muted} mt-0.5`}>
-            {fileName} · {activeSheet?.rows.length ?? 0} sor · {entity === "company" ? "Cégek" : "Személyek"}
+            {fileName} · {activeSheet?.rows.length ?? 0} rows · {entity === "company" ? "Companies" : "People"}
           </p>
         </div>
-        <button type="button" onClick={reset} className={k.btn}>Másik fájl</button>
+        <button type="button" onClick={reset} className={k.btn}>Another file</button>
       </div>
 
       {sheets && sheets.length > 1 && (
         <div className="flex items-center gap-2 mb-4">
-          <span className={k.muted}>Munkalap:</span>
+          <span className={k.muted}>Sheet:</span>
           <div className={k.seg}>
             {sheets.map((sh, i) => (
               <button
@@ -267,7 +268,7 @@ export function ImportWizard() {
 
       {truncated && (
         <p className="text-sm mb-3 flex items-center gap-1.5" style={{ color: "var(--ui-warning-text)" }}>
-          <AlertTriangle size={14} aria-hidden="true" /> A fájl több mint 10 000 sort tartalmaz: csak az első 10 000 lesz importálva.
+          <AlertTriangle size={14} aria-hidden="true" /> The file has more than 10,000 rows: only the first 10,000 are imported.
         </p>
       )}
 
@@ -275,7 +276,7 @@ export function ImportWizard() {
         <table className={k.table}>
           <thead>
             <tr>
-              <th>Fájl oszlop</th><th>Minta</th><th>CRM mező</th>
+              <th>File column</th><th>Sample</th><th>CRM field</th>
             </tr>
           </thead>
           <tbody>
@@ -287,7 +288,7 @@ export function ImportWizard() {
                   <Select value={mapping[col] || NONE} onValueChange={(v) => v && setColumnField(col, v)}>
                     <SelectTrigger className={`w-full ${s.select}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={NONE}>Kihagyás</SelectItem>
+                      <SelectItem value={NONE}>Skip</SelectItem>
                       {fields.map((f) => (
                         <SelectItem key={f.key} value={f.key}>
                           {f.label}{f.required ? " *" : ""}
@@ -305,8 +306,8 @@ export function ImportWizard() {
       {!requiredOk && (
         <p className="text-sm mt-3" style={{ color: "var(--ui-warning-text)" }}>
           {entity === "company"
-            ? "Állítsd be, melyik oszlop a Cégnév."
-            : "Állítsd be a név oszlopo(ka)t (Teljes név, vagy Vezeték- és Keresztnév)."}
+            ? "Set which column is the company name."
+            : "Set the name column(s): full name, or last and first name."}
         </p>
       )}
       {error && <ErrorLine text={error} />}
@@ -319,7 +320,7 @@ export function ImportWizard() {
           disabled={loading || !requiredOk}
         >
           {loading ? <Loader2 className="size-4 mr-1 animate-spin" /> : null}
-          Előnézet
+          Preview
         </button>
       </div>
     </div>
@@ -331,7 +332,7 @@ export function ImportWizard() {
 function EntityToggle({ entity, onChange }: { entity: ImportEntity; onChange: (e: ImportEntity) => void }) {
   return (
     <div className={`${k.seg} w-fit`}>
-      {([["company", "Cégek"], ["person", "Személyek"]] as const).map(([key, label]) => (
+      {([["company", "Companies"], ["person", "People"]] as const).map(([key, label]) => (
         <button
           key={key}
           type="button"
@@ -355,11 +356,14 @@ function Stat({ label, value, accent }: { label: string; value: number; accent: 
   );
 }
 
+// The import's result texts come from the API in Hungarian, several joined with "; ".
+const enDetail = (d?: string) => d?.split("; ").map((x) => en(x)).join("; ");
+
 function StatusPill({ status, detail }: { status: string; detail?: string }) {
   const color = status === "új" ? "var(--ui-success-text)" : status === "hiba" ? "var(--ui-danger-text)" : status === "kihagyva" ? "var(--ui-warning-text)" : "var(--ui-text-muted)";
   return (
-    <span title={detail} style={{ fontSize: 14, color }}>
-      {status}{detail ? ` · ${detail}` : ""}
+    <span title={enDetail(detail)} style={{ fontSize: 14, color }}>
+      {en(status)}{detail ? ` · ${enDetail(detail)}` : ""}
     </span>
   );
 }

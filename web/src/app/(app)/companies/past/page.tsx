@@ -26,33 +26,33 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
     <div className={`mount ${s.page}`}>
       <PageHeader
         tab
-        title="Régi ügyfelek"
-        help={inGroup.length > 0 ? `${inGroup.length} cég, amelynek már számláztunk. Ebből ${withPhone} cégnél van telefonszám.` : undefined}
+        title="Past customers"
+        help={inGroup.length > 0 ? `${inGroup.length} ${inGroup.length === 1 ? "company" : "companies"} we have invoiced. ${withPhone} of them ${withPhone === 1 ? "has" : "have"} a phone number.` : undefined}
         filters={
           <Seg
-            label="Ügyfélkör" current={group.key}
+            label="Customer group" current={group.key}
             items={PAST_GROUPS.map((g) => ({ key: g.key, label: `${g.label} · ${all.filter((r) => r.group === g.key).length}`, href: href(g.key) }))}
           />
         }
       />
       {newest > 0 && (
         <p className={s.note}>
-          A CRM-ben a legfrissebb számla éve {newest}. A nevek és a telefonszámok azóta változhattak.
+          Year of the latest invoice in the CRM: {newest}. Names and phone numbers may have changed since.
         </p>
       )}
       {rows.length === 0 ? (
         <div className={s.empty}>
-          <span>{all.length === 0 ? "Még nincs olyan cég, amelyhez számla tartozik." : "Ebben a csoportban nincs régi ügyfél."}</span>
-          <Link href="/companies" className={s.link}>Összes cég</Link>
+          <span>{all.length === 0 ? "No company with an invoice yet." : "No past customers in this group."}</span>
+          <Link href="/companies" className={s.link}>All companies</Link>
         </div>
       ) : (
         <PastCallList rows={rows} />
       )}
       {pages > 1 && (
-        <nav className={k.pager} aria-label="Lapozás">
-          {page > 1 ? <Link href={href(group.key, page - 1)} className={s.link}>Előző</Link> : <span />}
-          <span className={s.muted}>{page}. oldal, összesen {pages}</span>
-          {page < pages ? <Link href={href(group.key, page + 1)} className={s.link}>Következő</Link> : <span />}
+        <nav className={k.pager} aria-label="Pages">
+          {page > 1 ? <Link href={href(group.key, page - 1)} className={s.link}>Previous</Link> : <span />}
+          <span className={s.muted}>{page}. page of {pages}</span>
+          {page < pages ? <Link href={href(group.key, page + 1)} className={s.link}>Next</Link> : <span />}
         </nav>
       )}
     </div>

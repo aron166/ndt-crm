@@ -1,7 +1,6 @@
 "use client";
-// Feladó: which user's name and phone the campaign's e-mails carry. Same action as the old
+// Sender: which user's name and phone the campaign's e-mails carry. Same action as the old
 // /marketing/campaigns/<id> picker (setCampaignOutreach); the profile itself lives in /settings/profile.
-// Hungarian copy is PROPOSAL until Áron approves it.
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,22 +37,22 @@ export function SenderPicker({ campaignId, senderUserId, senders, phone }: {
   return (
     <div>
       <label className={s.field}>
-        <span>Feladó</span>
+        <span>Sender</span>
         <select className={s.input} value={senderUserId ?? ""} onChange={(e) => pick(e.target.value)} disabled={pending} style={{ maxWidth: 320 }}>
-          <option value="">Nincs még feladó</option>
+          <option value="">No sender yet</option>
           {senders.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
       </label>
       {senderUserId != null && (
         <form onSubmit={savePhone}>
           <label className={s.field}>
-            <span>A feladó telefonszáma</span>
+            <span>Sender's phone number</span>
             <input className={s.input} value={value} onChange={(e) => setValue(e.target.value)} placeholder="+36 30 123 4567" disabled={pending} style={{ maxWidth: 320 }} />
           </label>
-          <button type="submit" className={k.btn} disabled={pending}>Mentés</button>
+          <button type="submit" className={k.btn} disabled={pending}>Save</button>
         </form>
       )}
-      {senderUserId == null && <p className={k.muted}>Feladó nélkül a feladó neve és telefonszáma kitöltetlen. A saját adataid a <Link href="/settings/profile" className={k.link}>Feladó profil</Link> oldalon adhatod meg.</p>}
+      {senderUserId == null && <p className={k.muted}>Without a sender the sender name and phone stay empty. Add your own details on the <Link href="/settings/profile" className={k.link}>Sender profile</Link> page.</p>}
       {error && <p className={k.error} role="alert">{error}</p>}
     </div>
   );

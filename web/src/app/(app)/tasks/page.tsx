@@ -87,29 +87,29 @@ export default async function TasksPage({
   });
 
   const statusSeg = [
-    { key: "open", label: "Nyitott" },
-    { key: "done", label: "Kész" },
-    { key: "all", label: "Mind" },
+    { key: "open", label: "Open" },
+    { key: "done", label: "Done" },
+    { key: "all", label: "All" },
   ].map(({ key, label }) => ({ key, label, href: `/tasks?status=${key}&due=${dueFilter}&view=list` }));
   const dueSeg = [
-    { key: "all", label: "Összes" },
-    { key: "overdue", label: "Lejárt" },
-    { key: "today", label: "Ma" },
-    { key: "week", label: "Héten" },
+    { key: "all", label: "All" },
+    { key: "overdue", label: "Late" },
+    { key: "today", label: "Today" },
+    { key: "week", label: "This week" },
   ].map(({ key, label }) => ({ key, label, href: `/tasks?status=${statusFilter}&due=${key}&view=list` }));
 
   return (
     <div>
       <PageHeader
         tab
-        title="Feladatok"
-        eyebrow={<>{openCount} nyitott{overdueCount > 0 && <span style={{ color: "var(--ui-danger-text)" }}> · {overdueCount} lejárt</span>}</>}
+        title="Tasks"
+        eyebrow={<>{openCount} open{overdueCount > 0 && <span style={{ color: "var(--ui-danger-text)" }}> · {overdueCount} late</span>}</>}
         actions={<NewTaskButton />}
         filters={
           <>
-            {view === "list" && <Seg label="Határidő" current={dueFilter} items={dueSeg} />}
+            {view === "list" && <Seg label="Due" current={dueFilter} items={dueSeg} />}
             <MoreFilters active={statusFilter === "open" ? 0 : 1}>
-              {view === "list" && <Seg label="Státusz" current={statusFilter} items={statusSeg} />}
+              {view === "list" && <Seg label="Status" current={statusFilter} items={statusSeg} />}
               <ViewToggle view={view} statusFilter={statusFilter} dueFilter={dueFilter} />
             </MoreFilters>
           </>

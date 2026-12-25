@@ -70,7 +70,7 @@ describe("memberQuickView", () => {
     expect(v.member.segment).toBeNull();
     expect(v.contact.email).toBeNull();
     expect(v.contact.origin).toBeNull();
-    expect(v.problems).toEqual(["nincs e-mail cím", "1. lépés: nincs anyag (a szegmens ismeretlen)"]);
+    expect(v.problems).toEqual(["no email address", "step 1: no content (segment unknown)"]);
     expect(v.emails[0]).toMatchObject({ itemId: null, rendered: null });
   });
   it("Vanda #195-5: a phone only on the contact's person is shown", async () => {
@@ -92,7 +92,7 @@ describe("campaignEmailCheck", () => {
     d.campaignMember.findMany.mockReset().mockResolvedValue([MEMBER, { ...MEMBER, id: 2, companyId: 41, segment: "drillers", person: { firstName: "Anna", lastName: "Kovács", email: "anna@p.example.test", phone: null } }]);
     const c = await campaignEmailCheck(T, 3, null);
     expect(c).toMatchObject({ total: 2, complete: 0, unresolved: 1, noAddress: 1, noAsset: 1, notLive: 0 });
-    expect(c.rows.find((r) => r.memberId === 2)?.problems).toEqual(["1. lépés: kitöltetlen mező: feladó telefonszáma"]);
+    expect(c.rows.find((r) => r.memberId === 2)?.problems).toEqual(["step 1: empty field: sender phone"]);
     assertReadOnlyAndScoped();
   });
 });
@@ -106,7 +106,7 @@ describe("sender profile resolves the launch check", () => {
     items(); members();
     const c = await campaignEmailCheck(T, 3, null);
     expect(c).toMatchObject({ total: 1, complete: 0, unresolved: 1 });
-    expect(c.rows[0].problems).toEqual(["1. lépés: kitöltetlen mező: feladó telefonszáma"]);
+    expect(c.rows[0].problems).toEqual(["step 1: empty field: sender phone"]);
   });
   it("sender picked but no phone saved: still incomplete, and the sender name shows", async () => {
     items(); members();
@@ -141,18 +141,18 @@ describe("contact helpers", () => {
 describe("senderGaps: the launch check names a missing sender and phone (AC5)", () => {
   it("lists both until both are set", async () => {
     const { senderGaps } = await import("./preview");
-    expect(senderGaps(null, { name: null, phone: null })).toEqual(["Nincs feladó kiválasztva", "A feladónak nincs telefonszáma"]);
-    expect(senderGaps(5, { name: "Nagy Péter", phone: null })).toEqual(["A feladónak nincs telefonszáma"]);
+    expect(senderGaps(null, { name: null, phone: null })).toEqual(["No sender selected", "The sender has no phone number"]);
+    expect(senderGaps(5, { name: "Nagy Péter", phone: null })).toEqual(["The sender has no phone number"]);
     expect(senderGaps(5, { name: "Nagy Péter", phone: "+36 30 123 4567" })).toEqual([]);
   });
   it("a sender id whose user is gone (or another tenant's) counts as no sender", async () => {
     const { senderGaps } = await import("./preview");
-    expect(senderGaps(99, { name: null, phone: null })).toEqual(["Nincs feladó kiválasztva", "A feladónak nincs telefonszáma"]);
+    expect(senderGaps(99, { name: null, phone: null })).toEqual(["No sender selected", "The sender has no phone number"]);
   });
   it("campaignEmailCheck returns them, read only", async () => {
     d.user.findFirst.mockResolvedValue({ name: "Nagy Péter", settings: { theme: "dark" } });
     const c = await campaignEmailCheck(T, 3, 5);
-    expect(c.senderGaps).toEqual(["A feladónak nincs telefonszáma"]);
+    expect(c.senderGaps).toEqual(["The sender has no phone number"]);
     assertReadOnlyAndScoped();
   });
 });

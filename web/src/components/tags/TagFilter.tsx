@@ -46,7 +46,7 @@ function TagFilterInner({ activeTagName }: TagFilterProps) {
   if (activeTagName) {
     return (
       <div className="flex items-center gap-2">
-        <span className="text-xs" style={{ color: "var(--ui-text-muted)" }}>Szűrés:</span>
+        <span className="text-xs" style={{ color: "var(--ui-text-muted)" }}>Filter:</span>
         <TagChip name={activeTagName} color={DEFAULT_DATA_COLOR} onRemove={clearTag} />
       </div>
     );
@@ -56,7 +56,7 @@ function TagFilterInner({ activeTagName }: TagFilterProps) {
     <div className="relative">
       <Button type="button" variant="outline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Tag className="size-3.5" />
-        Címke {/* PROPOSAL copy */}
+        Tag
       </Button>
 
       {open && (
@@ -65,14 +65,14 @@ function TagFilterInner({ activeTagName }: TagFilterProps) {
             <Input
               autoFocus
               type="text"
-              placeholder="Tag keresése..."
+              placeholder="Search tags..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
           <div className="max-h-48 overflow-y-auto py-1">
             {options.length === 0 && (
-              <p className="px-3 py-2 text-xs" style={{ color: "var(--ui-text-muted)" }}>Nincs tag</p>
+              <p className="px-3 py-2 text-xs" style={{ color: "var(--ui-text-muted)" }}>No tags</p>
             )}
             {options.map((t) => (
               <Button

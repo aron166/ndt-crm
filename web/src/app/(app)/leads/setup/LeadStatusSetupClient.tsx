@@ -1,5 +1,4 @@
 "use client";
-// Hungarian copy is PROPOSAL until Áron approves.
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -12,6 +11,7 @@ import {
   seedDefaultLeadStatuses,
 } from "@/app/actions/leads";
 import { Badge } from "@astryxdesign/core/Badge";
+import { en } from "@/lib/en";
 import k from "@/components/astryx/page.module.css";
 import m from "./setup.module.css";
 import { DEFAULT_STAGE_COLORS as STATUS_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
@@ -60,7 +60,7 @@ function StatusRow({
   }
 
   function handleDelete() {
-    if (!confirm(`Törlöd a(z) "${status.label}" státuszt? A benne lévő leadek a kezdő oszlopba kerülnek.`)) return;
+    if (!confirm(`Delete the stage “${en(status.label)}”? Its leads move to the first column.`)) return;
     startTransition(async () => {
       const res = await deleteLeadStatus(status.id);
       if (res?.error) alert(res.error);
@@ -74,23 +74,23 @@ function StatusRow({
         <span
           {...dragHandle}
           onClick={(e) => e.stopPropagation()}
-          title="Húzd az átrendezéshez"
+          title="Drag to reorder"
           className={m.grip}
           style={{ cursor: dragHandle ? "grab" : "default" }}
         >
           <GripVertical style={{ width: 14, height: 14 }} />
         </span>
         <span className={m.dot} style={{ background: status.color }} />
-        <span className={m.rowLabel}>{status.label}</span>
+        <span className={m.rowLabel}>{en(status.label)}</span>
         <div className={m.badges}>
-          {status.isInitial && <Badge variant="info" label="Kezdő" />}
-          {status.isCommitment && <Badge variant="success" label="Megrendelés" />}
-          {status.isTerminal && <Badge variant="error" label="Lezárt" />}
+          {status.isInitial && <Badge variant="info" label="First" />}
+          {status.isCommitment && <Badge variant="success" label="Order" />}
+          {status.isTerminal && <Badge variant="error" label="Closed" />}
           {(!status.description || isPlaceholderText(status.description)) && (
-            <Badge variant="error" label="Nincs script" />
+            <Badge variant="error" label="No script" />
           )}
         </div>
-        <button aria-label={`Törlés: ${status.label}`} onClick={(e) => { e.stopPropagation(); handleDelete(); }}
+        <button aria-label={`Delete: ${en(status.label)}`} onClick={(e) => { e.stopPropagation(); handleDelete(); }}
           className={`${k.btn} ${k.btnIcon} ${m.danger}`}
         >
           <Trash2 style={{ width: 13, height: 13 }} />
@@ -102,11 +102,11 @@ function StatusRow({
   return (
     <div className={m.editor}>
       <div>
-        <label className={m.label}>Státusz neve</label>
+        <label className={m.label}>Stage name</label>
         <input className={m.field} value={label} onChange={(e) => setLabel(e.target.value)} />
       </div>
       <div>
-        <label className={m.label}>Szín</label>
+        <label className={m.label}>Colour</label>
         <div className={m.swatches}>
           {STATUS_COLORS.map((c) => (
             <button key={c} type="button" onClick={() => setColor(c)} className={m.swatch}
@@ -121,37 +121,37 @@ function StatusRow({
         </div>
       </div>
       <div>
-        <label className={m.label}>Mit csinálunk ebben a fázisban? (script)</label>
+        <label className={m.label}>What do we do in this stage? (script)</label>
         <textarea
           className={`${m.field} ${m.textarea}`}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={6}
           maxLength={STAGE_DESCRIPTION_MAX}
-          placeholder={STAGE_DESCRIPTION_PLACEHOLDER}
+          placeholder={en(STAGE_DESCRIPTION_PLACEHOLDER)}
         />
         <p className={`${k.muted} ${m.hint}`}>
-          Ez jelenik meg a kanban oszlop fejlécében és a hívás-modalban. Sortörések megmaradnak.
+          Shown in the board column header and in the call dialog. Line breaks are kept.
         </p>
       </div>
       <div className={m.checks}>
         <label className={m.check}>
           <input type="checkbox" checked={isInitial} onChange={(e) => { setIsInitial(e.target.checked); if (e.target.checked) { setIsTerminal(false); setIsCommitment(false); } }} />
-          Kezdő (ide érkeznek a leadek)
+          First (new leads arrive here)
         </label>
         <label className={m.check}>
           <input type="checkbox" checked={isCommitment} onChange={(e) => { setIsCommitment(e.target.checked); if (e.target.checked) { setIsInitial(false); setIsTerminal(false); } }} />
-          Megrendelés (a lefoglalás = az order)
+          Order (booking = the order)
         </label>
         <label className={m.check}>
           <input type="checkbox" checked={isTerminal} onChange={(e) => { setIsTerminal(e.target.checked); if (e.target.checked) { setIsInitial(false); setIsCommitment(false); } }} />
-          Lezárt (greyed)
+          Closed (greyed)
         </label>
       </div>
       <div className={m.footer}>
-        <button type="button" className={k.btn} onClick={() => setEditing(false)}>Mégse</button>
+        <button type="button" className={k.btn} onClick={() => setEditing(false)}>Cancel</button>
         <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={save} disabled={isPending}>
-          {isPending ? "Mentés..." : "Mentés"}
+          {isPending ? "Saving..." : "Save"}
         </button>
       </div>
     </div>
@@ -211,7 +211,7 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
       <section className={k.section}>
         <div className={`${k.empty} ${m.centerEmpty}`}>
           <p className={k.muted}>
-            Még nincsenek lead státuszok.
+            No lead stages yet.
           </p>
           <button
             type="button"
@@ -219,7 +219,7 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
             disabled={isPending}
             onClick={() => startTransition(async () => { await seedDefaultLeadStatuses(); router.refresh(); })}
           >
-            Alapértelmezett státuszok létrehozása
+            Create default stages
           </button>
         </div>
       </section>
@@ -258,18 +258,18 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
         {adding ? (
           <div className={m.editor}>
             <div>
-              <label className={m.label}>Státusz neve</label>
+              <label className={m.label}>Stage name</label>
               <input
                 className={m.field}
                 value={newLabel}
                 onChange={(e) => setNewLabel(e.target.value)}
-                placeholder="pl. Ajánlat egyeztetés alatt"
+                placeholder="e.g. Offer being discussed"
                 autoFocus
                 onKeyDown={(e) => e.key === "Enter" && handleAdd()}
               />
             </div>
             <div>
-              <label className={m.label}>Szín</label>
+              <label className={m.label}>Colour</label>
               <div className={m.swatches}>
                 {STATUS_COLORS.map((c) => (
                   <button key={c} type="button" onClick={() => setNewColor(c)} className={m.swatch}
@@ -282,16 +282,16 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
               </div>
             </div>
             <div className={m.footer}>
-              <button type="button" className={k.btn} onClick={() => { setAdding(false); setNewLabel(""); }}>Mégse</button>
+              <button type="button" className={k.btn} onClick={() => { setAdding(false); setNewLabel(""); }}>Cancel</button>
               <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={handleAdd} disabled={isPending || !newLabel.trim()}>
-                Hozzáadás
+Add
               </button>
             </div>
           </div>
         ) : (
           <div>
             <button className={k.btn} onClick={() => setAdding(true)}>
-              <Plus style={{ width: 14, height: 14 }} /> Státusz hozzáadása
+              <Plus style={{ width: 14, height: 14 }} /> Add stage
             </button>
           </div>
         )}

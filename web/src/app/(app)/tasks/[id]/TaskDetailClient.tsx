@@ -10,6 +10,7 @@ import { reopenTask } from "@/app/actions/tasks";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
 import { formatDate } from "@/lib/utils";
 import Link from "next/link";
+import { en } from "@/lib/en";
 
 interface SubTask {
   id: number;
@@ -123,41 +124,41 @@ export function TaskDetailClient({ task }: { task: Task }) {
       <div className={k.actions} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" className={k.btn} onClick={() => setEditOpen(true)}>
           <Pencil className="size-4" />
-          Szerkesztés
+          Edit
         </button>
         {task.status !== "done" ? (
           <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={() => handleComplete(task)}>
             <CheckCircle2 className="size-4" />
-            Kész
+            Done
           </button>
         ) : (
           <button type="button" className={k.btn} onClick={() => handleReopen(task.id)}>
-            Újranyitás
+            Reopen
           </button>
         )}
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
-          <h2 className={k.h2}>Alfeladatok ({task.subTasks.length})</h2>
+          <h2 className={k.h2}>Subtasks ({task.subTasks.length})</h2>
           <button type="button" className={k.btn} onClick={() => setSubTaskOpen(true)}>
             <Plus className="size-4" />
-            Hozzáadás
+            Add
           </button>
         </div>
         {task.subTasks.length === 0 ? (
-          <span className={k.muted}>Nincsenek alfeladatok.</span>
+          <span className={k.muted}>No subtasks.</span>
         ) : (
           task.subTasks.map((s) => (
             <div key={s.id} className={k.rowCompact} data-u={s.status === "done" ? "done" : undefined}>
               <span className={k.bar} />
               <div className={k.nameLine}>
-                <Link href={`/tasks/${s.id}`} className={k.name}>{s.title}</Link>
+                <Link href={`/tasks/${s.id}`} className={k.name}>{en(s.title)}</Link>
                 {s.dueDate && <span className={k.muted}>{formatDate(s.dueDate)}</span>}
               </div>
               <TaskStatusBadge status={s.status} />
               {s.status !== "done" ? (
-                <button type="button" className={k.btn} onClick={() => handleComplete(s)} aria-label="Kész" title="Kész">
+                <button type="button" className={k.btn} onClick={() => handleComplete(s)} aria-label="Done" title="Done">
                   <CheckCircle2 className="size-4" />
                 </button>
               ) : <span />}

@@ -26,11 +26,11 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   const active = list && !("error" in list) ? wanted!.slug : null;
   const tabs = running.map((c) => ({
     key: c.slug,
-    label: c.slug === active && list && !("error" in list) ? `${c.name} ma ${list.items.length}` : c.name,
+    label: c.slug === active && list && !("error" in list) ? `${c.name} today ${list.items.length}` : c.name,
     href: `/calls?campaign=${encodeURIComponent(c.slug)}`,
   }));
   const seg = tabs.length > 0
-    ? <div className={s.tabs}><Seg label="Hívólista" current={active ?? "segments"} items={[...tabs, { key: "segments", label: "Szegmensek", href: "/calls" }]} /></div>
+    ? <div className={s.tabs}><Seg label="Call list" current={active ?? "segments"} items={[...tabs, { key: "segments", label: "Segments", href: "/calls" }]} /></div>
     : null;
 
   if (active && list && !("error" in list)) {

@@ -6,7 +6,7 @@ import { getLeadStagePrompt } from "@/app/actions/leads";
 import { CallOutcomeModal } from "@/app/(app)/leads/CallOutcomeModal";
 
 /**
- * A lead's call task was ticked off: ask how the call went, in the same "Hívás eredménye" window as on the board. The result
+ * A lead's call task was ticked off: ask how the call went, in the same "Call result" window as on the board. The result
  * is what puts the call on the lead and gives it its next date; the stage follows from it.
  */
 export function LeadCallPromptModal({ taskId, onClose }: { taskId: number; onClose: () => void }) {

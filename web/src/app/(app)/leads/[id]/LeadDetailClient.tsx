@@ -244,7 +244,7 @@ export function LeadDetailClient({
       try {
         const res = await write();
         if ("error" in res) setActionError(res.error);
-        else if ("warning" in res && res.warning) setActionNote(res.warning);
+        else if ("warning" in res && res.warning) setActionNote(en(res.warning));
         router.refresh();
       } catch {
         setActionError("Could not save. Try again.");
@@ -371,7 +371,7 @@ export function LeadDetailClient({
         if ("error" in res) { setActionError(res.error); return; }
         noteLogged();
         setMode(false);
-        if (k === "wants_offer") setOffering(true); else setActionNote(res.warning ?? `Saved: ${en(answerLabel(k))}.`);
+        if (k === "wants_offer") setOffering(true); else setActionNote(en(res.warning) ?? `Saved: ${en(answerLabel(k))}.`);
         router.refresh();
       } catch {
         setActionError("Could not save the call. Your note is kept, try again.");
@@ -418,7 +418,7 @@ export function LeadDetailClient({
     startOutcome(async () => {
       const res = await setLeadOutcomeAction(lead.id, next);
       if ("error" in res) setActionError(res.error);
-      else if (res.warning) setActionNote(res.warning);
+      else if (res.warning) setActionNote(en(res.warning));
       router.refresh();
     });
   }

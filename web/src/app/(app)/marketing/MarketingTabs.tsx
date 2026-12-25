@@ -4,15 +4,14 @@ import { UI } from "@/lib/content/labels";
 
 const TABS = [
   { key: "inbox" as const, href: "/marketing", label: "Anyagok" },
-  { key: "live" as const, href: "/marketing/live", label: "Élő anyagok" },
-  { key: "campaigns" as const, href: "/campaigns", label: "Kampányok" },
+  { key: "live" as const, href: "/marketing/live", label: "Live content" },
+  { key: "campaigns" as const, href: "/campaigns", label: "Campaigns" },
   { key: "decisions" as const, href: "/marketing/decisions", label: UI.decisionsTab },
 ];
 
 type Active = "inbox" | "live" | "campaigns" | "decisions";
 
 export function MarketingTabs({ active }: { active: Active }) {
-  // PROPOSAL copy
   return <Seg items={TABS} current={active} label="Marketing" />;
 }
 

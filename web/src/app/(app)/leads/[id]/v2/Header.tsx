@@ -44,19 +44,18 @@ export function Header(p: {
         <SaleTrack kind={p.kind} />
         <span className={s.menu}>
           <DropdownMenu>
-            <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Lead műveletek" /* PROPOSAL copy: own name, the nav already has Továbbiak */>
+            <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Lead actions" /* own name, the nav already has More */>
               <MoreHorizontal size={18} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
-              {/* PROPOSAL copy: menu items */}
               {p.more.map((m) => <DropdownMenuItem key={m.key} onClick={() => p.onRun(m)}>{m.hint ? `${m.label}: ${m.hint}` : m.label}</DropdownMenuItem>)}
               {p.more.length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem onClick={p.onEdit}>Szerkesztés</DropdownMenuItem>
-              <DropdownMenuItem onClick={p.onOwner}>Felelős módosítása</DropdownMenuItem>
-              {p.canMove && <DropdownMenuItem onClick={p.onStage}>Szakasz váltása</DropdownMenuItem>}
-              {p.canClose && <DropdownMenuItem onClick={p.onClose}>Lezárás</DropdownMenuItem>}
+              <DropdownMenuItem onClick={p.onEdit}>Edit</DropdownMenuItem>
+              <DropdownMenuItem onClick={p.onOwner}>Change owner</DropdownMenuItem>
+              {p.canMove && <DropdownMenuItem onClick={p.onStage}>Change stage</DropdownMenuItem>}
+              {p.canClose && <DropdownMenuItem onClick={p.onClose}>Close lead</DropdownMenuItem>}
               <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Törlés…" : "Törlés"}</DropdownMenuItem>
+              <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Deleting…" : "Delete"}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </span>

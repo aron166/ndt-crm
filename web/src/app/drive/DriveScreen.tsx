@@ -17,6 +17,7 @@ import { displayScriptLabel, displayScriptText, isPlaceholderText } from "@/lib/
 import type { BookingConflictInfo } from "@/lib/leads/service";
 import k from "@/components/astryx/page.module.css";
 import m from "./drive.module.css";
+import { en } from "@/lib/en";
 
 // /drive — one column, thumb-reachable, phone-at-arm's-length in a car.
 // Outcome rules (which extra field, min lengths) live server-side in
@@ -133,7 +134,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
         resetFields();
         setDone((d) => new Set(d).add(lead.id));
       } catch {
-        setError("Mentés sikertelen: próbáld újra");
+        setError("Could not save: try again");
       } finally {
         submitting.current = false;
       }
@@ -156,7 +157,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
         setQueuedMessage(AUTO_OUTCOME_LABELS.analyzeQueued);
         setDone((d) => new Set(d).add(lead.id));
       } catch {
-        setError("Mentés sikertelen: próbáld újra");
+        setError("Could not save: try again");
       } finally {
         submitting.current = false;
       }
@@ -180,17 +181,17 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
   // drive can be the one that collides.
   const notice = conflictNotice && (
         <div style={{ background: "var(--ui-warning-surface)", color: "var(--ui-warning-text)", fontSize: 14, padding: "8px 10px", borderRadius: 6 }}>
-          <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Mentve: de ütközik a naptárban:</p>
+          <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Saved, but it clashes in the calendar:</p>
           {conflictNotice.map((c) => (
             <p key={c.taskId} style={{ margin: 0 }}>
-              {c.title} ({new Date(c.startsAt).toLocaleString("hu-HU")}):{" "}
+              {c.title} ({new Date(c.startsAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}):{" "}
               {c.movable === "existing"
-                ? "a meglévő foglalás az alacsonyabb prioritású, azt lehet áthelyezni."
-                : "ez az új foglalás az alacsonyabb prioritású, ezt lehet áthelyezni."}
+                ? "the existing booking has lower priority, that one can be moved."
+                : "this new booking has lower priority, this one can be moved."}
             </p>
           ))}
           <button onClick={() => setConflictNotice(null)} className={k.btn} style={{ marginTop: 6, border: "1px solid var(--ui-warning)", color: "var(--ui-warning-text)", fontSize: 14 }}>
-            Rendben
+            OK
           </button>
         </div>
       );
@@ -199,8 +200,8 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
     return (
       <div style={{ maxWidth: 480, margin: "0 auto", padding: 24, minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, textAlign: "center", background: "var(--ui-page)", color: "var(--ui-text)" }}>
         {notice}
-        <p style={{ fontSize: 16, color: "var(--ui-text)" }}>Nincs több lead a sorban.</p>
-        <button style={outcomeBtnStyle(undefined)} onClick={() => router.refresh()}>Frissítés</button>
+        <p style={{ fontSize: 16, color: "var(--ui-text)" }}>No more leads in the queue.</p>
+        <button style={outcomeBtnStyle(undefined)} onClick={() => router.refresh()}>Refresh</button>
       </div>
     );
   }
@@ -218,7 +219,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 14, color: "var(--ui-text-muted)" }}>
         <span>{remaining} / {queue.length}</span>
         <button onClick={skip} disabled={pending} className={k.btn}>
-          Kihagyom
+          Skip
         </button>
       </div>
 
@@ -236,7 +237,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
           )}
           {lead.callbackAt && (
             <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ui-warning-text)", background: "var(--ui-warning-surface)", borderRadius: 999, padding: "2px 8px" }}>
-              Visszahívás esedékes
+              Call back due
             </span>
           )}
         </div>
@@ -256,7 +257,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
         </a>
       ) : (
         <div style={{ width: "100%", boxSizing: "border-box", textAlign: "center", padding: "18px 16px", fontSize: 18, fontWeight: 600, borderRadius: 12, background: "var(--ui-surface)", color: "var(--ui-text-muted)", border: "1px solid var(--ui-border)" }}>
-          Nincs telefonszám
+          No phone number
         </div>
       )}
 
@@ -266,14 +267,14 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
             {contextLines.map((line, i) => <p key={i} style={{ margin: 0, lineHeight: 1.5 }}>{line}</p>)}
             {lead.lastNote && (
               <div>
-                <div style={{ fontSize: 14, color: "var(--ui-text-muted)", marginBottom: 2 }}>Utolsó jegyzet</div>
-                <p style={{ margin: 0, lineHeight: 1.5 }}>{lead.lastNote}</p>
+                <div style={{ fontSize: 14, color: "var(--ui-text-muted)", marginBottom: 2 }}>Last note</div>
+                <p style={{ margin: 0, lineHeight: 1.5 }}>{en(lead.lastNote)}</p>
               </div>
             )}
           </div>
           {(contextLines.length > 0 || lead.lastNote) && (
             <button onClick={() => setExpanded((e) => !e)} className={m.link}>
-              {expanded ? "kevesebb" : "több"}
+              {expanded ? "less" : "more"}
             </button>
           )}
         </div>
@@ -283,20 +284,20 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
         <div className={m.panel}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <select className={`${m.field} ${m.grow}`} value={scriptKey} onChange={(e) => setScriptKey(e.target.value)}>
-              <option value="">Nincs szkript</option>
+              <option value="">No script</option>
               {scriptVariants.map((v) => <option key={v.key} value={v.key}>{displayScriptLabel(v.label)}</option>)}
             </select>
             {script && (script.body || script.liveMissing) && (
               <button onClick={() => setScriptOpen((o) => !o)} className={m.link}>
-                {scriptOpen ? "Szkript elrejtése" : "Szkript megjelenítése"}
+                {scriptOpen ? "Hide script" : "Show script"}
               </button>
             )}
           </div>
           {scriptOpen && script && (script.body || script.liveMissing) && (
             <p style={{ margin: "8px 0 0", fontSize: 14, color: "var(--ui-text)", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-              {script.liveMissing ? "Nincs élő változat: a szkript még jóváhagyásra vár." : displayScriptText(script.body)}
+              {script.liveMissing ? "No live version: the script is still waiting for approval." : displayScriptText(script.body)}
               {!script.liveMissing && isPlaceholderText(script.body) && (
-                <> <Link href="/leads/setup" className={k.link}>Beállítás</Link></>
+                <> <Link href="/leads/setup" className={k.link}>Set up</Link></>
               )}
             </p>
           )}
@@ -304,23 +305,23 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
       )}
 
       <div>
-        <div style={{ fontSize: 14, color: "var(--ui-text-muted)", marginBottom: 4 }}>Ügyfél szava a technológiára</div>
+        <div style={{ fontSize: 14, color: "var(--ui-text-muted)", marginBottom: 4 }}>Customer’s word for the technology</div>
         <input
           className={m.field}
           value={technologyWord}
           onChange={(e) => setTechnologyWord(e.target.value)}
           maxLength={TECHNOLOGY_WORD_MAX}
-          placeholder="pl. anyagvizsgálat"
+          placeholder="e.g. material testing"
         />
         <p style={{ margin: "4px 0 0", fontSize: 14, color: "var(--ui-text-muted)" }}>
-          Amit az ügyfél mondott, szó szerint. Opcionális.
+          What the customer said, word for word. Optional.
         </p>
       </div>
 
       <textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Jegyzet"
+        placeholder="Note"
         rows={3}
         className={`${m.field} ${m.textarea}`}
         style={{ fontFamily: "inherit" }}
@@ -334,7 +335,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {(selectedOutcome ? CALL_OUTCOMES.filter((o) => o.key === selectedOutcome) : outcomesFor(null)).map((o) => (
           <button key={o.key} disabled={pending} onClick={() => tapOutcome(o.key)} className={k.btn} style={outcomeBtnStyle(OUTCOME_TONE[o.key])}>
-            {o.label}
+            {en(o.label)}
           </button>
         ))}
       </div>
@@ -360,7 +361,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
       {selectedOutcome && (NEEDS_FIELD.has(selectedOutcome) || note.trim() === "") && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {note.trim() === "" && (
-            <p style={{ margin: 0, fontSize: 14, color: "var(--ui-danger-text)" }}>A jegyzet kötelező</p>
+            <p style={{ margin: 0, fontSize: 14, color: "var(--ui-danger-text)" }}>The note is required</p>
           )}
           {selectedOutcome === "callback_requested" && (
             <input type="datetime-local" className={m.field} value={callbackAt} onChange={(e) => setCallbackAt(e.target.value)} />
@@ -372,7 +373,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
               className={`${k.btn} ${k.btnPrimary}`}
               style={{ width: "100%", textDecoration: "none", justifyContent: "center" }}
               onClick={() => { if (note.trim()) writeCallNote(lead.id, note.trim()); }}
-            >Időpont foglalása a lead lapján</Link>
+            >Book a time on the lead page</Link>
           )}
           {(selectedOutcome === "not_interested" || selectedOutcome === "disqualified") && (
             <input
@@ -380,12 +381,12 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
               value={lostReason}
               onChange={(e) => setLostReason(e.target.value)}
               maxLength={LOST_REASON_MAX}
-              placeholder="Miért veszett el? (kötelező)"
+              placeholder="Why was it lost? (required)"
             />
           )}
           {selectedOutcome !== "meeting_booked" && (
             <button disabled={pending || note.trim() === ""} onClick={() => submit(selectedOutcome)} className={k.btn} style={outcomeBtnStyle("green")}>
-              {pending ? "Mentés…" : "Mentés"}
+              {pending ? "Saving…" : "Save"}
             </button>
           )}
           <button
@@ -393,7 +394,7 @@ export function DriveScreen({ initialQueue, scriptVariants = [] }: { initialQueu
             onClick={() => { setSelectedOutcome(null); setError(null); }}
             className={k.btn}
           >
-            Mégsem
+            Cancel
           </button>
         </div>
       )}

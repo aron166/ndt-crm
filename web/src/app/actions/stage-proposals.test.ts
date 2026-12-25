@@ -40,7 +40,7 @@ describe("decideStageProposal", () => {
   });
   it("a failed move leaves the proposal pending", async () => {
     move.mockResolvedValue({ error: "Szakasz nem található" });
-    expect(await decideStageProposal(1, "accept")).toEqual({ error: "Szakasz nem található" });
+    expect(await decideStageProposal(1, "accept")).toEqual({ error: "Stage not found" });
     // claimed first, then released again so the proposal is pending
     expect(p.updateMany.mock.calls.at(-1)![0].data).toMatchObject({ status: "pending", decidedById: null });
   });

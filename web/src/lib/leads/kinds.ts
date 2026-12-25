@@ -9,9 +9,8 @@ export const isKind = (s: unknown): s is Kind => (ALL_KINDS as readonly unknown[
 /** Nothing more is expected from us. */
 export const isClosedKind = (k: Kind): boolean => k === "paid" || k === "lost";
 
-// PROPOSAL copy
 export const KIND_LABEL: Record<Kind, string> = {
-  new: "Új", contact: "Kapcsolatban", offer: "Ajánlat kint", ordered: "Megrendelve", done: "Elvégezve", paid: "Fizetve", lost: "Elveszett",
+  new: "New", contact: "In contact", offer: "Offer out", ordered: "Ordered", done: "Done", paid: "Paid", lost: "Lost",
 };
 
 const BY_STAGE: Record<string, Kind> = {

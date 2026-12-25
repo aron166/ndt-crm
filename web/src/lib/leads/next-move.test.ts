@@ -14,28 +14,28 @@ const STAGES = ["new", "contacting", "discovery_booked", "qualified", "offer_sen
 
 describe("nextMoves", () => {
   it.each<[string, Partial<MoveFacts>, string]>([
-    ["new", {}, "Hívás"],
-    ["contacting", {}, "Hívás"],
-    ["recall", {}, "Hívás"],
-    ["qualified", {}, "Ajánlat készítése"],
-    ["qualified", DRAFT, "Elküldtem"],
-    ["contacting", DRAFT, "Elküldtem"],
-    ["qualified", { offers: 1 }, "Ajánlat készítése"],
-    ["offer_sent", SENT, "Hívás"],
-    ["offer_sent", REVISED, "Elküldtem"],
-    ["demo_booked", REVISED, "Elküldtem"],
-    ["demo_done", DRAFT, "Elküldtem"],
-    ["contacting", SENT, "Az ajánlat már kiment"],
-    ["qualified", SENT, "Az ajánlat már kiment"],
-    ["sajat_szakasz", {}, "Hívás"],
-    ["demo_booked", {}, "Demó megvolt"],
-    ["demo_done", {}, "Hívás"],
-    ["ordered", {}, "Időpont foglalása"],
-    ["ordered", { visitBooked: true }, "Munka kész, aláíratás"],
-    ["ordered", { visitBooked: true, signed: true }, "Számla kiküldve"],
-    ["ordered", { signed: true, invoiced: true }, "Kifizette, lezárás"],
-    ["ordered", { onSite: false }, "Számla kiküldve"],
-    ["lost", {}, "Újranyitás"],
+    ["new", {}, "Call"],
+    ["contacting", {}, "Call"],
+    ["recall", {}, "Call"],
+    ["qualified", {}, "Create an offer"],
+    ["qualified", DRAFT, "I sent it"],
+    ["contacting", DRAFT, "I sent it"],
+    ["qualified", { offers: 1 }, "Create an offer"],
+    ["offer_sent", SENT, "Call"],
+    ["offer_sent", REVISED, "I sent it"],
+    ["demo_booked", REVISED, "I sent it"],
+    ["demo_done", DRAFT, "I sent it"],
+    ["contacting", SENT, "The offer already went out"],
+    ["qualified", SENT, "The offer already went out"],
+    ["sajat_szakasz", {}, "Call"],
+    ["demo_booked", {}, "Demo held"],
+    ["demo_done", {}, "Call"],
+    ["ordered", {}, "Book a time"],
+    ["ordered", { visitBooked: true }, "Job done, get signature"],
+    ["ordered", { visitBooked: true, signed: true }, "Invoice sent"],
+    ["ordered", { signed: true, invoiced: true }, "Paid, close it"],
+    ["ordered", { onSite: false }, "Invoice sent"],
+    ["lost", {}, "Reopen"],
   ])("%s %o: %s", (stage, f, label) => expect(labels(stage, f)[0]).toBe(label));
 
   it("every open stage has one main move and at most two quiet ones, all different", () => {
@@ -49,13 +49,13 @@ describe("nextMoves", () => {
   });
 
   it("a draft never hides the call, and an offer that is out can be revised at every stage that waits for the answer", () => {
-    for (const stage of ["new", "contacting", "qualified", "offer_sent", "demo_booked", "demo_done"]) expect(labels(stage, DRAFT), stage).toContain("Hívás");
-    for (const stage of ["offer_sent", "demo_booked", "demo_done"]) expect(all(stage, SENT).map((m) => m.label), stage).toContain("Új ajánlat");
+    for (const stage of ["new", "contacting", "qualified", "offer_sent", "demo_booked", "demo_done"]) expect(labels(stage, DRAFT), stage).toContain("Call");
+    for (const stage of ["offer_sent", "demo_booked", "demo_done"]) expect(all(stage, SENT).map((m) => m.label), stage).toContain("New offer");
   });
 
-  it("'Elfogadta' names the offer that is out, never the draft, and is missing while nothing went out", () => {
+  it("'Accepted' names the offer that is out, never the draft, and is missing while nothing went out", () => {
     for (const stage of ["offer_sent", "demo_done"]) {
-      for (const f of [SENT, REVISED]) expect(all(stage, f).find((m) => m.kind === "accept")?.hint?.replace(/\s/g, " "), stage).toBe("AJ-1, nettó 480 000 Ft");
+      for (const f of [SENT, REVISED]) expect(all(stage, f).find((m) => m.kind === "accept")?.hint?.replace(/\s/g, " "), stage).toBe("AJ-1, net 480,000 Ft");
       expect(all(stage, DRAFT).some((m) => m.kind === "accept"), stage).toBe(false);
     }
   });
@@ -67,9 +67,9 @@ describe("nextMoves", () => {
   });
 
   it("without a phone number it never offers a call, and asks for the number when there is no e-mail either", () => {
-    for (const stage of STAGES) expect(labels(stage, { hasPhone: false })).not.toContain("Hívás");
-    expect(labels("new", { hasPhone: false })[0]).toBe("E-mail írása");
-    expect(labels("new", { hasPhone: false, hasEmail: false })[0]).toBe("Telefonszám megadása");
+    for (const stage of STAGES) expect(labels(stage, { hasPhone: false })).not.toContain("Call");
+    expect(labels("new", { hasPhone: false })[0]).toBe("Write an email");
+    expect(labels("new", { hasPhone: false, hasEmail: false })[0]).toBe("Add a phone number");
   });
 
   it("every event exists in the stage rules, with the right target", () => {
@@ -109,7 +109,7 @@ describe("the open visits", () => {
     expect(heldVisit([next, missed], now)).toBe(missed);
     expect(heldVisit([next], now)).toBeNull();
   });
-  it("'Demó megvolt' names the demo it closes, and none that is on another day", () => {
+  it("'Demo held' names the demo it closes, and none that is on another day", () => {
     const now = Date.parse("2027-01-12T15:00:00Z"), today = { id: 3, at: Date.parse("2027-01-12T09:00:00Z") }, next = { id: 4, at: now + 8 * 86_400_000 };
     expect(nextMoves("demo_booked", { ...facts, demos: [next, today] }, now).main).toMatchObject({ key: "demo-done", visitId: 3, hint: expect.stringContaining("10:00") });
     expect(nextMoves("demo_booked", { ...facts, demos: [next] }, now).main).not.toHaveProperty("visitId");
@@ -120,14 +120,14 @@ describe("what asks first", () => {
   const offer = { id: 1, number: "AJ-1", net: 480_000 };
   const text = (stage: string) => wonConfirm(stage, offer).replace(/\s/g, " ");
   it("closing as won names the offer, and says when it will not be accepted", () => {
-    for (const stage of ["offer_sent", "demo_done", "ordered"]) expect(text(stage)).toContain("Az elfogadott ajánlat: AJ-1, nettó 480 000 Ft.");
-    expect(text("contacting")).toContain("A kiküldött ajánlat (AJ-1, nettó 480 000 Ft) nem lesz elfogadva.");
-    expect(wonConfirm("contacting", null)).toBe("Megnyertként lezárod a leadet? Ezt nem lehet visszavonni.");
+    for (const stage of ["offer_sent", "demo_done", "ordered"]) expect(text(stage)).toContain("Accepted offer: AJ-1, net 480,000 Ft.");
+    expect(text("contacting")).toContain("The sent offer (AJ-1, net 480,000 Ft) will not be marked accepted.");
+    expect(wonConfirm("contacting", null)).toBe("Close the lead as won? This cannot be undone.");
   });
   it("an offer that is accepted already is never called not accepted", () => {
     const q = wonConfirm("recall", { ...offer, accepted: true });
-    expect(q).toContain("Az elfogadott ajánlat: AJ-1");
-    expect(q).not.toContain("nem lesz elfogadva");
+    expect(q).toContain("Accepted offer: AJ-1");
+    expect(q).not.toContain("will not be marked accepted");
   });
   it("what the question said is what is sent: the offer, or that there was none", () => {
     expect(acceptOnWin("offer_sent", offer)).toBe(1);
@@ -168,12 +168,12 @@ describe("callbackChoices", () => {
   const days = (iso: string) => callbackChoices(new Date(iso)).map((c) => `${c.label} ${c.day} ${c.time}`);
   it("morning: today is still a choice", () => {
     expect(days("2026-11-10T08:00:00Z")).toEqual([
-      "Ma 15:00 2026-11-10 15:00", "Holnap 9:00 2026-11-11 09:00", "Egy hét múlva 2026-11-17 09:00", "Egy hónap múlva 2026-12-10 09:00",
+      "Today 15:00 2026-11-10 15:00", "Tomorrow 9:00 2026-11-11 09:00", "In a week 2026-11-17 09:00", "In a month 2026-12-10 09:00",
     ]);
   });
   it("Friday evening: the next choice is Monday, never a weekend", () => {
     expect(days("2026-11-13T18:00:00Z")).toEqual([
-      "Hétfő 9:00 2026-11-16 09:00", "Egy hét múlva 2026-11-20 09:00", "Egy hónap múlva 2026-12-14 09:00",
+      "Monday 9:00 2026-11-16 09:00", "In a week 2026-11-20 09:00", "In a month 2026-12-14 09:00",
     ]);
   });
 });

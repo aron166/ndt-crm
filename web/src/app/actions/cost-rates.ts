@@ -35,11 +35,11 @@ export async function upsertCostRate(code: string, unit: string, unitRate: strin
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
 
-  if (!COST_CODES.some((c) => c.value === code)) return { error: "Ismeretlen költségkód" };
+  if (!COST_CODES.some((c) => c.value === code)) return { error: "Unknown cost code" };
   const trimmed = unitRate.trim();
   const rate = trimmed ? Number(trimmed.replace(",", ".")) : null;
   if (rate !== null && (!Number.isFinite(rate) || rate < 0)) {
-    return { error: "Érvénytelen egységár" };
+    return { error: "Invalid unit price" };
   }
 
   const saved = await db.costRate.upsert({

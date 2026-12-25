@@ -1,6 +1,8 @@
 // Pure rules of the Ma page: what a row says and which list a thing belongs to.
 import { budapestDay, isDayOnly, isLate, type QueueRow } from "../leads/queue/queue-data";
 
+export { dueLabel } from "@/lib/due";
+
 export interface TodayLead extends QueueRow { asked: string | null }
 /** A call task. `booked`: someone agreed the time (callback tag). `lead` is who to dial, also for a call with no lead. */
 export interface TodayCallback {
@@ -58,8 +60,6 @@ export function buildToday(
   return { leads, callbacks: callbacks.sort((a, b) => order(a.due, b.due)) };
 }
 
-const hour = (d: Date) => new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", hour: "numeric", minute: "2-digit" }).format(d);
-
 /** Minutes before an agreed time when that call takes the large sheet, whatever else is late. */
 const BOOKED_SOON_MIN = 30;
 
@@ -67,20 +67,4 @@ const BOOKED_SOON_MIN = 30;
 export function callOrder(leads: TodayLead[], callbacks: TodayCallback[], now: Date): (TodayLead | TodayCallback)[] {
   const soon = callbacks.filter((c) => c.booked && !isDayOnly(c.due) && c.due >= now && c.due.getTime() - now.getTime() <= BOOKED_SOON_MIN * 60_000);
   return [...soon, ...leads, ...callbacks.filter((c) => !soon.includes(c))];
-}
-
-/** "3 napja késik", "tegnap óta késik", "ma 9:00, késik", "ma 14:30", "holnap 9:00", "jan. 15. 9:00". PROPOSAL copy. */
-export function dueLabel(due: Date, now: Date, dayOnly = false): { text: string; late: boolean } {
-  const days = budapestDay(now) - budapestDay(due);
-  if (days > 1) return { text: `${days} napja késik`, late: true };
-  if (days === 1) return { text: "tegnap óta késik", late: true };
-  const noHour = dayOnly || isDayOnly(due);
-  if (days < 0) {
-    const day = days === -1 ? "holnap" : new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", month: "short", day: "numeric" }).format(due);
-    return { text: noHour ? day : `${day} ${hour(due)}`, late: false };
-  }
-  if (noHour) return { text: "ma", late: false };
-  const time = hour(due);
-  const late = due < now;
-  return { text: late ? `ma ${time}, késik` : `ma ${time}`, late };
 }

@@ -1,5 +1,4 @@
 "use server";
-// Hungarian copy is PROPOSAL until Áron approves.
 
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
@@ -17,9 +16,9 @@ import { RECENT_CONVERSATIONS, type ChatTurn, type ConversationSummary, type Con
 import { TicketDraftSchema, createGithubIssue, type TicketDraft } from "@/lib/assistant/ticket";
 
 const TENANT_ID = 1;
-const NOT_FOUND = "Nem található";
-const BAD_INPUT = "Érvénytelen kérés.";
-const MODEL_FAILED_WRITE = "Nem sikerült menteni. Kérem, próbálja újra.";
+const NOT_FOUND = "Not found";
+const BAD_INPUT = "Invalid request.";
+const MODEL_FAILED_WRITE = "Could not save. Please try again.";
 /** The one error the decision transaction throws on purpose (rolls the item back). */
 class CheckFail extends Error {}
 
@@ -202,7 +201,7 @@ export async function executeAction(raw: ActionProposal, ref?: { conversationId:
   const turns = Array.isArray(conv?.messages) ? (conv!.messages as ChatTurn[]) : [];
   const card = turns.flatMap((t) => (t.role === "assistant" ? t.actions : [])).find((a) => a.key === ref.key);
   if (!card) return { error: NOT_FOUND };
-  if (card.executedAt) return { error: "Ezt már végrehajtotta." };
+  if (card.executedAt) return { error: "This has already been run." };
   // Claim first (optimistic on updatedAt), then run: two quick clicks cannot both pass.
   const at = new Date().toISOString();
   const stamped = turns.map((t) => (t.role === "assistant" ? { ...t, actions: t.actions.map((a) => (a.key === ref.key ? { ...a, executedAt: at } : a)) } : t));
@@ -210,7 +209,7 @@ export async function executeAction(raw: ActionProposal, ref?: { conversationId:
     where: { ...ownConv(userId, ref.conversationId), updatedAt: conv!.updatedAt },
     data: { messages: stamped, updatedAt: new Date() },
   });
-  if (claim.count === 0) return { error: "A beszélgetés közben változott. Kérem, próbálja újra." };
+  if (claim.count === 0) return { error: "The chat changed meanwhile. Please try again." };
   // Not executed (error result or a throw before the write): release the stamp so the user can retry.
   const release = async () => {
     const cur = await db.assistantConversation.findFirst({ where: ownConv(userId, ref.conversationId), select: { messages: true } });
@@ -242,7 +241,7 @@ async function runAction(userId: number, raw: ActionProposal): Promise<ExecResul
     const r = await submitContentReview({ versionId: p.versionId, verdict: p.verdict, comment: p.comment, reason: p.reason });
     if (!r.ok) return { error: r.error };
     await logExecuted(userId, "review", p.itemId);
-    return withState({ ok: true, message: r.wentLive ? "Rögzítve, az anyag élesbe került." : "Rögzítve.", href: `/marketing/${p.itemId}` }, p.itemId);
+    return withState({ ok: true, message: r.wentLive ? "Recorded, the content is now live." : "Recorded.", href: `/marketing/${p.itemId}` }, p.itemId);
   }
   if (p.type === "answer_decision") {
     const c = await db.contentCheck.findFirst({ where: { id: p.checkId, tenantId: TENANT_ID, state: "open" }, select: { itemId: true } });
@@ -250,11 +249,11 @@ async function runAction(userId: number, raw: ActionProposal): Promise<ExecResul
     const r = await setContentCheck({ checkId: p.checkId, state: "resolved", text: p.answer });
     if (!r.ok) return { error: r.error };
     await logExecuted(userId, "answer_decision", c.itemId);
-    return withState({ ok: true, message: "A válasz rögzítve.", href: `/marketing/${c.itemId}` }, c.itemId);
+    return withState({ ok: true, message: "The answer is recorded.", href: `/marketing/${c.itemId}` }, c.itemId);
   }
   if (p.type === "create_decision") {
     // Same gate as answering: only a reviewer may put a question on the Döntések page.
-    if (!(await getContentReviewers(TENANT_ID)).includes(userId)) return { error: "Csak bíráló hozhat létre döntést." };
+    if (!(await getContentReviewers(TENANT_ID)).includes(userId)) return { error: "Only a reviewer can create a decision." };
     const actor = { tenantId: TENANT_ID, kind: "user" as const, userId };
     const created = await db.$transaction(async (tx) => {
       const c = await createItem(actor, {
@@ -274,17 +273,17 @@ async function runAction(userId: number, raw: ActionProposal): Promise<ExecResul
     await logExecuted(userId, "create_decision", created.itemId);
     revalidatePath("/marketing");
     revalidatePath("/marketing/decisions");
-    return withState({ ok: true, message: "A döntés felkerült a Döntések oldalra.", href: `/marketing/${created.itemId}` }, created.itemId);
+    return withState({ ok: true, message: "The decision is on the Decisions page.", href: `/marketing/${created.itemId}` }, created.itemId);
   }
   if (p.type === "note") {
     const r = await addItemNote({ itemId: p.itemId, body: p.body });
     if ("error" in r) return r;
     await logExecuted(userId, "note", p.itemId);
-    return { ok: true, message: "Jegyzet mentve.", href: `/marketing/${p.itemId}` };
+    return { ok: true, message: "Note saved.", href: `/marketing/${p.itemId}` };
   }
   if (p.type !== "ticket") return { error: BAD_INPUT };
   const r = await fileTicket(p.draft);
   if ("error" in r) return r;
   await logExecuted(userId, "ticket", null);
-  return "url" in r ? { ok: true, message: "Hibajegy létrehozva.", href: r.url } : { ok: true, message: "Nyissa meg a kitöltött jegyet:", href: r.fallbackUrl };
+  return "url" in r ? { ok: true, message: "Issue created.", href: r.url } : { ok: true, message: "Open the filled in issue:", href: r.fallbackUrl };
 }

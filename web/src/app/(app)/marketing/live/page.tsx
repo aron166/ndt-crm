@@ -32,8 +32,7 @@ export default async function MarketingLivePage({
 
   return (
     <div className="mount">
-      {/* PROPOSAL copy */}
-      <MarketingHeader active="live" title="Élő anyagok" />
+      <MarketingHeader active="live" title="Live content" />
       <LibraryClient
         rows={library.rows}
         filterOptions={filterOptions}

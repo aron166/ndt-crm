@@ -179,7 +179,7 @@ export function ReviewerSettings() {
                     onChange={toggleDigest}
                     className={s.check}
                   />
-                  <span className={k.strong}>Napi e-mail összefoglaló (hétköznap 8:00)</span>
+                  <span className={k.strong}>Daily email summary (weekdays 8:00)</span>
                 </label>
               )}
             </>

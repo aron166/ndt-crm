@@ -1,19 +1,20 @@
 import { getEntityHistory } from "@/app/actions/audit";
 import { formatDateTime } from "@/lib/utils";
 import type { AuditEntityType } from "@/lib/audit";
+import { en } from "@/lib/en";
 
 const ACTION_LABEL: Record<string, { label: string; tone: string }> = {
-  create: { label: "Létrehozva", tone: "mint" },
-  update: { label: "Módosítva",  tone: "sky"  },
-  delete: { label: "Törölve",    tone: "coral"    },
+  create: { label: "Created", tone: "mint" },
+  update: { label: "Changed",  tone: "sky"  },
+  delete: { label: "Deleted",    tone: "coral"    },
 };
 
 const FIELD_LABELS: Record<string, string> = {
-  title: "Cím", status: "Státusz", type: "Típus",
-  dueDate: "Határidő", estimatedMinutes: "Tervezett perc",
-  description: "Leírás", endedAt: "Lezárva", role: "Beosztás",
-  direction: "Irány", occurredAt: "Időpont",
-  companyId: "Cég", personId: "Személy",
+  title: "Title", status: "Status", type: "Type",
+  dueDate: "Due", estimatedMinutes: "Planned minutes",
+  description: "Description", endedAt: "Closed", role: "Role",
+  direction: "Direction", occurredAt: "Time",
+  companyId: "Company", personId: "Person",
 };
 
 type AuditEntry = Awaited<ReturnType<typeof getEntityHistory>>[number];
@@ -23,7 +24,7 @@ function ChangeRow({ field, before, after }: { field: string; before: unknown; a
   const fmt = (v: unknown) =>
     v === null || v === undefined
       ? <span className="italic" style={{ color: "var(--ui-text-muted)" }}>-</span>
-      : <span style={{ fontWeight: 500 }}>{String(v)}</span>;
+      : <span style={{ fontWeight: 500 }}>{en(String(v))}</span>;
   return (
     <div className="flex items-start gap-2 text-xs" style={{ color: "var(--ui-text-muted)" }}>
       <span className="shrink-0 w-28" style={{ color: "var(--ui-text-muted)" }}>{label}</span>
@@ -39,7 +40,7 @@ export function AuditLogEntries({ entries }: { entries: AuditEntry[] }) {
   if (entries.length === 0) {
     return (
       <p className="text-sm py-6 text-center" style={{ color: "var(--ui-text-muted)" }}>
-        Nincs rögzített változás. A jövőbeli módosítások itt jelennek meg.
+        No changes recorded. Future changes show here.
       </p>
     );
   }

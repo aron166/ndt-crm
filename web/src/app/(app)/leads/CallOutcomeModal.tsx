@@ -13,10 +13,11 @@ import { correctCallOutcome } from "@/app/actions/calls";
 import type { BookingConflictInfo } from "@/lib/leads/service";
 import { outcomesFor, CALL_TYPES, callEndsJob, type CallOutcomeKey, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX } from "@/lib/leads/outcomes";
 import { FormField } from "@/components/ui/FormField";
+import { en } from "@/lib/en";
 import { localInputToIso } from "./[id]/booking/booking-view";
 import type { ScriptVariant } from "@/lib/leads/scripts";
 
-// "Hívás eredménye" — the core lead interaction. Validation (note required,
+// "Call result" — the core lead interaction. Validation (note required,
 // callback needs date+hour, meeting needs who) is enforced SERVER-side in
 // lib/leads/service.ts; the `required` attributes here are just UX.
 
@@ -75,7 +76,7 @@ export function CallOutcomeModal({
     setScriptKey(defaultScriptKey); setTechnologyWord(""); setCallType("");
   }
   // The call is already saved while the conflict notice shows — closing then
-  // must still refresh the parent, same as "Rendben".
+  // must still refresh the parent, same as "OK".
   function handleClose() { const saved = savedConflicts !== null; reset(); onClose(); if (saved) onLogged?.(); }
 
   function handleSubmit(e: React.FormEvent) {
@@ -112,7 +113,7 @@ export function CallOutcomeModal({
     <Dialog open={open} onOpenChange={(o) => !o && !pending && handleClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Hívás eredménye</DialogTitle>
+          <DialogTitle>Call result</DialogTitle>
           {title && <p className="text-sm" style={{ color: "var(--ui-text-muted)" }}>{title}</p>}
         </DialogHeader>
         {stageDescription && (
@@ -121,91 +122,89 @@ export function CallOutcomeModal({
           </div>
         )}
         {scriptVariants.length > 0 && (
-          <FormField label="Szkript">
+          <FormField label="Script">
             <select className="input-ds" value={scriptKey} onChange={(e) => setScriptKey(e.target.value)}>
-              <option value="">Nincs szkript</option>
+              <option value="">No script</option>
               {scriptVariants.map((v) => <option key={v.key} value={v.key}>{displayScriptLabel(v.label)}</option>)}
             </select>
             {script && (script.body || script.liveMissing) && (
               <div style={{ marginTop: 8, fontSize: 13, color: "var(--ui-text)", whiteSpace: "pre-wrap", background: "var(--ui-page)", border: "1px solid var(--ui-border)", borderRadius: 6, padding: "8px 10px", lineHeight: 1.5, maxHeight: 220, overflowY: "auto" }}>
-                {script.liveMissing ? "Nincs élő változat: a szkript még jóváhagyásra vár." : displayScriptText(script.body)}
+                {script.liveMissing ? "No live version: the script is still waiting for approval." : displayScriptText(script.body)}
               </div>
             )}
           </FormField>
         )}
-        <FormField label="Ügyfél szava a technológiára" hint="Amit az ügyfél mondott, szó szerint. Opcionális.">
+        <FormField label="Customer's word for the technology" hint="What the customer said, word for word. Optional.">
           <Input
             value={technologyWord}
             onChange={(e) => setTechnologyWord(e.target.value)}
             maxLength={TECHNOLOGY_WORD_MAX}
-            placeholder="pl. anyagvizsgálat"
+            placeholder="e.g. anyagvizsgálat"
           />
         </FormField>
         {savedConflicts ? (
           <div style={{ background: "var(--ui-warning-surface)", color: "var(--ui-warning-text)", fontSize: 13, padding: "8px 10px", borderRadius: 6 }}>
-            <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Mentve: de ütközik a naptárban:</p>
+            <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Saved, but it clashes in the calendar:</p>
             {savedConflicts.map((c) => (
               <p key={c.taskId} style={{ margin: 0 }}>
-                {c.title} ({new Date(c.startsAt).toLocaleString("hu-HU")}):{" "}
+                {en(c.title)} ({new Date(c.startsAt).toLocaleString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}):{" "}
                 {c.movable === "existing"
-                  ? "a meglévő foglalás az alacsonyabb prioritású, azt lehet áthelyezni."
-                  : "ez az új foglalás az alacsonyabb prioritású, ezt lehet áthelyezni."}
+                  ? "the existing booking has the lower priority, so it can be moved."
+                  : "this new booking has the lower priority, so it can be moved."}
               </p>
             ))}
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
-          <FormField label="Eredmény" required>
+          <FormField label="Result" required>
             <select className="input-ds" value={outcome} onChange={(e) => setOutcome(e.target.value)} autoFocus>
               {outcomesFor(stage).filter((o) => !(hideMeetingBooked && o.key === "meeting_booked")).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>
           </FormField>
 
-          {/* PROPOSAL copy */}
-          <FormField label="Hívás típusa">
-            <select aria-label="Hívás típusa" className="input-ds" value={callType} onChange={(e) => setCallType(e.target.value)}>
-              <option value="">nincs megadva</option>
+          <FormField label="Call type">
+            <select aria-label="Call type" className="input-ds" value={callType} onChange={(e) => setCallType(e.target.value)}>
+              <option value="">not set</option>
               {CALL_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
             </select>
           </FormField>
 
           {outcome === "callback_requested" && (
-            <FormField label="Visszahívás időpontja (dátum + óra)" required>
+            <FormField label="Call back on (date and time)" required>
               <Input type="datetime-local" value={callbackAt} onChange={(e) => setCallbackAt(e.target.value)} required />
             </FormField>
           )}
 
           {outcome === "meeting_booked" && (
-            // PROPOSAL copy
             onBook
-              ? <Button type="button" variant="outline" onClick={() => onBook(note)}>Időpont foglalása</Button>
-              : <p className="text-sm"><Link href={`/leads/${leadId}?mode=call&book=1`} onClick={() => { if (note.trim()) writeCallNote(leadId, note.trim()); }}>Időpont foglalása a lead lapján</Link></p>
+              ? <Button type="button" variant="outline" onClick={() => onBook(note)}>Book a time</Button>
+              : <p className="text-sm"><Link href={`/leads/${leadId}?mode=call&book=1`} onClick={() => { if (note.trim()) writeCallNote(leadId, note.trim()); }}>Book a time on the lead page</Link></p>
           )}
 
           {isLostCallOutcome(outcome) && (
-            <FormField label="Miért veszett el? (kötelező)" required>
+            <FormField label="Why was it lost? (required)" required>
               <Input
                 value={lostReason}
                 onChange={(e) => setLostReason(e.target.value)}
                 required
                 minLength={3}
                 maxLength={LOST_REASON_MAX}
-                placeholder="pl. Van saját szkennerük · Nincs betonszerkezetük · Ár túl magas"
+                placeholder="e.g. They have their own scanner · No concrete structures · Price too high"
               />
             </FormField>
           )}
 
-          <FormField label="Megjegyzés" required>
+          <FormField label="Note" required>
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} required
-              placeholder="Mi hangzott el? Mi a következő lépés?" />
+              placeholder="What was said? What is the next step?" />
           </FormField>
 
           {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose} disabled={pending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={pending}>Cancel</Button>
             <Button type="submit" disabled={pending || outcome === "meeting_booked"}>
-              {pending ? "Mentés…" : "Rögzítés"}
+              {pending ? "Saving…" : "Log call"}
             </Button>
           </DialogFooter>
         </form>
@@ -213,7 +212,7 @@ export function CallOutcomeModal({
         {savedConflicts && (
           <DialogFooter>
             <Button type="button" onClick={acknowledgeConflicts}>
-              Rendben
+OK
             </Button>
           </DialogFooter>
         )}

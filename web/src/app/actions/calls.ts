@@ -6,6 +6,7 @@ import { userLeadCtx } from "@/lib/actor";
 import { logLeadCallOutcome } from "@/lib/leads/service";
 import { audit } from "@/lib/audit";
 import { NOTE_PREVIEW_LEN, validateTranscript } from "@/lib/calls/transcript";
+import { en, enError } from "@/lib/en";
 
 const TENANT_ID = 1;
 
@@ -19,13 +20,13 @@ export async function queueCallTranscript(leadId: number, transcript: string) {
   if ("error" in ctx) return ctx;
 
   const validated = validateTranscript(transcript);
-  if ("error" in validated) return validated;
+  if ("error" in validated) return enError(validated);
 
   const lead = await db.lead.findFirst({
     where: { id: leadId, tenantId: TENANT_ID },
     select: { companyId: true, campaign: true, contact: { select: { personId: true } } },
   });
-  if (!lead) return { error: "Lead nem található" };
+  if (!lead) return { error: "Lead not found" };
 
   const interaction = await db.interaction.create({
     data: {
@@ -74,9 +75,9 @@ export async function correctCallOutcome(interactionId: number, leadId: number, 
     where: { id: interactionId, tenantId: TENANT_ID },
     select: { leadId: true, technologyWord: true, scriptVariant: true, callType: true },
   });
-  if (!original) return { error: "Interakció nem található" };
-  if (!original.leadId) return { error: "Az interakcióhoz nincs lead társítva" };
-  if (original.leadId !== leadId) return { error: "Az interakció más leadhez tartozik" };
+  if (!original) return { error: "Interaction not found" };
+  if (!original.leadId) return { error: "No lead is linked to this interaction" };
+  if (original.leadId !== leadId) return { error: "This interaction belongs to another lead" };
 
   // CallOutcomeModal prefills nothing in correction mode, so a correction that
   // doesn't explicitly re-supply these fields would otherwise send null.
@@ -105,7 +106,7 @@ export async function correctCallOutcome(interactionId: number, leadId: number, 
     },
     ctx,
   );
-  if ("error" in res) return { error: res.error };
+  if ("error" in res) return { error: en(res.error) };
 
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);

@@ -151,14 +151,14 @@ describe("sendLeadOffer", () => {
     d.quote.findFirst.mockResolvedValueOnce(sendRow("lead@x.hu") as never).mockResolvedValueOnce(docQuote() as never);
     send.mockResolvedValue({ ok: true } as never);
     change.mockRejectedValueOnce(new Error("connection lost"));
-    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, warning: expect.stringContaining("Elküldve") });
+    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, warning: expect.stringContaining("Sent") });
   });
 
   it("the mail is out but the lead could not follow, not even on a second try: a warning, never a failed send", async () => {
     d.quote.findFirst.mockResolvedValueOnce({ ...sendRow("lead@x.hu"), lead: { ...sendRow("lead@x.hu").lead, status: "offer_sent" } } as never).mockResolvedValueOnce(docQuote() as never);
     send.mockResolvedValue({ ok: true } as never);
     d.lead.findFirst.mockRejectedValue(new Error("connection lost"));
-    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, to: "lead@x.hu", warning: expect.stringContaining("Elküldve") });
+    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, to: "lead@x.hu", warning: expect.stringContaining("Sent") });
     expect(send).toHaveBeenCalledTimes(1);
     expect(d.lead.findFirst).toHaveBeenCalledTimes(2);
     d.lead.findFirst.mockReset();
@@ -174,15 +174,15 @@ describe("sendLeadOffer", () => {
   it("a concurrent second click loses the claim and sends nothing (Vanda #6)", async () => {
     d.quote.findFirst.mockResolvedValueOnce(sendRow("lead@x.hu") as never).mockResolvedValueOnce(docQuote() as never);
     d.quote.updateMany.mockResolvedValueOnce({ count: 0 } as never);
-    expect(await sendLeadOffer(42, ctx)).toEqual({ error: "Az ajánlat küldése már folyamatban van" });
+    expect(await sendLeadOffer(42, ctx)).toEqual({ error: "The offer is already being sent" });
     expect(send).not.toHaveBeenCalled();
   });
 
   it("refuses a lost lead and an expired offer (Vanda #6)", async () => {
     d.quote.findFirst.mockResolvedValueOnce({ ...sendRow("lead@x.hu"), lead: { outcome: "lost", customFields: {}, contact: { email: "lead@x.hu", person: null } } } as never);
-    expect(await sendLeadOffer(42, ctx)).toEqual({ error: "Lezárt leadnek nem küldünk ajánlatot" });
+    expect(await sendLeadOffer(42, ctx)).toEqual({ error: "Offers are not sent to a closed lead" });
     d.quote.findFirst.mockResolvedValueOnce({ ...sendRow("lead@x.hu"), validUntil: new Date(Date.now() - 86_400_000) } as never);
-    expect(await sendLeadOffer(42, ctx)).toEqual({ error: "Az ajánlat lejárt: készíts újat" });
+    expect(await sendLeadOffer(42, ctx)).toEqual({ error: "The offer has expired: make a new one" });
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -247,7 +247,7 @@ describe("acceptLeadOffer", () => {
 
   it("a draft (never sent) offer cannot be accepted (Vanda #9)", async () => {
     d.quote.findFirst.mockResolvedValue(row("draft") as never);
-    expect(await acceptLeadOffer(42, ctx)).toEqual({ error: "Csak kiküldött ajánlat fogadható el" });
+    expect(await acceptLeadOffer(42, ctx)).toEqual({ error: "Only a sent offer can be accepted" });
     expect(change).not.toHaveBeenCalled();
   });
 

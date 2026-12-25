@@ -8,11 +8,11 @@ export const QUOTE_STATUSES = ["draft", "sent", "accepted", "rejected", "expired
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 
 export const QUOTE_STATUS_META: Record<QuoteStatus, { label: string; color: string; bg: string }> = {
-  draft:    { label: "Piszkozat", color: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)" },
-  sent:     { label: "Elküldve",  color: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)" },
-  accepted: { label: "Elfogadva", color: "var(--ui-success-text)", bg: "var(--ui-surface-muted)" },
-  rejected: { label: "Elutasítva", color: "var(--ui-danger-text)", bg: "var(--ui-surface-muted)" },
-  expired:  { label: "Lejárt",    color: "var(--ui-warning-text)", bg: "var(--ui-surface-muted)" },
+  draft:    { label: "Draft", color: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)" },
+  sent:     { label: "Sent",  color: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)" },
+  accepted: { label: "Accepted", color: "var(--ui-success-text)", bg: "var(--ui-surface-muted)" },
+  rejected: { label: "Rejected", color: "var(--ui-danger-text)", bg: "var(--ui-surface-muted)" },
+  expired:  { label: "Expired",    color: "var(--ui-warning-text)", bg: "var(--ui-surface-muted)" },
 };
 
 /** The customer has it, or may have it already: what we hold must stay what they hold, so it is neither changed nor deleted. */
@@ -26,7 +26,7 @@ export const OPEN_QUOTE = { status: { notIn: FINAL_QUOTE_STATUSES }, sentAt: nul
 /** The database also holds states outside the list ("sending"): shown plainly, never a crash. */
 export function quoteStatusMeta(status: string): { label: string; color: string; bg: string } {
   return QUOTE_STATUS_META[status as QuoteStatus]
-    ?? { ...QUOTE_STATUS_META.draft, label: status === "sending" ? "Küldés alatt" : status }; // PROPOSAL copy
+    ?? { ...QUOTE_STATUS_META.draft, label: status === "sending" ? "Sending" : status };
 }
 
 export function quoteStatusLabel(status: string): string {

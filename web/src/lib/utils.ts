@@ -7,25 +7,31 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "-";
-  return new Date(date).toLocaleDateString("hu-HU", {
+  return new Date(date).toLocaleDateString("en-GB", {
     year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
+    month: "short",
+    day: "numeric",
   });
 }
 
 export function formatDateTime(date: Date | string | null | undefined): string {
   if (!date) return "-";
-  return new Date(date).toLocaleString("hu-HU", {
+  return new Date(date).toLocaleString("en-GB", {
     year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
+    month: "short",
+    day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
 }
 
 export function formatHUF(amount: number | null | undefined): string {
+  if (amount == null) return "-";
+  return `${new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 }).format(amount)} Ft`;
+}
+
+/** Hungarian money for what leaves the system as Hungarian text (mails, documents). The screen uses formatHUF. */
+export function formatHUFHu(amount: number | null | undefined): string {
   if (amount == null) return "-";
   return new Intl.NumberFormat("hu-HU", {
     style: "currency",
@@ -45,13 +51,13 @@ export function formatRelativeTime(date: Date | string | null | undefined): stri
   if (!date) return "-";
   const diffMs = Date.now() - new Date(date).getTime();
   const days = Math.floor(diffMs / 86400000);
-  if (days <= 0)  return "ma";
-  if (days === 1) return "tegnap";
-  if (days < 7)   return `${days} napja`;
-  if (days < 30)  return `${Math.floor(days / 7)} hete`;
-  if (days < 365) return `${Math.floor(days / 30)} hónapja`;
-  const years = Math.floor(days / 365);
-  return `${years} éve`;
+  if (days <= 0)  return "today";
+  if (days === 1) return "yesterday";
+  const ago = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  if (days < 7)   return ago(days, "day");
+  if (days < 30)  return ago(Math.floor(days / 7), "week");
+  if (days < 365) return ago(Math.floor(days / 30), "month");
+  return ago(Math.floor(days / 365), "year");
 }
 
 export function contactFreshness(date: Date | string | null | undefined): string {

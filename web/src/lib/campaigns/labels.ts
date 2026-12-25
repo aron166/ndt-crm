@@ -1,30 +1,29 @@
-// Campaigns hub: UI labels and small pure helpers (internal UI wording, follows the surrounding
-// pages). Hungarian copy is PROPOSAL until Áron approves it.
+// Campaigns hub: UI labels and small pure helpers.
 
 import { MEMBER_KINDS, type CampaignKind, type CampaignStatus, type StepChannel } from "./rules";
 
 /** The five kinds offered at creation, in the order of mockup A. `content` and null are pre-v2 rows. */
 export const CREATE_KINDS: readonly { kind: CampaignKind; label: string; hint: string }[] = [
-  { kind: "ad", label: "Hirdetés", hint: "Meta, Google. Csak anyagok és kézzel rögzített számok." },
-  { kind: "organic", label: "Organikus", hint: "Poszt, blog. Csak anyagok és kézzel rögzített számok." },
-  { kind: "cold_call", label: "Hidegtelefon", hint: "Csak hívás, Hívás mód." },
-  { kind: "cold_email", label: "Hideg e-mail", hint: "Csak e-mail, Outreach." },
-  { kind: "sequence", label: "Sorozat", hint: "Előbb e-mail, utána hívás. Mindenkinek az e-mail az első." },
+  { kind: "ad", label: "Ad", hint: "Meta, Google. Content and hand entered numbers only." },
+  { kind: "organic", label: "Organic", hint: "Posts, blog. Content and hand entered numbers only." },
+  { kind: "cold_call", label: "Cold call", hint: "Calls only, in Call mode." },
+  { kind: "cold_email", label: "Cold email", hint: "Email only, in Outreach." },
+  { kind: "sequence", label: "Sequence", hint: "Email first, then a call. Everyone gets the email first." },
 ];
 
 export const KIND_LABEL: Record<string, string> = {
-  ad: "Hirdetés", organic: "Organikus", cold_call: "Hidegtelefon", cold_email: "Hideg e-mail",
-  sequence: "Sorozat", content: "Tartalom",
+  ad: "Ad", organic: "Organic", cold_call: "Cold call", cold_email: "Cold email",
+  sequence: "Sequence", content: "Content",
 };
-export const kindLabel = (k: string | null) => (k ? KIND_LABEL[k] ?? k : "Marketing (régi)");
+export const kindLabel = (k: string | null) => (k ? KIND_LABEL[k] ?? k : "Marketing (old)");
 
 export const STATUS_LABEL: Record<CampaignStatus, string> = {
-  draft: "Piszkozat", running: "Fut", paused: "Szünetel", stopped: "Leállítva", done: "Kész",
+  draft: "Draft", running: "Running", paused: "Paused", stopped: "Stopped", done: "Done",
 };
 export const statusLabel = (s: string) => STATUS_LABEL[s as CampaignStatus] ?? s;
 
 export const CHANNEL_LABEL: Record<StepChannel, string> = {
-  email: "E-mail", call: "Hívás", ad: "Hirdetés", post: "Poszt", dm: "Üzenet",
+  email: "Email", call: "Call", ad: "Ad", post: "Post", dm: "Message",
 };
 
 /** Content only for now: assets and hand-entered numbers, no members, no launch (ad, organic, content, pre-v2). */
@@ -52,13 +51,13 @@ export function defaultSteps(kind: CampaignKind): StepDraft[] {
 }
 
 const AUDIENCE_LABEL: Record<StepDraft["audience_rule"], string> = {
-  all: "mindenkinek", no_reply: "akik nem válaszoltak", replied: "akik válaszoltak", no_answer: "akik nem vették fel",
+  all: "everyone", no_reply: "no reply yet", replied: "replied", no_answer: "did not answer",
 };
 export function stepLine(s: { channel: string; waitDays?: number; wait_days?: number; audienceRule?: string; audience_rule?: string }): string {
   const wait = s.waitDays ?? s.wait_days ?? 0;
   const rule = (s.audienceRule ?? s.audience_rule ?? "all") as StepDraft["audience_rule"];
   const parts = [CHANNEL_LABEL[s.channel as StepChannel] ?? s.channel];
-  if (wait > 0) parts.push(`${wait} munkanap után`);
+  if (wait > 0) parts.push(`after ${wait} working ${wait === 1 ? "day" : "days"}`);
   if (rule !== "all") parts.push(AUDIENCE_LABEL[rule] ?? rule);
   return parts.join(", ");
 }
@@ -67,7 +66,7 @@ export function stepLine(s: { channel: string; waitDays?: number; wait_days?: nu
 export function groupByCity<T extends { city: string | null; company?: { city: string | null } | null }>(items: readonly T[]): { city: string; items: T[] }[] {
   const groups = new Map<string, T[]>();
   for (const it of items) {
-    const city = it.city ?? it.company?.city ?? "Város nélkül";
+    const city = it.city ?? it.company?.city ?? "No town";
     groups.set(city, [...(groups.get(city) ?? []), it]);
   }
   return [...groups.entries()].map(([city, list]) => ({ city, items: list }));
@@ -86,19 +85,19 @@ export function uiBatchId(now: Date, rand: () => number = Math.random): string {
 /** The hub's type tab: "all" or one kind (pre-v2 rows with no kind show under all only). */
 export function filterByType<T extends { kind: string | null }>(rows: readonly T[], type: string): T[] {
   if (type === "all") return [...rows];
-  // Marketing (régi): the pre-v2 segment campaigns the old /marketing/campaigns list showed.
+  // Marketing (old): the pre-v2 segment campaigns the old /marketing/campaigns list showed.
   if (type === "marketing") return rows.filter((r) => r.kind == null || r.kind === "content");
   return rows.filter((r) => r.kind === type);
 }
 
 /** Content approval pipeline states (lib/content/types), as the campaign pages name them. */
 const ASSET_STATE: Record<string, string> = {
-  draft: "piszkozat", in_review: "felülvizsgálatra", changes_requested: "javítást kértek", rewrite_requested: "újraírást kértek",
-  ai_working: "az ügynök dolgozik rajta", live: "jóváhagyva (élő)", archived: "archivált",
+  draft: "draft", in_review: "in review", changes_requested: "changes requested", rewrite_requested: "rewrite requested",
+  ai_working: "agent is working on it", live: "approved (live)", archived: "archived",
 };
 export const assetStateLabel = (st: string) => ASSET_STATE[st] ?? st;
 
-/** The hub's Kiküldés view (the old /outreach/campaigns dashboard), keeping campaign, sender and wave. */
+/** The hub's Sending view (the old /outreach/campaigns dashboard), keeping campaign, sender and wave. */
 export function outreachStatsHref(params: URLSearchParams | Record<string, string | undefined>): string {
   const src = params instanceof URLSearchParams ? params : new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1]));
   const out = new URLSearchParams({ type: "outreach" });
@@ -109,7 +108,7 @@ export function outreachStatsHref(params: URLSearchParams | Record<string, strin
   return `/campaigns?${out.toString()}`;
 }
 
-/** Type tab label: the folded-in old views (Marketing (régi), Kiküldés) carry no count, their lists count differently. */
+/** Type tab label: the folded-in old views (Marketing (old), Sending) carry no count, their lists count differently. */
 export const typeTabLabel = (key: string, label: string, count: number) =>
   key === "marketing" || key === "outreach" ? label : `${label} ${count}`;
 
@@ -117,11 +116,11 @@ export const typeTabLabel = (key: string, label: string, count: number) =>
 export function missingForSpec(c: { kind: string | null; brief: unknown; steps: readonly { position: number; channel: string; contentItemId: number | null }[] }): string[] {
   const b = (c.brief ?? {}) as Record<string, unknown>;
   const out: string[] = [];
-  if (typeof b.offer !== "string" || !b.offer.trim()) out.push("cél, ajánlat");
-  if (typeof b.audience !== "string" || !b.audience.trim()) out.push("célközönség");
+  if (typeof b.offer !== "string" || !b.offer.trim()) out.push("goal and offer");
+  if (typeof b.audience !== "string" || !b.audience.trim()) out.push("audience");
   if (isContentOnly(c.kind)) return out;
-  if (c.steps.length === 0) out.push("lépések");
-  for (const s of c.steps) if ((s.channel === "email" || s.channel === "call") && s.contentItemId == null) out.push(`${s.position}. lépés anyaga (${CHANNEL_LABEL[s.channel as StepChannel]})`);
+  if (c.steps.length === 0) out.push("steps");
+  for (const s of c.steps) if ((s.channel === "email" || s.channel === "call") && s.contentItemId == null) out.push(`content for step ${s.position} (${CHANNEL_LABEL[s.channel as StepChannel]})`);
   return out;
 }
 
@@ -136,11 +135,11 @@ export function foldRows(rows: readonly SeqRow[]): { steps: StepDraft[] } | { er
   let wait = 0;
   for (const r of rows) {
     if (r.kind === "wait") { wait += Math.max(0, Math.floor(r.days || 0)); continue; }
-    if (wait > 60) return { error: "Egy lépés előtt legfeljebb 60 munkanap várakozás lehet" };
+    if (wait > 60) return { error: "The wait before a step can be at most 60 working days" };
     steps.push({ channel: r.kind, wait_days: wait, audience_rule: r.condition, content_item_id: r.content_item_id ?? null });
     wait = 0;
   }
-  if (wait > 0) return { error: "A sorozat végén álló várakozás nem csinál semmit" };
+  if (wait > 0) return { error: "A wait at the end of a sequence does nothing" };
   return { steps };
 }
 
@@ -154,7 +153,7 @@ export function unfoldSteps(steps: readonly StepDraft[]): SeqRow[] {
 
 /** Member states as the member list and the quick view name them (same words as the launch tab). */
 const MEMBER_STATE: Record<string, string> = {
-  queued: "elérhető", needs_email: "e-mailre vár (nincs e-mail)", needs_contact: "nincs elérhetőség", promoted: "lead lett",
-  declined: "elutasította", unreachable: "elérhetetlen", excluded: "kizárva", done: "végigment",
+  queued: "ready", needs_email: "needs an email", needs_contact: "no contact details", promoted: "became a lead",
+  declined: "declined", unreachable: "unreachable", excluded: "excluded", done: "finished",
 };
 export const memberStateLabel = (st: string) => MEMBER_STATE[st] ?? st;

@@ -66,9 +66,9 @@ export async function createAppApiKey(appSlug: string, label: string | undefined
   if (denied) return { error: denied };
 
   const slug = appSlug?.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 40);
-  if (!slug) return { error: "App azonosító kötelező" };
+  if (!slug) return { error: "App ID is required" };
   const clean = cleanScopes(scopes);
-  if (!clean) return { error: "Válassz legalább egy jogosultságot" };
+  if (!clean) return { error: "Pick at least one permission" };
 
   const plaintext = generateAppKey();
   const key = await db.appApiKey.create({
@@ -88,21 +88,21 @@ export async function updateAppApiKeyScopes(id: number, scopes: string[]) {
   const denied = await requireAdmin(TENANT_ID);
   if (denied) return { error: denied };
 
-  if (!validId(id)) return { error: "Kulcs nem található" };
+  if (!validId(id)) return { error: "Key not found" };
   const clean = cleanScopes(scopes);
-  if (!clean) return { error: "Válassz legalább egy jogosultságot" };
+  if (!clean) return { error: "Pick at least one permission" };
 
   const key = await db.appApiKey.findFirst({
     where: { id, tenantId: TENANT_ID },
     select: { appSlug: true, isActive: true, scopes: true },
   });
-  if (!key) return { error: "Kulcs nem található" };
-  if (!key.isActive) return { error: "A visszavont kulcs nem módosítható" };
+  if (!key) return { error: "Key not found" };
+  if (!key.isActive) return { error: "A revoked key cannot be changed" };
   // A scope list would cut a legacy key off its old routes for good (no way back to NULL), so: revoke and re-create.
-  if (key.scopes == null) return { error: "Örökölt kulcs jogosultsága nem szerkeszthető: vond vissza, és hozz létre újat" };
+  if (key.scopes == null) return { error: "A legacy key's permissions cannot be edited: revoke it and create a new one" };
 
   const res = await db.appApiKey.updateMany({ where: { id, tenantId: TENANT_ID, isActive: true }, data: { scopes: clean.join(" ") } });
-  if (res.count === 0) return { error: "Kulcs nem található" };
+  if (res.count === 0) return { error: "Key not found" };
 
   const { email } = await getActor(TENANT_ID);
   await auditNow("app_api_key", id, "update", { scopes: parseScopes(key.scopes) }, { scopes: clean, appSlug: key.appSlug, by: email });
@@ -115,19 +115,19 @@ export async function revokeAppApiKey(id: number) {
   const denied = await requireAdmin(TENANT_ID);
   if (denied) return { error: denied };
 
-  if (!validId(id)) return { error: "Kulcs nem található" };
+  if (!validId(id)) return { error: "Key not found" };
 
   const key = await db.appApiKey.findFirst({
     where: { id, tenantId: TENANT_ID },
     select: { id: true, appSlug: true, isActive: true },
   });
-  if (!key) return { error: "Kulcs nem található" };
+  if (!key) return { error: "Key not found" };
 
   const res = await db.appApiKey.updateMany({
     where: { id, tenantId: TENANT_ID, isActive: true },
     data: { isActive: false },
   });
-  if (res.count === 0) return { error: "A kulcs már vissza van vonva" };
+  if (res.count === 0) return { error: "The key is already revoked" };
 
   const { email } = await getActor(TENANT_ID);
   await auditNow("app_api_key", id, "update",
@@ -154,9 +154,9 @@ export async function listAppKeyAudit(): Promise<AppKeyAuditLine[]> {
     const c = (r.changes ?? {}) as { before?: Record<string, unknown> | null; after?: Record<string, unknown> | null };
     const after = c.after ?? {};
     const list = (v: unknown) => (Array.isArray(v) ? v.join(" ") || "-" : "-");
-    const change = after.revoked ? "visszavonva"
-      : r.action === "create" ? `létrehozva: ${list(after.scopes)}`
-      : `jogosultságok: ${list(c.before?.scopes)} -> ${list(after.scopes)}`;
+    const change = after.revoked ? "revoked"
+      : r.action === "create" ? `created: ${list(after.scopes)}`
+      : `permissions: ${list(c.before?.scopes)} -> ${list(after.scopes)}`;
     return {
       id: r.id,
       action: r.action,

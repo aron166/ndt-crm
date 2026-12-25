@@ -116,7 +116,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       setLoading(false);
       if (!r.ok) {
         setCards([]);
-        setSearchError(r.status === 409 ? "Nincs foglalható gép beállítva." : r.error); // PROPOSAL copy
+        setSearchError(r.status === 409 ? "No bookable machine is set up." : r.error);
         return;
       }
       setResult(r.data);
@@ -183,7 +183,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
     const r = await postCheck({ settlementId: settlement.id, kind, siteSource, startsAt: b.suggestedStart, ...(replaceTaskId != null ? { excludeTaskId: replaceTaskId } : {}), ...(b.suggestedMachineId ? { machineId: b.suggestedMachineId } : {}) });
     if (!r.ok) return setBookError({ from: "main", msg: r.error });
     const m = r.data.machines.find((x) => x.machineId === r.data.bestMachineId);
-    if (!r.data.feasible || !m) return setBookError({ from: "main", msg: "Erre a javasolt időpontra már nem lehet foglalni." }); // PROPOSAL copy
+    if (!r.data.feasible || !m) return setBookError({ from: "main", msg: "This suggested time can no longer be booked." });
     const slot: RankedSlotDto = { ...m, cost: 0, reason: "same_trip", bundles: r.data.bundles };
     setExtra(slot);
     setSelectedKey(keyOf(slot));
@@ -191,18 +191,18 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
 
   if (!leadOpen) {
     return (
-      <section className={embedded ? css.embedded : css.panel} aria-label="Időpont foglalása">
-        {!embedded && <Heading level={2}>Időpont foglalása</Heading>}
-        <span className={css.muted}>Lezárt leadre nem lehet foglalni.</span>
+      <section className={embedded ? css.embedded : css.panel} aria-label="Book a time">
+        {!embedded && <Heading level={2}>Book a time</Heading>}
+        <span className={css.muted}>A closed lead cannot be booked.</span>
       </section>
     );
   }
 
   if (booked) {
     return (
-      <section className={embedded ? css.embedded : css.panel} aria-label="Időpont foglalása">
-        {!embedded && <Heading level={2}>Időpont foglalása</Heading>}
-        <span className={css.ok} role="status">Lefoglalva: {booked}. A feladat létrejött.</span>
+      <section className={embedded ? css.embedded : css.panel} aria-label="Book a time">
+        {!embedded && <Heading level={2}>Book a time</Heading>}
+        <span className={css.ok} role="status">Booked: {booked}. The task was created.</span>
       </section>
     );
   }
@@ -211,33 +211,33 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
   const grid = result && result.slots.length > 0 ? gridRows(result.from, result.slots.map((s) => s.startsAt)) : [];
 
   return (
-    <section className={embedded ? css.embedded : css.panel} aria-label="Időpont foglalása">
-      {!embedded && <Heading level={2}>Időpont foglalása</Heading>}
+    <section className={embedded ? css.embedded : css.panel} aria-label="Book a time">
+      {!embedded && <Heading level={2}>Book a time</Heading>}
 
       {!siteLoaded && <div className={css.skeleton} style={{ height: 44 }} aria-busy="true" />}
       {siteError && <span className={css.err} role="alert">{siteError}</span>}
       {settlement && (
         <div className={css.stack}>
           <div className={css.row}>
-            <span><strong>Helyszín:</strong> {settlement.name}, {settlement.county}</span>
-            {!changing && <button type="button" className={css.link} onClick={() => setChanging(true)}>Másik helyszín</button>}
+            <span><strong>Site:</strong> {settlement.name}, {settlement.county}</span>
+            {!changing && <button type="button" className={css.link} onClick={() => setChanging(true)}>Other site</button>}
           </div>
           {siteSource === "company_address_assumed" ? (
-            <div><Badge variant="warning" label="A cég címéből feltételezve, erősítsd meg a hívásban" /></div>
+            <div><Badge variant="warning" label="Assumed from the company address, confirm on the call" /></div>
           ) : (
-            <span className={css.muted}>az ügyfél adta meg</span>
+            <span className={css.muted}>given by the customer</span>
           )}
         </div>
       )}
       {showPicker && <SitePicker required={!settlement} onPick={pick} onCancel={() => setChanging(false)} />}
       {settlement && (
-        <TextInput label="Cím" isOptional value={address} onChange={(v) => setAddress(v.slice(0, 500))} autoComplete="off" />
+        <TextInput label="Address" isOptional value={address} onChange={(v) => setAddress(v.slice(0, 500))} autoComplete="off" />
       )}
 
-      {/* PROPOSAL copy. One control: a segmented row on wide screens, a stack of large rows under 640px (CSS only). */}
-      {old && !asks && <span className={css.muted} role="status">{old.at <= now ? "A korábbi időpont elmaradtként lezárul. Ha megvolt, előbb jelöld késznek a feladatok között." : "Az új időpont a mostani helyére kerül."}</span>}
+{/* One control: a segmented row on wide screens, a stack of large rows under 640px (CSS only). */}
+      {old && !asks && <span className={css.muted} role="status">{old.at <= now ? "The earlier time will be closed as missed. If it took place, mark it done in tasks first." : "The new time replaces the current one."}</span>}
       <div className={css.field}>
-        <span id="booking-kind-label">Foglalás típusa</span>
+        <span id="booking-kind-label">Booking type</span>
         <div className={css.kinds} role="group" aria-labelledby="booking-kind-label">
           {kinds.map((k) => (
             <button key={k} type="button" aria-pressed={kind === k} className={css.kind} onClick={() => { setKind(k); setDays(21); }}>
@@ -248,19 +248,18 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
       </div>
 
       {asks && (
-        <div className={css.field} role="group" aria-label="A mostani időpont">
-          {/* PROPOSAL copy */}
-          <p className={css.booked}>Már van időpont: <strong>{fmtDate(new Date(old.at).toISOString())}</strong></p>
+        <div className={css.field} role="group" aria-label="The current time">
+          <p className={css.booked}>Already booked: <strong>{fmtDate(new Date(old.at).toISOString())}</strong></p>
           <div className={css.kinds}>
-            <button type="button" aria-pressed={plan === "move"} className={css.kind} onClick={() => setPlan("move")}>Áthelyezem</button>
-            <button type="button" aria-pressed={plan === "add"} className={css.kind} onClick={() => setPlan("add")}>További alkalom</button>
+            <button type="button" aria-pressed={plan === "move"} className={css.kind} onClick={() => setPlan("move")}>Move it</button>
+            <button type="button" aria-pressed={plan === "add"} className={css.kind} onClick={() => setPlan("add")}>One more visit</button>
           </div>
         </div>
       )}
 
       {!undecided && <>
       {loading && (
-        <div className={css.stack} aria-busy="true" aria-label="Keresés">
+        <div className={css.stack} aria-busy="true" aria-label="Searching">
           <div className={css.skeleton} style={{ height: 330 }} />
           <div className={css.skeleton} style={{ height: 240 }} />
         </div>
@@ -269,8 +268,8 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
 
       {result && result.slots.length === 0 && (
         <div className={css.stack}>
-          <span role="status">{days} napon belül nincs szabad időpont erre a helyszínre.</span>
-          {days < 60 && <Button variant="secondary" label="Keresés 60 napra" onClick={() => setDays(60)} />}
+          <span role="status">No free time for this site within {days} days.</span>
+          {days < 60 && <Button variant="secondary" label="Search 60 days" onClick={() => setDays(60)} />}
         </div>
       )}
 
@@ -282,11 +281,11 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
 
       {conflict && (
         <strong role="status">
-          {allCards.length > 0 ? "Időközben megváltozott a nap, itt az új lehetőség:" : "Időközben megváltozott a nap, és nincs új szabad időpont. Válassz másik napot vagy helyszínt."}
-        </strong> // PROPOSAL copy
+          {allCards.length > 0 ? "The day changed in the meantime, here are the new options:" : "The day changed in the meantime and no free time is left. Choose another day or site."}
+        </strong>
       )}
       {allCards.length > 0 && (
-        <div className={css.stack} role="group" aria-label="Javaslatok">
+        <div className={css.stack} role="group" aria-label="Suggestions">
           {allCards.map((s) => {
             const rank = s === extra ? undefined : cards.indexOf(s) + 1;
             const m = machineOf(s.machineId);
@@ -297,7 +296,7 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
                 rank={rank}
                 selected={selectedKey === keyOf(s)}
                 onSelect={() => setSelectedKey(keyOf(s))}
-                baseName={m?.base.name ?? "Bázis"}
+                baseName={m?.base.name ?? "Base"}
                 machineName={machines.length > 1 ? m?.name : undefined}
                 onPickBundle={pickBundle}
               />
@@ -312,13 +311,13 @@ export function BookingPanel({ leadId, leadOpen, initialKind = "single_machine_d
             variant="primary"
             size="lg"
             width="100%"
-            label={selected ? `Foglalás: ${fmtDate(selected.startsAt)}` : "Foglalás"}
+            label={selected ? `Book ${fmtDate(selected.startsAt)}` : "Book"}
             isDisabled={!selected}
             isLoading={pending}
             onClick={() => selected && book({ startsAt: selected.startsAt, machineId: selected.machineId }, "main")}
           />
           {bookError?.from === "main" && <span className={css.err} role="alert">{bookError.msg}</span>}
-          <span className={css.muted}>Csak elérhető időpontot mutatunk. Kézi időponthoz nyisd ki a Más időpont részt.</span>
+          <span className={css.muted}>Only free times are shown. For a time of your own, open Another time.</span>
         </div>
       )}
 

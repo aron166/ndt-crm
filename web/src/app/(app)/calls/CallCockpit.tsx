@@ -16,9 +16,10 @@ import {
   type CallCard,
   type CallSegment,
 } from "@/app/actions/outreach";
+import { en } from "@/lib/en";
 
 const INTERACTION_LABEL: Record<string, string> = {
-  call: "Hívás", email: "Email", meeting: "Találkozó", site_visit: "Helyszíni", note: "Jegyzet",
+  call: "Call", email: "Email", meeting: "Meeting", site_visit: "On site", note: "Note",
 };
 
 export default function CallCockpit({
@@ -79,7 +80,7 @@ export default function CallCockpit({
       setCallId(res.callId);
       setCallStartedAt(Date.now());
     } catch {
-      setError("Hívás indítása sikertelen");
+      setError("Could not start the call");
     } finally {
       setCalling(false);
     }
@@ -111,7 +112,7 @@ export default function CallCockpit({
         setTally((t) => ({ ...t, [outcomeKey]: (t[outcomeKey] ?? 0) + 1 }));
         advance();
       } catch {
-        setError("Hívás naplózása sikertelen");
+        setError("Could not log the call");
       } finally {
         setSubmitting(false);
       }
@@ -130,7 +131,7 @@ export default function CallCockpit({
       resetCard();
       setTally({});
     } catch {
-      setError("Sor betöltése sikertelen");
+      setError("Could not load the queue");
     } finally {
       setLoadingQueue(false);
     }
@@ -158,8 +159,8 @@ export default function CallCockpit({
   return (
     <div className={`mount ${c.wrap}`}>
       <PageHeader
-        eyebrow="Vezetett hívókör · egy érintés = naplózott hívás"
-        title="Hívás mód"
+        eyebrow="Guided call round · one tap = one logged call"
+        title="Call mode"
         filters={
           <>
             <div className={k.seg}>
@@ -170,7 +171,7 @@ export default function CallCockpit({
                   aria-pressed={mode === m}
                   className={`${k.segItem} ${c.segBtn} ${mode === m ? k.segItemOn : ""}`}
                 >
-                  {m === "guided" ? "Vezetett" : "Lista"}
+                  {m === "guided" ? "Guided" : "List"}
                 </button>
               ))}
             </div>
@@ -179,11 +180,11 @@ export default function CallCockpit({
               onChange={(e) => changeSegment(e.target.value ? Number(e.target.value) : null)}
               disabled={loadingQueue || submitting}
               className={c.select}
-              aria-label="Hívandó-sor" /* PROPOSAL copy */
+              aria-label="Call queue"
             >
-              <option value="">Alapértelmezett hívandó-sor</option>
+              <option value="">Default call queue</option>
               {segments.map((s) => (
-                <option key={s.id} value={s.id}>Szegmens: {s.name}</option>
+                <option key={s.id} value={s.id}>Segment: {s.name}</option>
               ))}
             </select>
           </>
@@ -198,13 +199,13 @@ export default function CallCockpit({
         <div className={c.track}>
           <div className={c.fill} style={{ width: `${queue.length ? (index / queue.length) * 100 : 0}%` }} />
         </div>
-        {totalDone > 0 && <span className={c.tally}>{totalDone} ma</span>}
+        {totalDone > 0 && <span className={c.tally}>{totalDone} today</span>}
       </div>
 
       {loadingQueue ? (
-        <Empty>Betöltés…</Empty>
+        <Empty>Loading…</Empty>
       ) : queue.length === 0 ? (
-        <Empty>Nincs hívandó cég ebben a sorban.</Empty>
+        <Empty>No companies to call in this queue.</Empty>
       ) : mode === "list" ? (
         <CallList
           queue={queue}
@@ -218,7 +219,7 @@ export default function CallCockpit({
       ) : done ? (
         <DoneCard tally={tally} totalDone={totalDone} onRestart={() => changeSegment(viewId)} />
       ) : !current ? (
-        <Empty>Nincs hívandó cég ebben a sorban.</Empty>
+        <Empty>No companies to call in this queue.</Empty>
       ) : (
         <div className={`${k.card} ${c.big}`}>
           {/* Company head */}
@@ -236,9 +237,9 @@ export default function CallCockpit({
               </div>
             </div>
             <div className={c.side}>
-              <span className={k.muted}>Utolsó: {formatRelativeTime(current.lastInteractionDate)}</span>
+              <span className={k.muted}>Last: {formatRelativeTime(current.lastInteractionDate)}</span>
               <Link href={`/companies/${current.id}`} className={k.link}>
-                Megnyitás →
+                Open →
               </Link>
             </div>
           </div>
@@ -277,14 +278,14 @@ export default function CallCockpit({
                     <Phone size={24} aria-hidden="true" /> {activeContact.phone}
                   </a>
                 ) : (
-                  <span className={k.muted}>Nincs telefonszám</span>
+                  <span className={k.muted}>No phone number</span>
                 )}
                 {/* Trigger the phone (Make → Tasker) + recording. The tel: link above
                     stays as the manual fallback. */}
                 {callId ? (
                   <div className={c.live}>
                     <span className={c.dot} />
-                    Hívás folyamatban: válassz kimenetelt a befejezéshez
+                    Call in progress: pick an outcome to finish
                   </div>
                 ) : (
                   <button
@@ -293,14 +294,14 @@ export default function CallCockpit({
                     className={`${k.btn} ${k.btnPrimary}`}
                     style={{ alignSelf: "flex-start", minHeight: 48 }}
                   >
-                    {calling ? "Indítás…" : (<><Phone size={16} aria-hidden="true" /> Hívás indítása</>)}
+                    {calling ? "Starting…" : (<><Phone size={16} aria-hidden="true" /> Start call</>)}
                   </button>
                 )}
               </>
             ) : (
               <div className={k.muted}>
-                Nincs rögzített kapcsolattartó,{" "}
-                <Link href={`/companies/${current.id}`} className={k.link}>adj hozzá egyet</Link>
+                No contact recorded,{" "}
+                <Link href={`/companies/${current.id}`} className={k.link}>add one</Link>
               </div>
             )}
           </div>
@@ -311,13 +312,13 @@ export default function CallCockpit({
           {/* History */}
           {current.history.length > 0 && (
             <div className={c.block}>
-              <div className={c.label}>Előzmény</div>
+              <div className={c.label}>History</div>
               {current.history.map((h) => (
                 <div key={h.id} className={c.hist}>
                   <span className={c.histWhen}>{formatRelativeTime(h.occurredAt)}</span>
                   <span className={k.muted} style={{ minWidth: 0 }}>
                     <span className={k.strong}>{INTERACTION_LABEL[h.type ?? "note"] ?? h.type}</span>
-                    {h.notes && <>: {h.notes}</>}
+                    {h.notes && <>: {en(h.notes)}</>}
                   </span>
                 </div>
               ))}
@@ -329,14 +330,14 @@ export default function CallCockpit({
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Jegyzet a hívásról (opcionális)…"
+              placeholder="Note about the call (optional)…"
               rows={2}
               className={c.field}
             />
             <label className={c.inline}>
-              Visszahívás:
+              Call back:
               <input type="date" value={followupDate} onChange={(e) => setFollowupDate(e.target.value)} className={c.date} />
-              {followupDate && <span>→ feladat készül</span>}
+              {followupDate && <span>→ creates a task</span>}
             </label>
           </div>
 
@@ -354,16 +355,16 @@ export default function CallCockpit({
                   style={{ color: o.tone, borderColor: o.tone }}
                 >
                   <span className={c.key}>{i + 1}</span>
-                  {o.label}
+                  {en(o.label)}
                 </button>
               ))}
             </div>
             <div className={c.foot}>
               <span className={k.muted}>
-                Gyorsbillentyű: 1–{CALL_OUTCOMES.length} kimenetel · S = kihagyás
+                Shortcuts: 1–{CALL_OUTCOMES.length} outcome · S = skip
               </span>
               <button onClick={advance} disabled={submitting} className={c.skip}>
-                Kihagyás →
+                Skip →
               </button>
             </div>
           </div>
@@ -410,7 +411,7 @@ function CallList({
               </span>
             </div>
             <div className={k.cell}>
-              <span className={k.strong}>{ct ? ct.name : "Nincs kapcsolattartó"}</span>
+              <span className={k.strong}>{ct ? ct.name : "No contact"}</span>
               <span className={k.muted}>
                 {ct?.role || "-"}
                 {q.contacts.length > 1 && <> · +{q.contacts.length - 1}</>}
@@ -423,7 +424,7 @@ function CallList({
                   href={`tel:${ct.phone.replace(/\s+/g, "")}`}
                   onClick={(e) => e.stopPropagation()}
                   className={`${k.btn} ${c.phoneBtn}`}
-                  aria-label={`Hívás: ${ct.phone}`}
+                  aria-label={`Call: ${ct.phone}`}
                   title={ct.phone}
                 >
                   <Phone size={16} aria-hidden="true" />
@@ -453,19 +454,19 @@ function DoneCard({
   return (
     <div className={`${k.card} ${c.center}`}>
       <CheckCircle2 size={32} aria-hidden="true" style={{ color: "var(--ui-success-text)" }} />
-      <h2 className={k.h2}>Hívókör kész</h2>
-      <p className={k.muted} style={{ margin: 0 }}>{totalDone} hívás naplózva ebben a körben.</p>
+      <h2 className={k.h2}>Call round done</h2>
+      <p className={k.muted} style={{ margin: 0 }}>{totalDone} calls logged in this round.</p>
       {totalDone > 0 && (
         <div className={c.chips} style={{ justifyContent: "center" }}>
           {CALL_OUTCOMES.filter((o) => tally[o.key]).map((o) => (
             <span key={o.key} className={c.pill} style={{ color: o.tone, border: `1px solid ${o.tone}` }}>
-              {o.label}: <strong>{tally[o.key]}</strong>
+              {en(o.label)}: <strong>{tally[o.key]}</strong>
             </span>
           ))}
         </div>
       )}
       <button onClick={onRestart} className={`${k.btn} ${k.btnPrimary}`} style={{ marginTop: 8 }}>
-        Új kör betöltése
+        Load a new round
       </button>
     </div>
   );

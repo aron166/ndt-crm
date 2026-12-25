@@ -99,7 +99,7 @@ describe("misc actions auth gate", () => {
   it("tags refuse an entity outside the tenant", async () => {
     mockGetActor.mockResolvedValue({ userId: 2, email: "a@b.c" });
     db.company.findFirst.mockResolvedValue(null);
-    expect(await tags.addTag("company", 99, "x")).toEqual({ error: "Nem található" });
+    expect(await tags.addTag("company", 99, "x")).toEqual({ error: "Not found" });
     expect(db.tag.upsert).not.toHaveBeenCalled();
   });
 });

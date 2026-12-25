@@ -14,6 +14,7 @@ import { formatHUF, formatDate } from "@/lib/utils";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import q from "../quotes.module.css";
+import { en } from "@/lib/en";
 
 interface EditableLine {
   costCode: string;
@@ -83,7 +84,7 @@ export function QuoteBuilderClient({
   const subtotalOnly = quoteTotals(linesForCalc, vatNum);
   const totals = quoteTotals(linesForCalc, vatNum, discount);
   const discErr = discType !== "none" && numOrNull(discValue) == null
-    ? "Adja meg a kedvezmény értékét."
+    ? "Enter the discount value."
     : discount ? discountError(discount, subtotalOnly.subtotal) : null;
 
   function setLine<K extends keyof EditableLine>(idx: number, key: K, value: EditableLine[K]) {
@@ -132,7 +133,7 @@ export function QuoteBuilderClient({
   function handleSave() {
     setMsg(null);
     const rate = Number(vatRate.replace(",", "."));
-    if (!Number.isFinite(rate) || rate < 0) { setMsg({ ok: false, text: "Érvénytelen ÁFA-kulcs" }); return; }
+    if (!Number.isFinite(rate) || rate < 0) { setMsg({ ok: false, text: "Invalid VAT rate" }); return; }
     if (discErr) { setMsg({ ok: false, text: discErr }); return; }
     startTransition(async () => {
       const res = await updateQuote(quote.id, {
@@ -156,7 +157,7 @@ export function QuoteBuilderClient({
       });
       if ("error" in res) { setMsg({ ok: false, text: res.error }); return; }
       router.refresh();
-      setMsg({ ok: true, text: "Mentve." });
+      setMsg({ ok: true, text: "Saved." });
     });
   }
 
@@ -169,7 +170,7 @@ export function QuoteBuilderClient({
   }
 
   function handleDelete() {
-    if (!confirm("Biztosan törlöd ezt az árajánlatot? A tételek is törlődnek.")) return;
+    if (!confirm("Delete this offer? Its line items are deleted too.")) return;
     startTransition(async () => {
       const res = await deleteQuote(quote.id);
       if ("error" in res) { setMsg({ ok: false, text: res.error }); return; }
@@ -185,7 +186,7 @@ export function QuoteBuilderClient({
   return (
     <div className="max-w-4xl">
       <Link href="/quotes" className={k.back}>
-        <ArrowLeft className="size-3.5" /> Árajánlatok
+        <ArrowLeft className="size-3.5" /> Quotes
       </Link>
 
       <PageHeader
@@ -209,7 +210,7 @@ export function QuoteBuilderClient({
             </a>
             {(NEXT_ACTIONS[quote.status] ?? []).filter((next) => next !== "draft" || !final).map((next) => (
               <button key={next} className={k.btn} disabled={pending} onClick={() => handleStatus(next)}>
-                {next === "sent" ? "Elküldve" : QUOTE_STATUS_META[next].label}
+                {next === "sent" ? "Sent" : QUOTE_STATUS_META[next].label}
               </button>
             ))}
           </>
@@ -220,18 +221,18 @@ export function QuoteBuilderClient({
       <div className={boxCls}>
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2">
-            <label style={labelStyle}>Tárgy</label>
+            <label style={labelStyle}>Subject</label>
             <input className={q.input} style={{ marginTop: 4 }} value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
           <div>
-            <label style={labelStyle}>Címzett (kapcsolattartó)</label>
+            <label style={labelStyle}>Recipient (contact)</label>
             <select className={q.input} style={{ marginTop: 4 }} value={personId ?? ""} onChange={(e) => setPersonId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">-</option>
               {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div>
-            <label style={labelStyle}>Ajánlati kötöttség (érvényes eddig)</label>
+            <label style={labelStyle}>Offer validity (valid until)</label>
             <input type="date" className={q.input} style={{ marginTop: 4 }} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
           </div>
         </div>
@@ -240,13 +241,13 @@ export function QuoteBuilderClient({
       {/* Line items */}
       <div className={boxCls}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className={k.h2} style={{ fontSize: 16 }}>Tételek</h2>
+          <h2 className={k.h2} style={{ fontSize: 16 }}>Line items</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <select className={q.input} style={{ width: 220 }} value="" aria-label="Tétel hozzáadása" onChange={(e) => addCoded(e.target.value)}>
-              <option value="">Tétel hozzáadása</option>
-              {COST_CODES.map((c) => <option key={c.value} value={c.value}>{c.quoteName}</option>)}
+            <select className={q.input} style={{ width: 220 }} value="" aria-label="Add line item" onChange={(e) => addCoded(e.target.value)}>
+              <option value="">Add line item</option>
+              {COST_CODES.map((c) => <option key={c.value} value={c.value}>{en(c.quoteName)}</option>)}
             </select>
-            <button className={k.btn} onClick={addLine}><Plus className="size-3.5" /> Egyedi tétel</button>
+            <button className={k.btn} onClick={addLine}><Plus className="size-3.5" /> Custom line</button>
           </div>
         </div>
 
@@ -254,7 +255,7 @@ export function QuoteBuilderClient({
           <table className={k.table} style={{ minWidth: 760 }}>
             <thead>
               <tr>
-                {["", "Kód", "Megnevezés", "Menny.", "Egység", "Egységár", "Összeg", ""].map((h, i) => (
+                {["", "Code", "Description", "Qty", "Unit", "Unit price", "Amount", ""].map((h, i) => (
                   <th key={i} style={{ textAlign: i >= 3 && i <= 6 ? "right" : "left" }}>{h}</th>
                 ))}
               </tr>
@@ -263,7 +264,7 @@ export function QuoteBuilderClient({
               {lines.map((l, idx) => (
                 <tr key={idx} style={l.included ? undefined : { opacity: 0.5 }}>
                   <td style={{ width: 36 }}>
-                    <input type="checkbox" checked={l.included} aria-label="Szerepel az ajánlatban" onChange={(e) => setLine(idx, "included", e.target.checked)} />
+                    <input type="checkbox" checked={l.included} aria-label="Included in the offer" onChange={(e) => setLine(idx, "included", e.target.checked)} />
                   </td>
                   <td style={{ width: 110 }}>
                     <select className={q.input} value={l.costCode} onChange={(e) => setCostCode(idx, e.target.value)}>
@@ -272,7 +273,7 @@ export function QuoteBuilderClient({
                     </select>
                   </td>
                   <td>
-                    <input className={q.input} value={l.description} onChange={(e) => setLine(idx, "description", e.target.value)} placeholder="Tétel megnevezése" />
+                    <input className={q.input} value={l.description} onChange={(e) => setLine(idx, "description", e.target.value)} placeholder="Line item name" />
                   </td>
                   <td style={{ width: 80 }}>
                     <input type="number" inputMode="decimal" step="any" className={`${q.input} ${q.numCell}`} value={l.quantity} onChange={(e) => setLine(idx, "quantity", e.target.value)} />
@@ -287,20 +288,20 @@ export function QuoteBuilderClient({
                     {formatHUF(lineAmount({ quantity: numOrNull(l.quantity), unitRate: numOrNull(l.unitRate) }))}
                   </td>
                   <td style={{ width: 130, whiteSpace: "nowrap" }}>
-                    <button type="button" onClick={() => moveLine(idx, -1)} disabled={idx === 0} className={`${k.btn} ${k.btnIcon}`} title="Feljebb" aria-label="Feljebb">
+                    <button type="button" onClick={() => moveLine(idx, -1)} disabled={idx === 0} className={`${k.btn} ${k.btnIcon}`} title="Move up" aria-label="Move up">
                       <ChevronUp className="size-3.5" />
                     </button>
-                    <button type="button" onClick={() => moveLine(idx, 1)} disabled={idx === lines.length - 1} className={`${k.btn} ${k.btnIcon}`} title="Lejjebb" aria-label="Lejjebb">
+                    <button type="button" onClick={() => moveLine(idx, 1)} disabled={idx === lines.length - 1} className={`${k.btn} ${k.btnIcon}`} title="Move down" aria-label="Move down">
                       <ChevronDown className="size-3.5" />
                     </button>
-                    <button type="button" onClick={() => removeLine(idx)} className={`${k.btn} ${k.btnIcon}`} title="Sor törlése" aria-label="Sor törlése" /* PROPOSAL copy */>
+                    <button type="button" onClick={() => removeLine(idx)} className={`${k.btn} ${k.btnIcon}`} title="Delete line" aria-label="Delete line">
                       <Trash2 className="size-3.5" />
                     </button>
                   </td>
                 </tr>
               ))}
               {lines.length === 0 && (
-                <tr><td colSpan={8} style={{ padding: "16px 6px", textAlign: "center", color: "var(--ui-text-muted)" }}>Nincs tétel: adj hozzá sort.</td></tr>
+                <tr><td colSpan={8} style={{ padding: "16px 6px", textAlign: "center", color: "var(--ui-text-muted)" }}>No line items: add a line.</td></tr>
               )}
             </tbody>
           </table>
@@ -309,38 +310,37 @@ export function QuoteBuilderClient({
         {/* Totals */}
         <div className="flex justify-end mt-4">
           <div style={{ width: "100%", maxWidth: 320, fontVariantNumeric: "tabular-nums" }}>
-            {/* PROPOSAL copy */}
             <div className="flex flex-wrap items-center gap-2 pb-2">
-              <span style={labelStyle}>Kedvezmény</span>
-              <select className={q.input} style={{ flex: "1 1 140px" }} aria-label="Kedvezmény típusa" value={discType} onChange={(e) => setDiscType(e.target.value as "none" | "percent" | "amount")}>
-                <option value="none">Nincs</option>
-                <option value="percent">Százalék (%)</option>
-                <option value="amount">Összeg (Ft)</option>
+              <span style={labelStyle}>Discount</span>
+              <select className={q.input} style={{ flex: "1 1 140px" }} aria-label="Discount type" value={discType} onChange={(e) => setDiscType(e.target.value as "none" | "percent" | "amount")}>
+                <option value="none">None</option>
+                <option value="percent">Percentage (%)</option>
+                <option value="amount">Amount (Ft)</option>
               </select>
               {discType !== "none" && (
                 <>
                   <input type="number" inputMode="decimal" step="any" min={0} className={`${q.input} ${q.numCell}`} style={{ flex: "1 1 80px" }}
-                    aria-label="Kedvezmény értéke" value={discValue} onChange={(e) => setDiscValue(e.target.value)} />
-                  <input className={q.input} style={{ flex: "1 1 100%" }} aria-label="Felirat a dokumentumon" placeholder="Kedvezmény"
+                    aria-label="Discount value" value={discValue} onChange={(e) => setDiscValue(e.target.value)} />
+                  <input className={q.input} style={{ flex: "1 1 100%" }} aria-label="Label on the document" placeholder="Discount"
                     value={discLabel} onChange={(e) => setDiscLabel(e.target.value)} />
                 </>
               )}
             </div>
             {discErr && <div role="alert" style={{ fontSize: 13, color: "var(--ui-danger-text)", paddingBottom: 8 }}>{discErr}</div>}
             <div className="flex justify-between py-1" style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>
-              <span>Részösszeg</span><span>{formatHUF(totals.subtotal)}</span>
+              <span>Subtotal</span><span>{formatHUF(totals.subtotal)}</span>
             </div>
             {totals.discount > 0 && discount && (
               <div className="flex justify-between py-1" style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>
-                <span>{discountLabel(discount)}</span><span>{formatHUF(-totals.discount)}</span>
+                <span>{en(discountLabel(discount))}</span><span>{formatHUF(-totals.discount)}</span>
               </div>
             )}
             <div className="flex justify-between py-1" style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>
-              <span>Nettó összesen</span><span>{formatHUF(totals.net)}</span>
+              <span>Total net</span><span>{formatHUF(totals.net)}</span>
             </div>
             <div className="flex items-center justify-between py-1" style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>
               <span className="inline-flex items-center gap-1">
-                ÁFA
+                VAT
                 <input type="number" inputMode="decimal" step="any" min={0}
                   className={q.input}
                   style={{ width: 64, padding: "0 6px", textAlign: "right" }}
@@ -350,7 +350,7 @@ export function QuoteBuilderClient({
               <span>{formatHUF(totals.vat)}</span>
             </div>
             <div className="flex justify-between py-2 mt-1" style={{ fontSize: 16, fontWeight: 600, color: "var(--ui-text)", borderTop: "1px solid var(--ui-border)" }}>
-              <span>Bruttó összesen</span><span>{formatHUF(totals.gross)}</span>
+              <span>Total gross</span><span>{formatHUF(totals.gross)}</span>
             </div>
           </div>
         </div>
@@ -358,14 +358,14 @@ export function QuoteBuilderClient({
 
       {/* Notes */}
       <div className={boxCls}>
-        <label style={labelStyle}>Megjegyzés (a dokumentumon megjelenik)</label>
-        <textarea rows={3} className={q.input} style={{ marginTop: 4, height: "auto", padding: "8px 10px", resize: "vertical" }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="pl. fizetési feltételek, az ár tartalmazza a kiszállást…" />
+        <label style={labelStyle}>Note (shown on the document)</label>
+        <textarea rows={3} className={q.input} style={{ marginTop: 4, height: "auto", padding: "8px 10px", resize: "vertical" }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. payment terms, the price includes travel…" />
       </div>
 
       {/* Action bar */}
       <div className="flex items-center justify-between">
         {final ? <span /> : <button className={k.btn} disabled={pending} onClick={handleDelete} style={{ color: "var(--ui-danger-text)" }}>
-          Törlés
+          Delete
         </button>}
         <div className="flex items-center gap-3">
           {msg && (
@@ -373,8 +373,8 @@ export function QuoteBuilderClient({
               {msg.ok ? <Check size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />} {msg.text}
             </span>
           )}
-          {quote.sentAt && <span style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>Elküldve: {formatDate(quote.sentAt)}</span>}
-          {!final && <button className={`${k.btn} ${k.btnPrimary}`} disabled={pending} onClick={handleSave}>{pending ? "Mentés…" : "Mentés"}</button>}
+          {quote.sentAt && <span style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>Sent: {formatDate(quote.sentAt)}</span>}
+          {!final && <button className={`${k.btn} ${k.btnPrimary}`} disabled={pending} onClick={handleSave}>{pending ? "Saving…" : "Save"}</button>}
         </div>
       </div>
     </div>

@@ -81,18 +81,18 @@ describe("executeAction as a CRM user", () => {
   it("create_decision by a non-reviewer is refused", async () => {
     mock(getContentReviewers).mockResolvedValue([]);
     const r = await executeAction({ type: "create_decision", question: "Mehet?", context: "c", options: ["a"], decidedBy: "either" });
-    expect(r).toEqual({ error: "Csak bíráló hozhat létre döntést." });
+    expect(r).toEqual({ error: "Only a reviewer can create a decision." });
     expect(createItem).not.toHaveBeenCalled();
   });
-  it("review on another tenant's version is Nem található", async () => {
+  it("review on another tenant's version is Not found", async () => {
     m.contentVersion.findFirst.mockResolvedValue(null);
     const r = await executeAction({ type: "review", itemId: 9, versionId: 4, verdict: "approve" });
-    expect(r).toEqual({ error: "Nem található" });
+    expect(r).toEqual({ error: "Not found" });
     expect(m.contentVersion.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 4, itemId: 9, tenantId: 1 } }));
     expect(submitContentReview).not.toHaveBeenCalled();
   });
   it("review without versionId is refused", async () => {
-    expect(await executeAction({ type: "review", itemId: 9, verdict: "approve" })).toEqual({ error: "Érvénytelen kérés." });
+    expect(await executeAction({ type: "review", itemId: 9, verdict: "approve" })).toEqual({ error: "Invalid request." });
     expect(submitContentReview).not.toHaveBeenCalled();
   });
   it("review passes the proposal's versionId, not currentVersionId, and surfaces the 409 text", async () => {
@@ -135,14 +135,14 @@ describe("executeAction as a CRM user", () => {
     mock(getContentReviewers).mockResolvedValue([5]);
     mock(db.$transaction).mockImplementation(async (fn: (t: unknown) => unknown) => fn({}));
     mock(createItem).mockResolvedValue({ ok: true, itemId: 12 });
-    mock(addChecks).mockResolvedValue({ ok: false, error: "Nem található" });
+    mock(addChecks).mockResolvedValue({ ok: false, error: "Not found" });
     const r = await executeAction({ type: "create_decision", question: "Mehet?", context: "c", options: ["a"], decidedBy: "peter" });
-    expect(r).toEqual({ error: "Nem található" });
+    expect(r).toEqual({ error: "Not found" });
     expect(m.assistantCall.create).not.toHaveBeenCalled();
   });
   it("answer_decision on an already resolved question is NOT_FOUND and writes nothing", async () => {
     m.contentCheck.findFirst.mockResolvedValue(null);
-    expect(await executeAction({ type: "answer_decision", checkId: 2, answer: "igen" })).toEqual({ error: "Nem található" });
+    expect(await executeAction({ type: "answer_decision", checkId: 2, answer: "igen" })).toEqual({ error: "Not found" });
     expect(m.contentCheck.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ state: "open" }) }));
     expect(setContentCheck).not.toHaveBeenCalled();
   });
@@ -151,7 +151,7 @@ describe("executeAction as a CRM user", () => {
 describe("executeAction client-only and state", () => {
   it("rejects open_item, navigate and waiting with BAD_INPUT and touches nothing", async () => {
     for (const p of [{ type: "open_item", itemId: 1 }, { type: "navigate", path: "/marketing" }, { type: "waiting" }] as const) {
-      expect(await executeAction(p)).toEqual({ error: "Érvénytelen kérés." });
+      expect(await executeAction(p)).toEqual({ error: "Invalid request." });
     }
     for (const t of Object.values(m)) if (typeof t === "object") for (const f of Object.values(t)) expect(f).not.toHaveBeenCalled();
     expect(submitContentReview).not.toHaveBeenCalled();
@@ -163,7 +163,7 @@ describe("executeAction client-only and state", () => {
     m.assistantCall.create.mockResolvedValue({});
     mock(submitContentReview).mockResolvedValue({ ok: true, wentLive: false });
     const r = await executeAction({ type: "review", itemId: 9, versionId: 4, verdict: "approve" });
-    expect(r).toEqual({ ok: true, message: "Rögzítve.", href: "/marketing/9", state: "Bírálatra vár" });
+    expect(r).toEqual({ ok: true, message: "Recorded.", href: "/marketing/9", state: "Waiting for review" });
     expect(m.contentItem.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 9, tenantId: 1 } }));
   });
 });
@@ -224,7 +224,7 @@ describe("executeAction with a stored card ref", () => {
   });
   it("a foreign or unknown conversation/card is not found", async () => {
     m.assistantConversation.findFirst.mockResolvedValue(null);
-    expect(await executeAction({ type: "note", itemId: 7, body: "x" }, { conversationId: 99, key: "0-note" })).toEqual({ error: "Nem található" });
+    expect(await executeAction({ type: "note", itemId: 7, body: "x" }, { conversationId: 99, key: "0-note" })).toEqual({ error: "Not found" });
     expect(m.assistantConversation.findFirst.mock.calls[0][0].where).toMatchObject({ id: 99, tenantId: 1, userId: 5, deletedAt: null });
     expect(m.contentNote.create).not.toHaveBeenCalled();
   });

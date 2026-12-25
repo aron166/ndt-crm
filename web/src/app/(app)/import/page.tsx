@@ -1,14 +1,14 @@
 import { ImportWizard } from "./ImportWizard";
 import { PageHeader } from "@/components/astryx/PageHeader";
 
-export const metadata = { title: "Importálás: Helm CRM" };
+export const metadata = { title: "Import: Helm CRM" };
 
 export default function ImportPage() {
   return (
     <div className="max-w-3xl">
       <PageHeader
-        title="Importálás"
-        help="Cégek vagy személyek feltöltése Excel / CSV fájlból. A meglévő rekordokat adószám és név alapján felismeri: nem hoz létre duplikátumot."
+        title="Import"
+        help="Upload companies or people from an Excel or CSV file. Existing records are matched by tax number and name, so no duplicates are made."
       />
       <ImportWizard />
     </div>

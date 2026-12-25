@@ -24,7 +24,7 @@ export async function GET(
   });
   if (!campaign) return new Response("Not found", { status: 404 });
   if (!campaign.audienceView) {
-    return new Response("A kampánynak nincs célközönsége", { status: 400 });
+    return new Response("This campaign has no audience", { status: 400 });
   }
 
   const where = await audienceWhere(campaign.audienceView.filters, TENANT_ID);
@@ -33,7 +33,7 @@ export async function GET(
   const total = await countAudience(where);
   if (total > MAX_EXPORT_ROWS) {
     return new Response(
-      `A célközönség túl nagy az exporthoz (${total} cég, max ${MAX_EXPORT_ROWS}). Szűkítsd a szegmenst.`,
+      `The audience is too large to export (${total} companies, max ${MAX_EXPORT_ROWS}). Narrow the segment.`,
       { status: 413 },
     );
   }

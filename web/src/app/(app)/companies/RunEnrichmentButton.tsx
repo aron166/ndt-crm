@@ -24,12 +24,12 @@ export function RunEnrichmentButton({ companyIds }: Props) {
     <button
       onClick={handleClick}
       disabled={isPending || companyIds.length === 0}
-      title={`Hiányzó adatok keresése ${Math.min(companyIds.length, 20)} céghez`}
+      title={`Find missing data for ${Math.min(companyIds.length, 20)} ${Math.min(companyIds.length, 20) === 1 ? "company" : "companies"}`}
       className={k.btn}
       style={{ whiteSpace: "nowrap" }}
     >
       <SparkleIcon />
-      {isPending ? "Keresés folyamatban" : "Hiányzó cégadatok keresése" /* PROPOSAL copy */}
+      {isPending ? "Searching" : "Find missing company data"}
     </button>
   );
 }

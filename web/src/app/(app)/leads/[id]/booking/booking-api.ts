@@ -1,4 +1,5 @@
 import type { BookingKind } from "@/lib/booking/priority";
+import { en } from "@/lib/en";
 
 /** JSON shapes of /api/booking/*: the lib types with every Date as an ISO string. */
 
@@ -98,14 +99,15 @@ export interface BookingBody extends SearchBody {
   event?: string;
 }
 
+// The API answers in Hungarian (other apps read it): en() for the screen.
 async function call<T>(url: string, body?: unknown): Promise<ApiResult<T>> {
   try {
     const res = await fetch(url, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const json = await res.json().catch(() => null);
     if (res.ok) return { ok: true, data: json as T };
-    return { ok: false, status: res.status, error: typeof json?.error === "string" ? json.error : `Hiba (${res.status})`, check: json?.check };
+    return { ok: false, status: res.status, error: typeof json?.error === "string" ? en(json.error as string) : `Error (${res.status})`, check: json?.check };
   } catch {
-    return { ok: false, status: 0, error: "Nincs kapcsolat a szerverrel." }; // PROPOSAL copy
+    return { ok: false, status: 0, error: "No connection to the server." };
   }
 }
 

@@ -77,12 +77,10 @@ export default async function MarketingPage({
       <RefreshOnFocus />
       <MarketingHeader
         active="inbox"
-        // PROPOSAL copy
         title="Anyagok"
         filters={
           <>
-            {/* PROPOSAL copy */}
-            <nav className={k.seg} aria-label="Nézet">
+            <nav className={k.seg} aria-label="View">
               <Link
                 href={hrefWith({ view: "board" })}
                 aria-current={view === "board" ? "page" : undefined}

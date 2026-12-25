@@ -1,3 +1,4 @@
+import { en } from "@/lib/en";
 import { leadPhone } from "@/lib/leads/lead-phone";
 import { INVOICE_SENT_EVENT, INVOICE_TASK, PAYMENT_STEP } from "@/lib/leads/next-move";
 import { jobOffers, jobStart, sinceJob } from "@/lib/leads/deal";
@@ -70,9 +71,9 @@ export async function createOrderDocument(quoteId: number, ctx: LeadCtx): Promis
     where: { id: quoteId, tenantId, status: "accepted", leadId: { not: null } },
     select: { leadId: true, acceptedAt: true },
   });
-  if (!q?.leadId) return { error: "Csak elfogadott ajánlatból készül megrendelő" };
+  if (!q?.leadId) return { error: "An order form is only made from an accepted offer" };
   const offer = await loadOfferPdfDoc(quoteId, tenantId);
-  if (!offer) return { error: "Ajánlat nem található" };
+  if (!offer) return { error: "Offer not found" };
   const doc = await insertDocument({
     tenantId, leadId: q.leadId, quoteId, kind: "order",
     data: buildOrderData(offer, q.acceptedAt ?? new Date()), createdById: ctx.userId,
@@ -89,12 +90,12 @@ export async function ensureOrderDocument(leadId: number, stage: "ordered" | "wo
   try {
     const { out } = await jobOffers(db, ctx.tenantId, leadId, await jobStart(db, ctx.tenantId, leadId), true);
     // Won by hand without an offer is a choice; an order without one is worth saying.
-    if (out?.status !== "accepted") return stage === "ordered" ? "nincs elfogadott ajánlat a CRM-ben" : null; // PROPOSAL copy
+    if (out?.status !== "accepted") return stage === "ordered" ? "there is no accepted offer in the CRM" : null;
     const doc = await createOrderDocument(out.id, ctx);
     return "error" in doc ? doc.error : null;
   } catch (err) {
     reportError("documents.ensureOrder", err, { leadId });
-    return "váratlan hiba";
+    return "unexpected error";
   }
 }
 
@@ -107,8 +108,8 @@ const PAYMENT_DAYS = 8;
 export async function markLeadInvoiced(leadId: number, ctx: LeadCtx): Promise<Result> {
   const { tenantId } = ctx;
   const lead = await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { status: true, outcome: true, nextAction: true } });
-  if (!lead) return { error: "Lead nem található" };
-  if (lead.status !== "ordered" || lead.outcome !== "open") return { error: "Számla csak megrendelt, nyitott munkához jelölhető" };
+  if (!lead) return { error: "Lead not found" };
+  if (lead.status !== "ordered" || lead.outcome !== "open") return { error: "An invoice can only be marked for an ordered, open job" };
   const start = await jobStart(db, tenantId, leadId);
   const already = await db.leadStatusHistory.findFirst({ where: { tenantId, leadId, event: INVOICE_SENT_EVENT, ...(start ? { at: { gt: start } } : {}) }, select: { id: true } });
   if (already) return { success: true };
@@ -157,8 +158,8 @@ export async function signOffLead(leadId: number, input: SignOffInput, ctx: Lead
       contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
     },
   });
-  if (!lead) return { error: "Lead nem található" };
-  if (lead.status !== "ordered") return { error: "Teljesítésigazolás csak megrendelt munkához készül" };
+  if (!lead) return { error: "Lead not found" };
+  if (lead.status !== "ordered") return { error: "A sign-off sheet is only made for an ordered job" };
 
   // Only the current job's papers: the previous one was signed for already.
   const own = sinceJob(await jobStart(db, tenantId, leadId));
@@ -224,7 +225,7 @@ async function finishSignOff(
     });
     if ("error" in moved) {
       reportError("documents.signOff.move", new Error(moved.error), { leadId, document: number });
-      return { error: `A teljesítésigazolás elkészült (${number}), de a lead állapota nem frissült: ${moved.error}` };
+      return { error: `The sign-off sheet is ready (${number}), but the lead did not update: ${en(moved.error)}` };
     }
   }
   const title = `${INVOICE_TASK} (${number}${scopeChanged ? ", módosított ár" : ""})`;

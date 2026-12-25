@@ -21,8 +21,8 @@ export function BookingDrawer({ open, kind, leadId, leadOpen, openFor, kinds, ev
   onBooked: (kind: BookingKind, taskId: number) => void;
 }) {
   return (
-    <Drawer isOpen={open} onOpenChange={(o) => !o && onClose()} label="Időpont foglalása" width={720} experimental={{ isFullWidthOnMobile: true }}>
-      <DrawerHeader title={/* PROPOSAL copy */ "Időpont foglalása"} onOpenChange={(o) => !o && onClose()} />
+    <Drawer isOpen={open} onOpenChange={(o) => !o && onClose()} label="Book a time" width={720} experimental={{ isFullWidthOnMobile: true }}>
+      <DrawerHeader title="Book a time" onOpenChange={(o) => !o && onClose()} />
       <div className={s.sheet}>
         {open && <BookingPanel embedded key={kind} leadId={leadId} leadOpen={leadOpen} openFor={openFor} kinds={kinds} eventFor={eventFor} initialKind={kind} onBooked={onBooked} />}
       </div>

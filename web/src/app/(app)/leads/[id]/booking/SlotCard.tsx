@@ -30,7 +30,7 @@ export function SlotCard({ slot, rank, selected, onSelect, baseName, machineName
 }) {
   const pts: Pt[] = [{ name: baseName, time: slot.leaveBaseAt ? fmtTime(slot.leaveBaseAt) : null }];
   if (slot.before.stop) pts.push({ name: stopLabel(slot.before.stop), time: fmtTime(slot.before.stop.startsAt) });
-  pts.push({ name: "Itt", time: fmtTime(slot.startsAt), cand: true, band: slot.before.drive ? fmtBand(slot.before.drive) : null }); // PROPOSAL copy
+  pts.push({ name: "Here", time: fmtTime(slot.startsAt), cand: true, band: slot.before.drive ? fmtBand(slot.before.drive) : null });
   if (slot.after.stop) pts.push({ name: stopLabel(slot.after.stop), time: fmtTime(slot.after.stop.startsAt), band: slot.after.drive ? fmtBand(slot.after.drive) : null });
   pts.push({ name: baseName, time: slot.homeAt ? fmtTime(slot.homeAt) : null, band: slot.after.stop ? null : slot.after.drive ? fmtBand(slot.after.drive) : null });
   // The band printed before a point belongs to the leg that arrives at it; the leg out of the base before the first stop has none.
@@ -40,20 +40,20 @@ export function SlotCard({ slot, rank, selected, onSelect, baseName, machineName
 
   return (
     <div className={css.card} data-selected={selected} onClick={onSelect}>
-      <button type="button" className={css.head} aria-pressed={selected} aria-label={`${rank ? `${rank}. javaslat, ` : ""}${fmtWeekdayTime(slot.startsAt)}`} onClick={onSelect}>
+      <button type="button" className={css.head} aria-pressed={selected} aria-label={`${rank ? `Suggestion ${rank}, ` : ""}${fmtWeekdayTime(slot.startsAt)}`} onClick={onSelect}>
         <span className={css.title}>
           {rank && <span className={css.rank} aria-hidden="true">{rank}</span>}
           <span>{fmtDate(slot.startsAt)}</span>
-          {selected && <span className={css.muted}>(kiválasztva)</span>}
+          {selected && <span className={css.muted}>(selected)</span>}
         </span>
         <span className={css.row}>
           {slot.reason && <Badge variant="info" label={REASON_LABEL[slot.reason]} />}
-          <span className={css.muted}>+{Math.round(slot.addedDriveMinutes)} perc vezetés</span>
+          <span className={css.muted}>+{Math.round(slot.addedDriveMinutes)} min driving</span>
           {machineName && <span className={css.muted}>{machineName}</span>}
         </span>
       </button>
 
-      <div className={css.route} aria-label="Útvonal">
+      <div className={css.route} aria-label="Route">
         {pts.map((p, i) => (
           <span key={i} style={{ display: "contents" }}>
             {i > 0 && (
@@ -71,13 +71,13 @@ export function SlotCard({ slot, rank, selected, onSelect, baseName, machineName
       </div>
 
       <dl className={css.dl}>
-        <dt>Aznap</dt>
-        <dd>{others > 0 ? `${others} másik foglalás: ${slot.dayStops.map(stopLabel).join(", ")}` : "nincs más foglalás"}</dd>
-        <dt>Indulás</dt>
+        <dt>That day</dt>
+        <dd>{others > 0 ? `${others} other ${others === 1 ? "booking" : "bookings"}: ${slot.dayStops.map(stopLabel).join(", ")}` : "no other bookings"}</dd>
+        <dt>Leave</dt>
         <dd>{slot.leaveBaseAt ? fmtTime(slot.leaveBaseAt) : "-"}</dd>
-        <dt>Hazaérés</dt>
+        <dt>Home</dt>
         <dd>{slot.homeAt ? fmtTime(slot.homeAt) : "-"}</dd>
-        <dt>Egész nap vezetés</dt>
+        <dt>Driving all day</dt>
         <dd>{fmtDuration(slot.dayDriveMinutes)}</dd>
       </dl>
 
@@ -87,8 +87,8 @@ export function SlotCard({ slot, rank, selected, onSelect, baseName, machineName
 
       {hints.map((b, i) => (
         <div key={`${i}-${b.stop.id}`} className={css.hint} onClick={(e) => e.stopPropagation()}>
-          <span>Egy úttal: {stopLabel(b.stop)} {fmtDate(b.stop.startsAt)} ugyanarra. Javasolt: {fmtDate(b.suggestedStart!)}</span>
-          {onPickBundle && <Button size="sm" variant="secondary" label="Ezt választom" onClick={() => onPickBundle(b)} />}
+          <span>One trip: {stopLabel(b.stop)} {fmtDate(b.stop.startsAt)} is the same way. Suggested: {fmtDate(b.suggestedStart!)}</span>
+          {onPickBundle && <Button size="sm" variant="secondary" label="Choose this" onClick={() => onPickBundle(b)} />}
         </div>
       ))}
     </div>

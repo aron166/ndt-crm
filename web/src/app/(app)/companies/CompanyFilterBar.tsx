@@ -22,13 +22,13 @@ export interface CompanyFacets {
 
 /** URL param key ←→ facet key. Order = display order in the panel. */
 const GROUPS: { key: keyof CompanyFacets; param: string; label: string }[] = [
-  { key: "industry", param: "industry", label: "Iparág" },
+  { key: "industry", param: "industry", label: "Industry" },
   { key: "teaor", param: "teaor", label: "TEÁOR" },
-  { key: "county", param: "county", label: "Megye" },
-  { key: "warmth", param: "warmth", label: "Hőfok" },
-  { key: "accountType", param: "accountType", label: "Kategória" },
-  { key: "status", param: "status", label: "Státusz" },
-  { key: "pipelineStatus", param: "pipeline_status", label: "Állapot" },
+  { key: "county", param: "county", label: "County" },
+  { key: "warmth", param: "warmth", label: "Warmth" },
+  { key: "accountType", param: "accountType", label: "Category" },
+  { key: "status", param: "status", label: "Status" },
+  { key: "pipelineStatus", param: "pipeline_status", label: "State" },
 ];
 
 const ALL_PARAMS = GROUPS.map((g) => g.param);
@@ -101,7 +101,7 @@ function FilterGroup({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Szűrés név szerint…"
+            placeholder="Filter by name…"
             className="w-full"
             style={{ padding: "5px 8px 5px 26px", fontSize: 14, background: "var(--ui-surface)", border: "1px solid var(--ui-border)", borderRadius: 6, color: "var(--ui-text)", outline: "none" }}
           />
@@ -110,7 +110,7 @@ function FilterGroup({
 
       <div style={searchable ? { maxHeight: 168, overflowY: "auto", paddingRight: 2 } : undefined}>
         {visible.length === 0 ? (
-          <div style={{ fontSize: 14, color: "var(--ui-text-muted)", padding: "4px 2px" }}>Nincs találat</div>
+          <div style={{ fontSize: 14, color: "var(--ui-text-muted)", padding: "4px 2px" }}>No results</div>
         ) : searchable ? (
           // Long list → row checklist (name leads, hint muted).
           <div className="flex flex-col gap-0.5">
@@ -253,7 +253,7 @@ function CompanyFilterBarInner({ facets }: { facets: CompanyFacets }) {
         }}
       >
         <SlidersHorizontal className="size-3.5" />
-        Iparág, megye, állapot {/* PROPOSAL copy */}
+        Industry, county, state
         {activeCount > 0 && (
           <span style={{ fontSize: 12 }}>({activeCount})</span>
         )}
@@ -294,7 +294,7 @@ function CompanyFilterBarInner({ facets }: { facets: CompanyFacets }) {
                 className="flex items-center gap-1 text-xs disabled:opacity-40"
                 style={{ color: "var(--ui-text-muted)" }}
               >
-                <X className="size-3" /> Mind törlése
+                <X className="size-3" /> Clear all
               </button>
               <button
                 type="button"
@@ -302,7 +302,7 @@ function CompanyFilterBarInner({ facets }: { facets: CompanyFacets }) {
                 className="rounded-lg px-3 py-1.5 text-xs font-medium"
                 style={{ background: "var(--ui-accent)", color: "var(--ui-on-accent)" }}
               >
-                Alkalmaz{draftCount > 0 ? ` (${draftCount})` : ""}
+                Apply{draftCount > 0 ? ` (${draftCount})` : ""}
               </button>
             </div>
           </div>

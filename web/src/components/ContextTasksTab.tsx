@@ -11,6 +11,7 @@ import { useTaskCompletion } from "@/components/useTaskCompletion";
 import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { en } from "@/lib/en";
 
 interface Task {
   id: number;
@@ -116,17 +117,17 @@ export function ContextTasksTab({
 
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm text-[var(--ui-text-muted)]">
-          {open.length} nyitott{done.length > 0 && ` · ${done.length} kész`}
+          {open.length} open{done.length > 0 && ` · ${done.length} done`}
         </p>
         <Button type="button" size="sm" onClick={() => { setEditTask(null); setModalOpen(true); }}>
           <Plus className="size-3.5" />
-          Feladat
+          Task
         </Button>
       </div>
 
       {tasks.length === 0 ? (
         <p className="text-sm text-[var(--ui-text-muted)] py-6 text-center">
-          Nincs feladat. Hozz létre egyet a Feladat gombbal.
+          No tasks. Create one with the Task button.
         </p>
       ) : (
         <div className="bg-[var(--ui-surface)] rounded-[var(--ui-radius-surface)] shadow-[var(--ui-shadow-raised)] overflow-hidden">
@@ -148,11 +149,11 @@ export function ContextTasksTab({
                           type="button"
                           onClick={() => handleComplete(t)}
                           className="w-4.5 h-4.5 rounded-full border-2 border-[var(--ui-border-strong)] hover:border-[var(--ui-success)] transition-colors"
-                          title="Kész"
-                          aria-label="Kész"
+                          title="Done"
+                          aria-label="Done"
                         />
                       ) : (
-                        <Button type="button" variant="ghost" size="icon-xs" className="size-6 min-h-6" onClick={() => handleReopen(t.id)} title="Újranyitás" aria-label="Újranyitás">
+                        <Button type="button" variant="ghost" size="icon-xs" className="size-6 min-h-6" onClick={() => handleReopen(t.id)} title="Reopen" aria-label="Reopen">
                           <CheckCircle2 className="size-4 text-[var(--ui-success-text)]" />
                         </Button>
                       )}
@@ -165,18 +166,18 @@ export function ContextTasksTab({
                           t.status === "done" ? "line-through text-[var(--ui-text-muted)]" : "text-[var(--ui-text)]"
                         )}
                       >
-                        {t.title}
+                        {en(t.title)}
                       </Link>
                       {t._count.subTasks > 0 && (
                         <span className="ml-2 text-xs text-[var(--ui-text-muted)]">
-                          {t._count.subTasks} alfeladat
+                          {t._count.subTasks} subtasks
                         </span>
                       )}
                     </td>
                     <td className="px-2 py-2.5 hidden sm:table-cell">
                       <span className={cn("text-xs", overdue ? "text-[var(--ui-danger-text)] font-semibold" : "text-[var(--ui-text-muted)]")}>
                         {t.dueDate ? formatDate(t.dueDate) : ""}
-                        {overdue && " Lejárt"}
+                        {overdue && " Late"}
                       </span>
                     </td>
                     <td className="px-3 py-2.5">
@@ -189,8 +190,8 @@ export function ContextTasksTab({
                         size="icon-xs"
                         className="size-6 min-h-6"
                         onClick={() => { setEditTask(t); setModalOpen(true); }}
-                        title="Szerkesztés"
-                        aria-label="Szerkesztés"
+                        title="Edit"
+                        aria-label="Edit"
                       >
                         <PencilLine size={14} aria-hidden="true" />
                       </Button>

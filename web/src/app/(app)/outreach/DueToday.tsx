@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getDueTouches, markDraftSentManually, type DueTouch } from "@/app/actions/outreach-campaigns";
+import { en } from "@/lib/en";
 import { canMarkSent } from "@/lib/outreach/campaign";
 import type { DraftStatus } from "@/lib/outreach/drafts";
 import k from "@/components/astryx/page.module.css";
@@ -10,7 +11,7 @@ import s from "./outreach.module.css";
 type Sender = { id: number; name: string };
 
 /**
- * "Kézzel elküldve" — shared between the due-today list and the queue rows.
+ * "Mark as sent" — shared between the due-today list and the queue rows.
  * `disabledReason` (§6b): the draft's step template is not live, so the
  * server would refuse the send anyway — disable here and say why, instead of
  * letting the human hit the server's refusal.
@@ -29,12 +30,12 @@ export function MarkSentControl({
         <button
           onClick={() => setOpen(true)}
           disabled={!!disabledReason}
-          title={disabledReason ?? undefined}
+          title={disabledReason ? en(disabledReason) : undefined}
           className={k.btn}
         >
-          Kézzel elküldve
+          Mark as sent
         </button>
-        {disabledReason && <span className={k.muted} style={{ color: "var(--ui-warning-text)" }}>{disabledReason}</span>}
+        {disabledReason && <span className={k.muted} style={{ color: "var(--ui-warning-text)" }}>{en(disabledReason)}</span>}
       </div>
     );
   }
@@ -48,7 +49,7 @@ export function MarkSentControl({
       setError(res.error);
       return;
     }
-    // The next touch's date shows on its own row ("Esedékes") after the reload.
+    // The next touch's date shows on its own row ("Due") after the reload.
     setOpen(false);
     onSent();
   }
@@ -59,7 +60,7 @@ export function MarkSentControl({
         className={s.field}
         value={threadId}
         onChange={(e) => setThreadId(e.target.value)}
-        placeholder="Gmail szál azonosító (nem kötelező)"
+        placeholder="Gmail thread id (optional)"
         disabled={pending}
       />
       <div className={s.btnRow}>
@@ -68,14 +69,14 @@ export function MarkSentControl({
           disabled={pending}
           className={`${k.btn} ${k.btnPrimary}`}
         >
-          Rögzítés
+          Record
         </button>
         <button
           onClick={() => setOpen(false)}
           disabled={pending}
           className={k.btn}
         >
-          Mégse
+          Cancel
         </button>
       </div>
       {error && <div className={k.muted} style={{ color: "var(--ui-danger-text)" }}>{error}</div>}
@@ -101,15 +102,15 @@ export default function DueToday({ touches: initialTouches, senders }: { touches
 
   return (
     <div className={k.card}>
-      <h2 className={k.h2}>Ma esedékes</h2>
+      <h2 className={k.h2}>Due today</h2>
       {touches.length === 0 ? (
-        <div className={k.muted}>Nincs ma esedékes érintés.</div>
+        <div className={k.muted}>No touches due today.</div>
       ) : (
         [...groups.entries()].map(([key, rows]) => (
           <div key={key} className={k.group}>
             <div className={k.groupHead}>
               <h3 className={k.groupTitle}>
-                {key === "none" ? "Nincs kiválasztva" : senderName.get(Number(key)) ?? "Nincs kiválasztva"}
+                {key === "none" ? "Not selected" : senderName.get(Number(key)) ?? "Not selected"}
               </h3>
             </div>
             {rows.map((t) => {
@@ -123,15 +124,15 @@ export default function DueToday({ touches: initialTouches, senders }: { touches
                       {t.personName && <span className={k.muted}> · {t.personName}</span>}
                     </span>
                     <span className={k.muted}>
-                      {t.step}. érintés · {t.subject}
+                      Touch {t.step} · {t.subject}
                     </span>
                   </div>
                   <div className={k.cell}>
-                    {overdue && <span className={`${k.strong} ${s.late}`}>Lejárt</span>}
-                    {!canMarkSent(t.status as DraftStatus) && <span className={k.muted}>Jóváhagyásra vár</span>}
+                    {overdue && <span className={`${k.strong} ${s.late}`}>Overdue</span>}
+                    {!canMarkSent(t.status as DraftStatus) && <span className={k.muted}>Waiting for approval</span>}
                   </div>
                   <span className={`${k.muted} ${k.num}`}>
-                    {new Date(t.dueAt).toLocaleString("hu-HU")}
+                    {new Date(t.dueAt).toLocaleString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </span>
                   <div className={k.cellEnd}>
                     {canMarkSent(t.status as DraftStatus) && (

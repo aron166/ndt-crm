@@ -45,7 +45,7 @@ export async function logInteraction(formData: FormData) {
 
   const campaign = campaignRaw === null ? null : String(campaignRaw).trim() || null;
   if (campaign && campaign.length > 80) {
-    return { error: "A kampány neve legfeljebb 80 karakter" };
+    return { error: "The campaign name can be at most 80 characters" };
   }
 
   const companyId = companyIdStr ? parseInt(companyIdStr, 10) : null;

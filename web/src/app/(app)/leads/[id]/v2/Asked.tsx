@@ -9,9 +9,8 @@ export function Asked({ text }: { text: string }) {
   const long = text.length > 160 || text.split("\n").length > 3;
   return (
     <div>
-      <p className={`${s.asked} ${long && !open ? s.clamp3 : ""}`}>{`\u201E${text}\u201D`}</p>
-      {/* PROPOSAL copy */}
-      {long && <button type="button" className={s.linkBtn} onClick={() => setOpen(!open)}>{open ? "Kevesebb" : "Teljes üzenet"}</button>}
+      <p className={`${s.asked} ${long && !open ? s.clamp3 : ""}`}>{`\u201C${text}\u201D`}</p>
+      {long && <button type="button" className={s.linkBtn} onClick={() => setOpen(!open)}>{open ? "Less" : "Full message"}</button>}
     </div>
   );
 }

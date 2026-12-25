@@ -27,14 +27,14 @@ export async function upsertCustomField(formData: FormData) {
   const position   = parseInt(formData.get("position") as string) || 0;
   const optionsRaw = (formData.get("options") as string)?.trim();
 
-  if (!label) return { error: "Mező neve kötelező" };
+  if (!label) return { error: "Field name is required" };
 
   const options: string[] | null = optionsRaw
     ? optionsRaw.split("\n").map((s) => s.trim()).filter(Boolean)
     : null;
   // The ticked options are saved joined with commas: one that has a comma would come back as two.
   const comma = type === "multi_select" ? options?.find((o) => o.includes(",")) : undefined;
-  if (comma) return { error: `Több választós mezőben az opcióban nem lehet vessző: ${comma}` }; // PROPOSAL copy
+  if (comma) return { error: `An option in a multi-select field cannot contain a comma: ${comma}` };
 
   if (fieldId) {
     const id = parseInt(fieldId);
@@ -42,7 +42,7 @@ export async function upsertCustomField(formData: FormData) {
       where: { id, pipeline: { tenantId: TENANT_ID } },
       select: { label: true, type: true, required: true, position: true },
     });
-    if (!before) return { error: "Mező nem található" };
+    if (!before) return { error: "Field not found" };
     await db.pipelineCustomField.update({
       where: { id },
       data: {
@@ -56,7 +56,7 @@ export async function upsertCustomField(formData: FormData) {
       where: { id: pipelineId, tenantId: TENANT_ID },
       select: { id: true, customFields: { select: { key: true } } },
     });
-    if (!pipeline) return { error: "Pipeline nem található" };
+    if (!pipeline) return { error: "Pipeline not found" };
     const key = newKey(label, pipeline.customFields.map((f) => f.key));
     const field = await db.pipelineCustomField.create({
       data: {
