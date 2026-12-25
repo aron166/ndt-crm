@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingEvent, bookingFor, bookingKinds, callbackChoices, nextMoves, heldVisit, offerLabel, openVisits, type MoveFacts, type OfferRef } from "./next-move";
+import { bookingEvent, bookingFor, bookingKinds, callbackChoices, nextMoves, heldVisit, offerLabel, openVisits, pauseChoices, type MoveFacts, type OfferRef } from "./next-move";
 import { DEFAULT_TRANSITIONS } from "./lifecycle";
 
 const facts: MoveFacts = { hasPhone: true, hasEmail: true, out: null, outs: [], draft: null, visits: [], demos: [], demoWorkId: null };
@@ -163,5 +163,22 @@ describe("callbackChoices", () => {
     expect(days("2026-11-13T18:00:00Z")).toEqual([
       "Monday 9:00 2026-11-16 09:00", "In a week 2026-11-20 09:00", "In a month 2026-12-14 09:00",
     ]);
+  });
+});
+
+describe("pause", () => {
+  it("can be done from every open stage, waits in the menu, and a paused one can go on", () => {
+    for (const stage of ["new", "contacting", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done"]) {
+      expect(nextMoves(stage, facts).more.map((m) => m.kind), stage).toContain("pause");
+    }
+    const paused = nextMoves("recall", facts);
+    expect(paused.quiet[0]).toMatchObject({ kind: "resume", label: "Resume now" });
+    for (const stage of ["lost", "won"]) expect(all(stage).some((m) => m.kind === "pause"), stage).toBe(false);
+  });
+  it("offers working days, and the end of a shorter month", () => {
+    expect(pauseChoices(new Date("2027-08-31T10:00:00Z"))).toEqual([
+      { label: "2 weeks", day: "2027-09-14" }, { label: "1 month", day: "2027-09-30" }, { label: "3 months", day: "2027-11-30" }, { label: "6 months", day: "2028-02-29" },
+    ]);
+    expect(pauseChoices(new Date("2026-12-26T10:00:00Z"))[1].day).toBe("2027-01-26");
   });
 });
