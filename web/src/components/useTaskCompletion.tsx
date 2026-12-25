@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, startTransition } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { completeTask } from "@/app/actions/tasks";
 import {
@@ -10,8 +11,12 @@ import {
 import { LogInteractionModal } from "./LogInteractionModal";
 import { LeadStagePromptModal } from "./LeadStagePromptModal";
 
+// Loaded on the first ticked call: the window brings the whole call result form with it.
+const LeadCallPromptModal = dynamic(() => import("./LeadCallPromptModal").then((m) => m.LeadCallPromptModal), { ssr: false });
+
 export interface CompletableTask {
   id: number;
+  title: string;
   type: string | null;
   companyId: number | null;
   personId: number | null;
@@ -24,11 +29,10 @@ export interface CompletableTask {
 // Which prompt(s) a completed task raises, and in what order, is one rule,
 // `completionPromptsFor` in lib/interactions.ts, so the two surfaces that tick
 // tasks (this hook, and the Kanban's drag-to-done) cannot drift. A lead-linked
-// `call` gets the stage prompt only: the lead's own "Hívás eredménye" modal
-// (reached from there) is the richer way to log that call, so a second,
-// generic log modal would be redundant. Every other lead-linked, loggable
-// type (email, meeting, field_visit) has no such richer path, so it gets the
-// log modal first and the stage modal after, one at a time, never stacked.
+// `call` gets the "Hívás eredménye" modal: it logs the call on the lead and
+// moves the stage by the result. Every other lead-linked, loggable type
+// (email, meeting, field_visit) gets the log modal first and the stage modal
+// after, one at a time, never stacked.
 
 /**
  * Completing a communication-type task (call/email/meeting/field_visit) tied to
@@ -47,6 +51,7 @@ export function useTaskCompletion() {
   const router = useRouter();
   const [logTask, setLogTask] = useState<CompletableTask | null>(null);
   const [stageTaskId, setStageTaskId] = useState<number | null>(null);
+  const [callTaskId, setCallTaskId] = useState<number | null>(null);
   // Set when the log modal must be followed by the stage modal (see
   // completionPromptsFor's ["log", "stage"] case), read by the log modal's
   // onClose so the two never stack.
@@ -59,6 +64,8 @@ export function useTaskCompletion() {
       setPendingStageTaskId(prompts[1] === "stage" ? task.id : null);
     } else if (prompts[0] === "stage") {
       setStageTaskId(task.id);
+    } else if (prompts[0] === "callResult") {
+      setCallTaskId(task.id);
     }
   }, []);
 
@@ -79,7 +86,7 @@ export function useTaskCompletion() {
   );
 
   /**
-   * Surface the log-interaction and/or stage prompt without completing the
+   * Surface the prompt(s) of a completed task without completing the
    * task, for surfaces that mark a task done through another path (e.g.
    * Kanban drag-to-done via `moveTask`). No-op for a task that raises neither.
    */
@@ -91,6 +98,7 @@ export function useTaskCompletion() {
   // Stable identity: LeadStagePromptModal has this in an effect dependency list,
   // and a fresh closure each render would re-fire the server action forever.
   const closeStage = useCallback(() => setStageTaskId(null), []);
+  const closeCall = useCallback(() => setCallTaskId(null), []);
 
   const closeLog = useCallback(() => {
     setLogTask(null);
@@ -104,6 +112,10 @@ export function useTaskCompletion() {
 
   const stageModal = stageTaskId !== null ? (
     <LeadStagePromptModal key={stageTaskId} taskId={stageTaskId} onClose={closeStage} />
+  ) : null;
+
+  const callModal = callTaskId !== null ? (
+    <LeadCallPromptModal key={callTaskId} taskId={callTaskId} onClose={closeCall} />
   ) : null;
 
   const logModal = logTask ? (
@@ -121,5 +133,5 @@ export function useTaskCompletion() {
 
   // One `logModal` node keeps every existing call site unchanged — it now carries
   // whichever prompt applies.
-  return { complete, promptLog, logModal: <>{logModal}{stageModal}</> };
+  return { complete, promptLog, logModal: <>{logModal}{callModal}{stageModal}</> };
 }

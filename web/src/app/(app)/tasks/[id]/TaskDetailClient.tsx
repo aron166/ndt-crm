@@ -63,6 +63,7 @@ export function TaskDetailClient({ task }: { task: Task }) {
 
   function handleComplete(t: {
     id: number;
+    title: string;
     type: string | null;
     companyId: number | null;
     personId: number | null;
@@ -75,6 +76,7 @@ export function TaskDetailClient({ task }: { task: Task }) {
       : undefined;
     return complete({
       id: t.id,
+      title: t.title,
       type: t.type,
       companyId: t.companyId,
       personId: t.personId,

@@ -89,6 +89,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
       : undefined;
     return complete({
       id: task.id,
+      title: task.title,
       type: task.type,
       companyId: task.companyId,
       personId: task.personId,
