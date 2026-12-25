@@ -4,7 +4,6 @@ import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
 import { asActor } from "@/lib/leads/actor-stamp";
 import { withdrawProposals } from "@/lib/leads/proposals";
-import { leadPhone } from "@/lib/leads/lead-phone";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
 import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
@@ -24,6 +23,7 @@ import {
 import { audienceWhere } from "@/lib/marketing/audience-query";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import type { Prisma } from "@prisma/client";
+import { leadPhone } from "@/lib/leads/lead-phone";
 
 const TENANT_ID = 1;
 
