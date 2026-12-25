@@ -8,7 +8,7 @@ import { DEFAULT_OFFER_CONFIG } from "./offer";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
-vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn(), settleOrder: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn(), settleOrder: vi.fn().mockResolvedValue(null), LIFECYCLE_TASK_TAG: "w2_lifecycle" }));
 vi.mock("@/lib/leads/deal", () => ({ jobStart: vi.fn().mockResolvedValue(null), jobOffers: vi.fn().mockResolvedValue({ count: 1, out: { id: 42 }, draft: null }) }));
 vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn() }));
 vi.mock("./pdf", () => ({ renderOfferPdf: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])) }));
