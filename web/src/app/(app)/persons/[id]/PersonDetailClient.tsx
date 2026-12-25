@@ -1,658 +1,173 @@
 "use client";
 
-import { useDeferredValue, useState } from "react";
-import { useRouter } from "next/navigation";
-import { triggerBulkEnrichment, getProposalsByRun } from "@/app/actions/enrichment";
-import { EnrichmentDrawer } from "@/components/EnrichmentDrawer";
+import { useState } from "react";
 import Link from "next/link";
-import { Sparkline } from "@/components/viz/Sparkline";
-import { SignalMeter } from "@/components/viz/SignalMeter";
-import { LogInteractionButton } from "@/components/LogInteractionButton";
-import { SendEmailButton } from "@/components/SendEmailButton";
-import { TagInput } from "@/components/tags/TagInput";
-import { ContextTasksTab } from "@/components/ContextTasksTab";
-import { AuditLogEntries } from "@/components/AuditLogTab";
-import { TaskModal } from "@/app/(app)/tasks/TaskModal";
-import { SetEmployerModal } from "./SetEmployerModal";
-import { DossierTab } from "@/components/DossierTab";
-import { formatDate, formatDateTime } from "@/lib/utils";
-import { interactionDirectionLabel } from "@/lib/interactions";
-import { Loader2, Trash2 } from "lucide-react";
-import { updatePerson, deletePerson, restorePerson } from "@/app/actions/persons";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Mail, MoreHorizontal, Phone } from "lucide-react";
 import { personLeftCompany } from "@/app/actions/contacts";
-import { employerState } from "@/lib/persons/employer";
-import { PageHeader } from "@/components/astryx/PageHeader";
-import { Badge } from "@astryxdesign/core/Badge";
-import k from "@/components/astryx/page.module.css";
-import s from "../persons.module.css";
-import { en } from "@/lib/en";
+import { deletePerson, restorePerson, updatePerson } from "@/app/actions/persons";
 import { useCan } from "@/components/access/Access";
+import { AuditLogEntries } from "@/components/AuditLogTab";
+import { ContextTasksTab } from "@/components/ContextTasksTab";
+import { EditDetails, type DetailField } from "@/components/customer/EditDetails";
+import { History, type HistoryItem } from "@/components/customer/History";
+import c from "@/components/customer/customer.module.css";
+import { DossierTab } from "@/components/DossierTab";
+import { LeaveCompanyModal } from "@/components/LeaveCompanyModal";
+import { LogInteractionModal } from "@/components/LogInteractionModal";
+import { SendEmailModal } from "@/components/SendEmailModal";
+import { TagInput } from "@/components/tags/TagInput";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { employerState } from "@/lib/persons/employer";
+import { telHref } from "@/lib/phone";
 import { useBusy } from "@/lib/use-busy";
+import { formatDate, formatDateTime, fullName } from "@/lib/utils";
+import { Fold } from "../../leads/[id]/v2/Fold";
+import s from "../../leads/[id]/v2/lead2.module.css";
+import { SetEmployerModal } from "./SetEmployerModal";
 
 interface Contact {
-  id: number; companyId: number; role: string | null;
-  startedAt: string | Date | null; endedAt: string | Date | null;
-  company: { id: number; name: string; vatNumber: string | null; city: string | null; pipelineStatus: string | null };
+  id: number; companyId: number; role: string | null; startedAt: string | Date | null; endedAt: string | Date | null;
+  company: { id: number; name: string; city: string | null };
 }
-interface Interaction {
-  id: number; type: string | null; direction: string | null;
-  notes: string | null; outcome: string | null; occurredAt: string | Date;
-}
-interface Task {
-  id: number; title: string; type: string | null; category: string | null;
-  status: string; dueDate: string | Date | null; estimatedMinutes: number | null;
-  description: string | null; companyId: number | null; personId: number | null;
-  leadId: number | null;
-  parentTaskId: number | null;
-  costCode: string | null; costQuantity: number | null; costUnit: string | null; costUnitRate: number | null;
-  _count: { subTasks: number };
-}
-interface ConversationMessage {
-  id: number; role: string; content: string; createdAt: string | Date;
-}
-interface Conversation {
-  id: number; channel: string; summary: string | null;
-  startedAt: string | Date; endedAt: string | Date | null;
-  agent: { id: number; name: string; role: string; owner: string | null } | null;
-  messages: ConversationMessage[];
-}
-interface Person {
-  id: number; firstName: string | null; lastName: string | null;
-  email: string | null; phone: string | null; notes: string | null;
-  deletedAt?: string | Date | null;
-  enrichment?: unknown; closenessScore?: number | null; enrichmentUpdatedAt?: string | Date | null;
+interface Conversation { id: number; channel: string; summary: string | null; startedAt: string | Date; agent: { name: string } | null; messages: { id: number; role: string; content: string }[] }
+
+const DETAILS = [
+  { key: "firstName", label: "First name" },
+  { key: "lastName", label: "Last name" },
+  { key: "phone", label: "Phone", type: "tel" },
+  { key: "email", label: "Email", type: "email" },
+  { key: "linkedinUrl", label: "LinkedIn", type: "url" },
+  { key: "notes", label: "Note", type: "note" },
+] as const satisfies DetailField<string>[];
+type Key = (typeof DETAILS)[number]["key"];
+
+export interface PersonData extends Record<Key, string | null> {
+  id: number; deletedAt?: string | Date | null; enrichment?: unknown; closenessScore?: number | null; enrichmentUpdatedAt?: string | Date | null;
 }
 
-const TYPE_COLOR: Record<string, string> = {
-  call: "var(--ui-text-muted)", email: "var(--ui-text-muted)", meeting: "var(--ui-text-muted)",
-  site_visit: "var(--ui-text-muted)", note: "var(--ui-text-muted)",
-};
-const TYPE_LABEL: Record<string, string> = {
-  call: "Call", email: "Email", meeting: "Meeting",
-  site_visit: "On site", note: "Note",
-};
-
-interface Props {
-  person: Person;
-  contacts: Contact[];
-  interactions: Interaction[];
-  tasks: Task[];
-  conversations: Conversation[];
-  engagementSeries: number[];
-  signalLevel: number;
-  initials: string;
-  initialTags: { id: number; name: string; color: string }[];
-  auditEntries: Parameters<typeof AuditLogEntries>[0]["entries"];
-  opportunities?: React.ReactNode;
-}
-
-export function PersonDetailClient({
-  person, contacts, interactions, tasks, conversations,
-  engagementSeries, signalLevel, initials, initialTags, auditEntries, opportunities,
-}: Props) {
+export function PersonDetailClient({ person, contacts, interactions, tasks, conversations, initialTags, auditEntries, next, children }: {
+  person: PersonData; contacts: Contact[]; interactions: HistoryItem[]; tasks: Parameters<typeof ContextTasksTab>[0]["tasks"]; conversations: Conversation[];
+  initialTags: { id: number; name: string; color: string }[]; auditEntries: Parameters<typeof AuditLogEntries>[0]["entries"];
+  next?: React.ReactNode; /** Their opportunities and jobs. */ children?: React.ReactNode;
+}) {
   const router = useRouter();
-  const [tab, setTab] = useState("activity");
-  // Same split as CompanyDetailClient: pills read `tab`, bodies read `shownTab`.
-  const shownTab = useDeferredValue(tab);
-  const switching = tab !== shownTab;
-  const [taskOpen, setTaskOpen] = useState(false);
-  const [employerOpen, setEmployerOpen] = useState(false);
-  const [deleting, startDelete] = useBusy();
   const canDelete = useCan("records.delete");
-  const [form, setForm] = useState({
-    firstName:   person.firstName   ?? "",
-    lastName:    person.lastName    ?? "",
-    email:       person.email       ?? "",
-    phone:       person.phone       ?? "",
-    linkedinUrl: "" as string,
-    notes:       person.notes       ?? "",
-  });
-  const [saving, startSave] = useBusy();
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [restoring, startRestore] = useBusy();
-  const isDeleted = !!person.deletedAt;
-  const [enriching, startEnrich] = useBusy();
-  const [leaving, startLeave] = useBusy();
-  const [enrichmentProposals, setEnrichmentProposals] = useState<Awaited<ReturnType<typeof getProposalsByRun>> | null>(null);
+  const [logging, setLogging] = useState(false);
+  const [mailing, setMailing] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useBusy();
+  const name = fullName(person.firstName, person.lastName);
+  const job = contacts.find((x) => !x.endedAt) ?? null, before = contacts.filter((x) => x !== job);
+  const gone = person.deletedAt != null;
 
-  function handleDelete() {
-    const name = `${person.lastName ?? ""} ${person.firstName ?? ""}`.trim();
-    if (!confirm(`Delete ${name}?\nThis cannot be undone.`)) return;
-    startDelete(async () => {
-      const res = await deletePerson(person.id);
-      if (res && "error" in res) { alert(res.error); return; }
-      router.push("/persons");
+  function run(work: () => Promise<{ error?: string } | void | undefined>, then: () => void) {
+    setError(null);
+    start(async () => {
+      try {
+        const res = await work();
+        if (res?.error) { setError(res.error); return; }
+        then();
+      } catch { setError("Could not save. Try again."); }
     });
   }
-
-  function handleEnrich() {
-    startEnrich(async () => {
-      const runId = await triggerBulkEnrichment("person", [person.id]);
-      const proposals = await getProposalsByRun(runId);
-      setEnrichmentProposals(proposals);
-    });
-  }
-
-  const currentContact = contacts.find((c) => !c.endedAt);
-
-  const [leaveError, setLeaveError] = useState<string | null>(null);
-
-  function handleLeftConfirm() {
-    if (!currentContact) return;
-    if (!confirm(`Has this person left ${currentContact.company.name}? The employer will then be unknown, the history is kept.`)) return;
-    setLeaveError(null);
-    startLeave(async () => {
-      // The action is auth-gated, so it can come back denied. Refreshing on a
-      // rejection would redraw the unchanged employment and read as a no-op
-      // that the user cannot explain.
-      const res = await personLeftCompany(currentContact.id, currentContact.companyId, person.id);
-      if (res && "error" in res && res.error) { setLeaveError(res.error); return; }
-      router.refresh();
-    });
-  }
-  const signalLabel = signalLevel >= 5 ? "Active: contact within 7 days"
-    : signalLevel >= 3 ? "Steady: quarterly contact"
-    : "Cold: 90+ days without activity";
-
-  const TABS = [
-    { key: "activity",      label: "Interactions",  count: interactions.length },
-    { key: "career",        label: "Career",    count: contacts.length },
-    { key: "tasks",         label: "Tasks",    count: tasks.filter(t => t.status !== "done").length },
-    ...(conversations.length > 0
-      ? [{ key: "conversations", label: "AI conversations", count: conversations.length }]
-      : []),
-    { key: "adatok",        label: "Details",       count: 0 },
-    { key: "dossier",       label: "Dossier",      count: 0 },
-  ];
+  const remove = () => confirm(`Delete ${name}? They disappear from every list. You can restore them from their own page.`) && run(() => deletePerson(person.id), () => router.push("/persons"));
 
   return (
-    <>
-      <TaskModal
-        open={taskOpen}
-        onClose={() => { setTaskOpen(false); router.refresh(); }}
-        initial={{ personId: person.id, companyId: currentContact?.companyId, personName: `${person.lastName ?? ""} ${person.firstName ?? ""}`.trim() }}
-      />
-      <SetEmployerModal
-        open={employerOpen}
-        onClose={() => setEmployerOpen(false)}
-        personId={person.id}
-        currentCompanyName={currentContact?.company.name}
-      />
-      {enrichmentProposals && (
-        <EnrichmentDrawer
-          proposals={enrichmentProposals as unknown as Parameters<typeof EnrichmentDrawer>[0]["proposals"]}
-          onClose={() => { setEnrichmentProposals(null); router.refresh(); }}
-        />
-      )}
-
-      {isDeleted && (
-        <div
-          style={{
-            display: "flex", alignItems: "center", gap: 12, marginBottom: 14,
-            padding: "10px 16px", borderRadius: "var(--ui-radius-surface)",
-            background: "var(--ui-danger-surface)", border: "1px solid var(--ui-danger)",
-          }}
-        >
-          <span style={{ fontSize: 14, color: "var(--ui-text)", flex: 1 }}>
-            This person is deleted: they do not show in search, and their data cannot be saved until you restore them.
-          </span>
-          <button
-            className={`${k.btn} ${k.btnPrimary}`}
-            disabled={restoring}
-            onClick={() => startRestore(async () => { await restorePerson(person.id); router.refresh(); })}
-          >
-            {restoring ? "Restoring..." : "Restore"}
-          </button>
+    <div className={s.page}>
+      <Link href="/persons" className={s.back}><ArrowLeft size={14} aria-hidden />Back to people</Link>
+      {gone && (
+        <div className={c.gone}>
+          <span>This person is deleted: they show in no list, and nothing can be saved on them until you restore them.</span>
+          <Button type="button" disabled={pending} onClick={() => run(() => restorePerson(person.id), () => router.refresh())}>Restore</Button>
         </div>
       )}
 
-      <PageHeader
-        title={<>{person.lastName} {person.firstName}</>}
-        eyebrow={currentContact ? (
-          <>
-            {currentContact.role && <span>{currentContact.role} </span>}
-            <span>at</span>{" "}
-            <Link href={`/companies/${currentContact.companyId}`} className={k.link}>
-              {currentContact.company.name}
-            </Link>
-          </>
-        ) : undefined}
-        actions={
-          <>
-            <LogInteractionButton
-              personId={person.id}
-              companyId={currentContact?.companyId}
-              personName={`${person.lastName ?? ""} ${person.firstName ?? ""}`.trim()}
-              companyName={currentContact?.company.name}
-            />
-            <SendEmailButton
-              personId={person.id}
-              companyId={currentContact?.companyId}
-              defaultTo={person.email || undefined}
-              contextLabel={`${person.lastName ?? ""} ${person.firstName ?? ""}`.trim()}
-            />
-            <button className={k.btn} onClick={() => setTaskOpen(true)}>+ Task</button>
-            <button
-              className={k.btn}
-              onClick={handleEnrich}
-              disabled={enriching}
-            >
-              <Loader2 size={14} aria-hidden="true" style={{ animation: enriching ? "spin 1.2s linear infinite" : "none" }} />
-              {enriching ? "Analysing..." : "Refresh data"}
-            </button>
-            {canDelete && <button
-              className={`${k.btn} ${k.btnIcon}`}
-              style={{ color: "var(--ui-danger-text)" }}
-              onClick={handleDelete}
-              disabled={deleting}
-              title="Delete person"
-              aria-label="Delete person"
-            >
-              <Trash2 style={{ width: 14, height: 14 }} />
-            </button>}
-          </>
-        }
-      />
-
-      {opportunities}
-
-      <div className={k.split}>
-        {/* Left: engagement, tabs and tab content. While the deferred body is still rendering the new
-            pill is lit but the OLD body is on screen — `inert` stops a click or
-            a Tab key landing on the tab the user left. No dimming: the urgent
-            pass fires on every switch, so it would flash. (Vanda, PR #83.) */}
-        <div>
-          <div className={k.card} style={{ marginBottom: 16 }}>
-            <span className={k.statK}>Activity · last 24 weeks</span>
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 24 }}>
-              <div className={k.stat}>
-                <span className={k.statV}>{interactions.length}</span>
-                <span className={k.statK}>interactions</span>
-              </div>
-              <div className={k.stat}>
-                <span className={k.statV}>{tasks.filter(t => t.status !== "done").length}</span>
-                <span className={k.statK}>open tasks</span>
-              </div>
-              <div className={k.stat}>
-                <span className={k.statV}>{contacts.length}</span>
-                <span className={k.statK}>employers</span>
-              </div>
-              <div style={{ flex: "1 1 200px", minWidth: 0, maxWidth: "100%", overflow: "hidden" }}>
-                <Sparkline data={engagementSeries} width={240} height={48} color="var(--ui-mark)" />
-              </div>
+      <section className={s.top} aria-label="The person and the next step">
+        <div className={s.who}>
+          {!gone && canDelete && (
+            <div className={s.chips}>
+              <span className={s.menu}>
+                <DropdownMenu>
+                  <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Person actions"><MoreHorizontal size={18} /></DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
+                    <DropdownMenuItem disabled={pending} onClick={remove}>Delete the person</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </span>
             </div>
+          )}
+          <h1 className={s.name}>{name}</h1>
+          <p className={s.sub}>{job ? <>{job.role ? `${job.role}, ` : ""}<Link href={`/companies/${job.companyId}`}>{job.company.name}</Link></> : employerState(contacts).kind === "unknown" ? "We do not know where they work now" : "Private person"}</p>
+          {(person.phone || person.email) && (
+            <div className={s.reach}>
+              {telHref(person.phone) && <a href={telHref(person.phone)!} className={s.phone}><Phone size={16} aria-hidden />{person.phone}</a>}
+              {person.email && <a href={`mailto:${person.email}`}><Mail size={16} aria-hidden />{person.email}</a>}
+            </div>
+          )}
+          {person.notes && <p className={`${s.asked} ${s.clamp3}`}>{person.notes}</p>}
+        </div>
+        {error && <p className={s.error} role="alert">{error}</p>}
+        {!gone && (
+          <div className={s.quiet}>
+            <button type="button" className={s.move} onClick={() => setLogging(true)}>Log a call or a visit</button>
+            <button type="button" className={s.move} onClick={() => setMailing(true)}>Write an email</button>
           </div>
+        )}
+        {next}
+      </section>
 
-          <div className={k.seg} aria-busy={switching}>
-            {TABS.map(({ key, label, count }) => (
-              <button
-                key={key}
-                type="button"
-                className={`${k.segItem} ${tab === key ? k.segItemOn : ""}`}
-                onClick={() => setTab(key)}
-              >
-                {label}
-                <span className={k.num} style={{ marginLeft: 6 }}>{count}</span>
-              </button>
+      <div className={s.side}>
+        <div className={c.cards}>{children}</div>
+        <Fold title="History" count={interactions.length} open><History items={interactions} /></Fold>
+        <Fold title="Where they work" count={0} open={before.length > 0}>
+          {contacts.length === 0 && <p className={s.muted}>No company yet.</p>}
+          {contacts.length > 0 && (
+            <ul className={c.people}>
+              {[...(job ? [job] : []), ...before].map((x) => (
+                <li key={x.id}>
+                  <span className={c.person}>
+                    <Link href={`/companies/${x.companyId}`}>{x.company.name}</Link>
+                    <span>{[x.role, x.endedAt ? `${x.startedAt ? `${formatDate(x.startedAt)} to` : "until"} ${formatDate(x.endedAt)}` : x.startedAt ? `since ${formatDate(x.startedAt)}` : "now"].filter(Boolean).join(", ")}</span>
+                  </span>
+                  {x === job && !gone && <button type="button" className={s.linkBtn} onClick={() => setLeaving(true)}>Left the company</button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!gone && <div className={c.actions}><Button type="button" variant="outline" onClick={() => setMoving(true)}>{job ? "Works somewhere else now" : "+ Company"}</Button></div>}
+        </Fold>
+        <Fold title="Tasks" count={tasks.filter((t) => t.status !== "done" && t.status !== "cancelled").length}>
+          <ContextTasksTab tasks={tasks} personId={person.id} personName={name} companyId={job?.companyId} companyName={job?.company.name} />
+        </Fold>
+        <Fold title="Details" count={0}>
+          <EditDetails fields={[...DETAILS] as DetailField<Key>[]} values={Object.fromEntries(DETAILS.map((f) => [f.key, person[f.key] ?? ""])) as Record<Key, string>} locked={gone} onSave={(v) => updatePerson(person.id, v)} />
+          <div className={s.section}><h3 className={s.h3}>Tags</h3><TagInput taggableType="person" taggableId={person.id} initialTags={initialTags} /></div>
+        </Fold>
+        {(person.enrichment != null || person.closenessScore != null) && (
+          <Fold title="Research" count={0}><DossierTab enrichment={person.enrichment} closenessScore={person.closenessScore ?? null} enrichmentUpdatedAt={person.enrichmentUpdatedAt ?? null} emptyText="No dossier yet." /></Fold>
+        )}
+        {conversations.length > 0 && (
+          <Fold title="Conversations with an assistant" count={conversations.length}>
+            {conversations.map((v) => (
+              <details key={v.id} className={c.before}>
+                <summary>{[v.summary ?? v.channel, v.agent?.name, formatDateTime(v.startedAt)].filter(Boolean).join(", ")}</summary>
+                {v.messages.map((m) => <p key={m.id} className={s.tlBody}><strong>{m.role === "user" ? name : v.agent?.name ?? "Assistant"}: </strong>{m.content}</p>)}
+              </details>
             ))}
-          </div>
-
-          {/* Quick action strip — always visible below tabs */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "16px 0" }}>
-            <button className={k.btn} onClick={() => setTaskOpen(true)}>+ Task</button>
-          </div>
-
-          <div inert={switching}>
-            {/* Activity */}
-            {shownTab === "activity" && (
-              <div className={k.card}>
-                {interactions.length === 0 ? (
-                  <div className={k.empty}>No interactions recorded.</div>
-                ) : (
-                  <div className={k.list}>
-                    {interactions.map((r) => {
-                      const accent = TYPE_COLOR[r.type ?? "note"] ?? "var(--ui-text-muted)";
-                      return (
-                        <div key={r.id} className={k.rowCompact}>
-                          <span className={k.bar} style={{ background: accent }} />
-                          <div className={k.cell}>
-                            <span className={k.nameLine}>
-                              <span style={{ color: accent, fontWeight: 500 }}>
-                                {TYPE_LABEL[r.type ?? ""] ?? r.type ?? "Unknown"}
-                              </span>
-                              {r.direction && (
-                                <span className={k.muted}>· {interactionDirectionLabel(r.direction)}</span>
-                              )}
-                              <span className={`${k.muted} ${k.num}`}>{formatDateTime(r.occurredAt)}</span>
-                            </span>
-                            {(r.notes || r.outcome) && (
-                              <p className={s.note}>
-                                {en(r.notes)}
-                                {r.notes && r.outcome && <br />}
-                                {r.outcome && <span className={k.muted}>Outcome: {en(r.outcome)}</span>}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Career */}
-            {shownTab === "career" && (
-              <div className={k.card}>
-                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-                  <h2 className={k.h2}>Career</h2>
-                  <span className={`${k.muted} ${k.num}`}>
-                    {contacts.length} employers
-                  </span>
-                  <button className={k.btn} style={{ marginLeft: "auto" }} onClick={() => setEmployerOpen(true)}>
-                    + Change employer
-                  </button>
-                  {currentContact && (
-                    <button className={k.btn} disabled={leaving} onClick={handleLeftConfirm}>
-                      Left
-                    </button>
-                  )}
-                </div>
-                {leaveError && (
-                  <p className={k.error} style={{ margin: 0 }}>{leaveError}</p>
-                )}
-                {employerState(contacts).kind === "unknown" && (
-                  <span className={k.muted}>
-                    Current employer unknown.
-                  </span>
-                )}
-                <div className={k.list}>
-                  {contacts.map((c) => (
-                    <div key={c.id} className={k.row}>
-                      <span className={k.bar} style={{ background: c.endedAt ? "var(--ui-border-strong)" : "var(--ui-mark)" }} />
-                      <div className={k.cell}>
-                        <span className={k.nameLine}>
-                          <span className={k.strong}>{c.role ?? "Staff"}</span>
-                          <span className={k.muted}>at</span>
-                          <Link href={`/companies/${c.companyId}`} className={k.link}>{c.company.name}</Link>
-                          {!c.endedAt && <Badge variant="blue" label="current" />}
-                        </span>
-                      </div>
-                      <div className={k.cell}>
-                        <span className={k.muted}>{c.company.city}{c.company.city ? " · " : ""}{c.company.vatNumber ?? ""}</span>
-                      </div>
-                      <span className={`${k.muted} ${k.num}`}>
-                        {c.startedAt ? formatDate(c.startedAt) : "?"} → {c.endedAt ? formatDate(c.endedAt) : "now"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className={k.cardMuted}>
-                  <div className={k.strong} style={{ marginBottom: 4 }}>Why we keep career history</div>
-                  <span className={k.muted}>
-                    When a person changes company, the whole relationship history follows them. The relationship is the value, not the record at one employer.
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Tasks */}
-            {shownTab === "tasks" && (
-              <div>
-                <ContextTasksTab
-                  tasks={tasks}
-                  personId={person.id}
-                  personName={`${person.lastName ?? ""} ${person.firstName ?? ""}`.trim()}
-                  companyId={currentContact?.companyId}
-                  companyName={currentContact?.company.name}
-                />
-              </div>
-            )}
-
-            {/* Conversations */}
-            {shownTab === "conversations" && (
-              <div className={k.card}>
-                {conversations.map((conv) => (
-                  <div key={conv.id} className={k.section}>
-                    <div className={k.nameLine}>
-                      <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--ui-text-muted)", flexShrink: 0 }} />
-                      <span className={k.strong}>
-                        {conv.summary ?? conv.channel}
-                      </span>
-                      {conv.agent && (
-                        <Badge variant="neutral" label={`${conv.agent.name} · ${conv.agent.owner ?? conv.agent.role}`} />
-                      )}
-                      <span className={`${k.muted} ${k.num}`} style={{ marginLeft: "auto" }}>
-                        {formatDateTime(conv.startedAt)}
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      {conv.messages.map((msg) => (
-                        <div
-                          key={msg.id}
-                          style={{
-                            padding: "8px 12px",
-                            borderRadius: "var(--ui-radius-control)",
-                            fontSize: 14,
-                            lineHeight: 1.5,
-                            background: msg.role === "user" ? "var(--ui-surface-muted)" : "var(--ui-accent-surface)",
-                            color: msg.role === "user" ? "var(--ui-text-muted)" : "var(--ui-text)",
-                            marginLeft: msg.role === "user" ? 0 : 16,
-                            border: "1px solid var(--ui-border)",
-                          }}
-                        >
-                          <span className={k.muted} style={{ display: "block", fontSize: 12, marginBottom: 4 }}>
-                            {msg.role}
-                          </span>
-                          {msg.content}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Adatok — inline edit */}
-            {shownTab === "adatok" && (
-              <div className={k.card}>
-                {(
-                  [
-                    { key: "lastName",   label: "Last name",  type: "text"  },
-                    { key: "firstName",  label: "First name",  type: "text"  },
-                    { key: "email",      label: "Email",       type: "email" },
-                    { key: "phone",      label: "Phone",     type: "tel"   },
-                    { key: "linkedinUrl", label: "LinkedIn URL", type: "url" },
-                  ] as { key: keyof typeof form; label: string; type: string }[]
-                ).map(({ key, label, type }) => (
-                  <div key={key}>
-                    <div className={k.muted}>{label}</div>
-                    <input
-                      type={type}
-                      value={form[key]}
-                      onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-                      style={{
-                        width: "100%", fontSize: 14, padding: "8px 10px", boxSizing: "border-box",
-                        background: "var(--ui-surface)", border: "1px solid var(--ui-border)",
-                        borderRadius: "var(--ui-radius-control)", color: "var(--ui-text)",
-                      }}
-                    />
-                  </div>
-                ))}
-                <div>
-                  <div className={k.muted}>Note</div>
-                  <textarea
-                    value={form.notes}
-                    onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                    rows={4}
-                    style={{
-                      width: "100%", fontSize: 14, padding: "8px 10px", boxSizing: "border-box",
-                      background: "var(--ui-surface)", border: "1px solid var(--ui-border)",
-                      borderRadius: "var(--ui-radius-control)", color: "var(--ui-text)", resize: "vertical",
-                    }}
-                  />
-                </div>
-                <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-                  <button
-                    className={`${k.btn} ${k.btnPrimary}`}
-                    disabled={saving}
-                    onClick={() => {
-                      startSave(async () => {
-                        setSaveError(null);
-                        const res = await updatePerson(person.id, {
-                          firstName:   form.firstName   || undefined,
-                          lastName:    form.lastName    || undefined,
-                          email:       form.email       || undefined,
-                          phone:       form.phone       || (person.phone ? "" : undefined), // "" = cleared
-                          linkedinUrl: form.linkedinUrl || undefined,
-                          notes:       form.notes       || undefined,
-                        });
-                        if (res?.error) { setSaveError(res.error); return; }
-                        router.refresh();
-                      });
-                    }}
-                  >
-                    {saving ? "Saving..." : "Save"}
-                  </button>
-                  <button
-                    className={k.btn}
-                    onClick={() => setForm({
-                      firstName:   person.firstName   ?? "",
-                      lastName:    person.lastName    ?? "",
-                      email:       person.email       ?? "",
-                      phone:       person.phone       ?? "",
-                      linkedinUrl: "",
-                      notes:       person.notes       ?? "",
-                    })}
-                  >
-                    Cancel
-                  </button>
-                </div>
-                {saveError && (
-                  <p className={k.error} style={{ margin: 0 }}>{saveError}</p>
-                )}
-              </div>
-            )}
-
-            {/* Dossier — closeness score + research notes from the enrichment agent */}
-            {shownTab === "dossier" && (
-              <DossierTab
-                enrichment={person.enrichment}
-                closenessScore={person.closenessScore ?? null}
-                enrichmentUpdatedAt={person.enrichmentUpdatedAt ?? null}
-                emptyText="No dossier for this person yet."
-              />
-            )}
-          </div>
-        </div>
-
-        {/* Right: sidebar panels */}
-        <div className={k.asideFirst} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {/* Summary: contact facts, signal, tags */}
-          <div className={k.card}>
-            <div style={{
-              width: 48, height: 48, borderRadius: "50%",
-              background: "var(--ui-surface-muted)", display: "grid", placeItems: "center",
-              fontWeight: 600, fontSize: 16, color: "var(--ui-text-muted)",
-            }}>
-              {initials}
-            </div>
-            {person.email && (
-              <div className={k.kv}>
-                <span>Email</span>
-                <a href={`mailto:${person.email}`} className={k.link}>{person.email}</a>
-              </div>
-            )}
-            {person.phone && (
-              <div className={k.kv}>
-                <span>Phone</span>
-                <a href={`tel:${person.phone}`} className={k.link}>{person.phone}</a>
-              </div>
-            )}
-            {currentContact?.company.city && (
-              <div className={k.kv}>
-                <span>Town</span>
-                <span>{currentContact.company.city}</span>
-              </div>
-            )}
-            <div className={k.kv}>
-              <span>Relationship signal</span>
-              <span className={k.num}>{signalLevel}.0 <span className={k.muted}>/ 6.0</span></span>
-            </div>
-            <SignalMeter level={signalLevel} />
-            <span className={k.muted}>{signalLabel}</span>
-            <div style={{ marginTop: 8 }}>
-              <TagInput taggableType="person" taggableId={person.id} initialTags={initialTags} />
-            </div>
-          </div>
-
-          {/* Current employer */}
-          {!currentContact && (
-            <div className={k.card}>
-              <h2 className={k.h2}>Current employer</h2>
-              <span className={k.muted}>No employer recorded.</span>
-              <div>
-                <button className={`${k.btn} ${k.btnPrimary}`} onClick={() => setEmployerOpen(true)}>
-                  + Set employer
-                </button>
-              </div>
-            </div>
-          )}
-          {currentContact && (
-            <div className={k.card}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <h2 className={k.h2}>Current employer</h2>
-                <button className={k.btn} onClick={() => setEmployerOpen(true)}>
-                  Change
-                </button>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <div style={{
-                  width: 42, height: 42, borderRadius: "var(--ui-radius-control)",
-                  background: "var(--ui-surface-muted)", display: "grid", placeItems: "center",
-                  fontWeight: 600, fontSize: 14, color: "var(--ui-text-link)", flexShrink: 0,
-                }}>
-                  {currentContact.company.name.slice(0, 2).toUpperCase()}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Link href={`/companies/${currentContact.companyId}`} className={k.link}>
-                    {currentContact.company.name}
-                  </Link>
-                  {currentContact.company.city && (
-                    <div className={k.muted}>
-                      {currentContact.company.city}
-                    </div>
-                  )}
-                </div>
-              </div>
-              {currentContact.company.vatNumber && (
-                <div className={k.kv}>
-                  <span>VAT</span>
-                  <span className={k.num}>{currentContact.company.vatNumber}</span>
-                </div>
-              )}
-              {currentContact.role && (
-                <div className={k.kv}>
-                  <span>Role</span>
-                  <span>{currentContact.role}</span>
-                </div>
-              )}
-              <div className={k.kv}>
-                <span>Employed since</span>
-                <span className={k.num}>{currentContact.startedAt ? formatDate(currentContact.startedAt) : "Unknown"}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Audit */}
-          <div className={k.card}>
-            <h2 className={k.h2}>History</h2>
-            <div style={{ maxHeight: 300, overflowY: "auto" }}>
-              <AuditLogEntries entries={auditEntries} />
-            </div>
-          </div>
-        </div>
+          </Fold>
+        )}
+        <Fold title="Changes" count={0}><div className={c.scroll}><AuditLogEntries entries={auditEntries} /></div></Fold>
       </div>
-    </>
+
+      {logging && <LogInteractionModal open onClose={() => { setLogging(false); router.refresh(); }} personId={person.id} companyId={job?.companyId} personName={name} companyName={job?.company.name} />}
+      <SendEmailModal open={mailing} onClose={() => { setMailing(false); router.refresh(); }} personId={person.id} companyId={job?.companyId} defaultTo={person.email ?? undefined} contextLabel={name} />
+      <SetEmployerModal open={moving} onClose={() => setMoving(false)} personId={person.id} currentCompanyName={job?.company.name} />
+      {leaving && job && <LeaveCompanyModal open personName={name} companyName={job.company.name} onClose={() => setLeaving(false)}
+        onConfirm={(at) => { setLeaving(false); run(() => personLeftCompany(job.id, job.companyId, person.id, at), () => router.refresh()); }} />}
+    </div>
   );
 }

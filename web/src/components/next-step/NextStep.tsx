@@ -102,7 +102,7 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
                   {steps.length > 1 && <span>{steps.length - 1} more after it</span>}
                 </p>
               </>
-            ) : <p className={s.none}>{busy ? "What is open below has its own next step." : "None. Set one, so this customer is not forgotten."}</p>}
+            ) : <p className={s.none}>{busy ? "What is open with them has its own next step." : "None. Set one, so this customer is not forgotten."}</p>}
             {error && <p role="alert" className={s.error}>{error}</p>}
           </div>
           <div className={s.actions}>

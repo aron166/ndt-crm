@@ -75,6 +75,9 @@ async function correctLeadPhones(tx: Prisma.TransactionClient, personId: number,
   }
 }
 
+/** What was typed over what is there: not sent keeps it, emptied clears it. */
+const text = (typed: string | undefined, now: string | null) => (typed === undefined ? now : typed.trim() || null);
+
 export async function updatePerson(
   id: number,
   data: {
@@ -101,9 +104,9 @@ export async function updatePerson(
   const next = {
     firstName:   data.firstName?.trim()   ?? person.firstName,
     lastName:    data.lastName?.trim()    ?? person.lastName,
-    email:       data.email?.trim()       ?? person.email,
-    linkedinUrl: data.linkedinUrl?.trim() ?? person.linkedinUrl,
-    notes:       data.notes?.trim()       ?? person.notes,
+    email:       text(data.email, person.email),
+    linkedinUrl: text(data.linkedinUrl, person.linkedinUrl),
+    notes:       text(data.notes, person.notes),
   };
   const phone = data.phone === undefined ? person.phone : data.phone.trim() || null;
   // The form sends every field. A save that changes nothing else confirms the number: they looked at it and it is right.
