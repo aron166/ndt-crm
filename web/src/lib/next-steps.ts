@@ -2,8 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { worksInTenant } from "@/lib/access/membership";
-import { budapestDay } from "@/lib/day";
+import { budapestDay, isDayOnly } from "@/lib/day";
 import { db } from "@/lib/db";
+import { atBudapest, budapestParts } from "@/lib/leads/lifecycle";
 import { STEP_TYPES } from "./next-step-types";
 
 // The next step of a customer with nothing open (V2 spec-changes, fix 5). It is a task on the company or the person that belongs to
@@ -54,32 +55,43 @@ const stepSchema = z.object({
   ownerId: z.number({ error: "Choose who does it" }).int().positive(),
 }).strict();
 export type NextStepInput = z.input<typeof stepSchema>;
+const changeSchema = stepSchema.partial();
 
-/** Writes the step, or changes the one named by `taskId`. A step always has a date and an owner. */
+/** The new day at the hour it had: "Tuesday instead" does not take the hour away. */
+function movedTo(day: string, was: Date | null): Date {
+  if (!was || isDayOnly(was)) return new Date(day); // UTC midnight: a day without an hour
+  const [y, m, d] = day.split("-").map(Number);
+  const { h, min } = budapestParts(was);
+  return atBudapest(y, m, d, h, min);
+}
+
+/** Writes the step, or changes the one named by `taskId`: then only what is sent. A step always has a date and an owner. */
 export async function saveNextStep(
-  tenantId: number, of: StepOf, input: NextStepInput, taskId?: number | null, now: Date = new Date(),
+  tenantId: number, of: StepOf, input: NextStepInput | Partial<NextStepInput>, taskId?: number | null, now: Date = new Date(),
 ): Promise<{ taskId: number } | { error: string }> {
-  const parsed = stepSchema.safeParse(input);
+  const parsed = (taskId != null ? changeSchema : stepSchema).safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid data" };
   const { title, type, day, ownerId } = parsed.data;
-  const dueDate = new Date(day); // UTC midnight: a day without an hour
-  if (Number.isNaN(dueDate.getTime())) return { error: "Give the next step a date" };
-  if (budapestDay(dueDate) < budapestDay(now)) return { error: "The next step is in the past" };
+  const given = day === undefined ? null : new Date(day);
+  if (given && Number.isNaN(given.getTime())) return { error: "Give the next step a date" };
+  if (given && budapestDay(given) < budapestDay(now)) return { error: "The next step is in the past" };
   const live = { tenantId, deletedAt: null };
   const [customer, owner] = await Promise.all([
     "companyId" in of ? db.company.findFirst({ where: { id: of.companyId, ...live }, select: { id: true } }) : db.person.findFirst({ where: { id: of.personId, ...live }, select: { id: true } }),
-    db.user.findFirst({ where: { id: ownerId, ...worksInTenant(tenantId) }, select: { id: true } }),
+    ownerId === undefined || db.user.findFirst({ where: { id: ownerId, ...worksInTenant(tenantId) }, select: { id: true } }),
   ]);
   if (!customer) return { error: "companyId" in of ? "Company not found" : "Person not found" };
   if (!owner) return { error: "User not found" };
-  const data = { title, type, dueDate, assignedToId: ownerId };
   if (taskId != null) {
-    const { count } = await db.task.updateMany({ where: { id: taskId, tenantId, ...OWN, ...of }, data });
+    const where = { id: taskId, tenantId, ...OWN, ...of };
+    const was = await db.task.findFirst({ where, select: { dueDate: true, startsAt: true } });
+    const dueDate = day === undefined ? undefined : movedTo(day, was?.startsAt ?? was?.dueDate ?? null);
+    const { count } = await db.task.updateMany({ where, data: { title, type, assignedToId: ownerId, dueDate, ...(was?.startsAt ? { startsAt: dueDate } : {}) } });
     if (count === 0) return { error: "This step is done already. Refresh the page" };
-    audit("task", taskId, "update", null, { title, type, dueDate: day, assignedToId: ownerId }, { tenantId });
+    audit("task", taskId, "update", null, { ...(title !== undefined && { title }), ...(type && { type }), ...(day && { dueDate: day }), ...(ownerId && { assignedToId: ownerId }) }, { tenantId });
     return { taskId };
   }
-  const task = await db.task.create({ data: { tenantId, ...of, ...data, category: "revenue_generating", status: "created" }, select: { id: true } });
+  const task = await db.task.create({ data: { tenantId, ...of, title: title!, type, dueDate: given, assignedToId: ownerId, category: "revenue_generating", status: "created" }, select: { id: true } });
   audit("task", task.id, "create", null, { title, type, dueDate: day, assignedToId: ownerId, ...of }, { tenantId });
   return { taskId: task.id };
 }

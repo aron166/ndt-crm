@@ -6,7 +6,7 @@ import { userLeadCtx } from "@/lib/actor";
 import { saveNextStep, type NextStepInput, type StepOf } from "@/lib/next-steps";
 
 /** The next step of a company or a person, with no opportunity behind it. */
-export async function saveNextStepAction(of: StepOf, input: NextStepInput, taskId?: number | null) {
+export async function saveNextStepAction(of: StepOf, input: NextStepInput | Partial<NextStepInput>, taskId?: number | null) {
   const tenantId = await currentTenantId();
   const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;

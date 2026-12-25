@@ -14,8 +14,9 @@ import { db } from "@/lib/db";
 export async function setTenantSettings(
   tenantId: number,
   patch: Record<string, unknown>,
+  client: Pick<typeof db, "tenant" | "$executeRaw"> = db,
 ): Promise<Record<string, unknown>> {
-  const before = await db.tenant.findUnique({
+  const before = await client.tenant.findUnique({
     where: { id: tenantId },
     select: { settings: true },
   });
@@ -26,7 +27,7 @@ export async function setTenantSettings(
   // top-level keys inside Postgres (no read-modify-write); a settings value that is SQL NULL
   // or JSON null (or any non-object) is treated as {}. undefined is written as null.
   const json = JSON.stringify(Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? null])));
-  await db.$executeRaw`
+  await client.$executeRaw`
     UPDATE "tenants"
        SET "settings" = (CASE WHEN jsonb_typeof("settings") = 'object' THEN "settings" ELSE '{}'::jsonb END) || ${json}::jsonb
      WHERE "id" = ${tenantId}`;

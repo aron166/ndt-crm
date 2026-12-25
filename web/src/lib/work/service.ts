@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { budapestDay } from "@/lib/day";
 import { stampActor } from "@/lib/leads/actor-stamp";
 import { worksInTenant } from "@/lib/access/membership";
+import { priceOut } from "@/lib/leads/deal";
 import { addWorkdays } from "@/lib/leads/lifecycle";
 import { changeLeadStatus, type LeadCtx } from "@/lib/leads/service";
 import { Refused } from "./accept";
@@ -157,10 +158,7 @@ export async function cancelWork(id: number, reason: string, ctx: LeadCtx): Prom
   const row = await db.work.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { kind: true, cancelledAt: true, leadId: true, lead: { select: { status: true, outcome: true, assignedToId: true } } } });
   if (!row) return { error: NOT_FOUND };
   if (row.kind !== "demo" || row.cancelledAt || row.lead.status !== "demo_booked" || row.lead.outcome !== "open") return takeStep(ctx, id, plan);
-  const priceOut = await db.quote.findFirst({
-    where: { tenantId: ctx.tenantId, leadId: row.leadId, status: { in: ["sent", "accepted"] }, template: { not: null }, NOT: { template: "demo" }, work: { is: null } }, select: { id: true },
-  });
-  const to = priceOut ? "offer_sent" : "qualified";
+  const to = await priceOut(db, ctx.tenantId, row.leadId) ? "offer_sent" : "qualified";
   return withLead(ctx, id, row.leadId, to, { transition: { from: "demo_booked", event: "demo_cancelled", to, action: null }, ownerId: row.lead.assignedToId ?? ctx.userId, note: why }, plan);
 }
 

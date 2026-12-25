@@ -39,8 +39,9 @@ export async function saveOwnValues(tenantId: number, on: FieldOn, id: number, i
   });
 }
 
-/** What this business wants to know before an offer goes to a customer, and is not written down yet. A demo comes before all that. */
-export async function missingBeforeOffer(tenantId: number, leadId: number): Promise<string[]> {
+/** What this business wants to know before an offer goes to a customer, and is not written down yet. A demo comes before all that.
+ *  `named`: the company chosen in the offer form, null for one that is not in the CRM yet; nothing is known about that one. */
+export async function missingBeforeOffer(tenantId: number, leadId: number, named?: { companyId: number | null }): Promise<string[]> {
   const settings = await settingsOf(tenantId, db);
   const fields = ownFieldsFrom(settings), rules = rulesFromSettings(settings);
   if (!rules.deciderBeforeOffer && ![...fields.opportunity, ...fields.company].some((f) => f.beforeOffer)) return [];
@@ -48,9 +49,12 @@ export async function missingBeforeOffer(tenantId: number, leadId: number): Prom
     where: { id: leadId, tenantId }, select: { customFields: true, company: { select: { customFields: true } }, people: { where: { roles: { has: "decides" } }, take: 1, select: { personId: true } } },
   });
   if (!lead) return [];
+  const company = lead.company ?? (named && {
+    customFields: named.companyId == null ? null : (await db.company.findFirst({ where: { id: named.companyId, tenantId }, select: { customFields: true } }))?.customFields ?? null,
+  });
   return [
     ...missingFor(fields.opportunity, ownValues(lead.customFields)),
-    ...(lead.company ? missingFor(fields.company, ownValues(lead.company.customFields)).map((l) => `${l} (company)`) : []),
-    ...(rules.deciderBeforeOffer && lead.company && lead.people.length === 0 ? ["who decides"] : []),
+    ...(company ? missingFor(fields.company, ownValues(company.customFields)).map((l) => `${l} (company)`) : []),
+    ...(rules.deciderBeforeOffer && company && lead.people.length === 0 ? ["who decides"] : []),
   ];
 }

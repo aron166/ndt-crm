@@ -8,7 +8,7 @@ import { userLeadCtx } from "@/lib/actor";
 import { createUploadUrl, safeFileName, statObject } from "@/lib/content/storage";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
-import { isPaper, isPaperOf, PAPER_EVENT, PAPER_WRONG, paperPrefix } from "@/lib/work/papers";
+import { isPaper, isPaperOf, PAPER_EVENT, PAPER_WRONG, paperPath } from "@/lib/work/papers";
 
 const NOT_NOW = "The file cannot be saved right now. Try again.";
 const id = z.number().int().positive();
@@ -25,7 +25,7 @@ export async function requestPaperUpload(workId: number, file: { name: string; t
   const f = fileSchema.safeParse(file);
   if (!f.success || !isPaper(f.data.type, f.data.size)) return { error: PAPER_WRONG };
   try {
-    const path = `${paperPrefix(ctx.tenantId, workId)}${randomUUID()}-${safeFileName(f.data.name)}`;
+    const path = paperPath(ctx.tenantId, workId, randomUUID(), safeFileName(f.data.name));
     return { path, token: (await createUploadUrl(path)).token };
   } catch (err) {
     reportError("work.requestPaperUpload", err, { workId });

@@ -13,7 +13,8 @@ export interface DetailField<K extends string> { key: K; label: string; type?: "
 /** The facts we keep about a company or a person: read first, one button to change them. */
 export function EditDetails<K extends string>({ fields, values, locked, onSave, extra }: {
   fields: DetailField<K>[]; values: Record<K, string>; locked?: boolean; extra?: React.ReactNode;
-  onSave: (values: Record<K, string>) => Promise<{ error?: string } | undefined>;
+  /** Only what was changed: the same record may be open in front of a colleague. */
+  onSave: (changed: Partial<Record<K, string>>) => Promise<{ error?: string } | undefined>;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -23,7 +24,7 @@ export function EditDetails<K extends string>({ fields, values, locked, onSave, 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const next = Object.fromEntries(fields.map((f) => [f.key, String(fd.get(f.key) ?? "").trim()])) as Record<K, string>;
+    const next = Object.fromEntries(fields.map((f) => [f.key, String(fd.get(f.key) ?? "").trim()] as const).filter(([k, v]) => v !== values[k].trim())) as Partial<Record<K, string>>;
     setError(null);
     start(async () => {
       try {
@@ -42,12 +43,12 @@ export function EditDetails<K extends string>({ fields, values, locked, onSave, 
           <FormField key={f.key} label={f.label} required={f.required}>
             {f.options ? (
               <select name={f.key} className="input-ds" defaultValue={values[f.key]}>
-                {(!f.required || !values[f.key]) && <option value="">Not set</option>}
+                {!values[f.key] && <option value="">Not set</option>}
                 {values[f.key] && !f.options.some((o) => o.value === values[f.key]) && <option value={values[f.key]}>{values[f.key]}</option>}
                 {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             ) : f.type === "note" ? <textarea name={f.key} className="input-ds" rows={4} defaultValue={values[f.key]} />
-              : <Input name={f.key} type={f.type === "url" ? "text" : f.type ?? "text"} inputMode={f.type === "url" ? "url" : undefined} required={f.required} defaultValue={values[f.key]} autoFocus={i === 0} autoComplete="off" />}
+              : <Input name={f.key} type={f.type === "tel" ? "tel" : "text"} inputMode={f.type === "url" || f.type === "email" ? f.type : undefined} required={f.required} defaultValue={values[f.key]} autoFocus={i === 0} autoComplete="off" />}
           </FormField>
         ))}
       </div>

@@ -49,8 +49,10 @@ export function withField(fields: OwnField[], input: FieldInput): { fields: OwnF
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid data" };
   const field = { ...parsed.data, options: parsed.data.type === "choice" ? parsed.data.options : [] };
   if (field.type === "choice" && field.options.length < 2) return { error: "Give at least two choices" };
-  const same = (f: OwnField) => f !== old && (f.key === field.key || f.label.toLowerCase() === field.label.toLowerCase());
+  const same = (f: OwnField) => f !== old && fieldKey(f.label) === fieldKey(field.label);
   if (fields.some(same)) return { error: "There is a field with this name already" };
+  // A renamed field keeps its key, so its old name can be free while the key is not.
+  if (!old) for (let n = 2, first = field.key; fields.some((f) => f.key === field.key); n++) field.key = `${first}_${n}`;
   if (old) return { fields: fields.map((f) => (f === old ? field : f)) };
   if (fields.length >= MAX_FIELDS) return { error: `At most ${MAX_FIELDS} fields` };
   return { fields: [...fields, field] };
@@ -78,7 +80,11 @@ export function cleanValue(f: OwnField, raw: string): { value: string } | { erro
   }
 }
 
+/** Written while the field was of another kind: shown as it is, and not an answer. A choice taken off the list was one. */
+const fits = (f: OwnField, v: string) => f.type === "choice" || !("error" in cleanValue(f, v));
+
 export function showValue(f: OwnField, v: string): string {
+  if (!fits(f, v)) return v;
   if (f.type === "yes_no") return v === "yes" ? "Yes" : "No";
   if (f.type === "date") return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", dateStyle: "medium" }).format(new Date(v));
   if (f.type === "number") return new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6 }).format(Number(v));
@@ -86,4 +92,4 @@ export function showValue(f: OwnField, v: string): string {
 }
 
 /** The names an offer still waits for. */
-export const missingFor = (fields: OwnField[], values: OwnValues): string[] => fields.filter((f) => f.beforeOffer && !values[f.key]).map((f) => f.label);
+export const missingFor = (fields: OwnField[], values: OwnValues): string[] => fields.filter((f) => f.beforeOffer && !(values[f.key] && fits(f, values[f.key]))).map((f) => f.label);

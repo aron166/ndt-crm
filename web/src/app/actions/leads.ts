@@ -1,6 +1,5 @@
 "use server";
 
-import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
@@ -11,10 +10,9 @@ import {
   lockLead,
 } from "@/lib/leads/service";
 import type { LeadOutcome } from "@/lib/leads/outcomes";
-import { jobOffers, jobStart, offerRef } from "@/lib/leads/deal";
-import type { OfferRef } from "@/lib/leads/next-move";
 import { LOST_REASONS, LOST_NOTE_MAX, OFFER_TYPES, RECALL_REASONS } from "@/lib/leads/lifecycle";
 import { atBudapest } from "@/lib/leads/lifecycle";
+import { PAUSED } from "@/lib/leads/kinds";
 import { pauseLead, resumeLead } from "@/lib/leads/pause";
 import { userLeadCtx } from "@/lib/actor";
 import { setTenantSettings } from "@/lib/tenant-settings";
@@ -93,6 +91,7 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   if ("error" in ctx) return ctx;
   const parsed = moveDetailsSchema.safeParse(details);
   if (!parsed.success) return { error: en(parsed.error.issues[0]?.message ?? "Invalid data") };
+  if (newStatus === PAUSED) return { error: "Pause it with a date and a reason" };
   const res = await changeLeadStatus(leadId, newStatus, ctx, parsed.data);
   if ("error" in res) return enError(res);
   await syncLeadCallbackEvents(tenantId, leadId);
@@ -630,7 +629,8 @@ export async function getLeadStagePrompt(taskId: number) {
     leadId: lead.id,
     currentStatus: lead.status,
     title: [who, lead.company?.name].filter(Boolean).join(" · ") || `Lead #${lead.id}`,
-    statuses: statuses.map((st) => ({ key: st.key, label: st.label, description: st.description })),
+    // A pause is not a stage: it asks for a date and a reason, on the page of the opportunity.
+    statuses: statuses.filter((st) => st.key !== PAUSED || lead.status === PAUSED).map((st) => ({ key: st.key, label: st.label, description: st.description })),
   };
 }
 

@@ -43,6 +43,6 @@ export async function resumeLead(leadId: number, ctx: LeadCtx): Promise<Result> 
   if (!lead) return { error: "Lead not found" };
   if (lead.status !== PAUSED || lead.outcome !== "open") return { error: "It is not paused" };
   const transition: LeadTransition = { from: PAUSED, event: RESUMED_EVENT, to: await wakesToStage(db, ctx.tenantId, leadId), action: null };
-  const r = await changeLeadStatus(leadId, transition.to, ctx, { transition, ownerId: lead.assignedToId ?? ctx.userId, keepAgreed: true });
+  const r = await changeLeadStatus(leadId, transition.to, ctx, { transition, ownerId: lead.assignedToId ?? ctx.userId, keepAgreed: true, fireAutomations: false });
   return "error" in r ? r : { success: true };
 }

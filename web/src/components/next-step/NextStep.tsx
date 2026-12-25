@@ -9,10 +9,13 @@ import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/input";
 import { dueLabel } from "@/lib/due";
 import { en } from "@/lib/en";
-import { STEP_TYPE_LABEL, STEP_TYPES, type StepType } from "@/lib/next-step-types";
-import type { NextStepRow, StepOf } from "@/lib/next-steps";
+import { STEP_TYPE_LABEL, STEP_TYPES } from "@/lib/next-step-types";
+import type { NextStepInput, NextStepRow, StepOf } from "@/lib/next-steps";
 import { useBusy } from "@/lib/use-busy";
 import s from "./next-step.module.css";
+
+const KEYS = ["title", "type", "day", "ownerId"] as const;
+const dayIn = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest" }).format(d);
 
 export interface NextStepProps {
   of: StepOf;
@@ -36,7 +39,12 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
   const step = steps[0];
   const due = step?.due ? dueLabel(new Date(step.due), now) : null;
 
-  function done() {
+  /** What the form opens with; on a change only what differs from it is sent. */
+  const start0 = form === "change" && step
+    ? { title: en(step.title), type: STEP_TYPES.find((t) => t === step.type) ?? "internal", day: step.due ? dayIn(new Date(step.due)) : "", ownerId: String(step.ownerId ?? me ?? "") }
+    : { title: "", type: "call", day: "", ownerId: String(me ?? "") };
+
+  function done(step: NextStepProps["steps"][number]) {
     setError(null);
     start(async () => {
       const names = "companyId" in of ? { companyName: name } : { personName: name };
@@ -49,11 +57,15 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const v = (k: string) => String(fd.get(k) ?? "").trim();
+    const typed = { title: "", type: "", day: "", ownerId: "" };
+    for (const k of KEYS) typed[k] = String(fd.get(k) ?? "").trim();
+    const change = form === "change" ? step : null;
+    const sent = Object.fromEntries(KEYS.filter((k) => !change || typed[k] !== start0[k] || (k === "ownerId" && change.ownerId == null)).map((k) => [k, k === "ownerId" ? Number(typed[k]) : typed[k]])) as Partial<NextStepInput>;
+    if (Object.keys(sent).length === 0) { setForm(null); return; }
     setError(null);
     start(async () => {
       try {
-        const res = await saveNextStepAction(of, { title: v("title"), type: v("type") as StepType, day: v("day"), ownerId: Number(v("owner")) }, form === "change" ? step.id : null);
+        const res = await saveNextStepAction(of, sent, change?.id ?? null);
         if ("error" in res) { setError(res.error); return; }
         setForm(null);
         router.refresh();
@@ -61,7 +73,6 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
     });
   }
 
-  const edited = form === "change" ? step : null;
   return (
     <section className={s.box} aria-label="Next step with this customer">
       {logModal}
@@ -69,15 +80,15 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
         <form key={form} onSubmit={save} className={s.form}>
           <h2 className={s.h2}>{form === "after" ? "Done. What comes next?" : form === "change" ? "Change the next step" : "Next step"}</h2>
           <div className={s.fields}>
-            <FormField label="What" required><Input name="title" required maxLength={200} autoFocus autoComplete="off" defaultValue={edited ? en(edited.title) : ""} placeholder="e.g. Ask about the spring projects" /></FormField>
+            <FormField label="What" required><Input name="title" required maxLength={200} autoFocus autoComplete="off" defaultValue={start0.title} placeholder="e.g. Ask about the spring projects" /></FormField>
             <FormField label="How" required>
-              <select name="type" className="input-ds" defaultValue={STEP_TYPES.find((t) => t === edited?.type) ?? (edited ? "internal" : "call")}>
+              <select name="type" className="input-ds" defaultValue={start0.type}>
                 {STEP_TYPES.map((t) => <option key={t} value={t}>{STEP_TYPE_LABEL[t]}</option>)}
               </select>
             </FormField>
-            <FormField label="When" required><Input name="day" type="date" required defaultValue={edited?.due ? new Date(edited.due).toISOString().slice(0, 10) : ""} /></FormField>
+            <FormField label="When" required><Input name="day" type="date" required defaultValue={start0.day} /></FormField>
             <FormField label="Who" required>
-              <select name="owner" className="input-ds" required defaultValue={edited?.ownerId ?? me ?? ""}>
+              <select name="ownerId" className="input-ds" required defaultValue={start0.ownerId}>
                 {me == null && <option value="">Choose</option>}
                 {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
@@ -99,18 +110,28 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
                 <p className={s.sub}>
                   <span className={due?.late ? s.late : undefined}>{due?.text ?? "no date"}</span>
                   {step.owner && <span>{step.owner}</span>}
-                  {steps.length > 1 && <span>{steps.length - 1} more after it</span>}
                 </p>
               </>
             ) : <p className={s.none}>{busy ? "What is open with them has its own next step." : "None. Set one, so this customer is not forgotten."}</p>}
             {error && <p role="alert" className={s.error}>{error}</p>}
           </div>
           <div className={s.actions}>
-            {step && <Button type="button" disabled={pending} onClick={done}>Done</Button>}
+            {step && <Button type="button" disabled={pending} onClick={() => done(step)}>Done</Button>}
             {step ? <Button type="button" variant="outline" disabled={pending} onClick={() => setForm("change")}>Change</Button>
               : <Button type="button" variant={busy ? "outline" : "default"} onClick={() => setForm("new")}>Set a next step</Button>}
           </div>
         </div>
+      )}
+      {!form && steps.length > 1 && (
+        <ul className={s.after} aria-label="After that">
+          {steps.slice(1).map((x) => (
+            <li key={x.id}>
+              <span>{en(x.title)}</span>
+              <span className={s.sub}>{x.due ? dueLabel(new Date(x.due), now).text : "no date"}</span>
+              <button type="button" className={s.tick} disabled={pending} aria-label={`Done: ${en(x.title)}`} onClick={() => done(x)}>Done</button>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

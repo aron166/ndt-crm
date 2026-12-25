@@ -25,7 +25,7 @@ import {
 import { computeTier } from "./tier";
 import { reportError } from "@/lib/report-error";
 import { budapestDay } from "@/lib/day";
-import { jobOffers, jobStart, sinceJob } from "./deal";
+import { jobOffers, jobStart, priceOut, sinceJob } from "./deal";
 import { agreedAhead, isAgreedCall } from "./agreed";
 import { heldVisit } from "./next-move";
 import { isWake, stoodAt, wakeStage } from "./kinds";
@@ -123,10 +123,16 @@ export async function completeOpenLeadCallTasks(
 }
 
 /** The stage a paused one goes on at. */
-export async function wakesToStage(client: Pick<Prisma.TransactionClient, "leadStatusHistory">, tenantId: number, leadId: number): Promise<string> {
-  return wakeStage(stoodAt(await client.leadStatusHistory.findMany({
+export async function wakesToStage(client: Pick<Prisma.TransactionClient, "leadStatusHistory" | "task" | "quote">, tenantId: number, leadId: number, now: Date = new Date()): Promise<string> {
+  const stood = stoodAt(await client.leadStatusHistory.findMany({
     where: { tenantId, leadId }, select: { fromStatus: true, toStatus: true, event: true, at: true }, orderBy: { id: "asc" },
-  })));
+  }));
+  if (stood === "demo_booked") {
+    const visit = await client.task.findFirst({ where: { tenantId, leadId, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { gt: now } }, select: { id: true } });
+    if (visit) return stood; // agreed for after the pause: it still stands
+    if (await priceOut(client, tenantId, leadId)) return "offer_sent";
+  }
+  return wakeStage(stood);
 }
 
 /** An open lead must never leave a call without a date: undated, it is on nobody's list for today or later. */
@@ -1080,7 +1086,8 @@ export async function logLeadCallOutcome(
       auditOpts(ctx));
   }
 
-  if (plan.status) {
+  // Back from a pause is not a step forward: what this stage starts, ran when it got there.
+  if (plan.status && wakesTo === undefined) {
     await runAutomations({
       type: "lead_status_changed",
       tenantId: ctx.tenantId, leadId,

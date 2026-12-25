@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Globe, Mail, MoreHorizontal, Phone } from "lucide-react";
-import { deleteCompany, restoreCompany, updateCompany } from "@/app/actions/companies";
+import { deleteCompany, geocodeCompany, restoreCompany, updateCompany } from "@/app/actions/companies";
 import { personLeftCompany } from "@/app/actions/contacts";
 import { useCan } from "@/components/access/Access";
 import { AuditLogEntries } from "@/components/AuditLogTab";
@@ -55,6 +55,7 @@ export interface CompanyData extends Record<Exclude<Key, "name">, string | null>
   ndtMethods: string[]; productAreas: string[]; materials: string[]; products: string[];
   inspectionFrequency: string | null; hasInternalLab: boolean | null; isPedCompliant: boolean | null;
   competitor1: string | null; competitor2: string | null; competitor3: string | null;
+  revenue2022: bigint | null; revenue2023: bigint | null; revenue2024: bigint | null; lat: number | null; lng: number | null;
   createdAt: string | Date; deletedAt?: string | Date | null;
   enrichment?: unknown; closenessScore?: number | null; enrichmentUpdatedAt?: string | Date | null;
 }
@@ -71,13 +72,15 @@ function profileOf(co: CompanyData): [string, string][] {
     ["Materials", co.materials.map((x) => MATERIAL[x] ?? x).join(", ")], ["Products", co.products.join(", ")],
     ["How often they inspect", co.inspectionFrequency], ["Own lab", co.hasInternalLab == null ? null : co.hasInternalLab ? "Yes" : "No"], ["PED", co.isPedCompliant == null ? null : co.isPedCompliant ? "Yes" : "No"],
     ["Competitors", [co.competitor1, co.competitor2, co.competitor3].filter(Boolean).join(", ")], ["Came from", co.leadSource],
+    ["Turnover", ([[2022, co.revenue2022], [2023, co.revenue2023], [2024, co.revenue2024]] as const).filter(([, v]) => v).map(([y, v]) => `${y}: ${new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(Number(v))}`).join(", ")],
   ];
   return rows.filter((r): r is [string, string] => Boolean(r[1]));
 }
 
-export function CompanyDetailClient({ company, contacts, interactions, tasks, appEvents, initialTags, auditEntries, attributes, next, own, children }: {
+export function CompanyDetailClient({ company, contacts, interactions, tasks, appEvents, initialTags, auditEntries, attributes, maps, next, own, children }: {
   company: CompanyData; contacts: Contact[]; interactions: HistoryItem[]; tasks: Parameters<typeof ContextTasksTab>[0]["tasks"]; appEvents: AppEvent[];
   initialTags: { id: number; name: string; color: string }[]; auditEntries: Parameters<typeof AuditLogEntries>[0]["entries"]; attributes: AttrRow[];
+  /** Google Maps is connected: an address can be placed, so bookings near each other are seen. */ maps?: boolean;
   next?: React.ReactNode; own?: React.ReactNode; /** Its opportunities and jobs. */ children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -169,6 +172,7 @@ export function CompanyDetailClient({ company, contacts, interactions, tasks, ap
                       {telHref(tel) ? <a href={telHref(tel)!}>{tel}</a> : tel && <span>{tel}</span>}
                       {mail && <a href={`mailto:${mail}`}>{mail}</a>}
                     </span>
+                    {!gone && <button type="button" className={s.linkBtn} aria-label={`Log a call or a visit with ${nameOf(x)}`} onClick={() => setLog(x)}>Log</button>}
                     {!gone && <button type="button" className={s.linkBtn} aria-label={`${nameOf(x)} left the company`} onClick={() => setLeaving(x)}>Left the company</button>}
                   </li>
                 );
@@ -187,11 +191,18 @@ export function CompanyDetailClient({ company, contacts, interactions, tasks, ap
         <Fold title="History" count={interactions.length} open><History items={interactions} /></Fold>
         <Fold title="Tasks" count={tasks.filter((t) => t.status !== "done" && t.status !== "cancelled").length}><ContextTasksTab tasks={tasks} companyId={company.id} companyName={company.name} /></Fold>
         <Fold title="Details" count={0}>
-          <EditDetails fields={[...DETAILS] as DetailField<Key>[]} values={Object.fromEntries(DETAILS.map((f) => [f.key, company[f.key] ?? ""])) as Record<Key, string>} locked={gone} onSave={(v) => updateCompany(company.id, v)} />
+          <EditDetails fields={[...DETAILS] as DetailField<Key>[]} values={Object.fromEntries(DETAILS.map((f) => [f.key, company[f.key] ?? ""])) as Record<Key, string>} locked={gone} onSave={async (v) => (Object.keys(v).length > 0 ? updateCompany(company.id, v) : undefined)} />
+          {(company.lat != null && company.lng != null) || (maps && !gone) ? (
+            <p className={s.last}>
+              {company.lat != null && company.lng != null && <a href={`https://www.google.com/maps?q=${company.lat},${company.lng}`} target="_blank" rel="noopener noreferrer">On the map</a>}{" "}
+              {maps && !gone && <button type="button" className={s.linkBtn} disabled={pending} onClick={() => run(() => geocodeCompany(company.id), () => router.refresh())}>{company.lat == null ? "Find the address on the map" : "Find it again"}</button>}
+            </p>
+          ) : null}
           <div className={s.section}><h3 className={s.h3}>Tags</h3><TagInput taggableType="company" taggableId={company.id} initialTags={initialTags} /></div>
         </Fold>
         <Fold title="Research" count={0}>
           {profile.length > 0 && <dl className={c.facts}>{profile.map(([label, value]) => <FactRow key={label} label={label}>{value}</FactRow>)}</dl>}
+          {company.linkedinUrl && <p className={s.last}><a href={/^https?:/i.test(company.linkedinUrl) ? company.linkedinUrl : `https://${company.linkedinUrl}`} target="_blank" rel="noopener noreferrer">LinkedIn</a></p>}
           {(company.enrichment != null || company.closenessScore != null) && <DossierTab enrichment={company.enrichment} closenessScore={company.closenessScore ?? null} enrichmentUpdatedAt={company.enrichmentUpdatedAt ?? null} emptyText="No dossier yet." />}
           <CompanyMetadataTab companyId={company.id} attributes={attributes} />
         </Fold>

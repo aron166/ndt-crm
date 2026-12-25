@@ -15,6 +15,7 @@ import { Jobs } from "@/components/work/Jobs";
 import { works } from "@/lib/work/read";
 import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
 import { opportunitiesOf } from "@/lib/opportunities/list";
+import { isConnected } from "@/lib/integrations/google_maps";
 import { fullName } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 
@@ -28,7 +29,7 @@ export default async function CompanyDetailPage({
   const companyId = parseInt(id, 10);
   if (isNaN(companyId)) notFound();
 
-  const [company, contacts, interactions, tasks, appEvents, initialTags, auditEntries, attributes, opportunities, jobs, fields] = await Promise.all([
+  const [company, contacts, interactions, tasks, appEvents, initialTags, auditEntries, attributes, opportunities, jobs, fields, maps] = await Promise.all([
     db.company.findFirst({ where: { id: companyId, tenantId } }),
     db.contact.findMany({
       where: { companyId, tenantId },
@@ -61,6 +62,7 @@ export default async function CompanyDetailPage({
     opportunitiesOf(tenantId, { companyId }),
     works(tenantId, { companyId }),
     ownFields(tenantId),
+    isConnected(),
   ]);
 
   if (!company) notFound();
@@ -76,6 +78,7 @@ export default async function CompanyDetailPage({
         initialTags={initialTags}
         auditEntries={serializeDates(auditEntries)}
         attributes={serializeDates(attributes)}
+        maps={maps}
         next={!company.deletedAt && <NextStepOf of={{ companyId }} name={company.name} busy={opportunities.some((o) => !o.closed) || jobs.some((j) => !j.finished)} />}
         own={fields.company.length > 0 && <OwnFields on="company" id={companyId} fields={fields.company} values={ownValues(company.customFields)} locked={company.deletedAt != null} />}
       >

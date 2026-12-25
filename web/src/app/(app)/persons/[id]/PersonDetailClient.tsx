@@ -144,7 +144,9 @@ export function PersonDetailClient({ person, contacts, interactions, tasks, conv
           <ContextTasksTab tasks={tasks} personId={person.id} personName={name} companyId={job?.companyId} companyName={job?.company.name} />
         </Fold>
         <Fold title="Details" count={0}>
-          <EditDetails fields={[...DETAILS] as DetailField<Key>[]} values={Object.fromEntries(DETAILS.map((f) => [f.key, person[f.key] ?? ""])) as Record<Key, string>} locked={gone} onSave={(v) => updatePerson(person.id, v)} />
+          <EditDetails fields={[...DETAILS] as DetailField<Key>[]} values={Object.fromEntries(DETAILS.map((f) => [f.key, person[f.key] ?? ""])) as Record<Key, string>} locked={gone} 
+            // A save that changes nothing says the number shown is right (updatePerson).
+            onSave={(v) => updatePerson(person.id, Object.keys(v).length > 0 ? v : { phone: person.phone ?? "" })} />
           <div className={s.section}><h3 className={s.h3}>Tags</h3><TagInput taggableType="person" taggableId={person.id} initialTags={initialTags} /></div>
         </Fold>
         {(person.enrichment != null || person.closenessScore != null) && (

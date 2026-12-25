@@ -64,11 +64,6 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
     return { error: "No offer can be sent from this stage" };
   }
 
-  if (input.template !== "demo") {
-    const missing = await missingBeforeOffer(tenantId, leadId);
-    if (missing.length > 0) return { error: `Before an offer, fill in: ${missing.join(", ")}` };
-  }
-
   if (!lead.companyId && !companyName) {
     // A private person.
   } else if (!lead.companyId && input.companyId) {
@@ -78,6 +73,13 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
     const name = { equals: companyName!.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
     const matches = await db.company.findMany({ where: { tenantId, deletedAt: null, name }, orderBy: { id: "asc" }, take: 5, select: { id: true, name: true, city: true } });
     if (matches.length > 0) return { matches };
+  }
+  if (input.template !== "demo") {
+    const named = !lead.companyId && companyName ? { companyId: input.companyId ?? null } : undefined;
+    const missing = await missingBeforeOffer(tenantId, leadId, named);
+    // What is asked about a company is written on its page, so it has to be there and belong to the opportunity.
+    const where = !named || !missing.some((m) => m.endsWith("(company)")) ? "" : named.companyId ? `. First choose ${companyName} here with Edit` : `. First add ${companyName} under Companies and choose it here with Edit`;
+    if (missing.length > 0) return { error: `Before an offer, fill in: ${missing.join(", ")}${where}` };
   }
 
   const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });

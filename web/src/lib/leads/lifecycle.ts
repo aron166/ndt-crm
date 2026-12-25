@@ -242,6 +242,12 @@ export function atBudapest(y: number, m: number, d: number, h: number, min = 0):
   return new Date(guess - offset);
 }
 
+/** Midnight at the end of that day in Budapest. The morning round runs at 8 or 9 there, by the season. */
+export function budapestDayEnd(now: Date): Date {
+  const p = budapestParts(now);
+  return atBudapest(p.y, p.m, p.d + 1, 0);
+}
+
 const isWorkday = (dow: number) => dow >= 1 && dow <= 5;
 
 /** Next working day (Mon-Fri) at h:min Budapest, strictly after `from`'s calendar day. */
@@ -581,7 +587,9 @@ export function planTransition(
     data.demoCreditUntil = new Date(now.getTime() + DEMO_CREDIT_DAYS * DAY);
   }
 
-  const tasks = [...(input.tasks ?? []), ...(self ? [] : entryTasks(t.to, t.event, now, { recallDate, rules: input.rules }))];
+  // Nobody answered on the day a pause ended: the next try is planned, and it entered this stage long ago.
+  const missedWake = t.from === "recall" && t.event === "call_no_answer";
+  const tasks = [...(input.tasks ?? []), ...(self || missedWake ? [] : entryTasks(t.to, t.event, now, { recallDate, rules: input.rules }))];
   const first = [...tasks].sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
   data.nextAction = input.nextAction?.trim() || first?.title || (self ? lead.nextAction : null);
   data.nextDue = input.nextDue ?? first?.dueDate ?? (self ? lead.nextDue : null);

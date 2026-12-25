@@ -19,3 +19,7 @@ section .box { margin: 0; padding: 16px 0 0; box-shadow: none; border-top: 1px s
 .cell { display: flex; flex-direction: column; gap: 2px; font-size: 15px; overflow-wrap: anywhere; }
 .cell > :last-child { font-size: 14px; }
 .empty { color: var(--ui-text-muted); }
+.after { list-style: none; margin: 0; padding: 0; }
+.after li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; border-top: 1px solid var(--ui-border); font-size: 15px; color: var(--ui-text); }
+.after li > span:first-child { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.tick { background: none; border: 0; padding: 0; min-height: 44px; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-text-link); text-decoration: underline; text-underline-offset: 3px; }

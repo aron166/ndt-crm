@@ -108,6 +108,7 @@ export async function updatePerson(
     linkedinUrl: text(data.linkedinUrl, person.linkedinUrl),
     notes:       text(data.notes, person.notes),
   };
+  if (!next.firstName && !next.lastName) return { error: "Give at least one name" };
   const phone = data.phone === undefined ? person.phone : data.phone.trim() || null;
   // The form sends every field. A save that changes nothing else confirms the number: they looked at it and it is right.
   const confirmed = (Object.keys(next) as (keyof typeof next)[]).every((k) => next[k] === person[k]);

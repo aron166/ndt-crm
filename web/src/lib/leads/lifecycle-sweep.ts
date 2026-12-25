@@ -13,7 +13,7 @@ import { withdrawProposals } from "./proposals";
 import { findHeldReplies } from "./reply-check";
 import { LIFECYCLE_TASK_TAG, wakesToStage, writeLeadTransition } from "./service";
 import {
-  CLOSED_STAGES, NOTHING_DUE, REPLY_CONFIRMED_EVENT, buildDigest, findTransition, planTransition, slaDeadline,
+  CLOSED_STAGES, NOTHING_DUE, REPLY_CONFIRMED_EVENT, budapestDayEnd, buildDigest, findTransition, planTransition, slaDeadline,
   type Digest, type DigestLead,
 } from "./lifecycle";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
@@ -226,7 +226,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
 
   // 2. Recall wake-up.
   const due = await db.lead.findMany({
-    where: { tenantId, id: { notIn: held }, status: "recall", outcome: "open", convertedDealId: null, recallDate: { lte: now } },
+    where: { tenantId, id: { notIn: held }, status: "recall", outcome: "open", convertedDealId: null, recallDate: { lt: budapestDayEnd(now) } },
     select: SWEEP_SELECT,
   });
   for (const lead of due.map(withMain)) {
@@ -237,10 +237,13 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
       const event = cycles >= 2 ? "recall_unreachable_twice" : "recall_date_reached";
       const row = findTransition(table, "recall", event);
       // It goes on where it stood: a pause takes no stage away.
-      const t = row && event === "recall_date_reached" ? { ...row, to: await wakesToStage(db, tenantId, lead.id) } : row;
+      const t = row && event === "recall_date_reached" ? { ...row, to: await wakesToStage(db, tenantId, lead.id, now) } : row;
       if (!t) { refused(lead.id, `no transition: ${event}`); continue; }
       const plan = planTransition(lead, t, { ownerId: lead.assignedToId ?? owner, rules }, now);
       if ("error" in plan) { refused(lead.id, plan.error); continue; }
+      // The round runs in the morning of the day, an hour agreed for later that day stays.
+      const at = lead.recallDate;
+      if (at && at > now && event === "recall_date_reached") { plan.data.nextDue = at; for (const x of plan.tasks) x.dueDate = at; }
       await db.$transaction((tx) => writeLeadTransition(tx, {
         leadId: lead.id, tenantId, fromStatus: lead.status, transition: t, plan,
         companyId: lead.companyId, personId: lead.contact?.personId ?? null, who: who(lead),
