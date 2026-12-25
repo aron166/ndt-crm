@@ -7,10 +7,10 @@ vi.mock("@/app/actions/leads", () => ({ saveLeadQualification: save }));
 import { callGuide } from "@/lib/leads/call-guide";
 import { CallGuidePanel } from "./CallGuidePanel";
 
-const guide = callGuide({ kind: "new", offerType: "service", source: "Weboldal", caller: "Minta Péter", spoke: false, offer: null });
+const guide = callGuide({ kind: "new", offerType: "service", source: "Website", caller: "Minta Péter", spoke: false, offer: null });
 const open = (known = ["goal", "concrete", "size"], answers = {}) => {
   render(<CallGuidePanel leadId={7} guide={guide} answers={answers} known={known} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Kérdések/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Questions/ }));
 };
 beforeEach(() => save.mockReset().mockResolvedValue({ success: true }));
 afterEach(cleanup);
@@ -26,7 +26,7 @@ describe("the script on a call", () => {
     save.mockResolvedValue({ error: "hiba" });
     open();
     fireEvent.click(screen.getByRole("button", { name: "fal" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Nem mentettük");
+    expect((await screen.findByRole("alert")).textContent).toContain("was not saved");
     expect(screen.getByRole("button", { name: "fal" }).getAttribute("aria-pressed")).toBe("false");
   });
   it("typing is saved when the field is left, and only if it changed", async () => {

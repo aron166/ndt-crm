@@ -26,7 +26,7 @@ export function LogInteractionButton({
     <>
       <Button type="button" onClick={() => setOpen(true)}>
         <Phone className="size-4" />
-        Naplózás
+        Log
       </Button>
       <LogInteractionModal
         open={open}

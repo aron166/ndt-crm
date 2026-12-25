@@ -5,8 +5,7 @@ import { requireCrmUser } from "@/lib/actor";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export type TaggableType = "company" | "person" | "deal" | "task" | "interaction";
 
@@ -19,7 +18,8 @@ function revalidateEntity(type: TaggableType, id: number) {
 // Taggings carry no tenantId: the tag is tenant-scoped (tenantId_name), and the
 // tagged entity is verified here before anything is linked or unlinked.
 async function entityInTenant(type: TaggableType, id: number): Promise<boolean> {
-  const where = { id, tenantId: TENANT_ID };
+  const tenantId = await currentTenantId();
+  const where = { id, tenantId };
   const select = { id: true };
   switch (type) {
     case "company": return !!(await db.company.findFirst({ where, select }));
@@ -37,16 +37,17 @@ export async function addTag(
   name: string,
   color?: string
 ) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const trimmed = name.trim();
-  if (!trimmed) return { error: "Üres tag" };
-  if (!(await entityInTenant(taggableType, taggableId))) return { error: "Nem található" };
+  if (!trimmed) return { error: "Empty tag" };
+  if (!(await entityInTenant(taggableType, taggableId))) return { error: "Not found" };
 
   const tag = await db.tag.upsert({
-    where: { tenantId_name: { tenantId: TENANT_ID, name: trimmed } },
+    where: { tenantId_name: { tenantId, name: trimmed } },
     update: {},
-    create: { tenantId: TENANT_ID, name: trimmed, color: color ?? DEFAULT_DATA_COLOR },
+    create: { tenantId, name: trimmed, color: color ?? DEFAULT_DATA_COLOR },
   });
 
   const tagging = await db.tagging.upsert({
@@ -68,10 +69,11 @@ export async function removeTag(
   taggableId: number,
   tagId: number
 ) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
-  const tag = await db.tag.findFirst({ where: { id: tagId, tenantId: TENANT_ID }, select: { id: true } });
-  if (!tag || !(await entityInTenant(taggableType, taggableId))) return { error: "Nem található" };
+  const tag = await db.tag.findFirst({ where: { id: tagId, tenantId }, select: { id: true } });
+  if (!tag || !(await entityInTenant(taggableType, taggableId))) return { error: "Not found" };
 
   const existing = await db.tagging.findUnique({
     where: { tagId_taggableType_taggableId: { tagId, taggableType, taggableId } },
@@ -90,11 +92,12 @@ export async function removeTag(
 }
 
 export async function getTagsForEntity(type: TaggableType, id: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   if (!(await entityInTenant(type, id))) return [];
   const taggings = await db.tagging.findMany({
-    where: { taggableType: type, taggableId: id, tag: { tenantId: TENANT_ID } },
+    where: { taggableType: type, taggableId: id, tag: { tenantId } },
     include: { tag: true },
     orderBy: { createdAt: "asc" },
   });

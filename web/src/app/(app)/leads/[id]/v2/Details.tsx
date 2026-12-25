@@ -16,9 +16,9 @@ export function sourceRows(l: {
   const cf = l.customFields ?? {};
   const rows: Fact[] = [
     { label: "App", value: l.sourceApp ?? "" },
-    { label: "Csatorna", value: l.source ?? "" },
-    { label: "Kampány", value: l.campaign ?? "" },
-    { label: "Kimenetel", value: l.outcome === "open" ? "" : `${LEAD_OUTCOME_LABEL[l.outcome as LeadOutcome] ?? l.outcome}${l.outcome === "lost" && l.lostReason ? ` · ${lostReasonLabel(l.lostReason)}` : ""}` },
+    { label: "Channel", value: l.source ?? "" },
+    { label: "Campaign", value: l.campaign ?? "" },
+    { label: "Outcome", value: l.outcome === "open" ? "" : `${LEAD_OUTCOME_LABEL[l.outcome as LeadOutcome] ?? l.outcome}${l.outcome === "lost" && l.lostReason ? ` · ${lostReasonLabel(l.lostReason)}` : ""}` },
     ...MARKETING_KEYS.map((k) => ({ label: k, value: cf[k] == null ? "" : String(cf[k]) })),
   ];
   return rows.filter((r) => r.value !== "");
@@ -44,26 +44,25 @@ export function Details(p: {
 }) {
   return (
     <details className={s.details} open={p.open} onToggle={(e) => p.onToggle(e.currentTarget.open)}>
-      <summary>{/* PROPOSAL copy */}Részletes adatok</summary>
+      <summary>Details</summary>
       <div className={s.detailsBody}>
         <div className={s.section}>
           <div className={s.controls}>
-            {/* PROPOSAL copy: the two field captions */}
             <label className={s.field}>
-              Felelős
+Owner
               <select id="lead-owner" className={s.select} value={p.assignedTo} disabled={p.assignPending} onChange={(e) => p.onAssign(e.target.value)}>
-                <option value="">nincs</option>
+                <option value="">none</option>
                 {p.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </label>
-            {/* Outcome is orthogonal to the stage. `won` is the door to the deal pipeline. */}
-            <label className={s.field}>
-              Eredmény
+            {/* "Won" is not chosen: an accepted offer makes it. */}
+            {p.outcome !== "won" && <label className={s.field}>
+Result
               <select className={s.select} value={p.outcome} disabled={p.outcomePending} onChange={(e) => p.onOutcome(e.target.value as LeadOutcome)}>
-                {LEAD_OUTCOMES.map((o) => <option key={o} value={o}>{LEAD_OUTCOME_LABEL[o]}</option>)}
+                {LEAD_OUTCOMES.filter((o) => o !== "won").map((o) => <option key={o} value={o}>{LEAD_OUTCOME_LABEL[o]}</option>)}
               </select>
-            </label>
-            {p.converted && <span className={s.link} style={{ color: "var(--ui-text)" }}><CheckCircle2 size={14} />{/* PROPOSAL copy */}Megnyert munka</span>}
+            </label>}
+            {p.converted && <span className={s.link} style={{ color: "var(--ui-text)" }}><CheckCircle2 size={14} />Won job</span>}
             {p.website && <a href={p.website} target="_blank" rel="noopener noreferrer" className={s.link}><Globe size={14} />{p.website}</a>}
           </div>
         </div>
@@ -72,12 +71,12 @@ export function Details(p: {
         )}
         {(p.source.length > 0 || p.callTypeCounts.length > 0) && (
           <div className={s.section}>
-            <h3 className={s.h3}>{/* PROPOSAL copy */}Forrás</h3>
+            <h3 className={s.h3}>Source</h3>
             {p.source.map((r) => <div key={r.label} className={s.kv}><span>{r.label}</span><span>{r.value}</span></div>)}
             {p.callTypeCounts.length > 0 && (
               <div className={s.kv}>
-                <span>Hívástípusok</span>
-                <span>{p.callTypeCounts.map((c) => `${c.callType ? callTypeLabel(c.callType) : "típus nélkül"}: ${c.count}`).join(" · ")}</span>
+                <span>Call types</span>
+                <span>{p.callTypeCounts.map((c) => `${c.callType ? callTypeLabel(c.callType) : "no type"}: ${c.count}`).join(" · ")}</span>
               </div>
             )}
           </div>

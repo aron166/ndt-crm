@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { upsertStage, deleteStage, createPipeline, reorderStages } from "@/app/actions/deals";
 import { upsertCustomField, deleteCustomField } from "@/app/actions/custom-fields";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { DEFAULT_STAGE_COLORS as STAGE_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import k from "@/components/astryx/page.module.css";
 import s from "./setup.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 interface Stage {
   id: number; name: string; color: string;
@@ -18,11 +19,11 @@ interface Stage {
 }
 
 const FIELD_TYPES = [
-  { value: "text",          label: "Szöveg" },
-  { value: "number",        label: "Szám" },
-  { value: "date",          label: "Dátum" },
-  { value: "single_select", label: "Választó (egy)" },
-  { value: "multi_select",  label: "Választó (több)" },
+  { value: "text",          label: "Text" },
+  { value: "number",        label: "Number" },
+  { value: "date",          label: "Date" },
+  { value: "single_select", label: "Select (one)" },
+  { value: "multi_select",  label: "Select (many)" },
 ];
 
 interface CustomField {
@@ -56,7 +57,7 @@ function StageRow({
   const [probability, setProbability] = useState(stage.probability);
   const [isTerminalWon, setIsTerminalWon] = useState(stage.isTerminalWon);
   const [isTerminalLost, setIsTerminalLost] = useState(stage.isTerminalLost);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   function save() {
     const data = new FormData();
@@ -72,7 +73,7 @@ function StageRow({
   }
 
   function handleDelete() {
-    if (!confirm(`Törlöd a(z) "${stage.name}" fázist? A benne lévő dealek fázis nélküliek lesznek.`)) return;
+    if (!confirm(`Delete the stage "${stage.name}"? Jobs in it will have no stage.`)) return;
     startTransition(async () => { await deleteStage(stage.id); router.refresh(); });
   }
 
@@ -85,7 +86,7 @@ function StageRow({
         <span
           {...dragHandle}
           onClick={(e) => e.stopPropagation()}
-          title="Húzd az átrendezéshez"
+          title="Drag to reorder"
           style={{ display: "flex", flexShrink: 0, cursor: dragHandle ? "grab" : "default", touchAction: "none" }}
         >
           <GripVertical style={{ width: 14, height: 14, color: "var(--ui-text-muted)" }} />
@@ -93,12 +94,12 @@ function StageRow({
         <span style={{ width: 10, height: 10, borderRadius: "50%", background: stage.color, flexShrink: 0 }} />
         <span className={s.rowLabel} style={{ fontSize: 14, color: "var(--ui-text)" }}>{stage.name}</span>
         <span style={{ fontSize: 14, color: "var(--ui-text-muted)", fontVariantNumeric: "tabular-nums" }}>{stage.probability}%</span>
-        {stage.isTerminalWon && <Badge variant="success" label="Nyert" />}
-        {stage.isTerminalLost && <Badge variant="error" label="Veszített" />}
+        {stage.isTerminalWon && <Badge variant="success" label="Won" />}
+        {stage.isTerminalLost && <Badge variant="error" label="Lost" />}
         <button onClick={(e) => { e.stopPropagation(); handleDelete(); }}
           className={`${k.btn} ${k.btnIcon}`}
-          aria-label="Fázis törlése" // PROPOSAL copy
-          title="Fázis törlése"
+          aria-label="Delete stage"
+          title="Delete stage"
         >
           <Trash2 style={{ width: 13, height: 13 }} />
         </button>
@@ -110,24 +111,24 @@ function StageRow({
     <div className={s.editCard}>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className={s.label}>Fázis neve</label>
+          <label className={s.label}>Stage name</label>
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className={s.label}>Valószínűség %</label>
+          <label className={s.label}>Probability %</label>
           <Input type="number" value={probability} onChange={(e) => setProbability(parseInt(e.target.value) || 0)} min={0} max={100} />
         </div>
       </div>
 
       <div>
-        <label className={s.label}>Szín</label>
+        <label className={s.label}>Colour</label>
         <div className="flex gap-2 flex-wrap">
           {STAGE_COLORS.map((c) => (
             <button
               key={c}
               type="button"
               className={s.swatch}
-              aria-label={`Szín: ${c}`} // PROPOSAL copy
+              aria-label={`Colour: ${c}`}
               onClick={() => setColor(c)}
             >
               <span style={{
@@ -144,18 +145,18 @@ function StageRow({
       <div className="flex gap-4 text-sm" style={{ color: "var(--ui-text)" }}>
         <label className="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" checked={isTerminalWon} onChange={(e) => { setIsTerminalWon(e.target.checked); if (e.target.checked) setIsTerminalLost(false); setProbability(e.target.checked ? 100 : probability); }} />
-          Nyert (lezárt)
+          Won (closed)
         </label>
         <label className="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" checked={isTerminalLost} onChange={(e) => { setIsTerminalLost(e.target.checked); if (e.target.checked) setIsTerminalWon(false); setProbability(e.target.checked ? 0 : probability); }} />
-          Veszített (lezárt)
+          Lost (closed)
         </label>
       </div>
 
       <div className="flex gap-2">
-        <button type="button" className={k.btn} onClick={() => setEditing(false)}>Mégse</button>
+        <button type="button" className={k.btn} onClick={() => setEditing(false)}>Cancel</button>
         <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={save} disabled={isPending}>
-          {isPending ? "Mentés..." : "Mentés"}
+          {isPending ? "Saving..." : "Save"}
         </button>
       </div>
     </div>
@@ -168,7 +169,7 @@ function StagesList({ stages, pipelineId }: { stages: Stage[]; pipelineId: numbe
   const [prevStages, setPrevStages] = useState(stages);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
 
   // Re-sync when the server sends a fresh order (after router.refresh()).
   // Render-phase sync — the React-recommended alternative to a setState effect.
@@ -237,7 +238,7 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
   const [options, setOptions] = useState(
     Array.isArray(field.options) ? (field.options as string[]).join("\n") : ""
   );
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const needsOptions = type === "single_select" || type === "multi_select";
 
@@ -259,7 +260,7 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
   }
 
   function handleDelete() {
-    if (!confirm(`Törlöd a(z) "${field.label}" mezőt? A mentett értékek elvesznek.`)) return;
+    if (!confirm(`Delete the field "${field.label}"? Saved values will be lost.`)) return;
     startTransition(async () => { await deleteCustomField(field.id); router.refresh(); });
   }
 
@@ -274,11 +275,11 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
         </span>
         <span className={s.rowLabel} style={{ fontSize: 14, color: "var(--ui-text)" }}>{field.label}</span>
         <span className={s.code}>{field.key}</span>
-        {field.required && <Badge variant="error" label="kötelező" />}
+        {field.required && <Badge variant="error" label="required" />}
         <button onClick={(e) => { e.stopPropagation(); handleDelete(); }}
           className={`${k.btn} ${k.btnIcon}`}
-          aria-label="Mező törlése" // PROPOSAL copy
-          title="Mező törlése"
+          aria-label="Delete field"
+          title="Delete field"
         >
           <Trash2 style={{ width: 13, height: 13 }} />
         </button>
@@ -290,11 +291,11 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
     <div className={s.editCard}>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className={s.label}>Mező neve</label>
+          <label className={s.label}>Field name</label>
           <Input value={label} onChange={(e) => setLabel(e.target.value)} />
         </div>
         <div>
-          <label className={s.label}>Típus</label>
+          <label className={s.label}>Type</label>
           <select
             value={type}
             onChange={(e) => setType(e.target.value)}
@@ -306,24 +307,24 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
       </div>
       {needsOptions && (
         <div>
-          <label className={s.label}>Opciók (soronként egy)</label>
+          <label className={s.label}>Options (one per line)</label>
           <textarea
             value={options}
             onChange={(e) => setOptions(e.target.value)}
             rows={4}
-            placeholder={"Opció 1\nOpció 2\nOpció 3"}
+            placeholder={"Option 1\nOption 2\nOption 3"}
             className={s.field} style={{ resize: "vertical" }}
           />
         </div>
       )}
       <label className="flex items-center gap-2 cursor-pointer" style={{ fontSize: 14, color: "var(--ui-text)" }}>
         <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} />
-        Kötelező mező
+        Required field
       </label>
       {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
       <div className="flex gap-2">
-        <button type="button" className={k.btn} onClick={() => setEditing(false)}>Mégse</button>
-        <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={save} disabled={isPending}>Mentés</button>
+        <button type="button" className={k.btn} onClick={() => setEditing(false)}>Cancel</button>
+        <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={save} disabled={isPending}>Save</button>
       </div>
     </div>
   );
@@ -334,7 +335,7 @@ function AddCustomFieldForm({ pipelineId, position, onDone }: { pipelineId: numb
   const [label, setLabel] = useState("");
   const [type, setType] = useState("text");
   const [options, setOptions] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const needsOptions = type === "single_select" || type === "multi_select";
 
@@ -358,12 +359,12 @@ function AddCustomFieldForm({ pipelineId, position, onDone }: { pipelineId: numb
     <div className={s.editCard}>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className={s.label}>Mező neve</label>
-          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="pl. NDT módszer" autoFocus
+          <label className={s.label}>Field name</label>
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. NDT method" autoFocus
             onKeyDown={(e) => e.key === "Enter" && handleAdd()} />
         </div>
         <div>
-          <label className={s.label}>Típus</label>
+          <label className={s.label}>Type</label>
           <select
             value={type}
             onChange={(e) => setType(e.target.value)}
@@ -375,7 +376,7 @@ function AddCustomFieldForm({ pipelineId, position, onDone }: { pipelineId: numb
       </div>
       {needsOptions && (
         <div>
-          <label className={s.label}>Opciók (soronként egy)</label>
+          <label className={s.label}>Options (one per line)</label>
           <textarea rows={3} value={options} onChange={(e) => setOptions(e.target.value)}
             placeholder={"UT\nRT\nMT"}
             className={s.field} style={{ resize: "vertical" }} />
@@ -383,8 +384,8 @@ function AddCustomFieldForm({ pipelineId, position, onDone }: { pipelineId: numb
       )}
       {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
       <div className="flex gap-2">
-        <button type="button" className={k.btn} onClick={onDone}>Mégse</button>
-        <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={handleAdd} disabled={isPending || !label.trim()}>Hozzáadás</button>
+        <button type="button" className={k.btn} onClick={onDone}>Cancel</button>
+        <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={handleAdd} disabled={isPending || !label.trim()}>Add</button>
       </div>
     </div>
   );
@@ -398,7 +399,7 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
   const [expandedFields, setExpandedFields] = useState<Set<number>>(new Set());
   const [newStageName, setNewStageName] = useState("");
   const [newStageColor, setNewStageColor] = useState<string>(DEFAULT_DATA_COLOR);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   function handleNewPipeline(e: React.FormEvent) {
     e.preventDefault();
@@ -431,7 +432,7 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
               className={k.btn}
               onClick={() => setAddingStage(pipeline.id)}
             >
-              <Plus style={{ width: 12, height: 12 }} /> Fázis hozzáadása
+              <Plus style={{ width: 12, height: 12 }} /> Add stage
             </button>
           </div>
           <div className={s.panelPad}>
@@ -441,20 +442,20 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
               <div className={s.editCard}>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className={s.label}>Fázis neve</label>
+                    <label className={s.label}>Stage name</label>
                     <Input
                       value={newStageName}
                       onChange={(e) => setNewStageName(e.target.value)}
-                      placeholder="pl. Döntéshozó"
+                      placeholder="e.g. Decision maker"
                       autoFocus
                       onKeyDown={(e) => e.key === "Enter" && handleAddStage(pipeline.id, pipeline.stages.length)}
                     />
                   </div>
                   <div>
-                    <label className={s.label}>Szín</label>
+                    <label className={s.label}>Colour</label>
                     <div className="flex gap-2 flex-wrap pt-1">
                       {STAGE_COLORS.slice(0, 6).map((c) => (
-                        <button key={c} type="button" className={s.swatch} aria-label={`Szín: ${c}`} /* PROPOSAL copy */ onClick={() => setNewStageColor(c)}>
+                        <button key={c} type="button" className={s.swatch} aria-label={`Colour: ${c}`} onClick={() => setNewStageColor(c)}>
                           <span style={{ width: 20, height: 20, borderRadius: "50%", background: c, outline: newStageColor === c ? `2px solid ${c}` : "none", outlineOffset: 2 }} />
                         </button>
                       ))}
@@ -462,9 +463,9 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" className={k.btn} onClick={() => setAddingStage(null)}>Mégse</button>
+                  <button type="button" className={k.btn} onClick={() => setAddingStage(null)}>Cancel</button>
                   <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={() => handleAddStage(pipeline.id, pipeline.stages.length)} disabled={isPending}>
-                    Hozzáadás
+                    Add
                   </button>
                 </div>
               </div>
@@ -472,7 +473,7 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
 
             {pipeline.stages.length === 0 && addingStage !== pipeline.id && (
               <p style={{ fontSize: 14, color: "var(--ui-text-muted)", textAlign: "center", padding: "24px 0" }}>
-                Nincs fázis. Adj hozzá egyet a pipeline működéséhez.
+                No stages. Add one so the pipeline can work.
               </p>
             )}
           </div>
@@ -491,7 +492,7 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
                 ? <ChevronDown style={{ width: 14, height: 14 }} />
                 : <ChevronRight style={{ width: 14, height: 14 }} />
               }
-              Egyéni mezők
+              Custom fields
               <span style={{ fontSize: 14, color: "var(--ui-text-muted)", marginLeft: 4, fontVariantNumeric: "tabular-nums" }}>
                 {pipeline.customFields.length}
               </span>
@@ -513,7 +514,7 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
                     className={s.textBtn}
                     onClick={() => setAddingField(pipeline.id)}
                   >
-                    <Plus style={{ width: 12, height: 12 }} /> Mező hozzáadása
+                    <Plus style={{ width: 12, height: 12 }} /> Add field
                   </button>
                 )}
               </div>
@@ -524,17 +525,17 @@ export function PipelineSetupClient({ pipelines }: PipelineSetupClientProps) {
 
       {/* New pipeline */}
       <div className={s.panel}>
-        <div className={s.panelHead}><div className={s.panelTitle}>Új folyamat</div></div>
+        <div className={s.panelHead}><div className={s.panelTitle}>New pipeline</div></div>
         <div className={s.panelPad}>
           <form onSubmit={handleNewPipeline} className="flex gap-3">
             <Input
               value={newPipelineName}
               onChange={(e) => setNewPipelineName(e.target.value)}
-              placeholder="pl. BirdsView Pilots"
+              placeholder="e.g. BirdsView Pilots"
               style={{ maxWidth: 300 }}
             />
             <button type="submit" className={`${k.btn} ${k.btnPrimary}`} disabled={isPending || !newPipelineName.trim()}>
-              Létrehozás
+              Create
             </button>
           </form>
         </div>

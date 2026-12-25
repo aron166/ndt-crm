@@ -3,33 +3,33 @@ import { render, screen } from "@testing-library/react";
 import { TaskStatusBadge } from "@/components/TaskStatusBadge";
 
 describe("TaskStatusBadge", () => {
-  it("renders Kiírva for created status", () => {
+  it("renders To do for created status", () => {
     render(<TaskStatusBadge status="created" />);
-    expect(screen.getByText("Kiírva")).toBeTruthy();
+    expect(screen.getByText("To do")).toBeTruthy();
   });
 
-  it("renders Kiírva for legacy not_started status", () => {
+  it("renders To do for legacy not_started status", () => {
     render(<TaskStatusBadge status="not_started" />);
-    expect(screen.getByText("Kiírva")).toBeTruthy();
+    expect(screen.getByText("To do")).toBeTruthy();
   });
 
-  it("renders Folyamatban for in_progress", () => {
+  it("renders In progress for in_progress", () => {
     render(<TaskStatusBadge status="in_progress" />);
-    expect(screen.getByText("Folyamatban")).toBeTruthy();
+    expect(screen.getByText("In progress")).toBeTruthy();
   });
 
-  it("renders Elvégezve for done", () => {
+  it("renders Done for done", () => {
     render(<TaskStatusBadge status="done" />);
-    expect(screen.getByText("Elvégezve")).toBeTruthy();
+    expect(screen.getByText("Done")).toBeTruthy();
   });
 
-  it("renders Törölve for cancelled", () => {
+  it("renders Deleted for cancelled", () => {
     render(<TaskStatusBadge status="cancelled" />);
-    expect(screen.getByText("Törölve")).toBeTruthy();
+    expect(screen.getByText("Deleted")).toBeTruthy();
   });
 
   it("falls back gracefully for unknown status", () => {
     render(<TaskStatusBadge status="unknown_xyz" />);
-    expect(screen.getByText("Kiírva")).toBeTruthy();
+    expect(screen.getByText("To do")).toBeTruthy();
   });
 });

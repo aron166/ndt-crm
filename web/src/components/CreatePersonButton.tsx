@@ -9,7 +9,7 @@ export function CreatePersonButton() {
   return (
     <>
       <CreatePersonModal open={open} onClose={() => setOpen(false)} />
-      <Button type="button" onClick={() => setOpen(true)}>+ Új személy</Button>
+      <Button type="button" onClick={() => setOpen(true)}>+ New person</Button>
     </>
   );
 }

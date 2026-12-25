@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { isSiteVisit } from "@/lib/booking/priority";
 import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { entryTasks } from "./lifecycle";
 
@@ -33,7 +34,7 @@ export async function agreedAhead(tx: Prisma.TransactionClient, tenantId: number
     const agreed = t.type === "meeting" || isAgreedCall(t, lead);
     if (!at || at <= now || !agreed) return [];
     // PROPOSAL copy
-    const nextAction = t.type === "call" ? t.title.split(": ")[0] : t.bookingKind === "job" ? "Helyszíni munka" : "Demó";
+    const nextAction = t.type === "call" ? t.title.split(": ")[0] : isSiteVisit(t.bookingKind) ? "Helyszíni munka" : "Demó";
     return [{ call: t.type === "call", step: { id: t.id, nextAction, nextDue: at } }];
   }).sort((a, b) => a.step.nextDue.getTime() - b.step.nextDue.getTime());
   return {

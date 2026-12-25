@@ -39,7 +39,6 @@ vi.mock("@/lib/db", () => ({
     leadStatusHistory: { findFirst: vi.fn().mockResolvedValue(null) },
     quote: { findMany: vi.fn().mockResolvedValue([]) },
     company: { updateMany: vi.fn() },
-    pipeline: { findFirst: vi.fn() },
     tenant: { findUnique: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -49,8 +48,6 @@ type M = ReturnType<typeof vi.fn>;
 const mockDb = db as unknown as {
   lead: { findFirst: M; updateMany: M };
   task: { updateMany: M; create: M; findFirst: M };
-  pipeline: { findFirst: M };
-  tenant: { findUnique: M };
   $transaction: M;
 };
 const ctx: LeadCtx = { tenantId: 1, userId: 2, actor: "user" };
@@ -70,7 +67,6 @@ let txTaskUpdateMany: ReturnType<typeof vi.fn>;
 let txTaskCreate: ReturnType<typeof vi.fn>;
 let txLeadUpdateMany: ReturnType<typeof vi.fn>;
 let txHistoryCreate: ReturnType<typeof vi.fn>;
-let txDealCreate: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -81,8 +77,6 @@ beforeEach(() => {
   txTaskCreate = vi.fn().mockResolvedValue({ id: 99 });
   txLeadUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
   txHistoryCreate = vi.fn().mockResolvedValue({ id: 1 });
-  txDealCreate = vi.fn().mockResolvedValue({ id: 500 });
-  mockDb.pipeline.findFirst.mockResolvedValue({ id: 3, stages: [{ id: 4 }] });
   mockDb.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       $executeRaw: vi.fn(async () => 1),
@@ -94,7 +88,7 @@ beforeEach(() => {
       leadStatusHistory: { create: txHistoryCreate, findFirst: vi.fn().mockResolvedValue(null) },
       quote: { findMany: vi.fn().mockResolvedValue([]) },
       company: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-      deal: { create: txDealCreate, aggregate: vi.fn().mockResolvedValue({ _max: { position: null } }) },
+      work: { findMany: vi.fn(async () => []) },
     }),
   );
 });
@@ -131,7 +125,7 @@ describe("changeLeadStatus: the transition table and the open-lead rule", () => 
   it("refuses a move that is not in the table (new -> won) and writes nothing", async () => {
     mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "new" });
     const res = await changeLeadStatus(10, "won", ctx);
-    expect(res).toMatchObject({ error: expect.stringContaining("Nem engedélyezett lépés") });
+    expect(res).toMatchObject({ error: expect.stringContaining("Accepted") });
     expect(mockDb.$transaction).not.toHaveBeenCalled();
     expect(txHistoryCreate).not.toHaveBeenCalled();
   });
@@ -166,78 +160,18 @@ describe("changeLeadStatus: the transition table and the open-lead rule", () => 
   });
 });
 
-describe("changeLeadStatus: won converts the lead to a Deal", () => {
-  const ORDERED = { ...LEAD, status: "ordered", offerType: "service", nextAction: "Fizetés", nextDue: new Date("2026-09-20T10:00:00Z") };
-
-  it("ordered -> won creates one deal, claims the lead, then writes the move as won", async () => {
-    mockDb.lead.findFirst.mockResolvedValue(ORDERED);
-    const res = await changeLeadStatus(10, "won", ctx);
-    expect(res).toEqual({ success: true, changed: true });
-    expect(txDealCreate).toHaveBeenCalledTimes(1);
-    expect(txDealCreate.mock.calls[0][0].data.customFields).toEqual({ fromLeadId: 10, saleKind: "scan", offerType: "service" });
-    // A scan job never reads the machine-pipeline setting.
-    expect(mockDb.tenant.findUnique).not.toHaveBeenCalled();
-    const claim = txLeadUpdateMany.mock.calls[0][0];
-    expect(claim.where).toMatchObject({ id: 10, convertedDealId: null });
-    expect(claim.data).toMatchObject({ convertedDealId: 500 });
-    const move = txLeadUpdateMany.mock.calls.find((c) => c[0].data.status === "won")![0];
-    expect(move.data).toMatchObject({ status: "won", outcome: "won" });
-    expect(txLeadUpdateMany.mock.invocationCallOrder[0]).toBeGreaterThan(txDealCreate.mock.invocationCallOrder[0]);
-  });
-
-  it("is idempotent: an already converted lead creates no second deal and still moves", async () => {
-    mockDb.lead.findFirst.mockResolvedValue({ ...ORDERED, convertedDealId: 77 });
-    const res = await changeLeadStatus(10, "won", ctx);
-    expect(res).toEqual({ success: true, changed: true });
-    expect(txDealCreate).not.toHaveBeenCalled();
-    expect(txLeadUpdateMany.mock.calls.some((c) => c[0].data.status === "won")).toBe(true);
-  });
-
-  it("deal and move share ONE transaction: a stale move rolls the deal back (Vanda follow-up #1)", async () => {
-    mockDb.lead.findFirst.mockResolvedValue(ORDERED);
-    // claim succeeds, the guarded move finds the lead changed (0 rows)
-    txLeadUpdateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
-    const res = await changeLeadStatus(10, "won", ctx);
-    expect(res).toEqual({ error: "A lead időközben változott, frissítsd az oldalt" });
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(1);
+describe("the yes to an offer is the only way to won", () => {
+  it.each(["new", "contacting", "offer_sent", "demo_done", "ordered"])("a move from %s to won or ordered writes nothing", async (status) => {
+    mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status });
+    for (const to of ["won", "ordered"]) if (to !== status) expect(await changeLeadStatus(10, to, ctx), to).toHaveProperty("error");
+    expect(await setLeadOutcome(10, "won", ctx)).toHaveProperty("error");
+    expect(mockDb.$transaction).not.toHaveBeenCalled();
     expect(txHistoryCreate).not.toHaveBeenCalled();
   });
-
-  it("refuses without a company and writes no status and no history", async () => {
-    mockDb.lead.findFirst.mockResolvedValue({ ...ORDERED, companyId: null, company: null });
-    const res = await changeLeadStatus(10, "won", ctx);
-    expect(res).toEqual({ error: "A leadhez nincs cég társítva" });
-    expect(txDealCreate).not.toHaveBeenCalled();
-    expect(txHistoryCreate).not.toHaveBeenCalled();
-    expect(txLeadUpdateMany).not.toHaveBeenCalled();
-  });
-
-  it("a machine sale lands in the configured Gépeladás pipeline, marked machine", async () => {
-    mockDb.lead.findFirst.mockResolvedValue({ ...ORDERED, offerType: "purchase" });
-    mockDb.tenant.findUnique.mockResolvedValue({ settings: { machineSalePipelineId: 9 } });
-    mockDb.pipeline.findFirst.mockResolvedValueOnce({ id: 9, stages: [{ id: 90 }] });
-    const res = await changeLeadStatus(10, "won", ctx);
-    expect(res).toEqual({ success: true, changed: true });
-    expect(mockDb.pipeline.findFirst.mock.calls[0][0].where).toEqual({ id: 9, tenantId: 1, isArchived: false });
-    expect(txDealCreate.mock.calls[0][0].data).toMatchObject({
-      pipelineId: 9, stageId: 90, customFields: { fromLeadId: 10, saleKind: "machine", offerType: "purchase" },
-    });
-  });
-
-  it("a machine sale falls back to the default pipeline when the configured one is gone", async () => {
-    mockDb.lead.findFirst.mockResolvedValue({ ...ORDERED, offerType: null, intent: "rental" });
-    mockDb.tenant.findUnique.mockResolvedValue({ settings: { machineSalePipelineId: 9 } });
-    mockDb.pipeline.findFirst.mockResolvedValueOnce(null);
-    const res = await changeLeadStatus(10, "won", ctx);
-    expect(res).toEqual({ success: true, changed: true });
-    expect(mockDb.pipeline.findFirst).toHaveBeenCalledTimes(2);
-    expect(txDealCreate.mock.calls[0][0].data).toMatchObject({ pipelineId: 3, stageId: 4, customFields: { saleKind: "machine" } });
-  });
-
-  it("a non-won move never touches deal.create", async () => {
-    const res = await changeLeadStatus(10, "qualified", ctx, { offerType: "service" });
-    expect(res).toEqual({ success: true, changed: true });
-    expect(txDealCreate).not.toHaveBeenCalled();
+  it("a sale that is won is not lost afterwards: its job is cancelled instead", async () => {
+    mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "won", outcome: "won" });
+    expect(await setLeadOutcome(10, "lost", ctx, "price")).toEqual({ error: expect.stringContaining("Cancel the job") });
+    expect(mockDb.$transaction).not.toHaveBeenCalled();
   });
 });
 
@@ -516,11 +450,27 @@ describe("lost flow (fix/crm-lost-flow)", () => {
     expect(await setLeadOutcome(10, "lost", ctx, null)).toEqual({ error: "Válaszd ki, miért veszett el a lead" });
   });
 
-  it("reopen clears the old closing reason", async () => {
+  it("reopen asks why, keeps the answer and clears the old closing reason", async () => {
     mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "lost", outcome: "lost", lostReason: "other", lostNote: "test" });
-    expect(await setLeadOutcome(10, "open", ctx)).toEqual({ success: true });
+    expect(await setLeadOutcome(10, "open", ctx)).toEqual({ error: "Say why it opens again" });
+    expect(txHistoryCreate).not.toHaveBeenCalled();
+    expect(await setLeadOutcome(10, "open", ctx, "They called back")).toEqual({ success: true });
+    expect(txHistoryCreate.mock.calls[0][0].data).toMatchObject({ event: "lead_reopened", note: "They called back" });
     const move = txLeadUpdateMany.mock.calls.find((c) => c[0].data.status === "new")![0];
     expect(move.data).toMatchObject({ outcome: "open", closedAt: null, lostReason: null, lostNote: null });
+  });
+
+  it("moved out of lost on the board is the same: it asks why, and is logged as opened again", async () => {
+    mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "lost", outcome: "lost", lostReason: "other" });
+    expect(await changeLeadStatus(10, "new", ctx)).toEqual({ error: "Say why it opens again" });
+    expect(await changeLeadStatus(10, "new", ctx, { note: "They called back" })).toMatchObject({ success: true });
+    expect(txHistoryCreate.mock.calls[0][0].data).toMatchObject({ event: "lead_reopened", note: "They called back" });
+  });
+
+  it("an accepted one never opens again", async () => {
+    mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "won", outcome: "won" });
+    expect(await setLeadOutcome(10, "open", ctx, "mistake")).toHaveProperty("error");
+    expect(txLeadUpdateMany).not.toHaveBeenCalled();
   });
 
   it("bug 2: a lost lead can log a call; stage, tasks and next action stay", async () => {
@@ -551,10 +501,10 @@ describe("lost flow (fix/crm-lost-flow)", () => {
     expect(mockDb.lead.updateMany.mock.calls[0][0].data).toMatchObject({ lostReason: "other", lostNote: "Nincs keret idén" });
   });
 
-  it("bug 2: a converted (won) lead still refuses a call log", async () => {
+  it("bug 2: a won lead still refuses a call log, and says where to go", async () => {
     mockDb.lead.findFirst.mockResolvedValue({ ...LEAD, status: "won", outcome: "won", convertedDealId: 9 });
     const res = await logLeadCallOutcome(10, { outcome: "no_answer", note: "x" }, ctx);
-    expect(res).toMatchObject({ error: "A lead már lezárt: előbb nyisd újra" });
+    expect(res).toMatchObject({ error: "They accepted already: what comes now is on the job" });
   });
 });
 

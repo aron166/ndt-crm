@@ -4,8 +4,9 @@ import { reportError } from "@/lib/report-error";
 import { sendEmail } from "@/lib/integrations/resend";
 import { getContentReviewers } from "./reviewers";
 import { countOpenDecisions, pendingForReviewerWhere } from "./queries";
-import { CATEGORY_LABEL, UI } from "./labels";
+import { CATEGORY_LABEL_HU, UI_HU } from "./labels";
 import { STALE_REVIEW_MS, type ContentCategory } from "./types";
+import { worksInTenant } from "@/lib/access/membership";
 
 /**
  * Daily digest email to reviewers (spec §5): "N anyag vár Önre", oldest first,
@@ -47,7 +48,7 @@ export function buildDigest(input: DigestInput): { subject: string; text: string
   const oldestFirst = [...items].sort((a, b) => a.waitingSince.getTime() - b.waitingSince.getTime());
   const lines = oldestFirst.map((item) => {
     const days = Math.floor((now.getTime() - item.waitingSince.getTime()) / DAY_MS);
-    const label = CATEGORY_LABEL[item.category as ContentCategory] ?? item.category;
+    const label = CATEGORY_LABEL_HU[item.category as ContentCategory] ?? item.category;
     // Long waits are called out in WORDS (no glyphs — portfolio law 2026-09-17).
     const stale = now.getTime() - item.waitingSince.getTime() > STALE_REVIEW_MS;
     // Plain sentences, no dash glyphs: this text goes into an email.
@@ -60,7 +61,7 @@ export function buildDigest(input: DigestInput): { subject: string; text: string
     : `${openDecisions} megválaszolatlan kérdés vár Önre`;
 
   const decisionLines = openDecisions > 0
-    ? [UI.digestDecisions(openDecisions), `${baseUrl}/marketing/decisions`, ""]
+    ? [UI_HU.digestDecisions(openDecisions), `${baseUrl}/marketing/decisions`, ""]
     : [];
 
   const text = [
@@ -164,7 +165,7 @@ export async function sendContentDigests(
         continue;
       }
       const user = await db.user.findFirst({
-        where: { id: reviewerId, tenantId },
+        where: { id: reviewerId, ...worksInTenant(tenantId) },
         select: { name: true, email: true },
       });
       if (!user) {

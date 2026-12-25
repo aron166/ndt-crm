@@ -8,17 +8,17 @@ import m from "./setup.module.css";
 export function TechnologyWordsClient({ words }: { words: TechnologyWordCount[] }) {
   return (
     <section className={k.section}>
-      <h2 className={k.h2}>Ügyfél szavai a technológiára</h2>
+      <h2 className={k.h2}>Customers&apos; words for the technology</h2>
       {words.length === 0 ? (
-        <p className={k.muted}>Még nincs rögzített szó.</p>
+        <p className={k.muted}>No words recorded yet.</p>
       ) : (
         <div className={k.tableWrap}>
           <table className={`${k.table} ${m.numTable}`}>
             <thead>
               <tr>
-                <th>Szó</th>
-                <th>Hányszor</th>
-                <th>Utoljára</th>
+                <th>Word</th>
+                <th>Times</th>
+                <th>Last used</th>
               </tr>
             </thead>
             <tbody>
@@ -27,7 +27,7 @@ export function TechnologyWordsClient({ words }: { words: TechnologyWordCount[] 
                   <td>{w.word}</td>
                   <td>{w.count}</td>
                   <td>
-                    {w.lastUsedAt ? new Date(w.lastUsedAt).toLocaleDateString("hu-HU") : "-"}
+                    {w.lastUsedAt ? new Date(w.lastUsedAt).toLocaleDateString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", year: "numeric" }) : "-"}
                   </td>
                 </tr>
               ))}

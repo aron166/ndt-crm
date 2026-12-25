@@ -25,11 +25,11 @@ export interface GuideFacts {
 }
 
 const WHY: Record<string, string> = {
-  "Weboldal": "A honlapunkon hagyta meg az elérhetőségét, ezért hívom.",
-  "Hirdetés": "A hirdetésünkre jelentkezett, ezért hívom.",
-  "E-mail kampány": "Válaszolt a levelünkre, ezért hívom.",
+"Website": "A honlapunkon hagyta meg az elérhetőségét, ezért hívom.",
+"Advert": "A hirdetésünkre jelentkezett, ezért hívom.",
+"Email campaign": "Válaszolt a levelünkre, ezért hívom.",
   "Corvid": "Válaszolt a levelünkre, ezért hívom.",
-  "Ajánlás": "Önt ajánlották nekünk, ezért hívom.",
+"Referral": "Önt ajánlották nekünk, ezért hívom.",
 };
 
 const SCAN: GuideQuestion[] = [
@@ -83,7 +83,8 @@ export function callGuide(f: GuideFacts): CallGuide {
         ],
         close: ["Ha így megfelel, egyeztessünk időpontot is.", "Akkor [nap]-ra beírom, és addig nem zavarom."],
       };
-    case "ordered":
+    // They said yes: this call is about the job.
+    case "accepted":
       return {
         goal: machine ? "Biztos átadási időpont" : "Biztos időpont és bejutás",
         open: [hello, "A megrendelés részleteit egyeztetném. Alkalmas most két perc?"],
@@ -92,15 +93,6 @@ export function callGuide(f: GuideFacts): CallGuide {
           : [{ say: "Mi a helyszín pontos címe?" }, { say: "Kit keressek a helyszínen, és mi a telefonszáma?" }, { say: "Hozzá lehet férni a teljes felülethez?" }, { say: "Melyik nap lenne jó?" }],
         objections: [{ they: "Csúszik a munka.", say: "Semmi gond. Mikorra várható? Áttesszük az időpontot." }],
         close: ["Köszönöm, akkor [nap, óra]. Írásban is megerősítem."],
-      };
-    case "done":
-    case "paid":
-      return {
-        goal: "Elégedett ügyfél, következő munka",
-        open: [hello, machine ? "Azt szeretném megkérdezni, hogy vált be a gép." : "Azt szeretném megkérdezni, mindent megkapott-e, amire szüksége volt."],
-        ask: [{ say: "Volt valami, amit másképp kellett volna csinálnunk?" }, { say: "Lesz a következő hónapokban hasonló munkájuk?" }, { say: "Kinek lenne még hasznos egy ilyen mérés az ismeretségi körében?" }],
-        objections: [{ they: "A számla nem jött meg.", say: "Utánanézek, és még egyszer elküldöm. Melyik e-mail-címre kéri?" }],
-        close: ["Köszönöm, hogy velünk dolgozott. Ha jön új munka, elég egy fotót küldenie."],
       };
     default:
       return {

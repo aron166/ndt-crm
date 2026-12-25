@@ -77,10 +77,10 @@ export async function openLeadForKnownCompany(
     return { leadId: lead.id, created: true };
   });
   if (!res.created) {
-    if ("from" in res) await audit("lead", res.leadId, "update", { status: res.from }, { status: "qualified", event: "call_qualified", nextAction: first.title });
+    if ("from" in res) await audit("lead", res.leadId, "update", { status: res.from }, { status: "qualified", event: "call_qualified", nextAction: first.title }, { tenantId });
     return { leadId: res.leadId, created: false };
   }
-  await audit("lead", res.leadId, "create", null, { companyId: who.companyId, contactId: who.contactId, status: "qualified", assignedToId: userId, source: "telefon" });
+  await audit("lead", res.leadId, "create", null, { companyId: who.companyId, contactId: who.contactId, status: "qualified", assignedToId: userId, source: "telefon" }, { tenantId });
   await runAutomations({
     type: "lead_created", tenantId, leadId: res.leadId, companyId: who.companyId, personId: who.personId,
     companyName: who.companyName, skipActionTypes: OUTBOUND_ACTION_TYPES,

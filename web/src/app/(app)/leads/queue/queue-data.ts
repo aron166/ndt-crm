@@ -1,4 +1,5 @@
 import { budapestDay, isDayOnly } from "@/lib/day";
+import { isLate } from "@/lib/due";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
@@ -6,8 +7,9 @@ import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { answersFrom } from "@/lib/leads/qualification";
 import { leadPhone } from "@/lib/leads/lead-phone";
 import { fullName } from "@/lib/utils";
+import { currentTenantId } from "@/lib/access/current";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
-const TENANT_ID = 1;
 const QUEUE_LIMIT = 200;
 
 export type GroupKey = "overdue" | "today" | "tomorrow" | "later" | "none" | "check";
@@ -28,19 +30,13 @@ export interface QueueRow {
   held?: true;
 }
 
-// PROPOSAL copy
 export const GROUP_LABEL: Record<GroupKey, string> = {
-  overdue: "Késésben", today: "Ma", tomorrow: "Holnap", later: "Később", none: "Nincs határidő",
-  check: "Ellenőrzésre vár",
+  overdue: "Late", today: "Today", tomorrow: "Tomorrow", later: "Later", none: "No due date",
+  check: "Waiting for a check",
 };
 const ORDER: GroupKey[] = ["overdue", "today", "tomorrow", "later", "none", "check"];
 
-export { budapestDay, isDayOnly };
-
-/** Late: its moment has passed, or its whole day when no hour was given. */
-export function isLate(due: Date, now: Date): boolean {
-  return isDayOnly(due) ? budapestDay(due) < budapestDay(now) : due < now;
-}
+export { budapestDay, isDayOnly, isLate };
 
 export function groupKey(nextDue: Date | null, now: Date): GroupKey {
   if (!nextDue) return "none";
@@ -71,8 +67,9 @@ export function queueWhere(assignedToId: number | null, tenantId: number) {
   };
 }
 
-export function getQueueTotal(assignedToId: number | null) {
-  return db.lead.count({ where: queueWhere(assignedToId, TENANT_ID) });
+export async function getQueueTotal(assignedToId: number | null) {
+  const tenantId = await currentTenantId();
+  return db.lead.count({ where: queueWhere(assignedToId, tenantId) });
 }
 
 /** What a queue row is built from. Shared by the queue and the Ma page. */
@@ -80,19 +77,20 @@ export const QUEUE_SELECT = {
   id: true, tier: true, attempts: true, nextAction: true, nextDue: true, status: true,
   subject: true, serviceInterest: true, qualification: true, customFields: true, sourceApp: true,
   company: { select: { name: true, city: true } },
+  people: MAIN_PERSON,
   contact: {
     select: { phone: true, role: true, person: { select: { firstName: true, lastName: true, phone: true } } },
   },
 } satisfies Prisma.LeadSelect;
 
-export function toQueueRow(l: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELECT }>): QueueRow {
+export function toQueueRow(lead: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELECT }>): QueueRow {
+  const l = withMain(lead);
   const cf = (l.customFields ?? {}) as Record<string, unknown>;
   const p = l.contact?.person;
   const personName = p ? fullName(p.firstName, p.lastName) : (cf.contact_name as string | undefined) || null;
   return {
     id: l.id,
-    name: l.company?.name || (personName && personName !== "-" ? personName : null) || l.subject || "Névtelen lead", // PROPOSAL copy
-    personName: personName && personName !== "-" ? personName : null,
+    name: l.company?.name || (personName && personName !== "-" ? personName : null) || l.subject || "Névtelen lead",     personName: personName && personName !== "-" ? personName : null,
     role: l.contact?.role ?? null,
     town: answersFrom(l.qualification).location || l.company?.city || null,
     phone: leadPhone(l),

@@ -1,8 +1,7 @@
 "use client";
-// Közönség (item 4): prospects from a list (the member load on Tagok) or open leads in chosen stages
+// Audience (item 4): prospects from a list (the member load on Members) or open leads in chosen stages
 // (retargeting, nurture). Changing it on a running campaign sends it back to draft (service).
 // Also the e-mail step's daily drafts: into the Outreach queue, never sent from here.
-// Hungarian copy is PROPOSAL until Áron approves it.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -35,7 +34,7 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
       else { setMsg({ ok: true, text: ok(r) }); router.refresh(); }
       return r;
     } catch {
-      setMsg({ ok: false, text: "Hálózati hiba, próbáld újra" });
+      setMsg({ ok: false, text: "Network error, try again" });
       return null;
     } finally {
       setBusy(false);
@@ -43,15 +42,15 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
   }
 
   return (
-    <section className={k.section} aria-label="Közönség">
-      <h2 className={k.groupTitle}>Közönség</h2>
-      <div role="radiogroup" aria-label="Közönség forrása" className={s.field}>
-        <label><input type="radio" name="aud" checked={src === "prospect_list"} disabled={closed || busy} onChange={() => setSrc("prospect_list")} /> Prospektek listából (Tagok, fájl betöltése)</label>
-        <label><input type="radio" name="aud" checked={src === "leads_by_stage"} disabled={closed || busy} onChange={() => setSrc("leads_by_stage")} /> Leadek szakasz szerint (újracélzás, gondozás)</label>
+    <section className={k.section} aria-label="Audience">
+      <h2 className={k.groupTitle}>Audience</h2>
+      <div role="radiogroup" aria-label="Audience source" className={s.field}>
+        <label><input type="radio" name="aud" checked={src === "prospect_list"} disabled={closed || busy} onChange={() => setSrc("prospect_list")} /> Prospects from a list (Members, file load)</label>
+        <label><input type="radio" name="aud" checked={src === "leads_by_stage"} disabled={closed || busy} onChange={() => setSrc("leads_by_stage")} /> Leads by stage (retargeting, nurture)</label>
       </div>
       {src === "leads_by_stage" && (
         <fieldset className={s.stageSet} disabled={closed || busy}>
-          <legend className={k.muted}>Mely szakaszok nyitott leadjei</legend>
+          <legend className={k.muted}>Open leads in which stages</legend>
           {leadStatuses.filter((x) => x.key !== "won" && x.key !== "lost").map((x) => (
             <label key={x.key}><input type="checkbox" checked={picked.includes(x.key)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, x.key] : p.filter((y) => y !== x.key)))} /> {x.label}</label>
           ))}
@@ -60,21 +59,21 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
       {dirty && !closed && (
         <div className={k.actions}>
           <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || (src === "leads_by_stage" && picked.length === 0)}
-            onClick={() => run(() => updateCampaignAction(slug, { audience: { source: src, ...(src === "leads_by_stage" ? { stages: picked } : {}) } }) as Promise<{ error?: string }>, () => (status === "draft" ? "Közönség mentve" : "Közönség mentve; a kampány piszkozat, újra jóvá kell hagyni"))}>
-            Közönség mentése
+            onClick={() => run(() => updateCampaignAction(slug, { audience: { source: src, ...(src === "leads_by_stage" ? { stages: picked } : {}) } }) as Promise<{ error?: string }>, () => (status === "draft" ? "Audience saved" : "Audience saved; the campaign is a draft and needs approval again"))}>
+            Save audience
           </button>
         </div>
       )}
       {source === "leads_by_stage" && !dirty && !closed && (
         <div className={k.actions}>
           <button type="button" className={k.btn} disabled={busy} onClick={async () => {
-            const r = await run(() => loadLeadAudienceAction(slug, batch, true) as Promise<{ error?: string; summary?: Record<string, number> }>, (x) => `Próba: ${x.summary?.add ?? 0} új tag, ${x.summary?.already_member ?? 0} már tag`);
+            const r = await run(() => loadLeadAudienceAction(slug, batch, true) as Promise<{ error?: string; summary?: Record<string, number> }>, (x) => `Dry run: ${x.summary?.add ?? 0} new, ${x.summary?.already_member ?? 0} already members`);
             if (r && "summary" in r && r.summary) setPlan(r.summary);
-          }}>Leadek próbabetöltése</button>
+          }}>Dry run lead load</button>
           {plan && canOperate && (
             <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || !plan.add}
-              onClick={() => run(() => loadLeadAudienceAction(slug, batch, false) as Promise<{ error?: string; summary?: Record<string, number> }>, (x) => `Betöltve: ${x.summary?.add ?? 0} tag (${batch})`)}>
-              {plan.add} lead betöltése
+              onClick={() => run(() => loadLeadAudienceAction(slug, batch, false) as Promise<{ error?: string; summary?: Record<string, number> }>, (x) => `Loaded: ${x.summary?.add ?? 0} members (${batch})`)}>
+              Load {plan.add} leads
             </button>
           )}
         </div>
@@ -82,8 +81,8 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
       {hasEmailStep && status === "running" && canOperate && (
         <div className={k.actions}>
           <button type="button" className={k.btn} disabled={busy}
-            onClick={() => run(() => draftEmailStepAction(slug) as Promise<{ error?: string; drafted?: number; noAddress?: number; noAsset?: number; unresolved?: number }>, (x) => `${x.drafted ?? 0} piszkozat az Outreach sorban (nincs cím: ${x.noAddress ?? 0}, nincs élő anyag: ${x.noAsset ?? 0}, kitöltetlen mező: ${x.unresolved ?? 0}). Küldés csak onnan, jóváhagyás után.`)}>
-            Mai e-mail lépés piszkozatai
+            onClick={() => run(() => draftEmailStepAction(slug) as Promise<{ error?: string; drafted?: number; noAddress?: number; noAsset?: number; unresolved?: number }>, (x) => `${x.drafted ?? 0} drafts in the Outreach queue (no address: ${x.noAddress ?? 0}, no live content: ${x.noAsset ?? 0}, empty field: ${x.unresolved ?? 0}). Sent only from there, after approval.`)}>
+            Draft today&apos;s email step
           </button>
         </div>
       )}

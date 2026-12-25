@@ -1,7 +1,7 @@
-// Kampányok > <kampány>. Áttekintés: running strip, steps, AI specification. Ad and organic kinds
+// Campaigns > <campaign>. Overview: running strip, steps, AI specification. Ad and organic kinds
 // are content only for now: their assets and hand-entered numbers, no launch button.
-// Hungarian copy is PROPOSAL until Áron approves it.
 import Link from "next/link";
+import { en } from "@/lib/en";
 import { notFound } from "next/navigation";
 import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
@@ -30,23 +30,25 @@ import { CAMPAIGN_TRIGGERS } from "@/lib/automations/types";
 import { MetricsCells } from "./MetricsCells";
 import { METRIC_KEYS, METRIC_LABEL } from "@/lib/content/metrics";
 import s from "../campaigns.module.css";
+import { currentTenantId } from "@/lib/access/current";
+import { worksInTenant } from "@/lib/access/membership";
+import { SettingsGate } from "@/components/access/Access";
 
 export const dynamic = "force-dynamic";
-const TENANT_ID = 1;
-
 
 export default async function CampaignPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string; m?: string }> }) {
+  const tenantId = await currentTenantId();
   const { slug } = await params;
   const { tab: rawTab, m: rawMember } = await searchParams;
-  const { userId } = await getActor(TENANT_ID);
+  const { userId } = await getActor(tenantId);
   if (userId == null) notFound(); // the (app) layout already refuses; keeps the type narrow
-  const d = await campaignPage(TENANT_ID, slug, userId);
+  const d = await campaignPage(tenantId, slug, userId);
   if (!d) notFound();
   const c = d.campaign;
   const contentOnly = isContentOnly(c.kind);
   const tabs = contentOnly
-    ? [{ key: "overview", label: "Áttekintés" }]
-    : [{ key: "overview", label: "Áttekintés" }, { key: "members", label: "Tagok" }, { key: "launch", label: "Indítás" }, { key: "automations", label: "Automatizálás" }];
+    ? [{ key: "overview", label: "Overview" }]
+    : [{ key: "overview", label: "Overview" }, { key: "members", label: "Members" }, { key: "launch", label: "Launch" }, { key: "automations", label: "Automations" }];
   const ymd = (v: Date | null) => (v ? v.toISOString().slice(0, 10) : null);
   const tab = tabs.some((t) => t.key === rawTab) ? rawTab! : "overview";
   const brief = (c.brief ?? {}) as Record<string, unknown>;
@@ -58,15 +60,15 @@ export default async function CampaignPage({ params, searchParams }: { params: P
 
   return (
     <div className="mount">
-      <Link href="/campaigns" className={k.back}>Kampányok</Link>
+      <Link href="/campaigns" className={k.back}>Campaigns</Link>
       <PageHeader
         title={c.name}
-        eyebrow={<span className={s.status} data-s={c.status}><span className={s.dot} aria-hidden />{kindLabel(c.kind)} · {statusLabel(c.status)}{d.owner ? ` · felelős: ${d.owner}` : ""}</span>}
-        views={tabs.length > 1 ? <Seg label="Kampány nézet" current={tab} items={tabs.map((t) => ({ ...t, href: `/campaigns/${slug}?tab=${t.key}` }))} /> : undefined}
+        eyebrow={<span className={s.status} data-s={c.status}><span className={s.dot} aria-hidden />{kindLabel(c.kind)} · {statusLabel(c.status)}{d.owner ? ` · owner: ${d.owner}` : ""}</span>}
+        views={tabs.length > 1 ? <Seg label="Campaign view" current={tab} items={tabs.map((t) => ({ ...t, href: `/campaigns/${slug}?tab=${t.key}` }))} /> : undefined}
       />
 
       {d.stats && !contentOnly && c.status !== "draft" && (
-        <RunningStrip title="Futás" rows={[{ campaign: { slug: c.slug, name: c.name, kind: c.kind }, stats: d.stats, revenue: d.revenue ?? undefined }]} />
+        <RunningStrip title="Progress" rows={[{ campaign: { slug: c.slug, name: c.name, kind: c.kind }, stats: d.stats, revenue: d.revenue ?? undefined }]} />
       )}
 
       {tab === "launch" && (
@@ -76,11 +78,11 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           steps: c.steps, assets: d.assets, members: d.members, variants: d.variants, route, prospectEmail,
         }} />
       )}
-      {tab === "launch" && <EmailCheck slug={c.slug} c={await campaignEmailCheck(TENANT_ID, c.id, c.senderUserId)} campaignId={c.id} senderUserId={c.senderUserId} senders={await listSenders()}
+      {tab === "launch" && <EmailCheck slug={c.slug} c={await campaignEmailCheck(tenantId, c.id, c.senderUserId)} campaignId={c.id} senderUserId={c.senderUserId} senders={await listSenders()}
         route={route} prospectEmail={prospectEmail} mailbox={mailbox} queued={d.members.queued ?? 0} status={c.status} />}
       {tab === "automations" && await automationsTab(c.id, c.outboundAutomations)}
       {tab === "members" && (
-        <MemberList slug={c.slug} rows={await memberRows(TENANT_ID, c.id)} openId={Number(rawMember) > 0 ? Number(rawMember) : null} />
+        <MemberList slug={c.slug} rows={await memberRows(tenantId, c.id)} openId={Number(rawMember) > 0 ? Number(rawMember) : null} />
       )}
       {tab === "members" && (
         <MemberLoad slug={c.slug} status={c.status} canOperate={d.canOperate} closed={c.status === "stopped" || c.status === "done"}
@@ -91,21 +93,21 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           {(brief.offer || brief.audience) ? (
             <section className={k.section} aria-label="Brief">
               <h2 className={k.groupTitle}>Brief</h2>
-              {typeof brief.offer === "string" && <div className={k.kv}><span>Cél, ajánlat</span><span>{brief.offer}</span></div>}
-              {typeof brief.audience === "string" && <div className={k.kv}><span>Célközönség</span><span>{brief.audience}</span></div>}
+              {typeof brief.offer === "string" && <div className={k.kv}><span>Goal and offer</span><span>{brief.offer}</span></div>}
+              {typeof brief.audience === "string" && <div className={k.kv}><span>Audience</span><span>{brief.audience}</span></div>}
             </section>
           ) : null}
 
           {contentOnly ? (
-            <section className={k.section} aria-label="Anyagok és számok">
-              <h2 className={k.groupTitle}>Anyagok és számok</h2>
-              <p className={k.muted}>Ez a típus egyelőre csak tartalom: nincs tag, nincs indítás. A számokat itt rögzíted kézzel a megjelent anyagoknál, amíg nincs csatoló.</p>
+            <section className={k.section} aria-label="Content and numbers">
+              <h2 className={k.groupTitle}>Content and numbers</h2>
+              <p className={k.muted}>For now this type is content only: no members, no launch. Enter the numbers for published items here by hand until there is a connector.</p>
               {d.metrics.length === 0 ? (
-                <p className={k.muted}>Nincs anyag ebben a kampányban. <Link href="/marketing" className={k.link}>Marketing</Link></p>
+                <p className={k.muted}>No content in this campaign. <Link href="/marketing" className={k.link}>Marketing</Link></p>
               ) : (
                 <div className={k.tableWrap}>
                   <table className={k.table}>
-                    <thead><tr><th>Anyag</th><th>Állapot</th>{METRIC_KEYS.map((m) => <th key={m}>{METRIC_LABEL[m]}</th>)}<th /></tr></thead>
+                    <thead><tr><th>Item</th><th>Status</th>{METRIC_KEYS.map((m) => <th key={m}>{METRIC_LABEL[m]}</th>)}<th /></tr></thead>
                     <tbody>
                       {d.metrics.map((m) => {
                         const a = d.assets.find((x) => x.id === m.id);
@@ -121,12 +123,12 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                   </table>
                 </div>
               )}
-              {c.kind == null && <p className={k.muted}>Régi marketing kampány: a beállításai a <Link href={`/marketing/campaigns/${c.id}`} className={k.link}>Marketing kampányoldalon</Link> maradnak.</p>}
+              {c.kind == null && <p className={k.muted}>Old marketing campaign: its settings stay on the <Link href={`/marketing/campaigns/${c.id}`} className={k.link}>Marketing campaign page</Link>.</p>}
             </section>
           ) : (
             <>
               <AudiencePanel slug={c.slug} status={c.status} source={aud.source} stages={aud.stages} canOperate={d.canOperate}
-                hasEmailStep={c.steps.some((x) => x.channel === "email")} leadStatuses={(await getLeadStatuses(TENANT_ID)).map((x) => ({ key: x.key, label: x.label }))} />
+                hasEmailStep={c.steps.some((x) => x.channel === "email")} leadStatuses={(await getLeadStatuses(tenantId)).map((x) => ({ key: x.key, label: en(x.label) }))} />
               <StepsSection slug={c.slug} kind={c.kind as CampaignKind} status={c.status} steps={c.steps} assets={d.assets} emailFirst={aud.source === "prospect_list"} />
             </>
           )}
@@ -142,18 +144,19 @@ export default async function CampaignPage({ params, searchParams }: { params: P
 
 /** Rules scoped to this campaign (trigger_config.campaignId), item 5. Loaded only on the open tab. */
 async function automationsTab(campaignId: number, outbound: boolean) {
+  const tenantId = await currentTenantId();
   const [rules, leadStatuses, users] = await Promise.all([
     db.automationRule.findMany({
-      where: { tenantId: TENANT_ID, triggerType: { in: [...CAMPAIGN_TRIGGERS] }, triggerConfig: { path: ["campaignId"], equals: campaignId } },
+      where: { tenantId, triggerType: { in: [...CAMPAIGN_TRIGGERS] }, triggerConfig: { path: ["campaignId"], equals: campaignId } },
       orderBy: { createdAt: "asc" },
       select: { id: true, name: true, isActive: true, triggerType: true, actionType: true, triggerConfig: true, actionConfig: true, lastRunAt: true },
     }),
-    getLeadStatuses(TENANT_ID),
-    db.user.findMany({ where: { tenantId: TENANT_ID, email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    getLeadStatuses(tenantId),
+    db.user.findMany({ where: { ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   return (
-    <CampaignAutomations campaignId={campaignId} outbound={outbound} users={users}
-      leadStatuses={leadStatuses.map((x) => ({ key: x.key, label: x.label }))}
-      rules={rules.map((r) => ({ ...r, triggerConfig: r.triggerConfig as Record<string, unknown> | null, actionConfig: r.actionConfig as Record<string, unknown>, lastRunAt: r.lastRunAt ? r.lastRunAt.toISOString() : null }))} />
+    <SettingsGate><CampaignAutomations campaignId={campaignId} outbound={outbound} users={users}
+      leadStatuses={leadStatuses.map((x) => ({ key: x.key, label: en(x.label) }))}
+      rules={rules.map((r) => ({ ...r, triggerConfig: r.triggerConfig as Record<string, unknown> | null, actionConfig: r.actionConfig as Record<string, unknown>, lastRunAt: r.lastRunAt ? r.lastRunAt.toISOString() : null }))} /></SettingsGate>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Download, Users, Pencil, Archive, ArchiveRestore } from "lucide-react";
@@ -19,6 +19,8 @@ import { FormField } from "@/components/ui/FormField";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../../marketing.module.css";
+import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Campaign {
   id: number;
@@ -48,7 +50,8 @@ export function CampaignDetailClient({
   senders: { id: number; name: string }[];
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
+  const canExport = useCan("records.export");
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState(campaign.name);
   const [description, setDescription] = useState(campaign.description ?? "");
@@ -94,7 +97,7 @@ export function CampaignDetailClient({
     <div className="mount">
       <Link href="/campaigns?type=marketing" className={k.back}>
         <ArrowLeft style={{ width: 14, height: 14 }} />
-        Vissza a kampányokhoz
+        Back to campaigns
       </Link>
 
       <PageHeader
@@ -103,7 +106,7 @@ export function CampaignDetailClient({
             {campaign.name}
             {campaign.isArchived && (
               <span className="badge-ds slate" style={{ marginLeft: 12, verticalAlign: "middle" }}>
-                archivált
+                archived
               </span>
             )}
           </>
@@ -112,10 +115,10 @@ export function CampaignDetailClient({
         actions={
           <>
             <button type="button" className={k.btn} onClick={() => setEditOpen(true)} disabled={isPending}>
-              <Pencil className="size-3.5" /> Szerkesztés
+              <Pencil className="size-3.5" /> Edit
             </button>
             <button type="button" className={k.btn} onClick={toggleArchive} disabled={isPending}>
-              {campaign.isArchived ? <><ArchiveRestore className="size-3.5" /> Visszaállít</> : <><Archive className="size-3.5" /> Archivál</>}
+              {campaign.isArchived ? <><ArchiveRestore className="size-3.5" /> Restore</> : <><Archive className="size-3.5" /> Archive</>}
             </button>
           </>
         }
@@ -123,14 +126,13 @@ export function CampaignDetailClient({
 
       {error && <p className={k.error} style={{ marginBottom: 12 }}>{error}</p>}
 
-      {/* ── Kiküldés (sender + wave). PROPOSAL (unreviewed HU) ── */}
+      {/* ── Sending (sender + wave) ── */}
       <section className={k.section}>
         <h2 className={k.h2}>
-          {/* PROPOSAL (unreviewed HU) */}
-          Kiküldés
+          Sending
         </h2>
         <div className={s.inlineRow}>
-          <label className={k.muted}>Küldő:</label>
+          <label className={k.muted}>Sender:</label>
           <select
             value={campaign.senderUserId ?? ""}
             onChange={(e) => pickOutreach({ senderUserId: e.target.value ? Number(e.target.value) : null })}
@@ -138,11 +140,10 @@ export function CampaignDetailClient({
             className={s.field}
             style={{ minWidth: 160 }}
           >
-            {/* PROPOSAL (unreviewed HU) */}
-            <option value="">Nincs még küldő</option>
+            <option value="">No sender yet</option>
             {senders.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-          <label className={k.muted}>Hullám:</label>
+          <label className={k.muted}>Wave:</label>
           <Input
             type="number" min={1} max={52}
             defaultValue={campaign.currentWave ?? ""}
@@ -160,21 +161,20 @@ export function CampaignDetailClient({
         {outreachError && <p className={k.error} style={{ marginTop: 8 }}>{outreachError}</p>}
       </section>
 
-      {/* ── Célközönség (audience) ── */}
+      {/* ── Audience ── */}
       <section className={k.section}>
         <div className={s.sectionHeadRow}>
           <h2 className={`${k.h2} ${s.iconText}`}>
-            <Users className="size-4" /> Célközönség
+            <Users className="size-4" /> Audience
           </h2>
           {campaign.slug && (
             <div className={k.meta}>
-              {/* PROPOSAL (unreviewed HU) */}
               <Link href={`/campaigns?type=outreach&campaign=${encodeURIComponent(campaign.slug)}`} className={k.link}>
                 Outreach dashboard
               </Link>
             </div>
           )}
-          {campaign.audienceViewId !== null && audience.count > 0 && (
+          {canExport && campaign.audienceViewId !== null && audience.count > 0 && (
             <a
               href={`/marketing/campaigns/${campaign.id}/export`}
               className={k.btn}
@@ -184,18 +184,18 @@ export function CampaignDetailClient({
           )}
         </div>
 
-        {/* PROPOSAL (unreviewed HU). Two sentences, because the claim only holds
+        {/* Two sentences, because the claim only holds
             once a segment is set: with none, every megkereshető company is a
             target and promising otherwise would be wrong on the screen that
             decides who gets cold-emailed. */}
         <p className={k.muted} style={{ margin: 0 }}>
           {campaign.audienceViewId !== null
-            ? "Ez a szegmens egyben a kimenő lista is: csak ezekhez a cégekhez készül piszkozat ebben a kampányban."
-            : "Amíg nincs szegmens, minden megkereshető cég célpont ebben a kampányban."}
+            ? "This segment is also the outbound list: drafts in this campaign are made only for these companies."
+            : "Until a segment is set, every contactable company is a target in this campaign."}
         </p>
 
         <div className={s.inlineRow}>
-          <label className={k.muted}>Szegmens:</label>
+          <label className={k.muted}>Segment:</label>
           <select
             value={campaign.audienceViewId ?? ""}
             onChange={(e) => pickAudience(e.target.value ? Number(e.target.value) : null)}
@@ -203,33 +203,33 @@ export function CampaignDetailClient({
             className={s.field}
             style={{ minWidth: 200 }}
           >
-            <option value="">Nincs célközönség</option>
+            <option value="">No audience</option>
             {companyViews.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
           {campaign.audienceViewId !== null && (
             <span className={`${k.strong} ${k.num}`} style={{ color: "var(--ui-text-link)" }}>
-              {audience.count.toLocaleString("hu-HU")} cég
+              {audience.count.toLocaleString("en-GB")} {audience.count === 1 ? "company" : "companies"}
             </span>
           )}
         </div>
 
         {companyViews.length === 0 && campaign.audienceViewId === null && (
           <p className={k.muted} style={{ margin: 0 }}>
-            Nincs mentett cégszegmens. A <Link href="/companies" className={k.link}>Cégek</Link> oldalon
-            szűrj, majd mentsd el nézetként: itt választhatóvá válik.
+            No saved company segment. Filter on the <Link href="/companies" className={k.link}>Companies</Link> page
+            and save it as a view to pick it here.
           </p>
         )}
 
         {campaign.audienceViewId !== null && (
           audience.count === 0 ? (
-            <p className={k.muted} style={{ margin: 0 }}>Ez a szegmens jelenleg egyetlen céget sem ad vissza.</p>
+            <p className={k.muted} style={{ margin: 0 }}>This segment matches no companies.</p>
           ) : (
             <div>
               <div className={k.tableWrap}>
                 <table className={k.table}>
                   <thead>
                     <tr>
-                      {["Cég", "Adószám", "Város", "Állapot"].map((h) => (
+                      {["Company", "Tax number", "Town", "Status"].map((h) => (
                         <th key={h}>{h}</th>
                       ))}
                     </tr>
@@ -250,7 +250,7 @@ export function CampaignDetailClient({
               </div>
               {audience.count > audience.preview.length && (
                 <div className={`${k.cardMuted} ${k.muted} ${k.num}`}>
-                  Első {audience.preview.length} a {audience.count.toLocaleString("hu-HU")} cégből; a teljes lista a CSV exportban.
+                  First {audience.preview.length} of {audience.count.toLocaleString("en-GB")} companies. The full list is in the CSV export.
                 </div>
               )}
             </div>
@@ -258,13 +258,13 @@ export function CampaignDetailClient({
         )}
       </section>
 
-      {/* ── Tartalmak (content items) ── */}
+      {/* ── Content items ── */}
       <section className={k.section}>
         <h2 className={k.h2}>
-          Tartalmak <span className={`${k.muted} ${k.num}`}>{contentItems.length}</span>
+          Content <span className={`${k.muted} ${k.num}`}>{contentItems.length}</span>
         </h2>
         {contentItems.length === 0 ? (
-          <p className={k.muted} style={{ margin: 0 }}>Ehhez a kampányhoz még nincs tartalom.</p>
+          <p className={k.muted} style={{ margin: 0 }}>No content for this campaign yet.</p>
         ) : (
           <div>
             {contentItems.map((i) => (
@@ -291,20 +291,20 @@ export function CampaignDetailClient({
       <Dialog open={editOpen} onOpenChange={(o) => !o && !isPending && setEditOpen(false)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Kampány szerkesztése</DialogTitle>
+            <DialogTitle>Edit campaign</DialogTitle>
           </DialogHeader>
           <form onSubmit={saveEdit} className="space-y-4">
-            <FormField label="Név" required>
+            <FormField label="Name" required>
               <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
             </FormField>
-            <FormField label="Leírás">
+            <FormField label="Description">
               <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
             </FormField>
             {error && <p className={k.error}>{error}</p>}
             <DialogFooter>
-              <button type="button" className={k.btn} onClick={() => setEditOpen(false)} disabled={isPending}>Mégse</button>
+              <button type="button" className={k.btn} onClick={() => setEditOpen(false)} disabled={isPending}>Cancel</button>
               <button type="submit" className={`${k.btn} ${k.btnPrimary}`} disabled={isPending}>
-                {isPending ? "Mentés..." : "Mentés"}
+                {isPending ? "Saving..." : "Save"}
               </button>
             </DialogFooter>
           </form>

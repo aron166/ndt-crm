@@ -20,25 +20,25 @@ describe("SenderPicker in the hub", () => {
   it("no users: only the empty choice, no phone field", () => {
     render(<SenderPicker campaignId={2} senderUserId={null} senders={[]} phone={null} />);
     expect(screen.getAllByRole("option")).toHaveLength(1);
-    expect(screen.queryByLabelText(/telefonszám/i)).toBeNull();
+    expect(screen.queryByLabelText(/phone number/i)).toBeNull();
   });
   it("picking a sender saves it on the campaign", async () => {
     render(<SenderPicker campaignId={2} senderUserId={null} senders={SENDERS} phone={null} />);
-    await userEvent.selectOptions(screen.getByLabelText("Feladó"), "9");
+    await userEvent.selectOptions(screen.getByLabelText("Sender"), "9");
     expect(C.setCampaignOutreach).toHaveBeenCalledWith(2, { senderUserId: 9 });
   });
   it("with a sender: the phone is editable and saved for that sender", async () => {
     render(<SenderPicker campaignId={2} senderUserId={9} senders={SENDERS} phone={null} />);
-    const input = screen.getByLabelText(/telefonszám/i);
+    const input = screen.getByLabelText(/phone number/i);
     await userEvent.type(input, "06301234567");
-    await userEvent.click(screen.getByRole("button", { name: /mentés/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
     expect(P.saveSenderPhone).toHaveBeenCalledWith({ userId: 9, phone: "06301234567" });
   });
   it("shows the server's refusal", async () => {
     P.saveSenderPhone.mockResolvedValue({ error: "Ehhez admin szerep kell" });
     render(<SenderPicker campaignId={2} senderUserId={9} senders={SENDERS} phone="+36 30 000 0000" />);
-    expect(screen.getByLabelText(/telefonszám/i)).toHaveValue("+36 30 000 0000");
-    await userEvent.click(screen.getByRole("button", { name: /mentés/i }));
+    expect(screen.getByLabelText(/phone number/i)).toHaveValue("+36 30 000 0000");
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Ehhez admin szerep kell");
   });
 });
@@ -48,15 +48,15 @@ const ROUTE = { route: "resend" as const, prospectEmail: false, mailbox: { on: f
 describe("EmailCheck lists the sender gaps (AC5)", () => {
   const base: Check = { total: 1, complete: 0, unresolved: 1, noAddress: 0, noAsset: 0, notLive: 0, emailSteps: 1, rows: [],
     sender: { name: null, phone: null, from: "x@y.hu", replyTo: null, footer: "f" },
-    senderGaps: ["Nincs feladó kiválasztva", "A feladónak nincs telefonszáma"] };
+    senderGaps: ["No sender selected", "The sender has no phone number"] };
   it("shows each gap", () => {
     render(<EmailCheck slug="bp" c={base} campaignId={2} senderUserId={null} senders={[]} {...ROUTE} />);
-    expect(screen.getByText("Nincs feladó kiválasztva")).toBeTruthy();
-    expect(screen.getByText("A feladónak nincs telefonszáma")).toBeTruthy();
+    expect(screen.getByText("No sender selected")).toBeTruthy();
+    expect(screen.getByText("The sender has no phone number")).toBeTruthy();
   });
   it("shows none when both are set", () => {
     render(<EmailCheck slug="bp" c={{ ...base, sender: { ...base.sender, name: "N P", phone: "+36 30 123 4567" }, senderGaps: [] }} campaignId={2} senderUserId={9} senders={SENDERS} {...ROUTE} />);
-    expect(screen.queryByText("Nincs feladó kiválasztva")).toBeNull();
-    expect(screen.queryByText("A feladónak nincs telefonszáma")).toBeNull();
+    expect(screen.queryByText("No sender selected")).toBeNull();
+    expect(screen.queryByText("The sender has no phone number")).toBeNull();
   });
 });

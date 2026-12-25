@@ -30,49 +30,49 @@ export function DeleteCardDialog({ open, kind, label, company, person, onConfirm
     if (open) { setDelCompany(false); setDelPerson(false); }
   }, [open]);
 
-  const cardWord = kind === "lead" ? "lead-kártyát" : "munkát";
+  const cardWord = kind === "lead" ? "lead card" : "job";
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{kind === "lead" ? "Lead-kártya törlése" : "Munka törlése"}</DialogTitle>
+          <DialogTitle>{kind === "lead" ? "Delete lead card" : "Delete job"}</DialogTitle>
         </DialogHeader>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <p style={{ margin: 0, fontSize: 14, color: "var(--ui-text-muted)" }}>
-            Biztosan törlöd ezt a {cardWord}: <strong style={{ color: "var(--ui-text)" }}>{label}</strong>?
+            Delete this {cardWord}: <strong style={{ color: "var(--ui-text)" }}>{label}</strong>?
           </p>
 
           {(company || person) && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <p style={{ margin: 0, fontSize: 12, color: "var(--ui-text-muted)" }}>
-                Alapból csak a kártya tűnik el. Opcionálisan a kapcsolódó rekordok is törölhetők
-                (visszaállíthatók):
+                By default only the card is removed. Linked records can also be deleted
+                (they can be restored):
               </p>
               {company && (
                 <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--ui-text-muted)" }}>
                   <input type="checkbox" checked={delCompany} onChange={(e) => setDelCompany(e.target.checked)} />
-                  A(z) <strong style={{ color: "var(--ui-text)" }}>{company.name}</strong> cég törlése is
+                  Also delete the company <strong style={{ color: "var(--ui-text)" }}>{company.name}</strong>
                 </label>
               )}
               {person && (
                 <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--ui-text-muted)" }}>
                   <input type="checkbox" checked={delPerson} onChange={(e) => setDelPerson(e.target.checked)} />
-                  <strong style={{ color: "var(--ui-text)" }}>{person.name}</strong> személy törlése is
+                  Also delete the person <strong style={{ color: "var(--ui-text)" }}>{person.name}</strong>
                 </label>
               )}
             </div>
           )}
 
           <p style={{ margin: 0, fontSize: 12, color: "var(--ui-text-muted)" }}>
-            Az interakciók megmaradnak (csak hozzáfűzhető napló).
-            {delCompany && " A cég minden más kapcsolatából is eltűnik: később visszaállítható."}
+            Interactions are kept (the log can only be added to).
+            {delCompany && " The company also disappears from all its other links: it can be restored later."}
           </p>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
             <Button type="button" variant="destructive" className="bg-[var(--ui-danger)] text-[var(--ui-on-danger)] border-transparent hover:bg-[var(--ui-danger)]" onClick={() => onConfirm({ company: delCompany, person: delPerson })}>
-              Törlés
+Delete
             </Button>
           </DialogFooter>
         </div>

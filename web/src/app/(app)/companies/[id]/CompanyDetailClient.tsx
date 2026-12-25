@@ -23,11 +23,14 @@ import { EnrichmentDrawer } from "@/components/EnrichmentDrawer";
 import { CompanyMetadataTab } from "./CompanyMetadataTab";
 import { DossierTab } from "@/components/DossierTab";
 import type { AttrRow } from "@/lib/companies/attributes";
-import { useDeferredValue, useState, useTransition } from "react";
+import { useDeferredValue, useState } from "react";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import { Badge } from "@astryxdesign/core/Badge";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
+import { en } from "@/lib/en";
+import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Contact {
   id: number; personId: number; role: string | null;
@@ -88,27 +91,28 @@ interface Props {
   initialTags: { id: number; name: string; color: string }[];
   auditEntries: Parameters<typeof AuditLogEntries>[0]["entries"];
   attributes: AttrRow[];
+  opportunities?: React.ReactNode;
 }
 
 const WARMTH_STYLE: Record<string, { bg: string; color: string; label: string }> = {
-  cold: { bg: "var(--ui-surface-muted)", color: "var(--ui-text-muted)",   label: "Hideg" },
-  warm: { bg: "var(--ui-surface-muted)", color: "var(--ui-text-muted)",   label: "Meleg" },
-  hot:  { bg: "var(--ui-surface-muted)", color: "var(--ui-danger-text)",  label: "Forró" },
+  cold: { bg: "var(--ui-surface-muted)", color: "var(--ui-text-muted)",   label: "Cold" },
+  warm: { bg: "var(--ui-surface-muted)", color: "var(--ui-text-muted)",   label: "Warm" },
+  hot:  { bg: "var(--ui-surface-muted)", color: "var(--ui-danger-text)",  label: "Hot" },
 };
 
 
 const PRODUCT_AREA_LABEL: Record<string, string> = {
-  w: "Hegesztés", wp: "Hegeszt. előkészítés", f: "Gyártás", c: "Öntés", t: "Tesztelés", p: "Nyomástartó",
+  w: "Welding", wp: "Weld preparation", f: "Manufacturing", c: "Casting", t: "Testing", p: "Pressure equipment",
 };
 
-const MATERIAL_LABEL: Record<string, string> = { Fe: "Acél / Fe", Al: "Alumínium", Cu: "Réz", AM: "Additív" };
+const MATERIAL_LABEL: Record<string, string> = { Fe: "Steel / Fe", Al: "Aluminium", Cu: "Copper", AM: "Additive" };
 
 function formatRevenue(v: bigint | null): string {
   if (!v) return "-";
   const n = Number(v);
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)} Mrd`;
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)} bn`;
   if (n >= 1_000_000) return `${Math.round(n / 1_000_000)} M`;
-  return `${Math.round(n / 1_000)} e`;
+  return `${Math.round(n / 1_000)} k`;
 }
 
 const TYPE_COLOR: Record<string, string> = {
@@ -116,13 +120,13 @@ const TYPE_COLOR: Record<string, string> = {
   site_visit: "var(--ui-text-muted)", note: "var(--ui-text-muted)",
 };
 const TYPE_LABEL: Record<string, string> = {
-  call: "Hívás", email: "Email", meeting: "Találkozó",
-  site_visit: "Helyszíni látogatás", note: "Megjegyzés",
+  call: "Call", email: "Email", meeting: "Meeting",
+  site_visit: "Site visit", note: "Note",
 };
 
 export function CompanyDetailClient({
   company, contacts, interactions, tasks, appEvents, mapsConnected,
-  revenueSeries, engagementBreakdown, kpis, initials, initialTags, auditEntries, attributes,
+  revenueSeries, engagementBreakdown, kpis, initials, initialTags, auditEntries, attributes, opportunities,
 }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState("overview");
@@ -134,9 +138,10 @@ export function CompanyDetailClient({
   const [logPerson, setLogPerson] = useState<Contact | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [leaveContact, setLeaveContact] = useState<Contact | null>(null);
-  const [geocoding, startGeocode] = useTransition();
+  const [geocoding, startGeocode] = useBusy();
   const [geocodeMsg, setGeocodeMsg] = useState<string | null>(null);
-  const [deleting, startDelete] = useTransition();
+  const [deleting, startDelete] = useBusy();
+  const canDelete = useCan("records.delete");
   const [editing, setEditing] = useState(false);
   const activeContact = contacts.find((c) => !c.endedAt) ?? null;
   const [form, setForm] = useState({
@@ -152,11 +157,11 @@ export function CompanyDetailClient({
     country:        company.country ?? "",
     website:        company.website ?? "",
   });
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useBusy();
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [restoring, startRestore] = useTransition();
+  const [restoring, startRestore] = useBusy();
   const isDeleted = !!company.deletedAt;
-  const [enriching, startEnrich] = useTransition();
+  const [enriching, startEnrich] = useBusy();
   const [enrichmentProposals, setEnrichmentProposals] = useState<Awaited<ReturnType<typeof getProposalsByRun>> | null>(null);
 
   function handleEnrich() {
@@ -179,9 +184,10 @@ export function CompanyDetailClient({
   }
 
   function handleDelete() {
-    if (!confirm(`Biztosan törölni szeretnéd a(z) "${company.name}" céget?\nEz a művelet nem vonható vissza.`)) return;
+    if (!confirm(`Delete the company "${company.name}"?\nThis cannot be undone.`)) return;
     startDelete(async () => {
-      await deleteCompany(company.id);
+      const res = await deleteCompany(company.id);
+      if (res && "error" in res) { alert(res.error); return; }
       router.push("/companies");
     });
   }
@@ -189,15 +195,15 @@ export function CompanyDetailClient({
   const hasNdtProfile = company.ndtMethods.length > 0 || company.productAreas.length > 0 || !!company.scopeOfActivity;
 
   const TABS = [
-    { key: "overview",   label: "Áttekintés" },
-    { key: "contacts",   label: `Kapcsolatok · ${contacts.filter(c => !c.endedAt).length}` },
-    { key: "activity",   label: `Aktivitás · ${interactions.length}` },
-    { key: "tasks",      label: `Feladatok · ${tasks.filter(t => t.status !== "done").length}` },
-    ...(hasNdtProfile ? [{ key: "ndt", label: "NDT Profil" }] : []),
-    { key: "metadata",   label: "Metaadatok" },
-    { key: "dossier",    label: "Dosszié" },
-    ...(appEvents.length > 0 ? [{ key: "events", label: `Események · ${appEvents.length}` }] : []),
-    { key: "history",    label: "Előzmények" },
+    { key: "overview",   label: "Overview" },
+    { key: "contacts",   label: `Contacts · ${contacts.filter(c => !c.endedAt).length}` },
+    { key: "activity",   label: `Activity · ${interactions.length}` },
+    { key: "tasks",      label: `Tasks · ${tasks.filter(t => t.status !== "done").length}` },
+    ...(hasNdtProfile ? [{ key: "ndt", label: "NDT profile" }] : []),
+    { key: "metadata",   label: "Metadata" },
+    { key: "dossier",    label: "Dossier" },
+    ...(appEvents.length > 0 ? [{ key: "events", label: `Events · ${appEvents.length}` }] : []),
+    { key: "history",    label: "History" },
   ];
 
   return (
@@ -239,15 +245,14 @@ export function CompanyDetailClient({
           }}
         >
           <span style={{ fontSize: 14, color: "var(--ui-text)", flex: 1 }}>
-            Ez a cég törölve van: nem jelenik meg a keresésben, és az adatai nem
-            menthetők, amíg vissza nem állítod.
+            This company is deleted: it does not show in search, and its data cannot be saved until you restore it.
           </span>
           <button
             className={`${k.btn} ${k.btnPrimary}`}
             disabled={restoring}
             onClick={() => startRestore(async () => { await restoreCompany(company.id); router.refresh(); })}
           >
-            {restoring ? "Visszaállítás..." : "Visszaállítás"}
+            {restoring ? "Restoring..." : "Restore"}
           </button>
         </div>
       )}
@@ -278,7 +283,7 @@ export function CompanyDetailClient({
         actions={
           <>
             <button className={`${k.btn} ${k.btnPrimary}`} onClick={() => { setLogPerson(contacts.find(c => !c.endedAt) ?? null); setLogOpen(true); }}>
-              <Phone style={{ width: 13, height: 13 }} /> Naplózás
+              <Phone style={{ width: 13, height: 13 }} /> Log
             </button>
             <SendEmailButton
               companyId={company.id}
@@ -286,22 +291,22 @@ export function CompanyDetailClient({
               defaultTo={activeContact?.email || activeContact?.person.email || undefined}
               contextLabel={company.name}
             />
-            <button className={k.btn} onClick={() => setAddOpen(true)}>+ Új kapcsolat</button>
-            <NewQuoteDialog presetCompany={{ id: company.id, name: company.name }} triggerLabel="+ Árajánlat" triggerClassName={k.btn} />
+            <button className={k.btn} onClick={() => setAddOpen(true)}>+ New contact</button>
+            <NewQuoteDialog presetCompany={{ id: company.id, name: company.name }} triggerLabel="+ Offer" triggerClassName={k.btn} />
             <button className={k.btn} onClick={handleEnrich} disabled={enriching}>
               <Loader2 size={14} aria-hidden="true" style={{ animation: enriching ? "spin 1.2s linear infinite" : "none" }} />
-              {enriching ? "Elemzés folyamatban..." : "Adatfrissítés"}
+              {enriching ? "Analysing..." : "Refresh data"}
             </button>
-            <button
+            {canDelete && <button
               className={`${k.btn} ${k.btnIcon}`}
-              aria-label="Cég törlése" /* PROPOSAL copy */
+              aria-label="Delete company"
               style={{ color: "var(--ui-danger-text)" }}
               onClick={handleDelete}
               disabled={deleting}
-              title="Cég törlése"
+              title="Delete company"
             >
               <Trash2 style={{ width: 11, height: 11 }} />
-            </button>
+            </button>}
           </>
         }
       />
@@ -309,6 +314,8 @@ export function CompanyDetailClient({
       <div className={s.tagRow}>
         <TagInput taggableType="company" taggableId={company.id} initialTags={initialTags} />
       </div>
+
+      {opportunities}
 
       {/* KPI strip */}
       <div className={s.kpis}>
@@ -350,24 +357,24 @@ export function CompanyDetailClient({
         <div className={`${k.split} ${s.tabBody}`}>
           <div className={s.stack}>
             <section className={`${k.card} mount`}>
-              <h2 className={k.h2}>Forgalom · 24 hónap</h2>
+              <h2 className={k.h2}>Turnover · 24 months</h2>
               {revenueSeries.length >= 2 ? (
                 <AreaChart data={revenueSeries} height={180} color="var(--ui-mark)" />
               ) : (
-                <div className={s.chartEmpty}>Nincs elegendő számladat a grafikonhoz.</div>
+                <div className={s.chartEmpty}>Not enough invoice data for a chart.</div>
               )}
               {company.lastInteractionDate && (
                 <div className={k.kv}>
-                  <span>Utolsó interakció</span>
+                  <span>Last interaction</span>
                   <span className={k.num}>{formatDate(company.lastInteractionDate)}</span>
                 </div>
               )}
               <div className={k.kv}>
-                <span>Kapcsolatok</span>
-                <span className={k.num}>{contacts.filter(c => !c.endedAt).length} aktív</span>
+                <span>Contacts</span>
+                <span className={k.num}>{contacts.filter(c => !c.endedAt).length} active</span>
               </div>
               <div className={k.kv}>
-                <span>Rögzítve</span>
+                <span>Added</span>
                 <span className={k.num}>{formatDate(company.createdAt)}</span>
               </div>
             </section>
@@ -376,7 +383,7 @@ export function CompanyDetailClient({
           <div className={s.stack}>
             <section className={`${k.card} mount`}>
               <div className={s.head}>
-                <h2 className={k.h2}>Cég adatok</h2>
+                <h2 className={k.h2}>Company details</h2>
                 <button
                   className={k.btn}
                   onClick={() => {
@@ -398,20 +405,20 @@ export function CompanyDetailClient({
                     setEditing(!editing);
                   }}
                 >
-                  {editing ? "Mégse" : <><Pencil style={{ width: 11, height: 11 }} /> Szerkesztés</>}
+                  {editing ? "Cancel" : <><Pencil style={{ width: 11, height: 11 }} /> Edit</>}
                 </button>
               </div>
             {editing ? (
               <div className={s.form}>
                 {(
                   [
-                    { key: "name",           label: "Név",             type: "text" },
-                    { key: "vatNumber",      label: "Adószám",         type: "text" },
-                    { key: "city",           label: "Város",           type: "text" },
-                    { key: "county",         label: "Megye",           type: "text" },
-                    { key: "address",        label: "Cím",             type: "text" },
-                    { key: "zipCode",        label: "Irányítószám",    type: "text" },
-                    { key: "country",        label: "Ország",          type: "text" },
+                    { key: "name",           label: "Name",             type: "text" },
+                    { key: "vatNumber",      label: "Tax number",         type: "text" },
+                    { key: "city",           label: "Town",           type: "text" },
+                    { key: "county",         label: "County",           type: "text" },
+                    { key: "address",        label: "Address",             type: "text" },
+                    { key: "zipCode",        label: "Postcode",    type: "text" },
+                    { key: "country",        label: "Country",          type: "text" },
                     { key: "website",        label: "Website",         type: "text" },
                   ] as { key: keyof typeof form; label: string; type: string }[]
                 ).map(({ key, label, type }) => (
@@ -431,7 +438,7 @@ export function CompanyDetailClient({
                   </div>
                 ))}
                 <div>
-                  <div className={k.muted}>Státusz</div>
+                  <div className={k.muted}>Status</div>
                   <select
                     className={s.formInput}
                     value={form.status}
@@ -443,7 +450,7 @@ export function CompanyDetailClient({
                   </select>
                 </div>
                 <div>
-                  <div className={k.muted}>Fióktípus</div>
+                  <div className={k.muted}>Account type</div>
                   <select
                     className={s.formInput}
                     value={form.accountType}
@@ -455,7 +462,7 @@ export function CompanyDetailClient({
                   </select>
                 </div>
                 <div>
-                  <div className={k.muted}>Állapot</div>
+                  <div className={k.muted}>State</div>
                   <select
                     className={s.formInput}
                     value={form.pipelineStatus}
@@ -463,15 +470,15 @@ export function CompanyDetailClient({
                     style={{ width: "100%", fontSize: 14, padding: "5px 8px", background: "var(--ui-surface)", border: "1px solid var(--ui-border)", borderRadius: 5, color: "var(--ui-text)" }}
                   >
                     <option value="">-</option>
-                    <option value="0">0 · KUKA</option>
-                    <option value="1">1 · Nem hívtuk</option>
-                    <option value="2">2 · Nem válasz</option>
-                    <option value="3">3 · Érdekli</option>
-                    <option value="4">4 · Nem kell</option>
-                    <option value="5">5 · Kéri</option>
-                    <option value="6">6 · Függőben</option>
-                    <option value="7">7 · Elveszett</option>
-                    <option value="8">8 · Nyert</option>
+                    <option value="0">0 · BIN</option>
+                    <option value="1">1 · Not called</option>
+                    <option value="2">2 · No answer</option>
+                    <option value="3">3 · Interested</option>
+                    <option value="4">4 · Not needed</option>
+                    <option value="5">5 · Wants it</option>
+                    <option value="6">6 · Pending</option>
+                    <option value="7">7 · Lost</option>
+                    <option value="8">8 · Won</option>
                   </select>
                 </div>
                 <button
@@ -500,7 +507,7 @@ export function CompanyDetailClient({
                   }}
                   style={{ marginTop: 4 }}
                 >
-                  {saving ? "Mentés..." : "Mentés"}
+                  {saving ? "Saving..." : "Save"}
                 </button>
                 {saveError && (
                   <p style={{ fontSize: 14, color: "var(--ui-danger-text)", marginTop: 6 }}>{saveError}</p>
@@ -521,7 +528,7 @@ export function CompanyDetailClient({
               {company.linkedinUrl && (
                 <div className={k.kv}>
                   <span>LinkedIn</span>
-                  <a href={company.linkedinUrl} target="_blank" rel="noopener noreferrer" className={k.link}>Profil →</a>
+                  <a href={company.linkedinUrl} target="_blank" rel="noopener noreferrer" className={k.link}>Profile →</a>
                 </div>
               )}
               {company.teaorDescription && (
@@ -532,20 +539,20 @@ export function CompanyDetailClient({
               )}
               {company.industryEn && (
                 <div className={k.kv}>
-                  <span>Iparág</span>
+                  <span>Industry</span>
                   <span>{company.industryEn}</span>
                 </div>
               )}
               {company.leadSource && (
                 <div className={k.kv}>
-                  <span>Lead forrás</span>
+                  <span>Lead source</span>
                   <span>{company.leadSource}</span>
                 </div>
               )}
               {/* Revenue summary */}
               {(company.revenue2022 || company.revenue2023 || company.revenue2024) && (
                 <div className={k.kv}>
-                  <span>Éves forgalom (HUF)</span>
+                  <span>Annual turnover (HUF)</span>
                   <span className={s.yearTiles}>
                     {[
                       { year: "2022", val: company.revenue2022 },
@@ -563,7 +570,7 @@ export function CompanyDetailClient({
               {/* NDT methods quick glance */}
               {company.ndtMethods.length > 0 && (
                 <div className={k.kv}>
-                  <span>NDT módszerek</span>
+                  <span>NDT methods</span>
                   <span className={s.chips}>
                     {company.ndtMethods.map((m) => (
                       <span key={m} style={{ fontSize: 12, padding: "2px 6px", borderRadius: 3, fontWeight: 600,
@@ -579,7 +586,7 @@ export function CompanyDetailClient({
             </section>
 
             <section className={`${k.card} mount`}>
-              <h2 className={k.h2}>Interakció típusok</h2>
+              <h2 className={k.h2}>Interaction types</h2>
               <StackBar segments={engagementBreakdown} />
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {engagementBreakdown.map((x, i) => (
@@ -597,14 +604,14 @@ export function CompanyDetailClient({
               <div className={s.head}>
                 <h2 className={k.h2} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <MapPin style={{ width: 16, height: 16, color: "var(--ui-mark)" }} />
-                  Helyszín
+                  Location
                 </h2>
                 {mapsConnected && (
                   <button
                     onClick={() => {
                       startGeocode(async () => {
                         const r = await geocodeCompany(company.id);
-                        setGeocodeMsg(r.error ?? (r.success ? "Geocodálás sikeres" : null));
+                        setGeocodeMsg(r.error ?? (r.success ? "Geocoded" : null));
                         setTimeout(() => setGeocodeMsg(null), 3000);
                         router.refresh();
                       });
@@ -613,7 +620,7 @@ export function CompanyDetailClient({
                     style={{ fontSize: 12, padding: "3px 10px", borderRadius: 5, background: "var(--ui-surface-muted)", border: "1px solid var(--ui-border-strong)", color: "var(--ui-mark)", cursor: geocoding ? "wait" : "pointer", display: "flex", alignItems: "center", gap: 4 }}
                   >
                     {geocoding && <Loader2 style={{ width: 11, height: 11, animation: "spin 1s linear infinite" }} />}
-                    {geocoding ? "Geocodálás..." : company.lat ? "Újra" : "Geocodálás"}
+                    {geocoding ? "Geocoding..." : company.lat ? "Again" : "Geocode"}
                   </button>
                 )}
               </div>
@@ -623,13 +630,13 @@ export function CompanyDetailClient({
                     src={`https://www.google.com/maps?q=${company.lat},${company.lng}&z=15&output=embed`}
                     style={{ width: "100%", height: 200, border: "none", display: "block" }}
                     loading="lazy"
-                    title={`${company.name} térképen`}
+                    title={`${company.name} on the map`}
                   />
                 ) : (
                   <div className={`${k.muted} ${s.placeholder}`}>
                     {mapsConnected
-                      ? "Kattints a Geocodálás gombra a cím meghatározásához."
-                      : <span>Google Maps nincs csatlakoztatva. <a href="/settings" className={k.link}>Beállítások →</a></span>
+                      ? "Click Geocode to find the address."
+                      : <span>Google Maps is not connected. <a href="/settings" className={k.link}>Settings →</a></span>
                     }
                   </div>
                 )}
@@ -649,18 +656,18 @@ export function CompanyDetailClient({
         <div className={s.tabBody}>
           <section className={`${k.card} mount`}>
             <div className={s.head}>
-              <h2 className={k.h2}>Kapcsolatok</h2>
+              <h2 className={k.h2}>Contacts</h2>
             </div>
             <div className={k.tableWrap}>
               <table className={k.table}>
                 <thead>
                   <tr>
-                    <th>Személy</th><th>Beosztás</th><th>Email</th><th>Telefon</th><th>Státusz</th><th></th>
+                    <th>Person</th><th>Role</th><th>Email</th><th>Phone</th><th>Status</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
                   {contacts.length === 0 && (
-                    <tr><td colSpan={6} style={{ textAlign: "center" }}><span className={k.muted}>Nincs kapcsolat.</span></td></tr>
+                    <tr><td colSpan={6} style={{ textAlign: "center" }}><span className={k.muted}>No contacts.</span></td></tr>
                   )}
                   {contacts.map((c) => (
                     <tr key={c.id}>
@@ -674,8 +681,8 @@ export function CompanyDetailClient({
                       <td className={k.num}>{c.phone ?? c.person.phone ?? "-"}</td>
                       <td>
                         {c.endedAt
-                          ? <span className={k.muted}>Volt ({formatDate(c.endedAt)})</span>
-                          : <Badge variant="success" label="Aktív" />
+                          ? <span className={k.muted}>Was ({formatDate(c.endedAt)})</span>
+                          : <Badge variant="success" label="Active" />
                         }
                       </td>
                       <td>
@@ -685,7 +692,7 @@ export function CompanyDetailClient({
                               <button className={k.btn} onClick={() => { setLogPerson(c); setLogOpen(true); }}>
                                 <Phone style={{ width: 11, height: 11 }} /> Log
                               </button>
-                              <button className={`${k.btn} ${k.btnIcon}`} aria-label="Kapcsolat lezárása" /* PROPOSAL copy */ onClick={() => handleCloseContact(c)}>
+                              <button className={`${k.btn} ${k.btnIcon}`} aria-label="End contact" onClick={() => handleCloseContact(c)}>
                                 <X style={{ width: 11, height: 11 }} />
                               </button>
                             </>
@@ -707,7 +714,7 @@ export function CompanyDetailClient({
           <section className={`${k.card} mount`}>
             {interactions.length === 0 ? (
               <div className={k.muted} style={{ textAlign: "center", padding: "32px 0" }}>
-                Nincs interakció. Naplózáshoz kattints a Contacts fülön.
+                No interactions. Log one from the Contacts tab.
               </div>
             ) : (
               <div className="tl">
@@ -719,7 +726,7 @@ export function CompanyDetailClient({
                       <div className="tl-head">
                         <span className="who">
                           <span style={{ color: accentColor, fontWeight: 500 }}>
-                            {TYPE_LABEL[r.type ?? ""] ?? r.type ?? "Ismeretlen"}
+                            {TYPE_LABEL[r.type ?? ""] ?? r.type ?? "Unknown"}
                           </span>
                           {r.direction && <span style={{ color: "var(--ui-text-muted)", margin: "0 6px" }}>·</span>}
                           {r.direction && <span style={{ color: "var(--ui-text-muted)" }}>{interactionDirectionLabel(r.direction)}</span>}
@@ -734,8 +741,8 @@ export function CompanyDetailClient({
                         </span>
                         <span className="when">{formatDateTime(r.occurredAt)}</span>
                       </div>
-                      {r.notes && <div className="tl-body">{r.notes}</div>}
-                      {r.outcome && <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginTop: 4 }}>Eredmény: {r.outcome}</div>}
+                      {r.notes && <div className="tl-body">{en(r.notes)}</div>}
+                      {r.outcome && <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginTop: 4 }}>Outcome: {en(r.outcome)}</div>}
                     </div>
                   );
                 })}
@@ -759,7 +766,7 @@ export function CompanyDetailClient({
           <div className={s.stack}>
             {company.ndtMethods.length > 0 && (
               <section className={`${k.card} mount`}>
-                <h2 className={k.h2}>NDT módszerek</h2>
+                <h2 className={k.h2}>NDT methods</h2>
                 <div className={s.chipsStart}>
                   {["VT","PT","MT","UT","RT","DRT","LT","HT","SPECTRO","consultation"].map((m) => {
                     const active = company.ndtMethods.includes(m);
@@ -780,7 +787,7 @@ export function CompanyDetailClient({
 
             {company.productAreas.length > 0 && (
               <section className={`${k.card} mount`}>
-                <h2 className={k.h2}>Termékterület</h2>
+                <h2 className={k.h2}>Product area</h2>
                 <div className={s.chipsStart}>
                   {company.productAreas.map((pa) => (
                     <span key={pa} style={{ padding: "4px 10px", borderRadius: 5, fontSize: 14,
@@ -794,7 +801,7 @@ export function CompanyDetailClient({
 
             {company.materials.length > 0 && (
               <section className={`${k.card} mount`}>
-                <h2 className={k.h2}>Vizsgált anyagok</h2>
+                <h2 className={k.h2}>Materials tested</h2>
                 <div className={s.chipsStart}>
                   {company.materials.map((m) => (
                     <span key={m} style={{ padding: "4px 10px", borderRadius: 5, fontSize: 14,
@@ -808,7 +815,7 @@ export function CompanyDetailClient({
 
             {company.products.length > 0 && (
               <section className={`${k.card} mount`}>
-                <h2 className={k.h2}>Gyártmányok</h2>
+                <h2 className={k.h2}>Products made</h2>
                 <div className={s.chipsStart} style={{ gap: 6 }}>
                   {company.products.map((p, i) => (
                     <span key={i} style={{ padding: "3px 8px", borderRadius: 4, fontSize: 12,
@@ -824,24 +831,24 @@ export function CompanyDetailClient({
           {/* Right column: inspection profile + addresses + competitors */}
           <div className={s.stack}>
             <section className={`${k.card} mount`}>
-              <h2 className={k.h2}>Vizsgálati profil</h2>
+              <h2 className={k.h2}>Inspection profile</h2>
               {company.inspectionFrequency && (
                 <div className={k.kv}>
-                  <span>Vizsgálati gyakoriság</span>
+                  <span>Inspection frequency</span>
                   <span>{company.inspectionFrequency}</span>
                 </div>
               )}
               {company.hasInternalLab !== null && (
                 <div className={k.kv}>
-                  <span>Labor típus</span>
-                  <span>{company.hasInternalLab ? "Belső és külső labor" : "Csak külső labor"}</span>
+                  <span>Lab type</span>
+                  <span>{company.hasInternalLab ? "In-house and external lab" : "External lab only"}</span>
                 </div>
               )}
               {company.isPedCompliant !== null && (
                 <div className={k.kv}>
-                  <span>PED megfelelőség</span>
+                  <span>PED compliance</span>
                   <span style={{ color: company.isPedCompliant ? "var(--ui-success-text)" : "var(--ui-text-muted)" }}>
-                    {company.isPedCompliant ? "Igen" : "Nem"}
+                    {company.isPedCompliant ? "Yes" : "No"}
                   </span>
                 </div>
               )}
@@ -849,7 +856,7 @@ export function CompanyDetailClient({
 
             {(company.competitor1 || company.competitor2 || company.competitor3) && (
               <section className={`${k.card} mount`}>
-                <h2 className={k.h2}>Versenytársak</h2>
+                <h2 className={k.h2}>Competitors</h2>
                 <div className={s.list}>
                   {[company.competitor1, company.competitor2, company.competitor3].filter(Boolean).map((c, i) => (
                     <div key={i} style={{ fontSize: 14, padding: "5px 8px", background: "var(--ui-surface-muted)", borderRadius: 5, color: "var(--ui-danger-text)" }}>
@@ -862,14 +869,14 @@ export function CompanyDetailClient({
 
             {(company.siteCity || company.siteStreet) && (
               <section className={`${k.card} mount`}>
-                <h2 className={k.h2}>Telephely</h2>
+                <h2 className={k.h2}>Site</h2>
                 <div className={k.kv}>
-                  <span>Székhely</span>
+                  <span>Head office</span>
                   <span>{[company.zipCode, company.city, company.address].filter(Boolean).join(", ") || "-"}</span>
                 </div>
                 {company.siteCity && (
                   <div className={k.kv}>
-                    <span>Telephely</span>
+                    <span>Site</span>
                     <span>
                       {[company.siteZip, company.siteCity, company.siteStreet].filter(Boolean).join(", ")}
                       {company.siteCounty && (
@@ -931,7 +938,7 @@ export function CompanyDetailClient({
             enrichment={company.enrichment}
             closenessScore={company.closenessScore ?? null}
             enrichmentUpdatedAt={company.enrichmentUpdatedAt ?? null}
-            emptyText="Ehhez a céghez még nincs dosszié."
+            emptyText="No dossier for this company yet."
           />
         </div>
       )}

@@ -8,8 +8,13 @@ import { getEntityHistory } from "@/app/actions/audit";
 import { serializeDates } from "@/lib/serialize";
 import { serializeTaskCost } from "@/lib/tasks/costing";
 import k from "@/components/astryx/page.module.css";
-
-const TENANT_ID = 1;
+import { Opportunities } from "@/components/opportunities/Opportunities";
+import { Jobs } from "@/components/work/Jobs";
+import { works } from "@/lib/work/read";
+import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
+import { opportunitiesOf } from "@/lib/opportunities/list";
+import { fullName } from "@/lib/utils";
+import { currentTenantId } from "@/lib/access/current";
 
 // One neutral avatar style (taste rules): no per-name colours.
 
@@ -18,19 +23,20 @@ export default async function PersonDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   const personId = parseInt(id, 10);
   if (isNaN(personId)) notFound();
 
-  const [person, contacts, interactions, tasks, conversations, initialTags, auditEntries] = await Promise.all([
-    db.person.findFirst({ where: { id: personId, tenantId: TENANT_ID } }),
+  const [person, contacts, interactions, tasks, conversations, initialTags, auditEntries, opportunities, jobs] = await Promise.all([
+    db.person.findFirst({ where: { id: personId, tenantId } }),
     db.contact.findMany({
-      where: { personId, tenantId: TENANT_ID },
+      where: { personId, tenantId },
       include: { company: true },
       orderBy: [{ endedAt: "asc" }, { startedAt: "desc" }],
     }),
     db.interaction.findMany({
-      where: { personId, tenantId: TENANT_ID },
+      where: { personId, tenantId },
       select: {
         id: true, type: true, direction: true, outcome: true, notes: true, occurredAt: true,
       },
@@ -38,12 +44,12 @@ export default async function PersonDetailPage({
       take: 50,
     }),
     db.task.findMany({
-      where: { personId, tenantId: TENANT_ID, parentTaskId: null },
+      where: { personId, tenantId, parentTaskId: null },
       include: { _count: { select: { subTasks: true } } },
       orderBy: [{ status: "asc" }, { dueDate: "asc" }],
     }),
     db.conversation.findMany({
-      where: { personId, tenantId: TENANT_ID },
+      where: { personId, tenantId },
       include: {
         agent: { select: { id: true, name: true, role: true, owner: true } },
         messages: { orderBy: { createdAt: "asc" } },
@@ -53,6 +59,8 @@ export default async function PersonDetailPage({
     }),
     getTagsForEntity("person", personId),
     getEntityHistory("person", personId),
+    opportunitiesOf(tenantId, { personId }),
+    works(tenantId, { personId }),
   ]);
 
   if (!person) notFound();
@@ -81,7 +89,7 @@ export default async function PersonDetailPage({
     <div>
       <Link href="/persons" className={k.back}>
         <ArrowLeft className="size-4" />
-        Vissza a személyekhez
+        Back to people
       </Link>
 
       <PersonDetailClient
@@ -95,6 +103,12 @@ export default async function PersonDetailPage({
         initials={initials}
         initialTags={initialTags}
         auditEntries={serializeDates(auditEntries)}
+        opportunities={<>
+          <Jobs rows={jobs} />
+          <Opportunities rows={opportunities} of="person" action={!person.deletedAt && (
+            <NewOpportunity person={{ id: person.id, name: fullName(person.firstName, person.lastName) }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />
+          )} />
+        </>}
       />
     </div>
   );

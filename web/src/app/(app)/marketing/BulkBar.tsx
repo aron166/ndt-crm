@@ -5,6 +5,7 @@ import { Archive, Trash2, X } from "lucide-react";
 import { UI } from "@/lib/content/labels";
 import k from "@/components/astryx/page.module.css";
 import { archiveContentBulk, checkContentDeletable, deleteContent, restoreContentBulk } from "@/app/actions/content";
+import { useCan } from "@/components/access/Access";
 
 const UNDO_MS = 5000;
 
@@ -56,6 +57,7 @@ export function BulkBar({
   onDone: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const canDelete = useCan("records.delete");
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
@@ -150,13 +152,13 @@ export function BulkBar({
               <Archive style={{ width: 14, height: 14 }} />
               {UI.archiveSelected}
             </button>
-            <button
+            {canDelete && <button
               onClick={handleDelete} disabled={busy} className={k.btn}
               style={{ color: "var(--ui-danger-text)" }}
             >
               <Trash2 style={{ width: 14, height: 14 }} />
               {UI.deleteSelected}
-            </button>
+            </button>}
           </div>
         </div>
       )}

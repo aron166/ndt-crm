@@ -1,13 +1,13 @@
 "use client";
 
-// ⚠️ Every Hungarian string on this page is a PROPOSAL, not final copy. It was
-// reviewed for idiom (translating-english-to-hungarian) but not signed off by
-// Áron or Péter — the consent/unsubscribe footer above all, which is the one
-// line a recipient can hold us to. Replace before the first real campaign.
+// ⚠️ The consent/unsubscribe footer placeholder is not signed off by Áron or
+// Péter, and it is the one line a recipient can hold us to. Replace before the
+// first real campaign.
 
 import { useState } from "react";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
+import { en } from "@/lib/en";
 import { FormField } from "@/components/ui/FormField";
 import {
   listDrafts,
@@ -41,13 +41,13 @@ const FOOTER_PLACEHOLDER =
   "Ha nem szeretne több levelet kapni tőlünk, válaszoljon annyit: „leiratkozás”, és töröljük a listánkról.";
 
 const STATUS_LABEL: Record<DraftStatus, string> = {
-  draft: "Piszkozat",
-  approved: "Jóváhagyva",
-  sending: "Küldés alatt",
-  sent: "Elküldve",
-  failed: "Sikertelen",
-  replied: "Válaszolt",
-  cancelled: "Visszavonva",
+  draft: "Draft",
+  approved: "Approved",
+  sending: "Sending",
+  sent: "Sent",
+  failed: "Failed",
+  replied: "Replied",
+  cancelled: "Withdrawn",
 };
 
 const STATUS_TONE: Record<DraftStatus, string> = {
@@ -192,7 +192,7 @@ export default function OutreachQueue({
       // send": not found, wrong state, already claimed by another click,
       // missing unsubscribe footer, no address — none of those means the
       // row is actually `failed`, and blindly patching it to `failed` here
-      // would re-enable Küldés (canSend("failed") === true) on a row that
+      // would re-enable Send (canSend("failed") === true) on a row that
       // may still be in flight. Only the server knows the true status
       // (draft/failed/still `sending`/sent), so show the message and
       // refetch instead of guessing — cheap, and always correct.
@@ -218,10 +218,10 @@ export default function OutreachQueue({
     const preview = await approveAll(campaignFilter, step, { dryRun: true });
     if (!preview.ok) return;
     if (preview.count === 0) {
-      window.alert("Nincs jóváhagyható piszkozat ebben a kampányban.");
+      window.alert("No drafts to approve in this campaign.");
       return;
     }
-    if (!window.confirm(`${preview.count} piszkozat jóváhagyása?`)) return;
+    if (!window.confirm(`Approve ${preview.count} ${preview.count === 1 ? "draft" : "drafts"}?`)) return;
 
     setApprovingAll(true);
     const res = await approveAll(campaignFilter, step);
@@ -302,8 +302,7 @@ export default function OutreachQueue({
       <div className={s.toolbar}>
         <select
           className={s.field}
-          // PROPOSAL copy
-          aria-label="Kampány"
+          aria-label="Campaign"
           value={campaignFilter}
           onChange={(e) => {
             const v = e.target.value;
@@ -311,15 +310,14 @@ export default function OutreachQueue({
             refetch({ campaign: v, step: stepFilter, status: statusFilter });
           }}
         >
-          <option value="">Minden kampány</option>
+          <option value="">All campaigns</option>
           {campaigns.map((c) => (
             <option key={c} value={c}>{c}</option>
           ))}
         </select>
         <select
           className={s.field}
-          // PROPOSAL copy
-          aria-label="Lépés"
+          aria-label="Step"
           value={stepFilter}
           onChange={(e) => {
             const v = e.target.value;
@@ -327,15 +325,14 @@ export default function OutreachQueue({
             refetch({ campaign: campaignFilter, step: v, status: statusFilter });
           }}
         >
-          <option value="">Minden lépés</option>
+          <option value="">All steps</option>
           {Array.from({ length: MAX_STEP }, (_, i) => i + 1).map((s) => (
-            <option key={s} value={s}>{s}. lépés</option>
+            <option key={s} value={s}>Step {s}</option>
           ))}
         </select>
         <select
           className={s.field}
-          // PROPOSAL copy
-          aria-label="Állapot"
+          aria-label="Status"
           value={statusFilter}
           onChange={(e) => {
             const v = e.target.value;
@@ -343,7 +340,7 @@ export default function OutreachQueue({
             refetch({ campaign: campaignFilter, step: stepFilter, status: v });
           }}
         >
-          <option value="">Minden állapot</option>
+          <option value="">All statuses</option>
           {DRAFT_STATUSES.map((s) => (
             <option key={s} value={s}>{STATUS_LABEL[s]}</option>
           ))}
@@ -355,31 +352,31 @@ export default function OutreachQueue({
           onClick={() => setSettingsOpen((v) => !v)}
           className={k.btn}
         >
-          {settingsOpen ? "Beállítások bezárása" : "Beállítások"}
+          {settingsOpen ? "Close settings" : "Settings"}
         </button>
         <button
           onClick={onApproveAll}
           disabled={!campaignFilter || approvingAll}
-          title={!campaignFilter ? "Válassz kampányt a szűrőben" : undefined}
+          title={!campaignFilter ? "Choose a campaign in the filter" : undefined}
           className={`${k.btn} ${k.btnPrimary}`}
         >
-          {approvingAll ? "Jóváhagyás…" : "Összes jóváhagyása"}
+          {approvingAll ? "Approving…" : "Approve all"}
         </button>
       </div>
 
       {settingsOpen && (
         <div className={`${s.panelPad} ${s.settingsGrid}`}>
-          <FormField label="Válaszcím (reply-to)" hint="Ide érkeznek a válaszok. Hagyd üresen, ha nem kell.">
+          <FormField label="Reply-to address" hint="Replies arrive here. Leave empty if not needed.">
             <input
               className={s.field}
               type="email"
               value={replyTo}
               onChange={(e) => setReplyTo(e.target.value)}
-              placeholder="pl. sales@ceged.hu"
+              placeholder="e.g. sales@ceged.hu"
               style={{ width: "100%" }}
             />
           </FormField>
-          <FormField label="Lábléc (leiratkozási és jogi közlemény)" full>
+          <FormField label="Footer (unsubscribe and legal notice)" full>
             <textarea
               className={s.field}
               value={footer}
@@ -389,7 +386,7 @@ export default function OutreachQueue({
               style={{ width: "100%" }}
             />
             <p className={k.muted} style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ui-warning-text)", marginTop: 4 }}>
-              <AlertTriangle size={14} aria-hidden="true" /> Ideiglenes szöveg: Áron még nem hagyta jóvá a végleges láblécet.
+              <AlertTriangle size={14} aria-hidden="true" /> Temporary text: Áron has not approved the final footer yet.
             </p>
           </FormField>
           <div className={s.settingsFoot}>
@@ -398,26 +395,26 @@ export default function OutreachQueue({
               disabled={settingsSaving}
               className={`${k.btn} ${k.btnPrimary}`}
             >
-              {settingsSaving ? "Mentés…" : "Mentés"}
+              {settingsSaving ? "Saving…" : "Save"}
             </button>
-            {settingsError && <span className={k.muted} style={{ color: "var(--ui-danger-text)" }}>{settingsError}</span>}
+            {settingsError && <span className={k.muted} style={{ color: "var(--ui-danger-text)" }}>{en(settingsError)}</span>}
           </div>
         </div>
       )}
 
       {truncated && (
         <div className={`${s.panelPad} ${k.muted}`}>
-          Csak az első 200 piszkozat látszik ennél a szűrésnél: szűrj tovább (kampány, lépés, állapot) a többi megtekintéséhez.
+          Only the first 200 drafts are shown for this filter: narrow it (campaign, step, status) to see the rest.
         </div>
       )}
 
       {loading ? (
         <div className={`${k.empty} ${s.emptyC}`}>
-          Betöltés…
+          Loading…
         </div>
       ) : drafts.length === 0 ? (
         <div className={`${k.empty} ${s.emptyC}`}>
-          A szűrőnek egyetlen piszkozat sem felel meg
+          No drafts match this filter
         </div>
       ) : (
         <div>
@@ -443,7 +440,7 @@ export default function OutreachQueue({
                       {row.personName && <span className={k.muted}> · {row.personName}</span>}
                     </span>
                     <span className={k.muted}>
-                      {row.campaign} · {row.step}. lépés · {row.subject}
+                      {row.campaign} · step {row.step} · {row.subject}
                     </span>
                   </div>
                   {row.status === "replied" && (
@@ -458,20 +455,20 @@ export default function OutreachQueue({
                   onClick={(e) => e.stopPropagation()}
                   className={s.draftControls}
                 >
-                  <FormField label="Küldő">
+                  <FormField label="Sender">
                     <select
                       className={s.field}
                       value={row.senderUserId ?? ""}
                       disabled={!targetable || busy}
                       onChange={(e) => onSetTarget(row, { senderUserId: e.target.value ? parseInt(e.target.value, 10) : null })}
                     >
-                      <option value="">Nincs kiválasztva</option>
+                      <option value="">Not selected</option>
                       {senders.map((s) => (
                         <option key={s.id} value={s.id}>{s.name}</option>
                       ))}
                     </select>
                   </FormField>
-                  <FormField label="Hullám">
+                  <FormField label="Wave">
                     <input
                       key={`wave-${row.id}-${row.wave ?? ""}`}
                       className={s.field}
@@ -489,57 +486,57 @@ export default function OutreachQueue({
                   </FormField>
                   {row.dueAt && row.status !== "sent" && (
                     <span className={`${k.muted} ${k.num}`}>
-                      Esedékes: {new Date(row.dueAt).toLocaleString("hu-HU")}
+                      Due: {new Date(row.dueAt).toLocaleString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                     </span>
                   )}
                   <button
                     onClick={() => onCopySubject(row)}
                     disabled={!!row.templateBlockedReason}
-                    title={row.templateBlockedReason ?? undefined}
+                    title={row.templateBlockedReason ? en(row.templateBlockedReason) : undefined}
                     className={k.btn}
                   >
-                    {copied?.id === row.id && copied.kind === "subject" ? "Másolva" : "Tárgy másolása"}
+                    {copied?.id === row.id && copied.kind === "subject" ? "Copied" : "Copy subject"}
                   </button>
                   <button
                     onClick={() => onCopyBody(row)}
                     disabled={!savedFooter || !!row.templateBlockedReason}
-                    title={row.templateBlockedReason ?? (savedFooter ? undefined : "Hiányzik a leiratkozási lábléc: töltsd ki a beállításokban")}
+                    title={row.templateBlockedReason ? en(row.templateBlockedReason) : (savedFooter ? undefined : "Unsubscribe footer missing: fill it in under settings")}
                     className={k.btn}
                   >
-                    {copied?.id === row.id && copied.kind === "body" ? "Másolva" : "Szöveg másolása"}
+                    {copied?.id === row.id && copied.kind === "body" ? "Copied" : "Copy text"}
                   </button>
                 </div>
 
                 {row.templateBlockedReason && (
                   <div className={`${s.draftNote} ${k.muted}`} style={{ color: "var(--ui-warning-text)" }}>
-                    {row.templateBlockedReason}
+                    {en(row.templateBlockedReason)}
                   </div>
                 )}
 
                 {row.status === "failed" && row.lastError && (
                   <div className={`${s.draftNote} ${k.muted}`} style={{ color: "var(--ui-danger-text)" }}>
-                    Küldési hiba: {row.lastError}
+                    Send error: {en(row.lastError)}
                   </div>
                 )}
 
                 {rowInfo[row.id]?.kind === "replied" && (
                   <div className={`${s.draftNote} ${k.muted}`}>
-                    <Link href={`/leads/${rowInfo[row.id].leadId}`} className={k.link}>Lead létrehozva</Link>
+                    <Link href={`/leads/${rowInfo[row.id].leadId}`} className={k.link}>Lead created</Link>
                   </div>
                 )}
 
                 {row.status === "sending" && loadedAt - Date.parse(row.updatedAt) > STUCK_AFTER_MS && (
                   <>
-                    <div className={`${s.draftNote} ${k.muted}`}>Megszakadt küldés: nézd meg a postafiók Elküldöttek mappáját.</div>
+                    <div className={`${s.draftNote} ${k.muted}`}>Send interrupted: check the Sent folder of the mailbox.</div>
                     {!expanded && rowError[row.id] && (
-                      <div className={`${s.draftNote} ${k.muted}`} style={{ color: "var(--ui-danger-text)" }}>{rowError[row.id]}</div>
+                      <div className={`${s.draftNote} ${k.muted}`} style={{ color: "var(--ui-danger-text)" }}>{en(rowError[row.id])}</div>
                     )}
                     <div className={s.btnRow}>
                       <button onClick={() => onSettle(row, "sent")} disabled={busy} className={k.btn}>
-                        Elment (megnéztem az Elküldöttek mappát)
+                        It was sent (I checked the Sent folder)
                       </button>
                       <button onClick={() => onSettle(row, "not_sent")} disabled={busy} className={k.btn}>
-                        Nem ment el
+                        It was not sent
                       </button>
                     </div>
                   </>
@@ -547,7 +544,7 @@ export default function OutreachQueue({
 
                 {expanded && (
                   <div className={s.draftExpanded}>
-                    <FormField label="Tárgy">
+                    <FormField label="Subject">
                       <input
                         className={s.field}
                         value={edit?.subject ?? row.subject}
@@ -558,9 +555,9 @@ export default function OutreachQueue({
                         style={{ width: "100%", opacity: editable ? 1 : 0.6 }}
                       />
                     </FormField>
-                    <FormField label="Szöveg">
+                    <FormField label="Text">
                       {bodyIsLoading ? (
-                        <div className={k.muted} style={{ padding: "8px 10px" }}>Betöltés…</div>
+                        <div className={k.muted} style={{ padding: "8px 10px" }}>Loading…</div>
                       ) : (
                         <textarea
                           className={s.field}
@@ -576,7 +573,7 @@ export default function OutreachQueue({
                     </FormField>
 
                     {rowError[row.id] && (
-                      <div className={k.muted} style={{ color: "var(--ui-danger-text)" }}>{rowError[row.id]}</div>
+                      <div className={k.muted} style={{ color: "var(--ui-danger-text)" }}>{en(rowError[row.id])}</div>
                     )}
 
                     <div className={s.btnRow}>
@@ -585,21 +582,21 @@ export default function OutreachQueue({
                         disabled={!editable || busy || bodyIsLoading}
                         className={k.btn}
                       >
-                        Mentés
+                        Save
                       </button>
                       <button
                         onClick={() => onApprove(row)}
                         disabled={!canApprove(row.status) || busy}
                         className={k.btn}
                       >
-                        Jóváhagyás
+                        Approve
                       </button>
                       <button
                         onClick={() => onSend(row)}
                         disabled={!canSend(row.status) || busy}
                         className={`${k.btn} ${k.btnPrimary}`}
                       >
-                        Küldés
+                        Send
                       </button>
                       {canMarkSent(row.status) && (
                         <MarkSentControl draftId={row.id} onSent={refetchCurrent} disabledReason={row.templateBlockedReason} />
@@ -609,26 +606,26 @@ export default function OutreachQueue({
                           onClick={() => openReplyForm(row)}
                           className={k.btn}
                         >
-                          Válasz jött
+                          Reply received
                         </button>
                       )}
                     </div>
 
                     {canMarkReplied(row.status) && replyOpenId === row.id && (
                       <div className={s.replyForm}>
-                        <FormField label="Válasz típusa">
+                        <FormField label="Reply type">
                           <select
                             className={s.field}
                             value={replyType}
                             onChange={(e) => setReplyType(e.target.value as ReplyType)}
                           >
-                            <option value="">Válassz…</option>
+                            <option value="">Choose…</option>
                             {REPLY_TYPES.map((t) => (
                               <option key={t} value={t}>{REPLY_TYPE_LABEL[t]}</option>
                             ))}
                           </select>
                         </FormField>
-                        <FormField label="Megjegyzés (nem kötelező)">
+                        <FormField label="Note (optional)">
                           <textarea
                             className={s.field}
                             value={replyNote}
@@ -643,14 +640,14 @@ export default function OutreachQueue({
                             disabled={!replyType || replyPending}
                             className={`${k.btn} ${k.btnPrimary}`}
                           >
-                            Rögzítés
+                            Record
                           </button>
                           <button
                             onClick={() => setReplyOpenId(null)}
                             disabled={replyPending}
                             className={k.btn}
                           >
-                            Mégse
+                            Cancel
                           </button>
                         </div>
                       </div>

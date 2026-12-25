@@ -1,10 +1,11 @@
 "use client";
-// Hungarian copy is PROPOSAL until Áron approves.
 
-import { useState, useTransition } from "react";
+import { SettingsFields } from "@/components/access/Access";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUp, ArrowDown, Plus, Trash2, AlertTriangle } from "lucide-react";
 import { saveQualificationQuestions } from "@/app/actions/leads";
+import { en } from "@/lib/en";
 import k from "@/components/astryx/page.module.css";
 import m from "./setup.module.css";
 import {
@@ -16,16 +17,17 @@ import {
   type QualificationQuestion,
   type QuestionSet,
 } from "@/lib/leads/qualification";
+import { useBusy } from "@/lib/use-busy";
 
 const TYPE_LABELS: Record<string, string> = {
-  choice: "választós",
-  text: "szöveges",
-  number: "szám",
-  postcode: "irányítószám",
-  contact: "elérhetőség (név, telefonszám)",
+  choice: "choice",
+  text: "text",
+  number: "number",
+  postcode: "postcode",
+  contact: "contact (name, phone)",
 };
-const BRANCH_LABELS: Record<string, string> = { task: "csak konkrét feladatnál", curious: "csak érdeklődőnél" };
-const AUDIENCE_LABELS: Record<string, string> = { company: "csak cégnél", private: "csak magánszemélynél" };
+const BRANCH_LABELS: Record<string, string> = { task: "only for a concrete job", curious: "only for the curious" };
+const AUDIENCE_LABELS: Record<string, string> = { company: "companies only", private: "private people only" };
 
 function emptyQuestion(setKey: string): QualificationQuestion {
   return { slug: "", label: "", sets: [setKey] };
@@ -45,7 +47,7 @@ export function QualificationQuestionsClient({
   const [activeSet, setActiveSet] = useState(sets[0]?.key ?? "");
   const [url, setUrl] = useState(introUrl ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   function patch(i: number, p: Partial<QualificationQuestion>) {
     setItems((prev) => prev.map((q, idx) => (idx === i ? { ...q, ...p } : q)));
@@ -94,7 +96,7 @@ export function QualificationQuestionsClient({
 
   return (
     <section className={k.section}>
-      <h2 className={k.h2}>Setter kérdések</h2>
+      <h2 className={k.h2}>Setter questions</h2>
       <div className={m.tabs} role="tablist">
         {sets.map((st) => (
           <button
@@ -105,11 +107,12 @@ export function QualificationQuestionsClient({
             onClick={() => setActiveSet(st.key)}
             className={`${m.tab} ${activeSet === st.key ? m.tabOn : ""}`}
           >
-            {st.label}
+            {en(st.label)}
           </button>
         ))}
       </div>
 
+      <SettingsFields>
       <div className={m.list}>
         {visible.map(({ q, i }, pos) => {
           const noSets = (q.sets ?? []).length === 0;
@@ -117,33 +120,33 @@ export function QualificationQuestionsClient({
             <div key={i} className={k.card}>
               <div className={m.rowHead}>
                 <div className={k.muted}>
-                  azonosító: <code>{q.slug || "(új, mentéskor kapja)"}</code> (statisztikai kulcs, soha nem változik)
+                  id: <code>{q.slug || "(new, set on save)"}</code> (statistics key, never changes)
                 </div>
                 <div className={m.iconRow}>
-                  <button type="button" aria-label="Feljebb" onClick={() => moveInSet(i, -1)} disabled={pos === 0} className={`${k.btn} ${k.btnIcon}`}>
+                  <button type="button" aria-label="Move up" onClick={() => moveInSet(i, -1)} disabled={pos === 0} className={`${k.btn} ${k.btnIcon}`}>
                     <ArrowUp style={{ width: 13, height: 13 }} />
                   </button>
-                  <button type="button" aria-label="Lejjebb" onClick={() => moveInSet(i, 1)} disabled={pos === visible.length - 1} className={`${k.btn} ${k.btnIcon}`}>
+                  <button type="button" aria-label="Move down" onClick={() => moveInSet(i, 1)} disabled={pos === visible.length - 1} className={`${k.btn} ${k.btnIcon}`}>
                     <ArrowDown style={{ width: 13, height: 13 }} />
                   </button>
-                  <button type="button" aria-label="Kérdés törlése" onClick={() => removeQuestion(i)} className={`${k.btn} ${k.btnIcon} ${m.danger}`}>
+                  <button type="button" aria-label="Delete question" onClick={() => removeQuestion(i)} className={`${k.btn} ${k.btnIcon} ${m.danger}`}>
                     <Trash2 style={{ width: 13, height: 13 }} />
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className={m.label}>Kérdés szövege (űrlap)</label>
+                <label className={m.label}>Question (form)</label>
                 <input className={m.field} value={q.label} maxLength={LABEL_MAX} onChange={(e) => patch(i, { label: e.target.value })} />
               </div>
               <div>
-                <label className={m.label}>Kérdés szövege (telefon), üresen az űrlap szövege hangzik el</label>
+                <label className={m.label}>Question (phone); if empty, the form text is read out</label>
                 <input className={m.field} value={q.phoneLabel ?? ""} maxLength={LABEL_MAX} onChange={(e) => patch(i, { phoneLabel: e.target.value || undefined })} />
               </div>
 
               <div className={m.fieldRow}>
                 <div>
-                  <label className={m.label}>Válasz típusa</label>
+                  <label className={m.label}>Answer type</label>
                   <select
                     value={q.type ?? "text"}
                     onChange={(e) => patch(i, { type: e.target.value === "text" ? undefined : (e.target.value as QualificationQuestion["type"]) })}
@@ -155,26 +158,26 @@ export function QualificationQuestionsClient({
                   </select>
                 </div>
                 <div>
-                  <label className={m.label}>Ág</label>
+                  <label className={m.label}>Branch</label>
                   <select
                     value={q.branch ?? ""}
                     onChange={(e) => patch(i, { branch: (e.target.value || undefined) as QualificationQuestion["branch"] })}
                     className={m.field}
                   >
-                    <option value="">mindkettő</option>
+                    <option value="">both</option>
                     {BRANCHES.map((b) => (
                       <option key={b} value={b}>{BRANCH_LABELS[b] ?? b}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className={m.label}>Célközönség</label>
+                  <label className={m.label}>Audience</label>
                   <select
                     value={q.audience ?? ""}
                     onChange={(e) => patch(i, { audience: (e.target.value || undefined) as QualificationQuestion["audience"] })}
                     className={m.field}
                   >
-                    <option value="">mindkettő</option>
+                    <option value="">both</option>
                     {AUDIENCES.map((a) => (
                       <option key={a} value={a}>{AUDIENCE_LABELS[a] ?? a}</option>
                     ))}
@@ -184,7 +187,7 @@ export function QualificationQuestionsClient({
 
               {q.type === "choice" && (
                 <div>
-                  <label className={m.label}>Válaszlehetőségek (soronként egy)</label>
+                  <label className={m.label}>Options (one per line)</label>
                   <textarea
                     rows={3}
                     value={(q.options ?? []).join("\n")}
@@ -196,19 +199,19 @@ export function QualificationQuestionsClient({
 
               <div className={m.checks}>
                 {/* Not choice-only: a free-text question is exactly where the
-                    "egyéb" answers are meant to accumulate (raw46 D11). */}
+                    "other" answers are meant to accumulate (raw46 D11). */}
                 <label className={m.check}>
                   <input type="checkbox" checked={q.allowOther ?? false} onChange={(e) => patch(i, { allowOther: e.target.checked })} />
-                  Egyéb szabad szöveg engedélyezve
+                  Allow free text for other
                 </label>
                 <label className={m.check}>
                   <input type="checkbox" checked={q.required ?? false} onChange={(e) => patch(i, { required: e.target.checked })} />
-                  Kötelező
+                  Required
                 </label>
               </div>
 
               <div>
-                <label className={m.label}>Kérdéscsoportok</label>
+                <label className={m.label}>Question sets</label>
                 <div className={m.checks}>
                   {sets.map((st) => (
                     <label key={st.key} className={m.check}>
@@ -217,17 +220,17 @@ export function QualificationQuestionsClient({
                         checked={(q.sets ?? []).includes(st.key)}
                         onChange={(e) => toggleSet(i, st.key, e.target.checked)}
                       />
-                      {st.label}
+                      {en(st.label)}
                     </label>
                   ))}
                 </div>
                 {noSets && (
-                  // Not "sehol nem lesz feltéve": questionsFromSettings puts a
+                  // Not "it will never be asked": questionsFromSettings puts a
                   // set-less question back into the discovery set, so the
                   // warning has to say what actually happens. Retiring a
                   // question is the delete button. (Vanda, #113.)
                   <p className={m.warn}>
-                    <AlertTriangle size={12} aria-hidden="true" /> Egyik kérdéscsoportban sincs: mentés után a felmérő kérdések közé kerül. Végleges eltávolításhoz töröld.
+                    <AlertTriangle size={12} aria-hidden="true" /> Not in any set: on save it goes into the discovery questions. To remove it for good, delete it.
                   </p>
                 )}
               </div>
@@ -241,13 +244,13 @@ export function QualificationQuestionsClient({
             className={k.btn}
             onClick={addQuestion}
           >
-            <Plus style={{ width: 14, height: 14 }} /> Kérdés hozzáadása
+            <Plus style={{ width: 14, height: 14 }} /> Add question
           </button>
         </div>
       </div>
 
       <div>
-        <label className={m.label}>Termékismertető linkje</label>
+        <label className={m.label}>Product leaflet link</label>
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
@@ -255,17 +258,18 @@ export function QualificationQuestionsClient({
           className={`${m.field} font-mono-ndt`}
         />
         <p className={`${k.muted} ${m.hint}`}>
-          Ezt a linket kapja a lead, ha a landing űrlap a termékismertetőt kéri
-          (send_intro). Amíg üres, a levélben helykitöltő szerepel.
+          The lead gets this link when the landing form asks for the leaflet
+          (send_intro). While it is empty, the mail shows a placeholder.
         </p>
       </div>
 
       {error && <p className={m.error}>{error}</p>}
       <div>
         <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={handleSave} disabled={isPending}>
-          {isPending ? "Mentés…" : "Mentés"}
+          {isPending ? "Saving…" : "Save"}
         </button>
       </div>
+      </SettingsFields>
     </section>
   );
 }

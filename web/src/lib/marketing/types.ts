@@ -1,4 +1,4 @@
-// Marketing module — app-level enums + Hungarian labels. The codebase stores
+// Marketing module — app-level enums + display labels. The codebase stores
 // these as plain strings (no Prisma enums); these arrays are the single source
 // of truth for validation (Zod) and display (UI). Keep DB strings and these in
 // sync.
@@ -29,18 +29,28 @@ import type { ContentStatus } from "@/lib/content/types";
 export const ASSET_KINDS = ["image", "video", "file", "link"] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-// ── Display labels (Hungarian UI) ────────────────────────────────────────────
+// ── Display labels ────────────────────────────────────────────
 export const CHANNEL_LABELS: Record<ContentChannel, string> = {
-  linkedin_personal: "LinkedIn (személyes)",
-  linkedin_company: "LinkedIn (céges)",
+  linkedin_personal: "LinkedIn (personal)",
+  linkedin_company: "LinkedIn (company)",
   facebook: "Facebook",
   blog: "Blog",
   email: "Email",
-  other: "Egyéb",
+  other: "Other",
 };
 
-// ⚠️ HU proposals (content approval pipeline, 2026-09-17).
 export const STATUS_LABELS: Record<ContentStatus, string> = {
+  draft: "Draft",
+  in_review: "Waiting for review",
+  changes_requested: "Changes requested",
+  rewrite_requested: "Rewrite requested",
+  ai_working: "AI is working on it",
+  live: "Live",
+  archived: "Archived",
+};
+
+// What the assistant's AI prompt says.
+export const STATUS_LABELS_HU: Record<ContentStatus, string> = {
   draft: "Piszkozat",
   in_review: "Bírálatra vár",
   changes_requested: "Javítást kértek",

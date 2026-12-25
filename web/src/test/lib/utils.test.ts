@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatDate, formatDateTime, formatHUF, fullName } from "@/lib/utils";
+import { formatDate, formatDateTime, formatHUF, formatHUFHu, fullName } from "@/lib/utils";
 
 describe("formatDate", () => {
   it("returns — for null", () => {
@@ -10,10 +10,10 @@ describe("formatDate", () => {
     expect(formatDate(undefined)).toBe("-");
   });
 
-  it("formats a date string in Hungarian locale", () => {
+  it("formats a date string for the screen", () => {
     const result = formatDate("2026-05-12");
     expect(result).toMatch(/2026/);
-    expect(result).toMatch(/05/);
+    expect(result).toMatch(/May/);
     expect(result).toMatch(/12/);
   });
 
@@ -28,11 +28,16 @@ describe("formatHUF", () => {
     expect(formatHUF(null)).toBe("-");
   });
 
-  it("formats a number as HUF (Hungarian locale uses Ft symbol)", () => {
+  it("formats a number as forints with Ft after it", () => {
     const result = formatHUF(150000);
     expect(result).toContain("150");
-    // hu-HU locale renders HUF as "Ft"
-    expect(result).toMatch(/Ft|HUF/);
+    expect(result).toBe("150,000 Ft");
+  });
+});
+
+describe("formatHUFHu", () => {
+  it("keeps the Hungarian format for mails", () => {
+    expect(formatHUFHu(150000)).toMatch(/^150\s000\sFt$/);
   });
 });
 

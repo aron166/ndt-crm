@@ -4,6 +4,7 @@ const run = vi.fn();
 vi.mock("@/lib/campaigns/scheduled-send", () => ({ runScheduledSends: (...a: unknown[]) => run(...a) }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 
+import { HOME_TENANT_ID } from "@/lib/access/home";
 import { GET, POST } from "./route";
 
 const req = (auth?: string) => new Request("https://x/api/cron/campaign-send", { headers: auth ? { authorization: auth } : {} });
@@ -39,5 +40,6 @@ describe("/api/cron/campaign-send", () => {
       expect(await res.json()).toEqual({ ok: true, campaigns: [] });
     }
     expect(run).toHaveBeenCalledTimes(2);
+    expect(run).toHaveBeenCalledWith(HOME_TENANT_ID);
   });
 });

@@ -41,6 +41,8 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
     await db.campaignMember.deleteMany({ where: { campaign: { slug: SLUG } } });
     await db.campaignStep.deleteMany({ where: { campaign: { slug: SLUG } } });
     await db.campaign.deleteMany({ where: { slug: SLUG } });
+    await db.workEvent.deleteMany({ where: { work: own } });
+    await db.work.deleteMany({ where: own });
     await db.lead.deleteMany({ where: own });
     await db.invoice.deleteMany({ where: own });
     await db.contact.deleteMany({ where: own });
@@ -193,14 +195,25 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
     expect(await listed()).toBe(true);
   });
 
-  it("'ne keressük' does not close a running order: it says the lead was kept", async () => {
-    const lead = await openLead({ status: "ordered", nextDue: new Date() });
+  /** They said yes and the job is still running (or is over). */
+  const runningJob = async (work: object = {}) => {
+    const l = await db.lead.create({ data: { tenantId: 1, companyId, assignedToId: userId, subject: MARK, status: "won", outcome: "won" } });
+    await db.work.create({ data: { tenantId: 1, leadId: l.id, companyId, assignedToId: userId, title: MARK, kind: "service", acceptedAt: new Date(), acceptedVia: "before", nextDue: new Date(), ...work } });
+    return l;
+  };
+
+  it("'ne keressük' leaves a running job alone and says so; a paid one keeps nothing", async () => {
+    const lead = await runningJob();
     expect(await logPastCall({ companyId, contactId, outcome: "do_not_call" })).toMatchObject({ success: true, keptLeadId: lead.id });
-    expect(await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).toMatchObject({ status: "ordered", outcome: "open" });
+    expect(await db.lead.findUniqueOrThrow({ where: { id: lead.id } })).toMatchObject({ status: "won", outcome: "won" });
+    expect(await db.work.findFirstOrThrow({ where: { leadId: lead.id } })).toMatchObject({ cancelledAt: null, nextDue: expect.any(Date) });
+    await db.work.updateMany({ where: { leadId: lead.id }, data: { doneAt: new Date(), invoicedAt: new Date(), paidAt: new Date(), nextDue: null } });
+    await db.interaction.updateMany({ where: { companyId }, data: { occurredAt: new Date(Date.now() - 61_000) } });
+    expect(await logPastCall({ companyId, contactId, outcome: "do_not_call" })).not.toHaveProperty("keptLeadId", lead.id);
   });
 
-  it.each([false, true])("'ne keressük' cancels every open call of the company, also on closed leads, but not the kept order's (campaign %s)", async (campaign) => {
-    const order = await openLead({ status: "ordered", nextDue: new Date() });
+  it.each([false, true])("'ne keressük' cancels every open call of the company, also on closed leads, but not the running job's (campaign %s)", async (campaign) => {
+    const order = await runningJob();
     const won = await db.lead.create({ data: { tenantId: 1, companyId, assignedToId: userId, subject: MARK, status: "won", outcome: "won" } });
     const lost = await db.lead.create({ data: { tenantId: 1, companyId, assignedToId: userId, subject: MARK, status: "lost", outcome: "lost" } });
     const kept = await callTask(order.id, new Date());
@@ -299,7 +312,6 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
         await callTask(l.id, new Date()); return l.id;
       }],
       ["recall, no date at all", async () => (await openLead({ status: "recall", nextDue: null })).id],
-      ["ordered, overdue", async () => (await openLead({ status: "ordered", nextDue: new Date(Date.now() - DAY) })).id],
     ];
     const outcomes = ["no_answer", "reached", "work", "bad_number", "do_not_call"] as const;
     it.each(states.flatMap(([name, make]) => outcomes.flatMap((o) => [false, true].map((c) => [name, o, c, make] as const))))("%s, %s, campaign %s", async (_n, outcome, campaign, make) => {

@@ -7,10 +7,11 @@ import { audit } from "@/lib/audit";
 
 import { CORRECTED_PHONE, leadPhone, samePhone } from "@/lib/leads/lead-phone";
 import { telHref } from "@/lib/phone";
-import { getActor, requireCrmUser } from "@/lib/actor";
+import { getActor, requireCrmUser, requirePermission } from "@/lib/actor";
 import { asActor } from "@/lib/leads/actor-stamp";
-
-const TENANT_ID = 1;
+import { MAIN_PERSON, mainIs, withMain } from "@/lib/opportunities/main-contact";
+import { OPEN_WORK } from "@/lib/work/read";
+import { currentTenantId } from "@/lib/access/current";
 
 export async function createPerson(data: {
   firstName: string;
@@ -20,15 +21,16 @@ export async function createPerson(data: {
   linkedinUrl?: string;
   notes?: string;
 }) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const firstName = data.firstName.trim();
   const lastName  = data.lastName.trim();
-  if (!firstName && !lastName) return { error: "A személy neve kötelező" };
+  if (!firstName && !lastName) return { error: "The person's name is required" };
 
   const person = await db.person.create({
     data: {
-      tenantId:   TENANT_ID,
+      tenantId,
       firstName:  firstName || lastName,
       lastName:   lastName  || firstName,
       email:      data.email?.trim()       || null,
@@ -49,10 +51,15 @@ export async function createPerson(data: {
  * our earlier correction goes, and the lead is back to what it came with.
  */
 async function correctLeadPhones(tx: Prisma.TransactionClient, personId: number, phone: string | null): Promise<void> {
-  const leads = await tx.lead.findMany({
-    where: { tenantId: TENANT_ID, contact: { personId }, outcome: { in: ["open", "lost"] }, convertedDealId: null },
-    select: { id: true, sourceApp: true, customFields: true, contact: { select: { phone: true, person: { select: { phone: true } } } } },
-  });
+  const tenantId = await currentTenantId();
+  const leads = (await tx.lead.findMany({
+    // A private person is on the lead without a company between them. A won one is still dialled while its job runs.
+    where: { tenantId, AND: [
+      { OR: [{ contact: { personId } }, { contactId: null, ...mainIs(personId) }] },
+      { OR: [{ outcome: { in: ["open", "lost"] }, convertedDealId: null }, { works: { some: OPEN_WORK } }] },
+    ] },
+    select: { id: true, sourceApp: true, customFields: true, people: MAIN_PERSON, contact: { select: { phone: true, person: { select: { phone: true } } } } },
+  })).map(withMain);
   const usable = telHref(phone) != null;
   const ids = leads.filter((l) => !usable || !samePhone(leadPhone(l), phone)).map((l) => l.id);
   if (ids.length === 0) return;
@@ -60,11 +67,11 @@ async function correctLeadPhones(tx: Prisma.TransactionClient, personId: number,
   if (usable) {
     await tx.$executeRaw`
       UPDATE "leads" SET "custom_fields" = (CASE WHEN jsonb_typeof("custom_fields") = 'object' THEN "custom_fields" ELSE '{}'::jsonb END) || jsonb_build_object(${CORRECTED_PHONE}::text, ${phone}::text)
-       WHERE "id" = ANY(${ids}) AND "tenant_id" = ${TENANT_ID}`;
+       WHERE "id" = ANY(${ids}) AND "tenant_id" = ${tenantId}`;
   } else {
     await tx.$executeRaw`
       UPDATE "leads" SET "custom_fields" = "custom_fields" - ${CORRECTED_PHONE}::text
-       WHERE "id" = ANY(${ids}) AND "tenant_id" = ${TENANT_ID} AND jsonb_typeof("custom_fields") = 'object' AND "custom_fields" ? ${CORRECTED_PHONE}::text`;
+       WHERE "id" = ANY(${ids}) AND "tenant_id" = ${tenantId} AND jsonb_typeof("custom_fields") = 'object' AND "custom_fields" ? ${CORRECTED_PHONE}::text`;
   }
 }
 
@@ -79,12 +86,13 @@ export async function updatePerson(
     notes?: string;
   }
 ) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const person = await db.person.findFirst({
-    where: { id, tenantId: TENANT_ID, deletedAt: null },
+    where: { id, tenantId, deletedAt: null },
   });
-  if (!person) return { error: "Személy nem található" };
+  if (!person) return { error: "Person not found" };
 
   const before = {
     firstName: person.firstName, lastName: person.lastName, email: person.email,
@@ -101,7 +109,7 @@ export async function updatePerson(
   // The form sends every field. A save that changes nothing else confirms the number: they looked at it and it is right.
   const confirmed = (Object.keys(next) as (keyof typeof next)[]).every((k) => next[k] === person[k]);
   const phoneSaved = data.phone !== undefined && (phone !== (person.phone?.trim() || null) || (confirmed && phone !== null));
-  const { userId } = phoneSaved ? await getActor(TENANT_ID) : { userId: null };
+  const { userId } = phoneSaved ? await getActor(tenantId) : { userId: null };
   // Person and leads together: a half saved correction would look done on the person page and still dial the old number.
   await asActor({ userId }, async (tx) => {
     await tx.person.update({ where: { id }, data: { ...next, phone } });
@@ -119,13 +127,14 @@ export async function updatePerson(
 }
 
 export async function deletePerson(id: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "records.delete");
   if (denied) return { error: denied };
   const person = await db.person.findFirst({
-    where: { id, tenantId: TENANT_ID, deletedAt: null },
+    where: { id, tenantId, deletedAt: null },
     select: { firstName: true, lastName: true },
   });
-  if (!person) return { error: "Személy nem található" };
+  if (!person) return { error: "Person not found" };
 
   await db.person.update({ where: { id }, data: { deletedAt: new Date() } });
   await audit("person", id, "delete", { firstName: person.firstName, lastName: person.lastName }, null);
@@ -135,13 +144,14 @@ export async function deletePerson(id: number) {
 }
 
 export async function restorePerson(id: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) return { error: denied };
   const person = await db.person.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: { firstName: true, lastName: true, deletedAt: true },
   });
-  if (!person) return { error: "Személy nem található" };
+  if (!person) return { error: "Person not found" };
   if (!person.deletedAt) return { success: true }; // already active
 
   await db.person.update({ where: { id }, data: { deletedAt: null } });

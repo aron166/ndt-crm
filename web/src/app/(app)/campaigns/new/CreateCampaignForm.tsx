@@ -1,6 +1,6 @@
 "use client";
-// Létrehozás és specifikáció: the type is chosen at creation and fixes the step shape
-// (lib/campaigns/rules stepsFitKind). Hungarian copy is PROPOSAL until Áron approves it.
+// Creation and specification: the type is chosen at creation and fixes the step shape
+// (lib/campaigns/rules stepsFitKind).
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -41,7 +41,7 @@ export function CreateCampaignForm({ users }: { users: { id: number; name: strin
       steps,
       });
     } catch {
-      return setError("Hálózati hiba, próbáld újra");
+      return setError("Network error, try again");
     } finally {
       setBusy(false);
     }
@@ -52,7 +52,7 @@ export function CreateCampaignForm({ users }: { users: { id: number; name: strin
   return (
     <form className={s.form} onSubmit={submit}>
       <fieldset className={s.kinds}>
-        <legend className={k.strong} style={{ marginBottom: 8 }}>Típus</legend>
+        <legend className={k.strong} style={{ marginBottom: 8 }}>Type</legend>
         {CREATE_KINDS.map((o) => (
           <label key={o.kind} className={s.kind} data-on={kind === o.kind}>
             <input type="radio" name="kind" value={o.kind} checked={kind === o.kind} onChange={() => pick(o.kind)} />
@@ -62,37 +62,37 @@ export function CreateCampaignForm({ users }: { users: { id: number; name: strin
         ))}
       </fieldset>
       <label className={s.field}>
-        <span>Név</span>
+        <span>Name</span>
         <input className={s.input} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
       </label>
       <label className={s.field}>
-        <span>Cél, ajánlat</span>
+        <span>Goal and offer</span>
         <textarea className={s.input} value={offer} onChange={(e) => setOffer(e.target.value)} maxLength={2000} />
       </label>
       <label className={s.field}>
-        <span>Célközönség</span>
+        <span>Audience</span>
         <textarea className={s.input} value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={2000} />
       </label>
       <label className={s.field}>
-        <span>Felelős</span>
+        <span>Owner</span>
         <select className={s.input} value={owner} onChange={(e) => setOwner(e.target.value ? Number(e.target.value) : "")}>
-          <option value="">{isContentOnly(kind) ? "Nincs megadva" : "Nincs megadva (Péter hív)"}</option>
+          <option value="">{isContentOnly(kind) ? "Not set" : "Not set (Péter calls)"}</option>
           {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
       </label>
       <div className={s.field}>
-        <span>Lépések</span>
+        <span>Steps</span>
         {isContentOnly(kind) ? (
-          <p className={k.muted}>Ez a típus egyelőre csak tartalom: anyagok a Marketing oldalon és kézzel rögzített számok. Nincs tag, nincs indítás.</p>
+          <p className={k.muted}>For now this type is content only: items on the Marketing page and hand entered numbers. No members, no launch.</p>
         ) : (
           <StepsEditor kind={kind} steps={steps} onChange={setSteps} />
         )}
       </div>
       {error && <p className={s.err} role="alert">{error}</p>}
       <div>
-        <button type="submit" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || !name.trim()}>Piszkozat mentése</button>
+        <button type="submit" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || !name.trim()}>Save draft</button>
       </div>
-      <p className={k.muted}>Piszkozat. Semmi nem megy ki, amíg Áron el nem indítja.</p>
+      <p className={k.muted}>Draft. Nothing is sent until Áron launches it.</p>
     </form>
   );
 }

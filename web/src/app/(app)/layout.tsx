@@ -3,12 +3,14 @@ import { createClient } from "@/lib/supabase/server";
 import { sessionClaims } from "@/lib/supabase/claims";
 import { AppShell } from "@/components/layout/AppShell";
 import { db } from "@/lib/db";
-import { serializeDates } from "@/lib/serialize";
+import { lateWorks } from "@/lib/work/read";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { countPendingForReviewer } from "@/lib/content/queries";
 import { SIDE_STAGES } from "@/lib/leads/lifecycle";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { notHeldContact } from "@/lib/leads/reply-check";
+import { currentTenantId } from "@/lib/access/current";
+import { userPermissions } from "@/lib/access/membership";
 
 export default async function AppLayout({
   children,
@@ -19,9 +21,10 @@ export default async function AppLayout({
   const claims = await sessionClaims(supabase);
   if (!claims) redirect("/login");
 
-  const { userId } = await getActor(1);
-  // A Supabase session is not a CRM user: signups are open, and `users` is the
-  // allow-list. Without a users row, nothing inside the app renders (Vanda, #100).
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
+  // A Supabase session is not a CRM user: signups are open, and an active membership
+  // is the allow-list. Without one, nothing inside the app renders (Vanda, #100).
   if (userId == null) {
     return (
       <main style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 24, textAlign: "center" }}>
@@ -31,39 +34,40 @@ export default async function AppLayout({
   }
 
   // Replies waiting for a check are nobody's late call.
-  const held = await doNotCallIds(1);
-  const [overdueCount, overdueLeadCount, defaultPipeline, marketingReviewCount] = await Promise.all([
+  const held = await doNotCallIds(tenantId);
+  const [overdueCount, overdueLeadCount, lateWork, marketingReviewCount, permissions, business] = await Promise.all([
     db.task.count({
       where: {
-        tenantId: 1,
+        tenantId,
         status: { in: ["created", "not_started", "in_progress"] },
         dueDate: { lt: new Date(new Date().toDateString()) },
         parentTaskId: null,
+        workId: null, // counted with its job
         AND: [notHeldContact(held)],
       },
     }),
     db.lead.count({
       // Same calls as the Mai hívólista queue, which opens on "my leads": open, not converted, not parked in recall.
       where: {
-        tenantId: 1, id: { notIn: held }, assignedToId: userId, outcome: "open", convertedDealId: null, nextDue: { lt: new Date() },
+        tenantId, id: { notIn: held }, assignedToId: userId, outcome: "open", convertedDealId: null, nextDue: { lt: new Date() },
         OR: [{ status: null }, { status: { notIn: [...SIDE_STAGES] } }],
       },
     }),
-    db.pipeline.findFirst({
-      where: { tenantId: 1, isArchived: false },
-      include: { stages: { orderBy: { position: "asc" } }, customFields: { orderBy: { position: "asc" } } },
-      orderBy: { position: "asc" },
-    }),
-    countPendingForReviewer(1, userId),
+    lateWorks(tenantId, userId),
+    countPendingForReviewer(tenantId, userId),
+    userPermissions(tenantId, userId),
+    db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
   ]);
 
   return (
     <AppShell
       email={claims.email ?? ""}
+      business={business?.name ?? ""}
+      permissions={permissions}
       overdueCount={overdueCount}
       overdueLeadCount={overdueLeadCount}
       marketingReviewCount={marketingReviewCount}
-      defaultPipeline={defaultPipeline ? serializeDates(defaultPipeline) : null}
+      overdueWorkCount={lateWork}
     >
       {children}
     </AppShell>

@@ -9,7 +9,7 @@ const MARK = "IT Kiküldött ajánlat";
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: vi.fn() })); // the audit rows are written after the answer
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/actor", async (orig) => ({ ...(await orig<typeof import("@/lib/actor")>()), requireCrmUser: async () => null, getActor: async () => ({ userId: null, email: null }) }));
+vi.mock("@/lib/actor", async (orig) => ({ ...(await orig<typeof import("@/lib/actor")>()), requireCrmUser: async () => null, requirePermission: async () => null, getActor: async () => ({ userId: null, email: null }) }));
 
 describe.skipIf(!enabled)("changing an offer that went out (integration)", () => {
   let db: (typeof import("@/lib/db"))["db"];

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useRef, useTransition } from "react";
+import { useState, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_STAGE_COLORS as PRESET_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { TagChip } from "./TagChip";
 import { addTag, removeTag, type TaggableType } from "@/app/actions/tags";
+import { useBusy } from "@/lib/use-busy";
 
 interface Tag { id: number; name: string; color: string; }
 
@@ -21,7 +22,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
   const [suggestions, setSuggestions] = useState<Tag[]>([]);
   const [open, setOpen] = useState(false);
   const [pendingColor, setPendingColor] = useState<string>(DEFAULT_DATA_COLOR);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -91,7 +92,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
           onChange={handleInput}
           onKeyDown={handleKeyDown}
           onFocus={() => { if (query) fetchSuggestions(query); }}
-          placeholder="Tag hozzáadása..."
+          placeholder="Add tag..."
           disabled={isPending}
           className="h-8 min-h-8 text-xs"
         />
@@ -116,7 +117,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
                 {suggestions.length > 0 && <div className="border-t border-[var(--ui-border)]" />}
                 <div className="px-3 py-2">
                   <p className="text-xs text-[var(--ui-text-muted)] mb-1.5">
-                    Létrehozás: <strong>{query.trim()}</strong>
+                    Create: <strong>{query.trim()}</strong>
                   </p>
                   <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
                     {PRESET_COLORS.map((c) => (
@@ -139,13 +140,13 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
                     size="xs"
                     onMouseDown={(e) => { e.preventDefault(); createAndApply(); }}
                   >
-                    + Enter lenyomásával is létrehozható
+                    or press Enter to create
                   </Button>
                 </div>
               </>
             )}
             {suggestions.length === 0 && exactMatch && (
-              <div className="px-3 py-2 text-xs text-[var(--ui-text-muted)]">Már hozzá van adva</div>
+              <div className="px-3 py-2 text-xs text-[var(--ui-text-muted)]">Already added</div>
             )}
           </div>
         )}

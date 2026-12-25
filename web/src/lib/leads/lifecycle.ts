@@ -10,7 +10,7 @@
 
 export const MAIN_STAGES = [
   "new", "contacting", "discovery_booked", "qualified", "offer_sent",
-  "demo_booked", "demo_done", "ordered", "won",
+  "demo_booked", "demo_done", "won",
 ] as const;
 export const SIDE_STAGES = ["recall", "lost"] as const;
 export type LeadStage = (typeof MAIN_STAGES)[number] | (typeof SIDE_STAGES)[number];
@@ -22,7 +22,7 @@ export const isOpenStage = (s: string | null) => s != null && !CLOSED_STAGES.inc
 export const MAX_ATTEMPTS = 8;
 
 // Péter's words first (Áron, 2026-11-09), then the older W2 codes. Keys stay
-// English slugs (stored in leads.lost_reason); labels are what Péter sees.
+// English slugs (stored in leads.lost_reason). The Hungarian labels are what a typed or stored reason is matched against.
 export const LOST_REASONS = [
   "unqualified", "not_our_service", "offer_declined", "unreachable", "price", "chose_competitor",
   "project_cancelled", "other",
@@ -30,7 +30,7 @@ export const LOST_REASONS = [
 ] as const;
 export type LostReason = (typeof LOST_REASONS)[number];
 export const isLostReason = (s: unknown): s is LostReason => (LOST_REASONS as readonly unknown[]).includes(s);
-export const LOST_REASON_LABEL: Record<LostReason, string> = {
+export const LOST_REASON_LABEL_HU: Record<LostReason, string> = {
   unqualified: "Minősíthetetlen (nem releváns megkeresés)",
   not_our_service: "Nem ez kell neki",
   offer_declined: "Nem fogadta el az ajánlatot",
@@ -39,11 +39,26 @@ export const LOST_REASON_LABEL: Record<LostReason, string> = {
   chose_competitor: "Mást választott",
   project_cancelled: "Projekt elmaradt",
   other: "Egyéb (megjegyzés kötelező)",
-  // PROPOSAL labels (not from Péter's list):
+
   no_need: "Nincs rá szüksége",
   invalid_contact: "Hibás elérhetőség / spam",
   did_in_house: "Saját maga megoldotta",
   bought_machine_elsewhere: "Máshol vett gépet",
+};
+/** On screen. */
+export const LOST_REASON_LABEL: Record<LostReason, string> = {
+  unqualified: "Unqualified (not a relevant enquiry)",
+  not_our_service: "Not what they need",
+  offer_declined: "Turned down the offer",
+  unreachable: "Unreachable",
+  price: "Could not agree on price",
+  chose_competitor: "Chose someone else",
+  project_cancelled: "Project cancelled",
+  other: "Other (note required)",
+  no_need: "No need for it",
+  invalid_contact: "Wrong contact details or spam",
+  did_in_house: "Did it themselves",
+  bought_machine_elsewhere: "Bought the machine elsewhere",
 };
 export const lostReasonLabel = (key: string | null | undefined): string =>
   key ? (isLostReason(key) ? LOST_REASON_LABEL[key] : key) : "-";
@@ -53,8 +68,9 @@ export function matchLostReason(text: string | null | undefined): LostReason | n
   if (!t) return null;
   if (isLostReason(t)) return t;
   for (const k of LOST_REASONS) {
-    const label = LOST_REASON_LABEL[k].toLowerCase();
-    if (t === label || t === label.replace(/\s*\(.*\)\s*$/, "")) return k;
+    for (const label of [LOST_REASON_LABEL_HU[k].toLowerCase(), LOST_REASON_LABEL[k].toLowerCase()]) {
+      if (t === label || t === label.replace(/\s*\(.*\)\s*$/, "")) return k;
+    }
   }
   return null;
 }
@@ -68,13 +84,12 @@ export const REPLY_DISMISSED_EVENT = "reply_dismissed";
 
 export const RECALL_REASONS = ["timing", "budget_cycle", "no_decision", "unreachable", "no_show"] as const;
 export type RecallReason = (typeof RECALL_REASONS)[number];
-/** PROPOSAL labels. */
 export const RECALL_REASON_LABEL: Record<RecallReason, string> = {
-  timing: "Most nem aktuális (saját időpont)",
-  budget_cycle: "Költségkeret: jövő év",
-  no_decision: "Nem döntött",
-  unreachable: "Nem elérhető",
-  no_show: "Nem jelent meg",
+  timing: "Not now (their own date)",
+  budget_cycle: "Budget: next year",
+  no_decision: "No decision",
+  unreachable: "Unreachable",
+  no_show: "Did not show up",
 };
 
 export const BUYER_TYPES = ["company", "private"] as const;
@@ -101,9 +116,8 @@ export function w2FieldsFromAnswers(answers: Record<string, string>): { intent?:
 }
 
 export const OFFER_TYPES = ["service", "rental", "purchase"] as const;
-/** PROPOSAL labels. */
 export const OFFER_TYPE_LABEL: Record<(typeof OFFER_TYPES)[number], string> = {
-  service: "Szolgáltatás (vizsgálat)", rental: "Eszközbérlés", purchase: "Eszközvásárlás",
+  service: "Service (survey)", rental: "Equipment rental", purchase: "Equipment purchase",
 };
 export type OfferType = (typeof OFFER_TYPES)[number];
 /** What the lead buys: what was set, else what they said they want, else a survey (what nearly every lead asks for). */
@@ -132,8 +146,8 @@ export interface LeadTransition {
   action: string | null;
 }
 
-const OPEN_STAGES_FOR_CLOSE = ["new", "contacting", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "ordered", "recall"];
-const OPEN_FOR_INBOUND = ["new", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "ordered", "recall"];
+const OPEN_STAGES_FOR_CLOSE = ["new", "contacting", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "recall"];
+const OPEN_FOR_INBOUND = ["new", "discovery_booked", "qualified", "offer_sent", "demo_booked", "demo_done", "recall"];
 // The first call from `new` has the same outcomes as a call while contacting.
 const CALL_ROWS = (from: string): LeadTransition[] => [
   { from, event: "call_no_answer", to: "contacting", action: "next call per cadence" },
@@ -160,20 +174,14 @@ export const DEFAULT_TRANSITIONS: LeadTransition[] = [
   { from: "qualified", event: "offer_sent", to: "offer_sent", action: "follow-up call tasks day 2, 5, 10" },
   { from: "offer_sent", event: "demo_booked", to: "demo_booked", action: "calendar event, payment terms" },
   { from: "offer_sent", event: "call_meeting_booked", to: "demo_booked", action: "calendar event, payment terms" },
-  { from: "offer_sent", event: "offer_accepted", to: "ordered", action: "deposit/invoice, payment check task" },
   { from: "offer_sent", event: "offer_silent", to: "offer_sent", action: "follow-up call" },
   { from: "offer_sent", event: "offer_expired", to: "recall", action: "closing email task, recall no_decision" },
   { from: "offer_sent", event: "offer_declined", to: "lost", action: "lost_reason" },
   { from: "demo_booked", event: "demo_delivered", to: "demo_done", action: "report + decision call task, demo credit clock" },
   { from: "demo_booked", event: "demo_cancelled", to: "recall", action: "ask reason" },
   { from: "demo_booked", event: "demo_declined", to: "lost", action: "lost_reason" },
-  { from: "demo_done", event: "order_placed", to: "ordered", action: "credit applied if within 14 days (min. 100 m2, rental or purchase), payment check task" },
   { from: "demo_done", event: "demo_followed_up", to: "demo_done", action: "follow-up day 3, 7, 14" },
   { from: "demo_done", event: "demo_expired", to: "recall", action: "closing email task, recall no_decision" },
-  { from: "ordered", event: "order_won", to: "won", action: "handover task" },
-  // Work done and signed on site (teljesítésigazolás), not paid yet: still ordered, invoice task.
-  { from: "ordered", event: "work_completed", to: "ordered", action: "teljesítésigazolás signed on site, invoice task (manual)" },
-  { from: "ordered", event: "payment_reminded", to: "ordered", action: "payment reminder call; day 15 escalate to Áron" },
   { from: "recall", event: "recall_date_reached", to: "contacting", action: "review note, one personal touch" },
   { from: "recall", event: "recall_unreachable_twice", to: "lost", action: "none" },
   ...OPEN_FOR_INBOUND.map((from) => ({ from, event: "inbound_received", to: "contacting", action: "call task, nurture paused" })),
@@ -184,6 +192,17 @@ export const DEFAULT_TRANSITIONS: LeadTransition[] = [
   ...OPEN_STAGES_FOR_CLOSE.map((from) => ({ from, event: "lead_lost", to: "lost", action: "lost_reason (manual close)" })),
   { from: "lost", event: "lead_reopened", to: "new", action: "call task" },
 ];
+
+/**
+ * The yes. It is in no table, so nobody drags or sets a sale to "Accepted": lib/work/accept.ts makes the job and this move
+ * together. A demo they accept leaves the sale open: it waits for the demo.
+ */
+export const ACCEPTED_EVENT = "accepted";
+export const DEMO_ACCEPTED_EVENT = "demo_accepted";
+export const acceptMove = (from: string, demo: boolean): LeadTransition =>
+  demo ? { from, event: DEMO_ACCEPTED_EVENT, to: "demo_booked", action: null } : { from, event: ACCEPTED_EVENT, to: "won", action: null };
+/** Rows a tenant's table still has from before jobs had their own record. */
+export const isRetired = (t: Pick<LeadTransition, "from" | "to">) => t.from === "ordered" || t.to === "ordered" || t.to === "won";
 
 export function findTransition(table: readonly LeadTransition[], from: string, event: string): LeadTransition | null {
   return table.find((t) => t.from === from && t.event === event) ?? null;
@@ -361,15 +380,6 @@ export function entryTasks(to: string, event: string, now: Date, ctx: { recallDa
         { title: "Demó utánkövetés (14. nap)", type: "call", dueDate: new Date(now.getTime() + 14 * DAY) },
         { title: "Demó jóváírás ma lejár (14. nap): min. 100 m² szolgáltatás, bérlés vagy vásárlás esetén jár", type: "internal", dueDate: new Date(now.getTime() + DEMO_CREDIT_DAYS * DAY) },
       ];
-    case "ordered":
-      return [
-        // raw60 D15: round one replaces self-booking with a second call (welcome + date).
-        { title: "Időpont-egyeztető hívás: üdvözlés és a helyszíni időpont rögzítése", type: "call", dueDate: addWorkdays(now, 1) },
-        { title: "Előleg / számla kiküldve, fizetés ellenőrzése", type: "internal", dueDate: new Date(now.getTime() + 8 * DAY) },
-        { title: "Fizetés nem érkezett: eszkaláció", type: "internal", dueDate: new Date(now.getTime() + 15 * DAY), escalate: true },
-      ];
-    case "won":
-      return [{ title: "Átadás: munka dátuma / bérlés rögzítése / gép kiszállítása", type: "internal", dueDate: addWorkdays(now, 1) }];
     case "recall": {
       // Spec 4: these moves into recall come with a closing email ("reply to reopen"), as a task.
       const closing: PlannedTask[] = ["meeting_no_show_twice", "offer_expired", "demo_expired"].includes(event)
@@ -408,7 +418,6 @@ export function maxAgeDeadline(lead: Pick<DigestLead, "status" | "statusEnteredA
     case "offer_sent": return t ? new Date(t.getTime() + 10 * DAY) : null;
     case "demo_booked": return lead.nextDue;
     case "demo_done": return t ? new Date(t.getTime() + 14 * DAY) : null;
-    case "ordered": return t ? new Date(t.getTime() + 8 * DAY) : null;
     case "recall": return lead.recallDate;
     default: return null;
   }
@@ -428,6 +437,7 @@ function endOfBudapestDay(now: Date): Date {
   return new Date(atBudapest(p.y, p.m, p.d, 0, 0).getTime() + DAY);
 }
 
+export const NOTHING_DUE = "Nincs teendő.";
 /** Pure: the 08:00 sweep content (spec 4, last line). Closed leads are ignored. */
 export function buildDigest(leads: DigestLead[], now: Date): Digest {
   const open = leads.filter((l) => isOpenStage(l.status));
@@ -448,7 +458,7 @@ export function buildDigest(leads: DigestLead[], now: Date): Digest {
     ...section("Lejárt", overdue),
     ...section("Túl régóta egy fázisban", pastMaxAge),
     ...section("Nincs következő lépés", noNextAction),
-  ].join("\n") || "Nincs teendő.";
+  ].join("\n") || NOTHING_DUE;
   return { dueToday, overdue, pastMaxAge, noNextAction, text };
 }
 
@@ -542,7 +552,7 @@ export function planTransition(
     // Reopen: the old closing reason no longer applies (it stays in history / audit).
     Object.assign(data, { outcome: "open", closedAt: null, lostReason: null, lostNote: null });
   } else if (t.to === "won" && !self) {
-    // The caller converts the lead to a Deal first (service.changeLeadStatus); outcome follows the stage.
+    // Only an accepted offer gets here (lib/work/accept.ts), and the job is written with it.
     Object.assign(data, { outcome: "won", closedAt: now });
   }
 
@@ -596,7 +606,6 @@ export const CALL_OUTCOME_EVENT: Record<string, string> = {
   callback_requested: "call_not_now",
   meeting_booked: "call_meeting_booked",
   wants_offer: "call_qualified",
-  offer_accepted: "offer_accepted",
 };
 export const CALL_OUTCOME_LOST_REASON: Record<string, LostReason> = {
   wrong_number: "invalid_contact",

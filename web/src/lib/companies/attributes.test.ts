@@ -15,8 +15,8 @@ describe("company attributes helpers", () => {
   });
 
   it("attrValueLabel uses fixed enum options, else the label, else the value", () => {
-    expect(attrValueLabel("warmth", "hot")).toBe("Forró");
-    expect(attrValueLabel("status", "fa")).toBe("Felszámolás alatt");
+    expect(attrValueLabel("warmth", "hot")).toBe("Hot");
+    expect(attrValueLabel("status", "fa")).toBe("F.A.");
     expect(attrValueLabel("teaor", "2511", "Fémszerkezet gyártása")).toBe("Fémszerkezet gyártása");
     expect(attrValueLabel("teaor", "2511")).toBe("2511");
   });

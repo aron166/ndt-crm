@@ -20,10 +20,10 @@ export const TIERS = ["A", "B", "C", "D", "E"] as const;
 export type LeadTier = (typeof TIERS)[number];
 
 export const TIER_LABEL: Record<LeadTier, string> = {
-  A: "Gépérdeklődő",
-  B: "Céges munka",
-  C: "Szakember",
-  D: "Magánszemély",
+A: "Machine interest",
+  B: "Company job",
+  C: "Tradesperson",
+  D: "Private person",
   E: "Nurture",
 };
 

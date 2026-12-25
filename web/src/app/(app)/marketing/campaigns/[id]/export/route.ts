@@ -1,8 +1,8 @@
 import { db } from "@/lib/db";
 import { audienceWhere, listAudience, countAudience } from "@/lib/marketing/audience-query";
 import { companiesToCsv, audienceFileName, MAX_EXPORT_ROWS } from "@/lib/marketing/audience";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
+import { requirePermission } from "@/lib/actor";
 
 /**
  * GET /marketing/campaigns/[id]/export — download the campaign's audience as CSV.
@@ -13,27 +13,30 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "records.export");
+  if (denied) return new Response(denied, { status: 403 });
   const { id } = await params;
   if (!/^\d+$/.test(id)) {
     return new Response("Not found", { status: 404 });
   }
 
   const campaign = await db.campaign.findFirst({
-    where: { id: parseInt(id, 10), tenantId: TENANT_ID },
+    where: { id: parseInt(id, 10), tenantId },
     include: { audienceView: { select: { filters: true } } },
   });
   if (!campaign) return new Response("Not found", { status: 404 });
   if (!campaign.audienceView) {
-    return new Response("A kampánynak nincs célközönsége", { status: 400 });
+    return new Response("This campaign has no audience", { status: 400 });
   }
 
-  const where = await audienceWhere(campaign.audienceView.filters, TENANT_ID);
+  const where = await audienceWhere(campaign.audienceView.filters, tenantId);
 
   // Bound memory: refuse (don't silently truncate) a pathologically large export.
   const total = await countAudience(where);
   if (total > MAX_EXPORT_ROWS) {
     return new Response(
-      `A célközönség túl nagy az exporthoz (${total} cég, max ${MAX_EXPORT_ROWS}). Szűkítsd a szegmenst.`,
+      `The audience is too large to export (${total} companies, max ${MAX_EXPORT_ROWS}). Narrow the segment.`,
       { status: 413 },
     );
   }

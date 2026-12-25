@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // saveOutreachSettings (/outreach inline panel) writes only its own keys, one jsonb_set each,
 // like every other tenants.settings editor (inventory 4.F): no read-merge-write of the blob.
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/actor", () => ({ getActor: vi.fn().mockResolvedValue({ userId: 2 }), isCrmUser: vi.fn().mockResolvedValue(true), NOT_A_CRM_USER: "x" }));
+vi.mock("@/lib/actor", () => ({ getActor: vi.fn(), requirePermission: vi.fn().mockResolvedValue(null), NOT_A_CRM_USER: "x" }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
@@ -15,7 +15,7 @@ vi.mock("@/lib/db", () => ({
 
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { getActor } from "@/lib/actor";
+import { requirePermission } from "@/lib/actor";
 import { saveOutreachSettings } from "./email-drafts";
 
 type M = ReturnType<typeof vi.fn>;
@@ -23,7 +23,7 @@ const d = db as unknown as { tenant: { findUnique: M; update: M }; $executeRaw: 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  (getActor as unknown as M).mockResolvedValue({ userId: 2 });
+  (requirePermission as unknown as M).mockResolvedValue(null);
   d.tenant.findUnique.mockResolvedValue({ settings: { outreachReplyTo: "old@ceg.hu", scriptVariants: [{ key: "a" }] } });
 });
 
@@ -49,7 +49,7 @@ describe("saveOutreachSettings: own keys only, one statement", () => {
   });
 
   it("not a CRM user writes nothing", async () => {
-    (getActor as unknown as M).mockResolvedValue({ userId: null });
+    (requirePermission as unknown as M).mockResolvedValue("no");
     expect(await saveOutreachSettings({ replyTo: "uj@ceg.hu", footer: "" })).toMatchObject({ ok: false });
     expect(d.$executeRaw).not.toHaveBeenCalled();
   });

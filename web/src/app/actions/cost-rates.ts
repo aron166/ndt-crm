@@ -4,9 +4,8 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { COST_CODES } from "@/lib/tasks/costing";
-import { requireCrmUser } from "@/lib/actor";
-
-const TENANT_ID = 1;
+import { requireCrmUser, requirePermission } from "@/lib/actor";
+import { currentTenantId } from "@/lib/access/current";
 
 export interface CostRateEntry {
   code: string;
@@ -16,10 +15,11 @@ export interface CostRateEntry {
 
 /** The full rate card: one entry per cost code, in canonical order (defaults null). */
 export async function getCostRates(): Promise<CostRateEntry[]> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
 
-  const rows = await db.costRate.findMany({ where: { tenantId: TENANT_ID } });
+  const rows = await db.costRate.findMany({ where: { tenantId } });
   const byCode = new Map(rows.map((r) => [r.code, r]));
   return COST_CODES.map((c) => {
     const r = byCode.get(c.value);
@@ -32,22 +32,23 @@ export async function getCostRates(): Promise<CostRateEntry[]> {
 }
 
 export async function upsertCostRate(code: string, unit: string, unitRate: string) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) return { error: denied };
 
-  if (!COST_CODES.some((c) => c.value === code)) return { error: "Ismeretlen költségkód" };
+  if (!COST_CODES.some((c) => c.value === code)) return { error: "Unknown cost code" };
   const trimmed = unitRate.trim();
   const rate = trimmed ? Number(trimmed.replace(",", ".")) : null;
   if (rate !== null && (!Number.isFinite(rate) || rate < 0)) {
-    return { error: "Érvénytelen egységár" };
+    return { error: "Invalid unit price" };
   }
 
   const saved = await db.costRate.upsert({
-    where: { tenantId_code: { tenantId: TENANT_ID, code } },
+    where: { tenantId_code: { tenantId, code } },
     update: { unit: unit.trim() || null, unitRate: rate },
-    create: { tenantId: TENANT_ID, code, unit: unit.trim() || null, unitRate: rate },
+    create: { tenantId, code, unit: unit.trim() || null, unitRate: rate },
   });
-  audit("cost_rate", saved.id, "update", null, { code, unit: unit.trim() || null, unitRate: rate }, { tenantId: TENANT_ID });
+  audit("cost_rate", saved.id, "update", null, { code, unit: unit.trim() || null, unitRate: rate }, { tenantId });
 
   revalidatePath("/rate-card");
   return { success: true };

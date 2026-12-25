@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { globalSearch, type SearchResults } from "@/app/actions/search";
 import { Building2, Users, TrendingUp, CheckSquare, Tag, Search, X } from "lucide-react";
 import { PipelineStatusBadge } from "./PipelineStatusBadge";
 import { TaskStatusBadge } from "./TaskStatusBadge";
 import { Button } from "@/components/ui/button";
+import { useBusy } from "@/lib/use-busy";
 
 const EMPTY: SearchResults = { companies: [], persons: [], deals: [], tasks: [], tags: [] };
 
@@ -49,7 +50,7 @@ function flattenResults(r: SearchResults): ResultItem[] {
 }
 
 const GROUP_LABELS: Record<ResultItem["kind"], string> = {
-  company: "Cégek", person: "Személyek", deal: "Munkák", task: "Feladatok", tag: "Tagek",
+  company: "Companies", person: "People", deal: "Jobs", task: "Tasks", tag: "Tags",
 };
 
 interface CommandPaletteProps {
@@ -62,7 +63,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults>(EMPTY);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
   const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -129,7 +130,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       <div
         className="w-full max-w-xl overflow-hidden mount"
         style={{
-          background: "var(--ui-surface-overlay)",
+          background: "var(--ui-glass)", backdropFilter: "var(--ui-glass-blur)",
           borderRadius: "var(--ui-radius-surface)",
           boxShadow: "var(--ui-shadow-overlay)",
         }}
@@ -139,18 +140,18 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         <div className="flex items-center gap-3 px-4" style={{ borderBottom: "1px solid var(--ui-border)", height: 52 }}>
           <Search style={{ width: 16, height: 16, color: "var(--ui-text-muted)", flexShrink: 0 }} />
           <input
-            ref={inputRef}
+            ref={inputRef} data-bare
             value={query}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder="Keresés cégekben, személyekben, dealekben..."
+            placeholder="Search companies, people, jobs..."
             style={{
               flex: 1, background: "transparent", border: "none", outline: "none",
               fontSize: 14, color: "var(--ui-text)",
             }}
           />
           {query && (
-            <Button type="button" variant="ghost" size="icon-xs" aria-label="Törlés" /* PROPOSAL copy */
+            <Button type="button" variant="ghost" size="icon-xs" aria-label="Clear"
               onClick={() => { setQuery(""); setResults(EMPTY); inputRef.current?.focus(); }}>
               <X style={{ width: 14, height: 14 }} />
             </Button>
@@ -164,13 +165,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         <div style={{ maxHeight: "60vh", overflowY: "auto" }}>
           {!query.trim() && (
             <div style={{ padding: "24px 16px", textAlign: "center", fontSize: 14, color: "var(--ui-text-muted)" }}>
-              Kezdj el gépelni a kereséshez...
+              Start typing to search...
             </div>
           )}
 
           {query.trim() && !hasResults && (
             <div style={{ padding: "24px 16px", textAlign: "center", fontSize: 14, color: "var(--ui-text-muted)" }}>
-              Nincs találat: <strong style={{ color: "var(--ui-text-muted)" }}>{query}</strong>
+              No results: <strong style={{ color: "var(--ui-text-muted)" }}>{query}</strong>
             </div>
           )}
 
@@ -220,7 +221,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     )}
                     {item.kind === "deal" && item.value && (
                       <span style={{ fontSize: 12, color: "var(--ui-success-text)" }}>
-                        {Math.round(item.value).toLocaleString("hu-HU")} HUF
+                        {Math.round(item.value).toLocaleString("en-GB")} Ft
                       </span>
                     )}
                   </button>
@@ -233,9 +234,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         {/* Footer hint */}
         {hasResults && (
           <div className="flex items-center gap-4 px-4" style={{ height: 36, borderTop: "1px solid var(--ui-border)", fontSize: 12, color: "var(--ui-text-muted)" }}>
-            <span>↑↓ navigáció</span>
-            <span>↵ megnyitás</span>
-            <span>ESC bezárás</span>
+            <span>↑↓ navigate</span>
+            <span>↵ open</span>
+            <span>ESC close</span>
           </div>
         )}
       </div>

@@ -1,35 +1,35 @@
 import Link from "next/link";
 import { SaleTrack } from "@/components/sale-line/SaleLine";
-import { kindOf } from "@/lib/leads/kinds";
+import type { Kind } from "@/lib/leads/kinds";
 import { CallButton } from "../leads/queue/CallButton";
 import type { TodayLead } from "./today";
 import s from "./today.module.css";
+import { en } from "@/lib/en";
 
 export interface CallItem {
-  key: string; lead: TodayLead; href: string; step: string | null; due: { text: string; late: boolean } | null; stage: string | null;
+  key: string; lead: TodayLead; href: string; step: string | null; due: { text: string; late: boolean } | null; kind?: Kind | null;
 }
 
 const who = (l: TodayLead) => [l.personName !== l.name ? l.personName : null, l.town].filter(Boolean).join(", ");
 
 /** The one thing to do now, as large as the screen allows. The key remounts it, so the next one slides in. */
 export function NextCall({ item }: { item: CallItem }) {
-  const { lead, href, due, step, stage } = item;
+  const { lead, href, due, step, kind } = item;
   return (
-    <article key={item.key} className={s.next} aria-label="Következő hívás"> {/* PROPOSAL copy */}
+    <article key={item.key} className={s.next} aria-label="Next call">
       <p className={s.nextDue}>
         {due && <strong data-late={due.late || undefined}>{due.text}</strong>}
         {step && <span>{step}</span>}
       </p>
       <div className={s.nextWho}>
-        <h2 className={s.nextName}><Link href={href}>{lead.name}</Link></h2>
+        <h2 className={s.nextName}><Link href={href}>{en(lead.name)}</Link></h2>
         {who(lead) && <p className={s.nextSub}>{who(lead)}</p>}
       </div>
-      {/* PROPOSAL copy */}
-      <p className={s.nextAsked}>{lead.asked ? `„${lead.asked}”` : href.startsWith("/leads/") ? "Nem írt üzenetet." : null}</p>
-      {stage && <SaleTrack kind={kindOf({ status: lead.status })} />}
+      <p className={s.nextAsked}>{lead.asked ? `“${lead.asked}”` : href.startsWith("/leads/") ? "No message from them." : null}</p>
+      {kind && <SaleTrack kind={kind} />}
       <div className={s.nextCall}>
         <CallButton id={lead.id} name={lead.name} phone={lead.phone} primary={false} href={href} />
-        <span className={s.nextNumber}>{lead.phone ?? "Nincs telefonszám"}</span>
+        <span className={s.nextNumber}>{lead.phone ?? "No phone number"}</span>
       </div>
     </article>
   );
@@ -41,7 +41,7 @@ export function CallLine({ item }: { item: CallItem }) {
   return (
     <li className={s.line}>
       <Link href={href} className={s.lineBody}>
-        <span className={s.lineName}>{lead.name}</span>
+        <span className={s.lineName}>{en(lead.name)}</span>
         <span className={s.lineSub}>
           {due && <strong className={due.late ? s.late : undefined}>{due.text}</strong>}
           {step && <span>{step}</span>}

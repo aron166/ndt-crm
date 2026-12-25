@@ -2,7 +2,7 @@
 // until Áron approves it. Same @react-pdf/renderer + pinned Roboto latin-ext setup
 // as lib/quotes/pdf.tsx; renders ONLY the frozen OfferPdfDoc, never recomputes totals.
 import { Document, Page, Text, View, StyleSheet, Font, renderToBuffer } from "@react-pdf/renderer";
-import { PLACEHOLDER, type OfferPdfDoc } from "./offer";
+import { customerLines, PLACEHOLDER, type OfferPdfDoc } from "./offer";
 import { stablePdf } from "./stable-pdf";
 
 const ROBOTO_VERSION = "5.2.10";
@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
 function OfferDocument({ doc }: { doc: OfferPdfDoc }) {
   const c = doc.currency;
   const { issuer } = doc.meta;
-  const cu = doc.customer;
+  const [name, ...who] = customerLines(doc.customer);
   // A fixed date keeps the file the same on every render: the mail service refuses a retried send whose attachment changed.
   return (
     <Document title={`${doc.quoteNumber}: ${doc.title}`} creationDate={doc.createdAt} modificationDate={doc.createdAt}>
@@ -79,10 +79,8 @@ function OfferDocument({ doc }: { doc: OfferPdfDoc }) {
 
         <View style={styles.block}>
           <Text style={styles.label}>Ajánlat címzettje</Text>
-          <Text style={styles.strong}>{cu.company ?? "-"}</Text>
-          <Text>{cu.contactName ?? "-"}</Text>
-          <Text>{cu.email ?? "-"}</Text>
-          <Text>{cu.phone ?? "-"}</Text>
+          <Text style={styles.strong}>{name}</Text>
+          {who.map((t, i) => <Text key={i}>{t}</Text>)}
         </View>
 
         <View style={styles.block}>

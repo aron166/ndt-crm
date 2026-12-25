@@ -1,7 +1,6 @@
 import { sendWeeklyReports } from "@/lib/reports/weekly-email";
 import { reportError } from "@/lib/report-error";
-
-const TENANT_ID = 1;
+import { HOME_TENANT_ID } from "@/lib/access/home";
 
 // Monday weekly sales report for the tenant's reviewers. Same auth as
 // /api/cron/automations. Fires once at 05:00 UTC Monday (see vercel.json);
@@ -15,7 +14,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await sendWeeklyReports(TENANT_ID);
+    const result = await sendWeeklyReports(HOME_TENANT_ID);
     return Response.json({ ok: true, ...result });
   } catch (err) {
     reportError("cron.weeklyReport", err);

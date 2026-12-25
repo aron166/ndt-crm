@@ -79,7 +79,7 @@ export function EntitySearch({
         <span className="flex-1 truncate">{value.label}</span>
         {value.sub && <span className="text-xs text-[var(--ui-text-muted)] shrink-0">{value.sub}</span>}
         {!disabled && (
-          <Button type="button" variant="ghost" size="icon-xs" onClick={handleClear} aria-label="Törlés" /* PROPOSAL copy */>
+          <Button type="button" variant="ghost" size="icon-xs" onClick={handleClear} aria-label="Clear">
             <X className="size-3.5" />
           </Button>
         )}
@@ -119,7 +119,7 @@ export function EntitySearch({
       )}
       {open && !loading && options.length === 0 && query.length > 1 && (
         <div style={{ position: "absolute", zIndex: 50, marginTop: 4, width: "100%", borderRadius: "var(--ui-radius-surface)", background: "var(--ui-surface-overlay)", boxShadow: "var(--ui-shadow-overlay)", padding: "8px 12px", fontSize: 14, color: "var(--ui-text-muted)" }}>
-          Nincs találat
+          No results
         </div>
       )}
     </div>

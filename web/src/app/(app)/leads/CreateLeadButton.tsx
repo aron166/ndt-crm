@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createLead } from "@/app/actions/leads";
@@ -10,21 +10,30 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
-// Hungarian copy is PROPOSAL until Áron approves.
 const SOURCE_LABEL: Record<(typeof MANUAL_LEAD_SOURCES)[number], string> = {
-  telefon: "Telefon", "e-mail": "E-mail", személyes: "Személyes", egyéb: "Egyéb",
+  telefon: "Phone", "e-mail": "Email", személyes: "In person", egyéb: "Other",
 };
 
-/** "Új lead": a user records a lead by hand (e.g. a phone call), then lands on the lead's page. */
 export function CreateLeadButton() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
+  return (
+    <>
+      <Button type="button" onClick={() => setOpen(true)}>+ New opportunity</Button>
+      <CreateLeadDialog open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** "New opportunity": a user records a lead by hand (e.g. a phone call), then lands on the lead's page. */
+export function CreateLeadDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const [pending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const [dupe, setDupe] = useState<{ leadId: number; duplicateOf: number } | null>(null);
 
-  function close() { setOpen(false); setError(null); setDupe(null); }
+  function close() { onClose(); setError(null); setDupe(null); }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -40,9 +49,9 @@ export function CreateLeadButton() {
         });
       } catch {
         // Keep the dialog and what was typed: a dropped connection must not lose the lead.
-        setError("A mentés nem sikerült, próbáld újra."); return;
+        setError("Saving failed, try again."); return;
       }
-      if ("error" in res) { setError(res.error ?? "Hiba"); return; }
+      if ("error" in res) { setError(res.error ?? "Error"); return; }
       // A known phone or email: saved anyway (as the intake does), but say so before leaving.
       if (res.duplicateOf != null) { setDupe({ leadId: res.leadId, duplicateOf: res.duplicateOf }); return; }
       close();
@@ -51,47 +60,45 @@ export function CreateLeadButton() {
   }
 
   return (
-    <>
-      <Button type="button" size="sm" onClick={() => setOpen(true)}>+ Új lead</Button>
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
         <DialogContent className="sm:max-w-lg max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Új lead</DialogTitle>
+            <DialogTitle>New opportunity</DialogTitle>
           </DialogHeader>
           {dupe ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <div role="status" style={{ fontSize: 14, padding: "8px 10px", background: "var(--ui-hover)", borderRadius: "var(--ui-radius-control)" }}>
-                Mentve. Ezzel a telefonszámmal vagy e-mail-címmel már van lead.
+                Saved. There is an earlier one with this phone number or email.
               </div>
               <DialogFooter>
-                <Link href={`/leads/${dupe.duplicateOf}`} className="btn" onClick={close}>A korábbi lead megnyitása</Link>
-                <Link href={`/leads/${dupe.leadId}`} className="btn primary" onClick={close}>Az új lead megnyitása</Link>
+                <Link href={`/leads/${dupe.duplicateOf}`} className="btn" onClick={close}>Open the earlier one</Link>
+                <Link href={`/leads/${dupe.leadId}`} className="btn primary" onClick={close}>Open the new one</Link>
               </DialogFooter>
             </div>
           ) : (
             <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 12 }}>
-                <FormField label="Név" required full>
+                <FormField label="Name" required full>
                   <Input name="name" required autoFocus autoComplete="off" />
                 </FormField>
-                <FormField label="Telefon">
+                <FormField label="Phone">
                   <Input name="phone" type="tel" inputMode="tel" placeholder="+36 30 123 4567" />
                 </FormField>
-                <FormField label="E-mail">
+                <FormField label="Email">
                   <Input name="email" type="email" inputMode="email" />
                 </FormField>
                 <p style={{ gridColumn: "1 / -1", fontSize: 14, color: "var(--ui-text-muted)", marginTop: -6 }}>
-                  Telefonszám vagy e-mail-cím közül legalább az egyik kell.
+                  A phone number or an email is needed.
                 </p>
-                <FormField label="Cég">
+                <FormField label="Company (empty for a private person)">
                   <Input name="company" />
                 </FormField>
-                <FormField label="Forrás">
+                <FormField label="Source">
                   <select name="source" defaultValue="telefon" className="input-ds">
                     {MANUAL_LEAD_SOURCES.map((k) => <option key={k} value={k}>{SOURCE_LABEL[k]}</option>)}
                   </select>
                 </FormField>
-                <FormField label="Megjegyzés vagy tárgy" full>
+                <FormField label="Note or subject" full>
                   <Textarea name="note" rows={2} />
                 </FormField>
               </div>
@@ -99,13 +106,12 @@ export function CreateLeadButton() {
               {error && <div role="alert" style={{ fontSize: 14, color: "var(--ui-danger-text)", padding: "6px 10px", background: "var(--ui-danger-surface)", borderRadius: "var(--ui-radius-control)" }}>{error}</div>}
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={close} disabled={pending}>Mégse</Button>
-                <Button type="submit" disabled={pending}>{pending ? "Mentés..." : "Lead létrehozása"}</Button>
+                <Button type="button" variant="outline" onClick={close} disabled={pending}>Cancel</Button>
+                <Button type="submit" disabled={pending}>{pending ? "Saving..." : "Create"}</Button>
               </DialogFooter>
             </form>
           )}
         </DialogContent>
       </Dialog>
-    </>
   );
 }

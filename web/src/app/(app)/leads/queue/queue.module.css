@@ -1,19 +1,29 @@
+/* The top of the board and the closed list. The first line lies beside the room tabs when there is room. */
+.top { display: flex; gap: 8px; align-items: center; justify-content: flex-end; height: 48px; margin-block: -64px 16px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block-end: 16px; }
+.n { margin-inline-start: 7px; font-size: 14px; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; }
+.setup { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding-inline: 12px; font-size: 15px; font-weight: 500; color: var(--ui-text-muted); text-decoration: none; }
+.setup:hover { color: var(--ui-text); }
+.setup:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; border-radius: var(--ui-radius-pill); }
+@media (max-width: 1100px) { .top { height: auto; margin-block: 0 12px; justify-content: space-between; } .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; } .tools > * { flex: none; } }
+
+/* CallButton and ClosedList */
 .name:focus-visible, .btn:focus-visible, .link:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
 
 .muted { color: var(--ui-text-muted); font-size: 14px; }
 
 .name { font-size: 17px; font-weight: 600; color: var(--ui-text); text-decoration: none; }
 .name:hover { text-decoration: underline; }
-.filterLabel { font-size: 14px; color: var(--ui-text-muted); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 16px; border-radius: var(--ui-radius-control); font-size: 15px; font-weight: 600; text-decoration: none; border: 1px solid var(--ui-border); background: var(--ui-surface); color: var(--ui-text); }
 .btn:hover { background: var(--ui-hover); }
 .btnPrimary { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
-.btnPrimary:hover { background: var(--ui-accent); filter: brightness(0.94); }
+.btnPrimary:hover { background: var(--ui-accent-hover); }
 
 .link { color: var(--ui-text-link); text-decoration: none; font-size: 14px; }
 .link:hover { text-decoration: underline; }
 
-.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--ui-border); }
-.row:hover { background: var(--ui-hover); }
+/* The closed list: one sheet per lead, like the working list. */
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block-end: 5px; padding: 12px 20px; border-radius: 20px; background: var(--ui-surface); }
+.row:hover { background: color-mix(in srgb, var(--ui-surface) 72%, var(--ui-accent-surface)); }
 .pager { display: flex; justify-content: space-between; align-items: center; margin-block-start: 16px; }

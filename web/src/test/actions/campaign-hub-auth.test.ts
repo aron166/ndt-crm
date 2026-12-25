@@ -43,7 +43,7 @@ describe("role checks pass through from the service with the session user", () =
   beforeEach(() => getActor.mockResolvedValue({ userId: 5 }));
   it("approve: another user gets the service's 403 text", async () => {
     svc.approveCampaign.mockResolvedValue({ error: "Kampányt csak Áron indíthat", status: 403 });
-    expect(await A.approveCampaignAction("bp", "0000000000000000000000000000000000000000000000000000000000000000")).toEqual({ error: "Kampányt csak Áron indíthat" });
+    expect(await A.approveCampaignAction("bp", "0000000000000000000000000000000000000000000000000000000000000000")).toEqual({ error: "Only Áron can launch a campaign" });
     expect(svc.approveCampaign).toHaveBeenCalledWith({ tenantId: 1, userId: 5 }, "bp", { hash: "0000000000000000000000000000000000000000000000000000000000000000" });
   });
   it("approve without a valid seen hash never reaches the service", async () => {

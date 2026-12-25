@@ -78,8 +78,8 @@ export interface Rendered {
 }
 
 const FIELD_LABEL: Record<string, string> = {
-  greeting: "megszólítás", company: "cégnév", contact_name: "kapcsolattartó neve", city: "város", segment: "szegmens",
-  sender_name: "feladó neve", sender_phone: "feladó telefonszáma", why_now: "miért most", trip_date: "út napja", trip_city: "út városa",
+  greeting: "greeting", company: "company name", contact_name: "contact name", city: "town", segment: "segment",
+  sender_name: "sender name", sender_phone: "sender phone", why_now: "why now", trip_date: "trip date", trip_city: "trip town",
 };
 /** A merge field as the UI names it; an unknown field keeps its raw name. */
 export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? f;
@@ -135,7 +135,7 @@ export function renderEmail(tpl: { subject: string; body: string }, v: MergeValu
   let body = tpl.body;
   if (!v.whyNow?.trim() && body.includes(OPENER)) {
     body = body.replace(" " + OPENER, "").replace(OPENER, "");
-    notes.push("A „Azért írok Önnek, mert ...” mondat kimaradt: nincs ellenőrzött, forrásolt tény erről a cégről.");
+    notes.push("The „Azért írok Önnek, mert ...” sentence was left out: there is no checked, sourced fact about this company.");
   }
   const missing: string[] = [];
   return { subject: fill(tpl.subject, v, missing), body: fill(body, v, missing), missing, notes, suffix };

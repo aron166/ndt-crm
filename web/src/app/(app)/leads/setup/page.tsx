@@ -11,43 +11,47 @@ import { getScriptStats } from "@/lib/leads/script-stats";
 import { getTechnologyWordCounts } from "@/lib/leads/technology-words";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
+import { SettingsFields, SettingsNote } from "@/components/access/Access";
 
 export default async function LeadStatusSetupPage() {
+  const tenantId = await currentTenantId();
   const [statuses, questionModel, introUrl, scriptVariants] = await Promise.all([
     db.leadStatus.findMany({
-      where: { tenantId: TENANT_ID },
+      where: { tenantId },
       orderBy: { position: "asc" },
     }),
-    getQuestionModel(TENANT_ID),
-    getIntroMaterialUrl(TENANT_ID),
+    getQuestionModel(tenantId),
+    getIntroMaterialUrl(tenantId),
     // RAW (unresolved) variants — this page edits stored scripts, not the
     // live-resolved ones (that would overwrite a linked variant's stored body
     // with an empty fallback the moment its content item goes missing).
-    getRawScriptVariants(TENANT_ID),
+    getRawScriptVariants(tenantId),
   ]);
   // Stats only key off `key`, so the raw list is fine here too — no need for
   // the live-resolved bodies just to look up call outcomes.
-  const scriptStats = await getScriptStats(TENANT_ID, scriptVariants);
-  const technologyWords = await getTechnologyWordCounts(TENANT_ID);
+  const scriptStats = await getScriptStats(tenantId, scriptVariants);
+  const technologyWords = await getTechnologyWordCounts(tenantId);
 
   return (
     <div className="mount">
       <Link href="/leads?view=board" className={k.back}>
         <ArrowLeft style={{ width: 14, height: 14 }} />
-        Vissza a leadekhez
+Back to leads
       </Link>
 
       <PageHeader
-        title="Lead státuszok"
-        help="A leadek táblájának oszlopai. Húzd át az átrendezéshez; jelöld ki a kezdő oszlopot, ahová a beérkező leadek kerülnek."
+        title="Sales stages"
+        help="Columns of the sales board. Drag to reorder; mark the first column, where new ones arrive."
       />
 
-      <LeadStatusSetupClient statuses={statuses} />
+      <SettingsNote />
+      <SettingsFields><LeadStatusSetupClient statuses={statuses} /></SettingsFields>
       <QualificationQuestionsClient questions={questionModel.questions} sets={questionModel.sets} introUrl={introUrl} />
-      <ScriptVariantsClient variants={scriptVariants} stats={scriptStats} />
-      <TechnologyWordsClient words={technologyWords} />
+      <SettingsFields>
+        <ScriptVariantsClient variants={scriptVariants} stats={scriptStats} />
+        <TechnologyWordsClient words={technologyWords} />
+      </SettingsFields>
     </div>
   );
 }

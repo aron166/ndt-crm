@@ -168,7 +168,9 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
     "Az árak nettó árak, az ÁFA külön kerül felszámításra.",
     "A munkát a megrendelés után telefonon egyeztetett időpontban végezzük; a számlát a munka után állítjuk ki.",
   ];
-  const typed = input.netHuf != null && input.netHuf > 0 ? Math.round(input.netHuf) : null;
+  // Only a demo can be free.
+  const typed = input.netHuf != null && (input.netHuf > 0 || (input.netHuf === 0 && input.template === "demo")) ? Math.round(input.netHuf) : null;
+  const free = typed === 0;
   let title: string, lines: OfferLine[], intro: string[], terms: string[];
   switch (input.template) {
     case "demo":
@@ -177,9 +179,9 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
       intro = [
         `Bevezető vizsgálatunkkal ${cfg.demo.hours} óra alatt legfeljebb ${cfg.demo.areaM2} m² felületet vizsgálunk meg a helyszínen.`,
         // Áron 2026-11-09: one price, invoiced after the work (no prepay ladder).
-        `Bevezető ár ${cfg.demo.introPeriodText}: ${(typed ?? cfg.demo.netHuf) != null ? `${HUF.format((typed ?? cfg.demo.netHuf)!)} Ft` : PLACEHOLDER} + ÁFA. Számlázás a munka elvégzése után.`,
+        free ? "A bevezető vizsgálat díjmentes." /* PROPOSAL copy */ : `Bevezető ár ${cfg.demo.introPeriodText}: ${(typed ?? cfg.demo.netHuf) != null ? `${HUF.format((typed ?? cfg.demo.netHuf)!)} Ft` : PLACEHOLDER} + ÁFA. Számlázás a munka elvégzése után.`,
       ];
-      terms = [common[0], ...(cfg.demo.creditRuleText ? [cfg.demo.creditRuleText] : [])];
+      terms = free ? [] : [common[0], ...(cfg.demo.creditRuleText ? [cfg.demo.creditRuleText] : [])];
       break;
     case "big_service": {
       const area = input.areaM2 ?? null;
@@ -191,7 +193,7 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
         terms = common;
         break;
       }
-      if (area == null || !(area > 0)) return { error: "Nagyobb vizsgálathoz a terület (m²) kötelező" };
+      if (area == null || !(area > 0)) return { error: "A larger survey needs the area (m²)" };
       const pkg = input.bigPackage ?? "standard";
       const rate = pkg === "unlimited" ? cfg.bigService.unlimitedPerM2Huf : cfg.bigService.standardPerM2Huf;
       title = pkg === "unlimited" ? "Betonvizsgálat, Unlimited csomag" : "Betonvizsgálat, Standard csomag";
@@ -205,7 +207,7 @@ export function buildOffer(input: OfferInput, cfg: OfferConfig): BuiltOffer | { 
     }
     case "rental": {
       const months = input.months ?? 0;
-      if (!(months > 0)) return { error: "Add meg, hány hónapra szól a bérlés" }; // PROPOSAL copy
+      if (!(months > 0)) return { error: "Enter how many months the rental lasts" };
       title = "Eszközbérlési ajánlat";
       lines = [typed != null
         ? line(`Betonvizsgáló eszköz bérlése, ${months} hónap`, 1, "alkalom", typed) // PROPOSAL copy
@@ -250,4 +252,12 @@ export interface OfferPdfDoc {
   customer: { company: string | null; contactName: string | null; email: string | null; phone: string | null };
   lines: OfferLine[];
   meta: OfferMeta;
+}
+
+/** Who a paper is for, line by line. A company has all its lines; a private person has no empty one in place of the company. */
+export function customerLines(c: { company: string | null; contactName: string | null; email: string | null; phone: string | null }): string[] {
+  const rest = [c.contactName, c.email, c.phone];
+  if (c.company) return [c.company, ...rest.map((t) => t ?? "-")];
+  const own = rest.filter((t): t is string => !!t);
+  return own.length ? own : ["-"];
 }

@@ -13,6 +13,7 @@ import { MODEL_RESPONSE_SCHEMA, parseModelResponse, toProposals } from "@/lib/as
 import { completeIntArrayField, partialStringField } from "@/lib/assistant/partial-json";
 import { enrichProposals } from "@/lib/assistant/enrich";
 import { MAX_CONVERSATION_TURNS, type ChatEvent, type ChatTurn } from "@/lib/assistant/chat-types";
+import { currentTenantId } from "@/lib/access/current";
 
 /**
  * POST /api/assistant/chat: one chat turn, streamed as SSE (ChatEvent, lib/assistant/chat-types.ts).
@@ -24,7 +25,6 @@ import { MAX_CONVERSATION_TURNS, type ChatEvent, type ChatTurn } from "@/lib/ass
 /** Typical turn is seconds; the theoretical worst case (two hops, each with 429 waits, a 60 s stream and a strict fallback) can pass 300 s, where Vercel ends the function. */
 export const maxDuration = 300;
 
-const TENANT_ID = 1;
 const MAX_USER_TURNS = 20;
 const READ_MAX = 3;
 const READ_BODY_MAX = 1200;
@@ -43,10 +43,10 @@ const jsonError = (error: string, status: number) => Response.json({ error }, { 
 
 type Usage = { promptTokens: number; completionTokens: number };
 
-function logCall(userId: number, page: string, purpose: "chat" | "read", conversationId: number, itemId: number | null, model: string, u: Usage) {
+function logCall(tenantId: number, userId: number, page: string, purpose: "chat" | "read", conversationId: number, itemId: number | null, model: string, u: Usage) {
   return db.assistantCall.create({
     data: {
-      tenantId: TENANT_ID, userId, page, purpose, itemId, model, conversationId,
+      tenantId, userId, page, purpose, itemId, model, conversationId,
       promptTokens: u.promptTokens, completionTokens: u.completionTokens, costUsd: estimateCostUsd(u.promptTokens, u.completionTokens),
     },
   });
@@ -62,7 +62,8 @@ function readBlock(items: ItemContext[]): string {
 }
 
 export async function POST(request: Request) {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) return jsonError(NOT_A_CRM_USER, 403);
   let raw: unknown;
   try { raw = await request.json(); } catch { return jsonError("Érvénytelen kérés.", 400); }
@@ -73,12 +74,12 @@ export async function POST(request: Request) {
   if (!cfg) return jsonError("Az asszisztens nincs beállítva.", 503);
 
   const [user, reviewers, cap, existing] = await Promise.all([
-    db.user.findFirst({ where: { id: userId, tenantId: TENANT_ID }, select: { name: true, role: true, settings: true } }),
-    getContentReviewers(TENANT_ID),
-    capState(TENANT_ID),
+    db.user.findFirst({ where: { id: userId }, select: { name: true, settings: true, memberships: { where: { tenantId }, select: { role: true } } } }),
+    getContentReviewers(tenantId),
+    capState(tenantId),
     input.conversationId
       ? db.assistantConversation.findFirst({
-          where: { id: input.conversationId, tenantId: TENANT_ID, userId, deletedAt: null },
+          where: { id: input.conversationId, tenantId, userId, deletedAt: null },
           select: { id: true, page: true, itemId: true, messages: true },
         })
       : Promise.resolve(null),
@@ -94,18 +95,18 @@ export async function POST(request: Request) {
   // The item in view now, else the one the conversation was opened on (stored context is re-sent).
   const itemId = input.itemId ?? existing?.itemId ?? null;
   const [item, hub] = await Promise.all([
-    itemId ? loadItemContext(TENANT_ID, itemId) : Promise.resolve(null),
-    loadHubData(TENANT_ID, userId, user.name),
+    itemId ? loadItemContext(tenantId, itemId) : Promise.resolve(null),
+    loadHubData(tenantId, userId, user.name),
   ]);
 
   const conv = existing ?? await db.assistantConversation.create({
-    data: { tenantId: TENANT_ID, userId, title: input.message.slice(0, 80), page: input.pathname, itemId: input.itemId },
+    data: { tenantId, userId, title: input.message.slice(0, 80), page: input.pathname, itemId: input.itemId },
     select: { id: true, page: true, itemId: true, messages: true },
   });
   if (!existing) {
     await db.assistantCall.create({
       data: {
-        tenantId: TENANT_ID, userId, page: input.pathname, purpose: "conversation", action: "create", conversationId: conv.id,
+        tenantId, userId, page: input.pathname, purpose: "conversation", action: "create", conversationId: conv.id,
         itemId: input.itemId, model: "-", promptTokens: 0, completionTokens: 0, costUsd: 0,
       },
     });
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
 
   const intent = routeIntent(input.message);
   const system = (hop: 0 | 1) => buildChatSystemPrompt({
-    user: { name: user.name, role: user.role, isReviewer: reviewers.includes(userId), informal: isInformal(user.settings) },
+    user: { name: user.name, role: user.memberships[0]?.role ?? "member", isReviewer: reviewers.includes(userId), informal: isInformal(user.settings) },
     pathname: input.pathname,
     conversationPage: conv.page !== input.pathname ? conv.page : null,
     item: hop === 0 ? item : null,
@@ -128,7 +129,7 @@ export async function POST(request: Request) {
   // A conversation created for a first turn that produced no answer is soft-deleted, so the list has no empty chats.
   const dropIfEmpty = async () => {
     if (existing) return;
-    await db.assistantConversation.updateMany({ where: { id: conv.id, tenantId: TENANT_ID, userId, deletedAt: null }, data: { deletedAt: new Date() } }).catch(() => {});
+    await db.assistantConversation.updateMany({ where: { id: conv.id, tenantId, userId, deletedAt: null }, data: { deletedAt: new Date() } }).catch(() => {});
   };
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -193,16 +194,16 @@ export async function POST(request: Request) {
           const final = r.stopped ? null : parseModelResponse(r.text);
           const ids: number[] = wantRead ?? (final && !final.answer.trim() ? final.read_item_ids : []);
           if (hop === 0 && ids.length > 0) {
-            await logCall(userId, input.pathname, "read", conv.id, itemId, cfg.model, usage);
+            await logCall(tenantId, userId, input.pathname, "read", conv.id, itemId, cfg.model, usage);
             if (gone()) { await dropIfEmpty(); finish(); return; }
             const uniq = [...new Set(ids)].filter((i) => i > 0 && i <= 2147483647 && i !== item?.id).slice(0, READ_MAX);
             send({ type: "status", text: `Megnyitom: ${[...(item ? [item.id] : []), ...uniq].map((i) => `#${i}`).join(", ")}` });
             // The hop-1 prompt drops the <item> block: the item in view rides along with the reads.
-            const loaded = [...(item ? [item] : []), ...(await Promise.all(uniq.map((i) => loadItemContext(TENANT_ID, i))))].filter((x): x is ItemContext => x !== null);
+            const loaded = [...(item ? [item] : []), ...(await Promise.all(uniq.map((i) => loadItemContext(tenantId, i))))].filter((x): x is ItemContext => x !== null);
             messages = [...turnMessages(1), { role: "system", content: loaded.length ? readBlock(loaded) : "A kért azonosítók nem találhatók. Most már válaszoljon; a read_item_ids legyen []." }];
             continue;
           }
-          await logCall(userId, input.pathname, "chat", conv.id, itemId, cfg.model, usage);
+          await logCall(tenantId, userId, input.pathname, "chat", conv.id, itemId, cfg.model, usage);
           if (gone()) { await dropIfEmpty(); finish(); return; }
           finalText = r.text;
           break;
@@ -218,14 +219,14 @@ export async function POST(request: Request) {
         const { proposals } = toProposals(res.actions.slice(0, 3));
         // Keys unique per conversation: executeAction finds and stamps a stored card by key.
         const stamp = Date.now().toString(36);
-        const actions = (await enrichProposals(TENANT_ID, proposals)).map((a, i) => ({ ...a, key: `${stamp}-${i}-${a.proposal.type}` }));
+        const actions = (await enrichProposals(tenantId, proposals)).map((a, i) => ({ ...a, key: `${stamp}-${i}-${a.proposal.type}` }));
         const now = new Date().toISOString();
         // Append to the CURRENT stored turns (a card may have been stamped executedAt while this
         // reply streamed); optimistic on updatedAt, three tries.
         let saved = false;
         for (let attempt = 0; attempt < 3; attempt++) {
           const cur = await db.assistantConversation.findFirst({
-            where: { id: conv.id, tenantId: TENANT_ID, userId, deletedAt: null }, select: { messages: true, updatedAt: true },
+            where: { id: conv.id, tenantId, userId, deletedAt: null }, select: { messages: true, updatedAt: true },
           });
           if (!cur) break;
           const next: ChatTurn[] = [
@@ -234,7 +235,7 @@ export async function POST(request: Request) {
             { role: "assistant" as const, content: res.answer, actions, at: now },
           ].slice(-MAX_CONVERSATION_TURNS);
           const w = await db.assistantConversation.updateMany({
-            where: { id: conv.id, tenantId: TENANT_ID, userId, deletedAt: null, updatedAt: cur.updatedAt },
+            where: { id: conv.id, tenantId, userId, deletedAt: null, updatedAt: cur.updatedAt },
             data: { messages: next, updatedAt: new Date() },
           });
           if (w.count > 0) { saved = true; break; }
@@ -250,7 +251,7 @@ export async function POST(request: Request) {
         await pacer.drain();
         send({ type: "done", answer: res.answer, actions });
       } catch (e) {
-        if (e instanceof AssistantError && e.usage) await logCall(userId, input.pathname, "chat", conv.id, itemId, cfg.model, e.usage).catch(() => {});
+        if (e instanceof AssistantError && e.usage) await logCall(tenantId, userId, input.pathname, "chat", conv.id, itemId, cfg.model, e.usage).catch(() => {});
         // A 429 reaches the panel inside a 200 SSE stream: report it so monitoring sees it (#150).
         if (!(e instanceof AssistantError) || e.status === 429) reportError("assistant.chat", e, { userId, status: e instanceof AssistantError ? e.status : undefined });
         await dropIfEmpty();

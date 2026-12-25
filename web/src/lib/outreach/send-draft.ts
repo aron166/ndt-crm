@@ -78,7 +78,7 @@ export async function deliverClaimedDraft(
   mailbox?: { cfg: MailboxConfig; fromName: string | null },
 ): Promise<{ ok: true } | { ok: false; error: string; auth?: boolean }> {
   const id = row.id;
-  const ao = actor.userId != null ? undefined : { tenantId, actor: "agent" as const, actorAgentId: actor.appSlug ?? "app" };
+  const ao = actor.userId != null ? { tenantId } : { tenantId, actor: "agent" as const, actorAgentId: actor.appSlug ?? "app" };
   await audit(AUDIT_TYPE, id, "update", { status: row.status }, { status: "sending" }, ao);
 
   const via = mailbox ? "mailbox" : "resend";

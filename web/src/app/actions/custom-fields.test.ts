@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-vi.mock("@/lib/actor", () => ({ requireCrmUser: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/actor", () => ({ requireCrmUser: vi.fn().mockResolvedValue(null), requirePermission: vi.fn().mockResolvedValue(null) }));
 const rows = vi.hoisted(() => [] as { key: string }[]);
 vi.mock("@/lib/db", () => ({
   db: {

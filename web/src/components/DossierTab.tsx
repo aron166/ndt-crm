@@ -23,13 +23,13 @@ export function DossierTab({ enrichment, closenessScore, enrichmentUpdatedAt, em
     <div className="panel mount" style={{ padding: "20px 24px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span className="h-section" style={{ margin: 0 }}>Kapcsolati pontszám</span>
+          <span className="h-section" style={{ margin: 0 }}>Relationship score</span>
           <span style={{ fontSize: 20, fontWeight: 600, color: "var(--ui-text)" }}>
             {closenessScore ?? "-"}
           </span>
         </div>
         <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>
-          Frissítve: {formatDate(enrichmentUpdatedAt)}
+          Updated: {formatDate(enrichmentUpdatedAt)}
         </span>
       </div>
 
@@ -39,7 +39,7 @@ export function DossierTab({ enrichment, closenessScore, enrichmentUpdatedAt, em
         <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
           {(dossier!.apropo?.length ?? 0) > 0 && (
             <div>
-              <div className="field-label" style={{ marginBottom: 8 }}>Apropó</div>
+              <div className="field-label" style={{ marginBottom: 8 }}>Talking point</div>
               <ul style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>
                 {dossier!.apropo!.map((line, i) => (
                   <li key={i} style={{ fontSize: 16, fontWeight: 500, color: "var(--ui-text)", lineHeight: 1.5 }}>
@@ -58,7 +58,7 @@ export function DossierTab({ enrichment, closenessScore, enrichmentUpdatedAt, em
 
           {(dossier!.items?.length ?? 0) > 0 && (
             <div>
-              <div className="field-label" style={{ marginBottom: 8 }}>Előzmények</div>
+              <div className="field-label" style={{ marginBottom: 8 }}>Background</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 {sortDossierItems(dossier!.items!).map((item, i) => {
                   const href = safeHttpUrl(item.url);
@@ -97,7 +97,7 @@ export function DossierTab({ enrichment, closenessScore, enrichmentUpdatedAt, em
 
           {(dossier!.sources?.length ?? 0) > 0 && (
             <div>
-              <div className="field-label" style={{ marginBottom: 8 }}>Forrás</div>
+              <div className="field-label" style={{ marginBottom: 8 }}>Source</div>
               <ul style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 4 }}>
                 {dossier!.sources!.map((s, i) => (
                   <li key={i} style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>{s}</li>

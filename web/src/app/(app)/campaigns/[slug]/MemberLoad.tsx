@@ -1,8 +1,7 @@
 "use client";
-// Tagok betöltése: pick a prepared file (members wire rows or the launch-list builder's rows),
+// Load members: pick a prepared file (members wire rows or the launch-list builder's rows),
 // dry run with counts, then apply by a logged-in admin or manager (service-enforced; an app key
 // can only dry-run). A batch nobody has touched can be undone, after its own dry run.
-// Hungarian copy is PROPOSAL until Áron approves it.
 
 import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -19,14 +18,14 @@ type Summary = {
 /** The five counts Áron asked for, from a dry-run summary. */
 export function loadCounts(sm: Summary) {
   return [
-    { k: "Új tag", v: sm.add },
-    { k: "Frissített (most lett elérhetőség)", v: sm.refresh },
-    { k: "Már lead (kihagyva)", v: sm.skipped.open_lead ?? 0 },
-    { k: "Tiltólistás (kihagyva)", v: sm.skipped.suppressed ?? 0 },
-    { k: "Duplikátum (kihagyva)", v: (sm.skipped.duplicate_in_payload ?? 0) + (sm.skipped.already_member ?? 0) },
-    { k: "Ismeretlen CRM azonosító (kihagyva)", v: sm.skipped.unknown_company_id ?? 0 },
-    { k: "Nincs e-mail (e-mailre vár)", v: sm.needsEmail },
-    { k: "Nincs elérhetőség", v: sm.needsContact },
+    { k: "New members", v: sm.add },
+    { k: "Updated (now has contact details)", v: sm.refresh },
+    { k: "Already a lead (skipped)", v: sm.skipped.open_lead ?? 0 },
+    { k: "Suppressed (skipped)", v: sm.skipped.suppressed ?? 0 },
+    { k: "Duplicate (skipped)", v: (sm.skipped.duplicate_in_payload ?? 0) + (sm.skipped.already_member ?? 0) },
+    { k: "Unknown CRM ID (skipped)", v: sm.skipped.unknown_company_id ?? 0 },
+    { k: "No email (needs one)", v: sm.needsEmail },
+    { k: "No contact details", v: sm.needsContact },
   ];
 }
 
@@ -57,7 +56,7 @@ export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug
     if (!f) return setFileText(null);
     if (f.size > MAX_FILE_BYTES) {
       setFileText(null);
-      return setMsg({ ok: false, text: "A fájl túl nagy (legfeljebb kb. 900 KB); bontsd több betöltésre" });
+      return setMsg({ ok: false, text: "The file is too large (about 900 KB at most); split it into several loads" });
     }
     setFileName(f.name);
     setFileText(await f.text());
@@ -71,13 +70,13 @@ export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug
     try {
       r = await loadMembersAction(slug, { fileText, batch, dryRun });
     } catch {
-      return setMsg({ ok: false, text: "Hálózati hiba, próbáld újra" });
+      return setMsg({ ok: false, text: "Network error, try again" });
     } finally {
       setBusy(false);
     }
     if ("error" in r) return setMsg({ ok: false, text: r.error });
     if (dryRun) return setDry(r.summary as Summary);
-    setMsg({ ok: true, text: `Betöltve: ${r.added} új tag, ${r.summary.refresh} frissítve (${batch}).${live ? " A kampány visszaállt piszkozatra." : ""}` });
+    setMsg({ ok: true, text: `Loaded: ${r.added} new, ${r.summary.refresh} updated (${batch}).${live ? " The campaign is a draft again." : ""}` });
     setDry(null);
     setFileText(null);
     setFileName("");
@@ -92,46 +91,46 @@ export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug
     try {
       r = await undoBatchAction(slug, b, dryRun);
     } catch {
-      return setMsg({ ok: false, text: "Hálózati hiba, próbáld újra" });
+      return setMsg({ ok: false, text: "Network error, try again" });
     } finally {
       setBusy(false);
     }
-    if ("error" in r) return setMsg({ ok: false, text: r.error ?? "Hiba" });
+    if ("error" in r) return setMsg({ ok: false, text: r.error ?? "Error" });
     if (dryRun) return setUndo({ batch: b, summary: r.summary });
     setUndo(null);
-    setMsg({ ok: true, text: `Visszavonva: ${r.summary.remove} tag (${b}).` });
+    setMsg({ ok: true, text: `Undone: ${r.summary.remove} members (${b}).` });
     router.refresh();
   }
 
   return (
-    <section className={k.section} aria-label="Tagok betöltése">
-      <h2 className={k.groupTitle}>Tagok betöltése</h2>
-      {closed ? <p className={k.muted}>Lezárt kampányhoz nem adható tag.</p> : (
+    <section className={k.section} aria-label="Load members">
+      <h2 className={k.groupTitle}>Load members</h2>
+      {closed ? <p className={k.muted}>Members cannot be added to a closed campaign.</p> : (
         <>
-          <p className={k.muted}>Előkészített fájl (JSON: a listaépítő sorai vagy tag sorok). Előbb próba: semmi nem íródik. Betölteni admin vagy manager tud.</p>
+          <p className={k.muted}>A prepared file (JSON: list builder rows or member rows). Dry run first: nothing is written. An admin or manager can load.</p>
           <div className={k.filters}>
             <label className={s.field}>
-              <span>Fájl</span>
+              <span>File</span>
               <input type="file" accept=".json,application/json" onChange={(e) => onFile(e.target.files?.[0])} />
             </label>
             <label className={s.field}>
-              <span>Betöltés azonosító</span>
+              <span>Load ID</span>
               <input className={s.input} value={batch} onChange={(e) => { setBatch(e.target.value); setDry(null); }} pattern="[A-Za-z0-9_-]{1,64}" maxLength={64} />
             </label>
           </div>
           {fileName && <p className={k.muted}>{fileName}</p>}
           <div className={k.actions}>
-            <button type="button" className={`${k.btn} ${dry ? "" : k.btnPrimary}`} disabled={!fileText || !batch || busy} onClick={() => run(true)}>Próba</button>
+            <button type="button" className={`${k.btn} ${dry ? "" : k.btnPrimary}`} disabled={!fileText || !batch || busy} onClick={() => run(true)}>Dry run</button>
             {dry && (
               <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || !canOperate || dry.add + dry.refresh === 0} onClick={() => run(false)}>
-                Betöltés ({dry.add + dry.refresh})
+                Load ({dry.add + dry.refresh})
               </button>
             )}
           </div>
-          {dry && !canOperate && <p className={k.muted}>Betölteni admin vagy manager szereppel lehet.</p>}
-          {dry && live && <p className={k.muted}>A kampány fut: betöltés után visszaáll piszkozatra, és a napi lista Áron új jóváhagyásáig üres.</p>}
+          {dry && !canOperate && <p className={k.muted}>Loading needs the admin or manager role.</p>}
+          {dry && live && <p className={k.muted}>The campaign is running: after a load it goes back to draft, and the daily list is empty until Áron approves again.</p>}
           {dry && (
-            <div className={s.counts} aria-label="Próba eredménye">
+            <div className={s.counts} aria-label="Dry run result">
               {loadCounts(dry).map((c) => (
                 <div key={c.k} className={k.stat}><span className={k.statK}>{c.k}</span><span className={k.statV}>{c.v}</span></div>
               ))}
@@ -144,7 +143,7 @@ export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug
       {batches.length > 0 && (
         <div className={k.tableWrap}>
           <table className={k.table}>
-            <thead><tr><th>Betöltés</th><th>Tag</th><th>Érintve</th><th /></tr></thead>
+            <thead><tr><th>Load</th><th>Members</th><th>Touched</th><th /></tr></thead>
             <tbody>
               {batches.map((b) => (
                 <tr key={b.batch}>
@@ -153,8 +152,8 @@ export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug
                   <td className={k.num}>{b.touched}</td>
                   <td>
                     {b.touched === 0 && canOperate
-                      ? <button type="button" className={k.btn} disabled={busy} onClick={() => startUndo(b.batch, true)}>Visszavonás</button>
-                      : <span className={k.muted}>{b.touched > 0 ? "már érintve" : ""}</span>}
+                      ? <button type="button" className={k.btn} disabled={busy} onClick={() => startUndo(b.batch, true)}>Undo</button>
+                      : <span className={k.muted}>{b.touched > 0 ? "already touched" : ""}</span>}
                   </td>
                 </tr>
               ))}
@@ -163,11 +162,11 @@ export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug
         </div>
       )}
       {undo && (
-        <div className={s.confirm} role="group" aria-label="Visszavonás megerősítése">
-          <p>{undo.batch}: {undo.summary.remove} tag törlődik, {undo.summary.softDeleteCompanies} cég és {undo.summary.softDeletePersons} személy archiválódik, amit ez a betöltés hozott létre. {undo.summary.keptTouched} érintett tag marad.{live ? " A kampány visszaáll piszkozatra." : ""}</p>
+        <div className={s.confirm} role="group" aria-label="Confirm undo">
+          <p>{undo.batch}: members removed {undo.summary.remove}. Archived, as this load created them: companies {undo.summary.softDeleteCompanies}, people {undo.summary.softDeletePersons}. Touched members kept: {undo.summary.keptTouched}.{live ? " The campaign goes back to draft." : ""}</p>
           <div className={k.actions}>
-            <button type="button" className={k.btn} disabled={busy} onClick={() => startUndo(undo.batch, false)}>Visszavonás megerősítése</button>
-            <button type="button" className={k.btn} disabled={busy} onClick={() => setUndo(null)}>Mégse</button>
+            <button type="button" className={k.btn} disabled={busy} onClick={() => startUndo(undo.batch, false)}>Confirm undo</button>
+            <button type="button" className={k.btn} disabled={busy} onClick={() => setUndo(null)}>Cancel</button>
           </div>
         </div>
       )}

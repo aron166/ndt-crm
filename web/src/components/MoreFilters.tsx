@@ -4,7 +4,7 @@ import s from "@/components/astryx/page.module.css";
 export function MoreFilters({ active, children }: { active: number; children: React.ReactNode }) {
   return (
     <details className={s.moreFilters}>
-      <summary className={s.btn}>Szűrők{active > 0 ? ` (${active})` : ""}</summary>
+      <summary className={s.btn}>Filters{active > 0 ? ` (${active})` : ""}</summary>
       <div className={s.moreFiltersBody}>{children}</div>
     </details>
   );

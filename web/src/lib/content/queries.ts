@@ -3,6 +3,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { getApprovalRule, getContentReviewers } from "./reviewers";
 import { STALE_REVIEW_MS } from "./types";
+import { everInTenant } from "@/lib/access/membership";
 
 /**
  * Read models for the review UI (inbox, review page, library, badge). Every
@@ -106,7 +107,7 @@ function toRow(r: Row, reviewers: { id: number; name: string }[], now: number): 
 async function reviewerNames(tenantId: number): Promise<{ id: number; name: string }[]> {
   const ids = await getContentReviewers(tenantId);
   if (ids.length === 0) return [];
-  const users = await db.user.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true, name: true } });
+  const users = await db.user.findMany({ where: { ...everInTenant(tenantId), id: { in: ids } }, select: { id: true, name: true } });
   return ids.map((id) => users.find((u) => u.id === id)).filter((u): u is { id: number; name: string } => Boolean(u));
 }
 

@@ -10,9 +10,9 @@ import { MoreFilters } from "@/components/MoreFilters";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./persons.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
 const PAGE_SIZE = 30;
-const TENANT_ID = 1;
 
 interface SearchParams {
   search?: string;
@@ -25,6 +25,7 @@ export default async function PersonsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const search = params.search?.trim() ?? "";
   const page = Math.max(1, parseInt(params.page ?? "1", 10));
@@ -33,14 +34,14 @@ export default async function PersonsPage({
   let tagFilterIds: number[] | undefined;
   if (tagName) {
     const tag = await db.tag.findFirst({
-      where: { tenantId: TENANT_ID, name: { equals: tagName, mode: "insensitive" } },
+      where: { tenantId, name: { equals: tagName, mode: "insensitive" } },
       include: { taggings: { where: { taggableType: "person" }, select: { taggableId: true } } },
     });
     tagFilterIds = tag?.taggings.map((t) => t.taggableId) ?? [];
   }
 
   const where = {
-    tenantId: TENANT_ID,
+    tenantId,
     deletedAt: null,
     ...(tagFilterIds !== undefined ? { id: { in: tagFilterIds } } : {}),
     ...(search
@@ -89,8 +90,8 @@ export default async function PersonsPage({
     <div>
       <PageHeader
         tab
-        title="Személyek"
-        eyebrow={`${total.toLocaleString("hu-HU")} személy`} /* PROPOSAL copy */
+        title="People"
+        eyebrow={`${total.toLocaleString("en-GB")} ${total === 1 ? "person" : "people"}`}
         actions={<CreatePersonButton />}
         filters={
           <>
@@ -118,7 +119,7 @@ export default async function PersonsPage({
         <table className={k.table}>
           <thead>
             <tr>
-              {["", "Személy", "Munkahely", "Telefon"].map((h, i) => (
+              {["", "Person", "Employer", "Phone"].map((h, i) => (
                 <th key={i}>{h}</th>
               ))}
             </tr>
@@ -128,8 +129,8 @@ export default async function PersonsPage({
               <tr>
                 <td colSpan={4}>
                   <div className={k.empty} style={{ alignItems: "center" }}>
-                    <span>Nincs találat</span>
-                    {search && <Link href="/persons" className={k.link}>Szűrő törlése</Link>}
+                    <span>No results</span>
+                    {search && <Link href="/persons" className={k.link}>Clear filter</Link>}
                   </div>
                 </td>
               </tr>
@@ -169,11 +170,11 @@ export default async function PersonsPage({
                     )}
                     {state.kind === "former" && (
                       <span className={k.muted}>
-                        Volt: <Link href={`/companies/${state.companyId}`} className={s.secLink}>{state.companyName}</Link>
+                        Was: <Link href={`/companies/${state.companyId}`} className={s.secLink}>{state.companyName}</Link>
                       </span>
                     )}
                     {state.kind === "unknown" && (
-                      <span className={k.muted}>Munkahely ismeretlen</span>
+                      <span className={k.muted}>Employer unknown</span>
                     )}
                   </td>
 
@@ -197,16 +198,16 @@ export default async function PersonsPage({
       {/* Pagination */}
       {totalPages > 1 && (
         <div className={k.pager}>
-          <span className={`${k.muted} ${k.num}`}>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total.toLocaleString("hu-HU")}</span>
+          <span className={`${k.muted} ${k.num}`}>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total.toLocaleString("en-GB")}</span>
           <div style={{ display: "flex", gap: 8 }}>
             {page > 1 && (
               <Link href={`/persons?search=${search}&page=${page - 1}`} className={k.btn}>
-                ← Előző
+                ← Previous
               </Link>
             )}
             {page < totalPages && (
               <Link href={`/persons?search=${search}&page=${page + 1}`} className={k.btn}>
-                Következő →
+                Next →
               </Link>
             )}
           </div>

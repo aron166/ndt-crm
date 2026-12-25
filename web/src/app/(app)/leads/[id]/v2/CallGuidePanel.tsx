@@ -5,8 +5,7 @@ import { saveLeadQualification } from "@/app/actions/leads";
 import type { CallGuide, GuideQuestion } from "@/lib/leads/call-guide";
 import s from "./call-guide.module.css";
 
-// PROPOSAL copy (whole component)
-const PARTS = [["open", "Kezdés"], ["ask", "Kérdések"], ["objections", "Kifogások"], ["close", "Lezárás"]] as const;
+const PARTS = [["open", "Opening"], ["ask", "Questions"], ["objections", "Objections"], ["close", "Closing"]] as const;
 type Part = (typeof PARTS)[number][0];
 
 /** What to say, one part at a time, so the note and the results stay near on a phone. An answer is saved as it is given. */
@@ -29,17 +28,17 @@ export function CallGuidePanel({ leadId, guide, answers, known }: {
     setError(null);
     setGiven((g) => ({ ...g, [slug]: value }));
     // Next sends server actions one after the other, so two quick answers cannot overwrite each other.
-    const res = await saveLeadQualification(leadId, { [slug]: value }).catch(() => ({ error: "Nincs kapcsolat" }));
+    const res = await saveLeadQualification(leadId, { [slug]: value }).catch(() => ({ error: "No connection" }));
     if ("error" in res) {
-      setError(`Nem mentettük a választ: ${res.error}. Próbáld újra.`);
+      setError(`The answer was not saved: ${res.error}. Try again.`);
       setGiven((g) => ({ ...g, [slug]: saved.current[slug] ?? "" }));
     } else saved.current = { ...saved.current, [slug]: value.trim() };
   }
 
   return (
     <div className={s.guide}>
-      <p className={s.goal}><span>Cél</span> {guide.goal}</p>
-      <div className={s.parts} role="group" aria-label="A hívás részei">
+      <p className={s.goal}><span>Goal</span> {guide.goal}</p>
+      <div className={s.parts} role="group" aria-label="Parts of the call">
         {PARTS.map(([key, label]) => (
           <button key={key} type="button" aria-pressed={part === key} onClick={() => setPart(key)}>
             {label}{key === "ask" && left > 0 && <span className={s.left}>{left}</span>}
@@ -63,7 +62,7 @@ export function CallGuidePanel({ leadId, guide, answers, known }: {
                 )}
                 {slug && !options && (
                   <input
-                    className={s.input} aria-label={q.say} defaultValue={answers[slug] ?? ""} placeholder="Válasz"
+                    className={s.input} aria-label={q.say} defaultValue={answers[slug] ?? ""} placeholder="Answer"
                     inputMode={q.type === "postcode" || q.type === "number" ? "numeric" : undefined} onBlur={(e) => save(slug, e.target.value)}
                   />
                 )}

@@ -16,12 +16,23 @@
 export const BOOKING_KINDS = ["multi_unit_demo", "single_machine_demo", "job", "private"] as const;
 export type BookingKind = (typeof BOOKING_KINDS)[number];
 
-export const BOOKING_KIND_LABEL: Record<BookingKind, string> = {
+/** For the confirmation mail the customer reads. */
+export const BOOKING_KIND_LABEL_HU: Record<BookingKind, string> = {
   multi_unit_demo: "Több gépes demó",
   single_machine_demo: "Egy gépes demó",
   job: "Munka (felmérés/szolgáltatás)",
   private: "Magánszemély",
 };
+
+export const BOOKING_KIND_LABEL: Record<BookingKind, string> = {
+  multi_unit_demo: "Multi-machine demo",
+  single_machine_demo: "Single-machine demo",
+  job: "Job (survey or service)",
+  private: "Private person",
+};
+
+/** Work at the customer's, at a firm or at somebody's home. Everything else is a demo. */
+export const isSiteVisit = (kind: string | null | undefined): boolean => kind === "job" || kind === "private";
 
 export function isBookingKind(v: unknown): v is BookingKind {
   return typeof v === "string" && (BOOKING_KINDS as readonly string[]).includes(v);

@@ -5,8 +5,7 @@ import { listSenders } from "@/app/actions/outreach-campaigns";
 import { audienceWhere, countAudience, listAudience } from "@/lib/marketing/audience-query";
 import { AUDIENCE_PREVIEW_LIMIT } from "@/lib/marketing/audience";
 import { CampaignDetailClient } from "./CampaignDetailClient";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +14,7 @@ export default async function CampaignDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   const campaignId = parseInt(id, 10);
@@ -23,7 +23,7 @@ export default async function CampaignDetailPage({
   // instead of awaiting them one after another.
   const [campaign, senders] = await Promise.all([
     db.campaign.findFirst({
-      where: { id: campaignId, tenantId: TENANT_ID },
+      where: { id: campaignId, tenantId },
       include: {
         audienceView: { select: { id: true, name: true, filters: true } },
         contentItems: {
@@ -40,7 +40,7 @@ export default async function CampaignDetailPage({
   let audienceCount = 0;
   let preview: Awaited<ReturnType<typeof listAudience>> = [];
   if (campaign.audienceView) {
-    const where = await audienceWhere(campaign.audienceView.filters, TENANT_ID);
+    const where = await audienceWhere(campaign.audienceView.filters, tenantId);
     [audienceCount, preview] = await Promise.all([
       countAudience(where),
       listAudience(where, AUDIENCE_PREVIEW_LIMIT),

@@ -1,7 +1,6 @@
 "use client";
 // Hand-entered numbers for one published asset of an ad or organic campaign (item 6), until a
-// connector exists. Same action as the Anyagok page (saveContentMetrics validates on the server).
-// Hungarian copy is PROPOSAL until Áron approves it.
+// connector exists. Same action as the Content page (saveContentMetrics validates on the server).
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,7 +20,7 @@ export function MetricsCells({ id, published, metrics }: { id: number; published
     return (
       <>
         {METRIC_KEYS.map((key) => <td key={key} className={k.num}>-</td>)}
-        <td className={k.muted}>Előbb jelenjen meg</td>
+        <td className={k.muted}>Publish it first</td>
       </>
     );
   }
@@ -32,9 +31,9 @@ export function MetricsCells({ id, published, metrics }: { id: number; published
     try {
       const r = await saveContentMetrics(id, vals);
       if ("error" in r && r.error) setMsg(r.error);
-      else { setMsg("Mentve"); router.refresh(); }
+      else { setMsg("Saved"); router.refresh(); }
     } catch {
-      setMsg("Hálózati hiba, próbáld újra");
+      setMsg("Network error, try again");
     } finally {
       setBusy(false);
     }
@@ -51,7 +50,7 @@ export function MetricsCells({ id, published, metrics }: { id: number; published
         </td>
       ))}
       <td>
-        <button type="button" className={k.btn} disabled={busy} onClick={save}>Mentés</button>
+        <button type="button" className={k.btn} disabled={busy} onClick={save}>Save</button>
         {msg && <span className={k.muted} role="status"> {msg}</span>}
       </td>
     </>

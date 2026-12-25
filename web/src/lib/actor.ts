@@ -1,16 +1,13 @@
 import { cache } from "react";
-import { crmUserIdForEmail } from "./crm-user";
+import { membershipsOf, userCan } from "./access/membership";
+import { deniedMessage, type Permission } from "./access/permissions";
 import { createClient } from "./supabase/server";
 import { sessionClaims } from "./supabase/claims";
-import { db } from "./db";
 import type { LeadCtx } from "./leads/service";
 
-// Who is acting, as a `users` row id (the FK interactions.user_id /
-// tasks.assigned_to_id need). Supabase Auth is the identity source; the `users`
-// table is the CRM-side allow-list. A signed-in email that is NOT already a CRM
-// user is rejected — signups are enabled on Supabase, so anyone could register
-// and must not land in tenant 1 (Codex review 2026-09-04, Batch A #1). Invite
-// flow today = Áron inserts the users row; RBAC later.
+// Who is acting, as a `users` row id (the FK interactions.user_id / tasks.assigned_to_id need). Supabase Auth proves the
+// email; an active membership in the business (lib/access/membership.ts) makes it a CRM user there. Signups are open on
+// Supabase, so an email without a membership is rejected.
 export interface Actor {
   userId: number | null;
   email: string | null;
@@ -27,18 +24,18 @@ export const getActor = cache(async (tenantId: number): Promise<Actor> => {
   const supabase = await createClient();
   const email = normalizeEmail((await sessionClaims(supabase))?.email);
   if (!email) return { userId: null, email: null };
-  // Cached email → users.id (lib/crm-user.ts). The proxy resolved the same
-  // email for this request, so this is normally free (2026-09-17 query pass).
-  return { userId: await crmUserIdForEmail(tenantId, email), email };
+  // Cached (lib/access/membership.ts), and the proxy resolved the same email for this request, so this is normally free.
+  return { userId: (await membershipsOf(email)).find((m) => m.tenantId === tenantId)?.userId ?? null, email };
 });
 
 import { NOT_A_CRM_USER } from "./crm-user-message";
 export { NOT_A_CRM_USER };
 
-/** Ctx for a signed-in user acting through the UI (server actions). */
-export async function userLeadCtx(tenantId: number): Promise<LeadCtx | { error: string }> {
+/** Ctx for a signed-in user acting through the UI (server actions); with `permission`, only for someone who holds it. */
+export async function userLeadCtx(tenantId: number, permission?: Permission): Promise<LeadCtx | { error: string }> {
   const { userId } = await getActor(tenantId);
   if (userId == null) return { error: NOT_A_CRM_USER };
+  if (permission && !(await userCan(tenantId, userId, permission))) return { error: deniedMessage(permission) };
   return { tenantId, userId, actor: "user" };
 }
 
@@ -54,12 +51,9 @@ export async function requireCrmUser(tenantId: number): Promise<string | null> {
   return userId == null ? NOT_A_CRM_USER : null;
 }
 
-export const NOT_AN_ADMIN = "Ehhez adminisztrátori jogosultság kell."; // PROPOSAL copy
-
-/** Like requireCrmUser, and the CRM user must also have users.role = "admin" in this tenant. */
-export async function requireAdmin(tenantId: number): Promise<string | null> {
+/** Like requireCrmUser, and the person must hold this permission in this business (lib/access/permissions.ts). */
+export async function requirePermission(tenantId: number, permission: Permission): Promise<string | null> {
   const { userId } = await getActor(tenantId);
   if (userId == null) return NOT_A_CRM_USER;
-  const u = await db.user.findFirst({ where: { id: userId, tenantId }, select: { role: true } });
-  return u?.role?.trim().toLowerCase() === "admin" ? null : NOT_AN_ADMIN;
+  return (await userCan(tenantId, userId, permission)) ? null : deniedMessage(permission);
 }

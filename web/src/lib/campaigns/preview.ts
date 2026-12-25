@@ -10,6 +10,7 @@ import {
   fieldLabel, pickAsset, renderEmail, segmentOf, SEGMENTS, variantTag,
   type MergeValues, type Rendered, type SegmentKey, type StepVariant,
 } from "./email-preview";
+import { worksInTenant } from "@/lib/access/membership";
 
 /** The segment variants of a campaign's e-mail steps, with their pipeline state. */
 export async function campaignVariants(tenantId: number, campaignId: number, client: Pick<typeof db, "contentItem"> = db) {
@@ -19,7 +20,6 @@ export async function campaignVariants(tenantId: number, campaignId: number, cli
     return tag ? [{ step: tag.step, segment: tag.segment, itemId: r.id, status: r.status, createdAt: r.createdAt }] : [];
   });
 }
-
 
 /** The address a draft would go to: the member's person, then its contacts at the company, then any contact. Same order as draftEmailStep. */
 export function memberAddress(m: { companyId: number; personId: number | null; person: { email: string | null } | null }, contacts: readonly { companyId: number; personId: number; email: string | null; person: { email: string | null } | null }[]): string | null {
@@ -56,7 +56,7 @@ export async function emailContext(tenantId: number, campaignId: number, senderU
   const [steps, tagged, sender, tenant, resend] = await Promise.all([
     db.campaignStep.findMany({ where: { tenantId, campaignId, channel: "email" }, orderBy: { position: "asc" }, select: { position: true, contentItemId: true } }),
     campaignVariants(tenantId, campaignId),
-    senderUserId != null ? db.user.findFirst({ where: { tenantId, id: senderUserId }, select: { name: true, settings: true } }) : null,
+    senderUserId != null ? db.user.findFirst({ where: { ...worksInTenant(tenantId), id: senderUserId }, select: { name: true, settings: true } }) : null,
     db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } }),
     getResendConfig(tenantId),
   ]);
@@ -127,11 +127,11 @@ export function valuesFor(m: { city: string | null; company: { name: string; cit
 /** What is wrong with this member's e-mails, one line each; empty = would go out complete. */
 export function emailProblems(address: string | null, emails: readonly StepEmail[], segment: SegmentKey | null): string[] {
   const out: string[] = [];
-  if (!address) out.push("nincs e-mail cím");
+  if (!address) out.push("no email address");
   for (const e of emails) {
-    if (!e.rendered) out.push(segment ? `${e.position}. lépés: nincs anyag ehhez a szegmenshez (${segment})` : `${e.position}. lépés: nincs anyag (a szegmens ismeretlen)`);
-    else if (e.rendered.missing.length) out.push(`${e.position}. lépés: kitöltetlen mező: ${e.rendered.missing.map(fieldLabel).join(", ")}`);
-    if (e.rendered?.suffix.length) out.push(`${e.position}. lépés: toldalék a mezőn: ${e.rendered.suffix.map(fieldLabel).join(", ")}`);
+    if (!e.rendered) out.push(segment ? `step ${e.position}: no content for this segment (${segment})` : `step ${e.position}: no content (segment unknown)`);
+    else if (e.rendered.missing.length) out.push(`step ${e.position}: empty field: ${e.rendered.missing.map(fieldLabel).join(", ")}`);
+    if (e.rendered?.suffix.length) out.push(`step ${e.position}: suffix on field: ${e.rendered.suffix.map(fieldLabel).join(", ")}`);
   }
   return out;
 }
@@ -195,8 +195,8 @@ export type QuickView = NonNullable<Awaited<ReturnType<typeof memberQuickView>>>
 /** Launch-tab lines for a missing sender or sender phone; a sender id whose user is not found counts as none. */
 export function senderGaps(senderUserId: number | null, sender: { name: string | null; phone: string | null }): string[] {
   const gaps: string[] = [];
-  if (senderUserId == null || !sender.name) gaps.push("Nincs feladó kiválasztva");
-  if (!sender.phone) gaps.push("A feladónak nincs telefonszáma");
+  if (senderUserId == null || !sender.name) gaps.push("No sender selected");
+  if (!sender.phone) gaps.push("The sender has no phone number");
   return gaps;
 }
 

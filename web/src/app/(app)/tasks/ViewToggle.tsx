@@ -11,10 +11,10 @@ interface ViewToggleProps {
 export function ViewToggle({ view, statusFilter, dueFilter }: ViewToggleProps) {
   return (
     <Seg
-      label="Nézet"
+      label="View"
       current={view}
       items={[
-        { key: "list", label: "Lista", href: `/tasks?status=${statusFilter}&due=${dueFilter}&view=list` },
+        { key: "list", label: "List", href: `/tasks?status=${statusFilter}&due=${dueFilter}&view=list` },
         { key: "kanban", label: "Kanban", href: `/tasks?view=kanban` },
       ]}
     />

@@ -133,7 +133,7 @@ describe("writeAuditLog", () => {
       action: "update",
       before: null,
       after: { isActive: true },
-      options: { actor: "system" },
+      options: { actor: "system", tenantId: 1 },
     });
 
     expect(getClaims).not.toHaveBeenCalled();

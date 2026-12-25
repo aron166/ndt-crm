@@ -88,14 +88,14 @@ describe("deal stage change: one path for the board and the modal", () => {
 
   it("a modal save with a bad stageId leaves the deal unchanged (validated before any write)", async () => {
     d.pipelineStage.findFirst.mockResolvedValue(null);
-    expect(await updateDeal(5, form({ stageId: "2", title: "Más" }))).toEqual({ error: "Szakasz nem található" });
+    expect(await updateDeal(5, form({ stageId: "2", title: "Más" }))).toEqual({ error: "Stage not found" });
     expect(d.deal.updateMany).not.toHaveBeenCalled();
     expect(audit).not.toHaveBeenCalled();
   });
 
   it("a deal that is gone writes nothing and says so", async () => {
     d.deal.findFirst.mockResolvedValue(null);
-    expect(await updateDeal(5, form({ stageId: "2" }))).toEqual({ error: "Deal nem található" });
+    expect(await updateDeal(5, form({ stageId: "2" }))).toEqual({ error: "Job not found" });
     expect(d.deal.updateMany).not.toHaveBeenCalled();
     expect(runAutomations).not.toHaveBeenCalled();
   });
@@ -146,7 +146,7 @@ describe("updateDeal writes only the fields it was sent", () => {
     expect(written()).toEqual({ value: null, personId: null, expectedCloseDate: null });
   });
   it("an empty title is still refused", async () => {
-    expect(await updateDeal(5, only({ title: " " }))).toEqual({ error: "Cím kötelező" });
+    expect(await updateDeal(5, only({ title: " " }))).toEqual({ error: "Title is required" });
     expect(d.deal.updateMany).not.toHaveBeenCalled();
   });
 });
@@ -159,8 +159,8 @@ describe("updateDeal: the company", () => {
   });
   it("no company, or one of another tenant, is refused before anything is written", async () => {
     d.company.findFirst.mockResolvedValue(null);
-    expect(await updateDeal(5, form({ companyId: "" }))).toEqual({ error: "Cég kötelező" });
-    expect(await updateDeal(5, form({ companyId: "99" }))).toEqual({ error: "Cég nem található" });
+    expect(await updateDeal(5, form({ companyId: "" }))).toEqual({ error: "Company is required" });
+    expect(await updateDeal(5, form({ companyId: "99" }))).toEqual({ error: "Company not found" });
     expect(d.deal.updateMany).not.toHaveBeenCalled();
   });
 });

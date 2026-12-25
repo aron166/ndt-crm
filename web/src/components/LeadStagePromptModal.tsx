@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { getLeadStagePrompt } from "@/app/actions/leads";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
+import { en } from "@/lib/en";
 
 // Péter's rule (BRIEFING addendum 2026-09-07 P0 #4): "ticking a task must NOT
 // silently advance the stage — it's ambiguous → prompt for the phase". So
@@ -53,7 +54,7 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
         leadId={prompt.leadId}
         from={prompt.currentStatus}
         target={moveTo}
-        targetLabel={prompt.statuses.find((s) => s.key === moveTo)?.label ?? moveTo}
+        targetLabel={en(prompt.statuses.find((s) => s.key === moveTo)?.label ?? moveTo)}
         onClose={() => setMoveTo(null)}
         onMoved={() => { onClose(); router.refresh(); }}
       />
@@ -66,8 +67,8 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
     <Dialog open onOpenChange={(o) => !o && !pending && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Melyik fázisba kerüljön?</DialogTitle>
-          <p className="text-sm" style={{ color: "var(--ui-text-muted)" }}>{prompt.title}</p>
+          <DialogTitle>Which stage should it move to?</DialogTitle>
+          <p className="text-sm" style={{ color: "var(--ui-text-muted)" }}>{en(prompt.title)}</p>
         </DialogHeader>
 
         <div className="space-y-2">
@@ -82,9 +83,9 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
               }}
             >
               <input type="radio" name="stage" checked={picked === s.key} onChange={() => setPicked(s.key)} />
-              {s.label}
+{en(s.label)}
               {s.key === prompt.currentStatus && (
-                <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>· jelenlegi</span>
+                <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>· current</span>
               )}
             </label>
           ))}
@@ -92,7 +93,7 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
 
         {pickedDescription && (
           <div style={{ fontSize: 12, color: "var(--ui-text-muted)", whiteSpace: "pre-wrap", background: "var(--ui-surface-muted)", border: "1px solid var(--ui-border)", borderRadius: "var(--ui-radius-control)", padding: "8px 10px", lineHeight: 1.5, maxHeight: 160, overflowY: "auto" }}>
-            {pickedDescription}
+            {en(pickedDescription)}
           </div>
         )}
 
@@ -100,10 +101,10 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-            Marad ahol van
+            Keep it where it is
           </Button>
           <Button type="button" onClick={handleSave} disabled={pending || unchanged}>
-            {pending ? "Mentés…" : "Áthelyezés"}
+            {pending ? "Saving…" : "Move"}
           </Button>
         </DialogFooter>
       </DialogContent>

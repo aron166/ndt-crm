@@ -1,29 +1,37 @@
 "use client";
 
 import { writeCallNote } from "@/lib/leads/call-note";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { boardParams } from "./view";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Building2, Phone, Clock, CalendarClock, Trash2, PhoneCall } from "lucide-react";
-import { deleteLead, getWinOffer, setLeadOutcomeAction } from "@/app/actions/leads";
+import { Bell, CalendarDays, MoreHorizontal, PhoneCall } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Initials } from "@/components/ui/Initials";
+import { deleteLead } from "@/app/actions/leads";
 import { DeleteCardDialog, type DeleteCascade } from "@/components/DeleteCardDialog";
 import { leadPhone } from "@/lib/leads/lead-phone";
 import { CallOutcomeModal } from "./CallOutcomeModal";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
-import { acceptOnWin, wonConfirm } from "@/lib/leads/next-move";
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
-import { cn, formatDateTime } from "@/lib/utils";
+import { dueLabel } from "@/lib/due";
+import { en } from "@/lib/en";
+import { kindOf } from "@/lib/leads/kinds";
+import { sourceLabel } from "@/lib/leads/sources";
+import { moneyShort } from "@/lib/money";
+import { formatDateTime } from "@/lib/utils";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import {
-  LEAD_OUTCOMES, LEAD_OUTCOME_LABEL, callbackTone, daysSince, type LeadOutcome,
+  callbackTone, daysSince,
 } from "@/lib/leads/outcomes";
-import { TIER_LABEL, isTier } from "@/lib/leads/tier";
-import { formatMinutes } from "@/lib/leads/first-contact";
+import { isTier } from "@/lib/leads/tier";
+import { formatMinutesEn } from "@/lib/leads/first-contact";
 import type { ScriptVariant } from "@/lib/leads/scripts";
-// Hungarian copy is PROPOSAL until Áron approves.
 import { displayScriptText, isPlaceholderText } from "@/lib/leads/placeholder";
+import s from "./board.module.css";
+import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Lead {
   id: number;
@@ -69,7 +77,8 @@ interface LeadsKanbanProps {
   sideView?: "recall" | "lost" | null;
 }
 
-const shortDate = (v: string) => new Date(v).toLocaleDateString("hu-HU", { month: "2-digit", day: "2-digit" });
+const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short" });
+const shortDate = (v: string) => day.format(new Date(v));
 
 function personNameOf(lead: Lead): string | null {
   const p = lead.contact?.person;
@@ -77,229 +86,87 @@ function personNameOf(lead: Lead): string | null {
   return (lead.customFields?.contact_name as string | undefined) ?? null;
 }
 
+/** One sheet: who, at which company, what is next and when, what it is worth. The rest is one quiet line or in the menu. */
 function LeadCard({
-  lead, onDragStart, onDragEnd, onDelete, onCall, onOutcome, dragging,
+  lead, onDragStart, onDragEnd, onDelete, onCall, onLost, dragging,
 }: {
   lead: Lead;
   onDragStart: (id: number) => void;
   onDragEnd: () => void;
   onDelete: (id: number) => void;
   onCall: (id: number) => void;
-  onOutcome: (id: number, outcome: LeadOutcome) => void;
+  onLost: (id: number) => void;
   dragging: boolean;
 }) {
   const router = useRouter();
+  const canDelete = useCan("records.delete");
   const href = `/leads/${lead.id}?${boardParams(useSearchParams())}`;
   const personName = personNameOf(lead);
   const phone = leadPhone(lead);
   const days = daysSince(lead.lastContactAt);
-  const cbTone = callbackTone(lead.callbackDueAt);
+  const due = lead.nextDue ? dueLabel(new Date(lead.nextDue), new Date()) : null;
+  const late = due?.late || lead.tierFlag === "overdue" || callbackTone(lead.callbackDueAt) === "overdue";
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const facts = [
+    isTier(lead.tier) && `Tier ${lead.tier}`,
+    lead.attempts > 0 && `${lead.attempts} of ${MAX_ATTEMPTS} calls`,
+    days === null ? "never reached" : days === 0 ? "reached today" : `reached ${days} ${days === 1 ? "day" : "days"} ago`,
+    lead.firstContactMin != null && `first contact in ${formatMinutesEn(lead.firstContactMin)}`,
+    lead.channel === "manual" && lead.source && `from ${sourceLabel(lead.source, null)}`,
+  ].filter(Boolean).join(", ");
 
   return (
-    <div
+    <article
       draggable
       onDragStart={() => onDragStart(lead.id)}
       onDragEnd={onDragEnd}
       onClick={() => router.push(href)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(href); }
-      }}
-      className={cn("group relative select-none", dragging && "opacity-40 cursor-grabbing")}
-      style={{
-        background: "var(--ui-surface)", borderRadius: "var(--ui-radius-surface)",
-        border: `1px solid ${cbTone === "overdue" ? "var(--ui-danger-text)" : "var(--ui-border)"}`,
-        padding: "10px 12px", cursor: "grab",
-        boxShadow: "var(--ui-shadow-raised)",
-        transition: "transform 280ms cubic-bezier(0.32,0.72,0,1), box-shadow 280ms cubic-bezier(0.32,0.72,0,1), border-color 150ms ease",
-        willChange: "transform",
-      }}
-      onMouseOver={(e) => {
-        e.currentTarget.style.boxShadow = "var(--ui-shadow-overlay)";
-        e.currentTarget.style.transform = "translateY(-2px)";
-      }}
-      onMouseOut={(e) => {
-        e.currentTarget.style.boxShadow = "var(--ui-shadow-raised)";
-        e.currentTarget.style.transform = "none";
-      }}
+      className={s.card}
+      data-late={late || undefined}
+      data-dragging={dragging || undefined}
     >
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        title="Lead-kártya törlése a pipeline-ból"
-        aria-label="Lead-kártya törlése"
-        draggable={false}
-        onClick={(e) => { e.stopPropagation(); onDelete(lead.id); }}
-        className="absolute top-1 right-1 !size-6 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] hover:text-[var(--ui-danger-text)]"
-      >
-        <Trash2 style={{ width: 12, height: 12 }} />
-      </Button>
-
-      {lead.held && (
-        <div style={{ width: "fit-content", fontSize: 12, fontWeight: 600, padding: "2px 7px", borderRadius: 4, marginBottom: 4, color: "var(--ui-text)", background: "var(--ui-surface-muted)", border: "1px solid var(--ui-border-strong)" }}>
-          {/* PROPOSAL copy */}
-          Ellenőrzésre vár
+      <div className={s.head}>
+        <div className={s.who}>
+          <Link href={href} onClick={stop} className={s.name} title={personName && lead.company ? personName : undefined}>
+            {lead.company?.name ?? personName ?? lead.serviceInterest ?? lead.subject ?? "Unnamed lead"}
+          </Link>
+          {lead.company && personName && <span className={s.sub}>{personName}</span>}
         </div>
-      )}
-      {/* Tier badge */}
-      {isTier(lead.tier) && (
-        <span
-          title={TIER_LABEL[lead.tier]}
-          style={{
-            display: "inline-block", fontSize: 12, padding: "2px 7px", borderRadius: 4, marginBottom: 3,
-            fontWeight: 700, color: "var(--ui-text)", border: "1px solid var(--ui-border-strong)",
-            background: "var(--ui-hover)",
-          }}
-        >
-          {lead.tier}
-        </span>
-      )}
-
-      {lead.tierFlag && (
-        <div
-          style={{
-            display: "inline-block", fontSize: 12, padding: "2px 7px", borderRadius: 4, marginBottom: 3, marginLeft: 6,
-            color: lead.tierFlag === "overdue" ? "var(--ui-on-danger)" : "var(--ui-danger-text)",
-            background: lead.tierFlag === "overdue" ? "var(--ui-danger)" : "var(--ui-hover)",
-            border: `1px solid ${"var(--ui-danger)"}`,
-            fontWeight: lead.tierFlag === "overdue" ? 700 : 500,
-          }}
-        >
-          {lead.tierFlag === "overdue" ? "Hívás késésben" : "Hívás 1 órán belül"}
-        </div>
-      )}
-      {lead.channel === "manual" && lead.source && (
-        <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginBottom: 3 }}>Forrás: {lead.source}</div>
-      )}
-      {lead.firstContactMin != null && (
-        <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginBottom: 3 }}>
-          Első kontakt: {formatMinutes(lead.firstContactMin)}
-        </div>
-      )}
-
-      {/* Person (headline) */}
-      <Link
-        href={href}
-        onClick={stop}
-        style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, color: "var(--ui-text)", display: "block", marginBottom: 3, paddingRight: 24 }}
-        onMouseOver={(e) => (e.currentTarget.style.color = "var(--ui-text-link)")}
-        onMouseOut={(e) => (e.currentTarget.style.color = "var(--ui-text)")}
-      >
-        {personName ?? lead.serviceInterest ?? lead.subject ?? "Névtelen érdeklődő"}
-      </Link>
-
-      {lead.company && (
-        <Link
-          href={`/companies/${lead.company.id}`}
-          className="flex items-center gap-1.5"
-          style={{ fontSize: 12, color: "var(--ui-text-muted)", marginBottom: 4 }}
-          onClick={stop}
-          onMouseOver={(e) => (e.currentTarget.style.color = "var(--ui-text-link)")}
-          onMouseOut={(e) => (e.currentTarget.style.color = "var(--ui-text-muted)")}
-        >
-          <Building2 style={{ width: 10, height: 10, flexShrink: 0 }} />
-          <span className="truncate">{lead.company.name}</span>
-        </Link>
-      )}
-
-      {phone && (
-        <a
-          href={`tel:${phone.replace(/\s+/g, "")}`}
-          className="flex items-center gap-1.5"
-          style={{ fontSize: 12, color: "var(--ui-info-text)", marginBottom: 6 }}
-          onClick={stop}
-        >
-          <Phone style={{ width: 11, height: 11, flexShrink: 0 }} />
-          {phone}
-        </a>
-      )}
-
-      {lead.attempts > 0 && (
-        <span
-          aria-label={`Próbálkozások: ${lead.attempts} / ${MAX_ATTEMPTS}`}
-          style={{ display: "inline-block", fontSize: 12, padding: "2px 7px", borderRadius: 4, marginBottom: 6, marginRight: 6, background: "var(--ui-hover)", color: "var(--ui-text-muted)" }}
-        >
-          {lead.attempts}/{MAX_ATTEMPTS}
-        </span>
-      )}
-      {(lead.nextAction || lead.nextDue) && (
-        <div style={{ fontSize: 12, color: "var(--ui-text)", marginBottom: 6 }}>
-          {lead.nextAction}{lead.nextAction && lead.nextDue ? " · " : ""}{lead.nextDue ? shortDate(lead.nextDue) : ""}
-        </div>
-      )}
-      {lead.owner && (
-        <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginBottom: 6 }}>
-          {/* PROPOSAL copy */}
-          Felelős: {lead.owner}
-        </div>
-      )}
-      {lead.recallDate && (
-        <div style={{ fontSize: 12, color: "var(--ui-warning-text)", marginBottom: 6 }}>
-          {/* PROPOSAL copy */}
-          Visszahívás: {shortDate(lead.recallDate)}
-        </div>
-      )}
-
-      {cbTone !== null || lead.callbackDueAt ? (
-        <div
-          className="flex items-center gap-1"
-          title="Visszahívás esedékes"
-          style={{
-            fontSize: 12, padding: "2px 7px", borderRadius: 4, marginBottom: 6, width: "fit-content",
-            background: cbTone === "overdue" ? "var(--ui-danger-text)" : cbTone === "soon" ? "var(--ui-danger-surface)" : "var(--ui-hover)",
-            color: cbTone === "overdue" ? "white" : cbTone === "soon" ? "var(--ui-danger-text)" : "var(--ui-text-muted)",
-            fontWeight: cbTone ? 700 : 500,
-          }}
-        >
-          <CalendarClock style={{ width: 10, height: 10 }} />
-          {formatDateTime(lead.callbackDueAt)}
-        </div>
-      ) : null}
-
-      <div style={{ borderTop: "1px dashed var(--ui-border)", paddingTop: 7, marginTop: 2, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-        <span
-          className="flex items-center gap-1"
-          title="Utolsó kapcsolatfelvétel óta"
-          style={{ fontSize: 12, color: days === null ? "var(--ui-warning-text)" : days > 7 ? "var(--ui-danger-text)" : "var(--ui-text-muted)" }}
-        >
-          <Clock style={{ width: 10, height: 10 }} />
-          {days === null ? "soha" : days === 0 ? "ma" : `${days} napja`}
-        </span>
-        <div className="flex items-center gap-1" onClick={stop}>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            title="Hívás eredménye"
-            aria-label="Hívás eredménye"
-            draggable={false}
-            onClick={() => onCall(lead.id)}
-            className="h-[22px] min-h-[22px] touch44"
-          >
-            <PhoneCall style={{ width: 11, height: 11 }} />
-            Hívás
-          </Button>
-          {/* Outcome dropdown, bottom-right: orthogonal to the column; neutral (taste rule 2026-11-10). */}
-          <select
-            value={lead.outcome}
-            aria-label="Kimenetel"
-            draggable={false}
-            className="touch44"
-            onChange={(e) => onOutcome(lead.id, e.target.value as LeadOutcome)}
-            style={{
-              fontSize: 12, height: 22, padding: "0 4px", borderRadius: 4, fontWeight: 600,
-              background: "var(--ui-surface)", color: "var(--ui-text)", border: "1px solid var(--ui-border-strong)",
-            }}
-          >
-            {LEAD_OUTCOMES.map((o) => <option key={o} value={o}>{LEAD_OUTCOME_LABEL[o]}</option>)}
-          </select>
-        </div>
+        <button type="button" className={s.call} draggable={false} data-late={late || undefined} aria-label={`Log a call: ${lead.company?.name ?? personName ?? ""}`} title="Log a call" onClick={(e) => { stop(e); onCall(lead.id); }}>
+          <PhoneCall size={17} aria-hidden />
+        </button>
       </div>
-    </div>
+
+      {(lead.held || lead.tierFlag || lead.recallDate || lead.callbackDueAt) && (
+        <div className={s.flags}>
+          {lead.held && <span>Waiting for a check</span>}
+          {lead.tierFlag && <span data-late={lead.tierFlag === "overdue" || undefined}>{lead.tierFlag === "overdue" ? "First call is late" : "Call within an hour"}</span>}
+          {lead.recallDate && <span>Call back {shortDate(lead.recallDate)}</span>}
+          {lead.callbackDueAt && <span data-late={callbackTone(lead.callbackDueAt) === "overdue" || undefined}>Agreed call {formatDateTime(lead.callbackDueAt)}</span>}
+        </div>
+      )}
+      <p className={s.facts}>{facts}</p>
+
+      <div className={s.foot}>
+        <div className={s.next}>
+          <span>{en(lead.nextAction) ?? "No next step"}</span>
+          {due && <span className={s.due}>{late ? <Bell size={14} aria-hidden /> : <CalendarDays size={14} aria-hidden />}{due.text}</span>}
+        </div>
+        {lead.estimatedValue != null && <span className={s.value}>{moneyShort(lead.estimatedValue)}</span>}
+      </div>
+      <div className={s.bottom} onClick={stop}>
+        {lead.owner ? <span className={s.owner}><Initials name={lead.owner} />{lead.owner}</span> : <span className={s.noOwner}>No owner</span>}
+        {phone && <a href={`tel:${phone.replace(/\s+/g, "")}`} draggable={false} className={s.phone}>{phone}</a>}
+        <DropdownMenu>
+          <DropdownMenuTrigger className={s.more} aria-label="Lead actions" draggable={false}><MoreHorizontal size={18} aria-hidden /></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-44">
+            {lead.outcome === "open" && <DropdownMenuItem onClick={() => onLost(lead.id)}>Mark as lost</DropdownMenuItem>}
+            {canDelete && <DropdownMenuSeparator />}
+            {canDelete && <DropdownMenuItem variant="destructive" onClick={() => onDelete(lead.id)}>Delete the lead</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </article>
   );
 }
 
@@ -312,7 +179,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
   const [callingId, setCallingId] = useState<number | null>(null);
   const [moving, setMoving] = useState<{ id: number; target: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
 
   function handleDrop(statusKey: string) {
     if (!draggingId) return;
@@ -320,6 +187,8 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
     const id = draggingId;
     setDraggingId(null); setHoverCol(null);
     if (!lead || lead.status === statusKey) return;
+    // A yes needs its offer and its proof: that is asked on the opportunity.
+    if (statusKey === "won") { setError("To accept, open the opportunity and press “Accepted” on the offer."); return; }
     setMoving({ id, target: statusKey });
   }
 
@@ -336,24 +205,6 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
     startTransition(async () => { await deleteLead(lead.id, cascade); router.refresh(); });
   }
 
-  function handleOutcome(id: number, outcome: LeadOutcome) {
-    if (outcome === "open") return;
-    // Lost opens the move dialog (Hungarian reason picker) instead of a prompt.
-    if (outcome === "lost") { setMoving({ id, target: "lost" }); return; }
-    const snapshot = leads;
-    startTransition(async () => {
-      const win = await getWinOffer(id);
-      if ("error" in win) { setError(win.error); return; }
-      if (!confirm(wonConfirm(win.stage, win.out))) return;
-      // Won leaves the active board: optimistic remove, a failure puts it back.
-      setLeads((prev) => prev.filter((l) => l.id !== id));
-      const res = await setLeadOutcomeAction(id, outcome, null, acceptOnWin(win.stage, win.out));
-      if (res && "error" in res) { setLeads(snapshot); setError(res.error); return; }
-      if (res.warning) setError(res.warning);
-      router.refresh();
-    });
-  }
-
   const colLeads = (statusKey: string) => leads.filter((l) => l.status === statusKey);
 
   const pendingPersonName = pendingDelete ? personNameOf(pendingDelete) ?? "" : "";
@@ -366,7 +217,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
         leadId={moving.id}
         from={leads.find((l) => l.id === moving.id)?.status ?? null}
         target={moving.target}
-        targetLabel={statuses.find((s) => s.key === moving.target)?.label ?? moving.target}
+        targetLabel={en(statuses.find((x) => x.key === moving.target)?.label) ?? moving.target}
         onClose={() => setMoving(null)}
         onMoved={() => { setMoving(null); router.refresh(); }}
       />
@@ -374,7 +225,7 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
     <DeleteCardDialog
       open={pendingDelete !== null}
       kind="lead"
-      label={pendingDelete?.serviceInterest || pendingDelete?.subject || "Új érdeklődés"}
+      label={pendingDelete?.serviceInterest || pendingDelete?.subject || "New enquiry"}
       company={pendingDelete?.company ?? null}
       person={pendingPersonName ? { name: pendingPersonName } : null}
       onConfirm={confirmDelete}
@@ -398,56 +249,39 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
         </div>
       </div>
     )}
-    <div className="kboard">
+    <div className={s.board} data-one={statuses.length === 1 || undefined}>
       {statuses.map((status) => {
         const cards = colLeads(status.key);
         const total = columnTotals[status.key] ?? cards.length;
-        const isHover = hoverCol === status.key;
+        const sum = cards.reduce((n, l) => n + (l.estimatedValue ?? 0), 0);
 
         return (
-          <div
+          <section
             key={status.key}
-            className="kcol mount"
-            style={{
-              background: isHover ? "var(--ui-hover)" : "var(--ui-surface-muted)",
-              border: `1px solid ${isHover ? "var(--ui-border-strong)" : "var(--ui-border)"}`,
-              transition: "border-color .15s, background .15s",
-            }}
+            aria-label={en(status.label)}
+            className={s.col}
+            data-hover={hoverCol === status.key || undefined}
             onDragOver={(e) => { e.preventDefault(); setHoverCol(status.key); }}
             onDragLeave={() => setHoverCol((p) => p === status.key ? null : p)}
             onDrop={() => handleDrop(status.key)}
           >
-            <div className="kcol-head">
-              <span className="kcol-title">{status.label}</span>
-              {status.isCommitment && (
-                <span
-                  title="Az időpont lefoglalása maga a megrendelés"
-                  style={{
-                    fontSize: 12, fontWeight: 700,
-                    color: "var(--ui-text-muted)", background: "var(--ui-surface)",
-                    border: "1px solid var(--ui-border)", borderRadius: 4, padding: "1px 5px",
-                  }}
-                >
-                  Megrendelés
-                </span>
-              )}
-              <span className="kcol-count" title={total > cards.length ? `A legújabb ${columnLimit} látszik` : undefined}>
-                {total > cards.length ? `${cards.length} / ${total}` : total}
+            <header className={s.colHead} data-kind={kindOf({ status: status.key, offerOut: status.key.startsWith("demo_") })}>
+              <h2>{en(status.label)}</h2>
+              <span className={s.count} title={total > cards.length ? `The newest ${columnLimit} are shown` : undefined}>
+                {total > cards.length ? `${cards.length} of ${total}` : total}
               </span>
-            </div>
+              {status.isCommitment && <span className={s.colSum} title="Booking this is the order">order</span>}
+              {sum > 0 && <span className={s.colSum}>{moneyShort(sum)}</span>}
+            </header>
 
             {status.description && !isPlaceholderText(status.description) && (
-              <details>
-                <summary style={{ fontSize: 12, color: "var(--ui-text-muted)", cursor: "pointer", padding: "0 10px 6px", listStyle: "none" }}>
-                  Mit csinálunk itt?
-                </summary>
-                <div style={{ fontSize: 12, color: "var(--ui-text)", whiteSpace: "pre-wrap", padding: "0 10px 8px", lineHeight: 1.5 }}>
-                  {displayScriptText(status.description)}
-                </div>
+              <details className={s.about}>
+                <summary>What happens here</summary>
+                <p>{displayScriptText(status.description)}</p>
               </details>
             )}
 
-            <div className="kcol-body">
+            <div className={s.cards}>
               {cards.map((lead) => (
                 <LeadCard
                   key={lead.id}
@@ -456,12 +290,13 @@ export function LeadsKanban({ statuses, leads: initialLeads, columnTotals, colum
                   onDragEnd={() => { setDraggingId(null); setHoverCol(null); }}
                   onDelete={handleDelete}
                   onCall={setCallingId}
-                  onOutcome={handleOutcome}
+                  onLost={(id) => setMoving({ id, target: "lost" })}
                   dragging={draggingId === lead.id}
                 />
               ))}
+              {cards.length === 0 && <p className={s.none}>No lead here</p>}
             </div>
-          </div>
+          </section>
         );
       })}
     </div>

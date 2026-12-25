@@ -4,6 +4,7 @@ import { TIERS } from "./tier";
 import { openCallTaskWhere } from "./board";
 import { doNotCallIds } from "./do-not-call";
 import { readDossier } from "@/lib/enrichment/dossier";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // The /drive queue: which lead to call next, in the car, one screen.
 //
@@ -14,7 +15,7 @@ import { readDossier } from "@/lib/enrichment/dossier";
 
 export interface DriveLead {
   id: number;
-  /** A losing result on an ordered job asks first. */
+  /** Which results of a call fit it. */
   stage: string | null;
   companyName: string;
   personName: string | null;
@@ -72,6 +73,7 @@ export async function getDriveQueue(tenantId: number, limit = 25): Promise<Drive
     customFields: true,
     sourceApp: true,
     company: { select: { name: true, city: true } },
+    people: MAIN_PERSON,
     contact: {
       select: {
         phone: true,
@@ -107,7 +109,7 @@ export async function getDriveQueue(tenantId: number, limit = 25): Promise<Drive
   ]);
 
   const byId = new Map<number, CandidateRow>();
-  for (const row of [...owed, ...byLadder]) byId.set(row.id, row as CandidateRow);
+  for (const row of [...owed, ...byLadder]) byId.set(row.id, withMain(row) as CandidateRow);
 
   const mapped = [...byId.values()].map((lead) => {
     const due = lead.tasks[0]?.dueDate ?? null;

@@ -1,16 +1,16 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { triggerBulkEnrichment } from "@/app/actions/enrichment";
 import k from "@/components/astryx/page.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 interface Props {
   companyIds: number[];
 }
 
 export function RunEnrichmentButton({ companyIds }: Props) {
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const router = useRouter();
 
   function handleClick() {
@@ -24,12 +24,12 @@ export function RunEnrichmentButton({ companyIds }: Props) {
     <button
       onClick={handleClick}
       disabled={isPending || companyIds.length === 0}
-      title={`Hiányzó adatok keresése ${Math.min(companyIds.length, 20)} céghez`}
+      title={`Find missing data for ${Math.min(companyIds.length, 20)} ${Math.min(companyIds.length, 20) === 1 ? "company" : "companies"}`}
       className={k.btn}
       style={{ whiteSpace: "nowrap" }}
     >
       <SparkleIcon />
-      {isPending ? "Keresés folyamatban" : "Hiányzó cégadatok keresése" /* PROPOSAL copy */}
+      {isPending ? "Searching" : "Find missing company data"}
     </button>
   );
 }

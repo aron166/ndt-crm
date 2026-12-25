@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { ingestLead, type LeadTx } from "./ingest";
+import { ingestLead, NO_COMPANY, type LeadTx } from "./ingest";
 import { leadIntakeSchema, type LeadIntake } from "./schema";
 
 // A row matches a Prisma `where` if every clause the fake models (scalar
@@ -59,6 +59,7 @@ function makeTx(seed: {
       create: vi.fn(async (args) => { created.lead++; lastLeadData.value = args.data; return { id: ++nextId }; }),
       findFirst: vi.fn(async (args) => (matches(seed.lead, args.where) ? seed.lead! : null)),
     },
+    opportunityPerson: { create: vi.fn(async () => ({ id: ++nextId })) },
     campaign: { findFirst: vi.fn(async () => null) },
     emailDraft: {
       findFirst: vi.fn(async (args) => (matches(seed.draft, args.where) ? seed.draft! : null)),
@@ -114,6 +115,16 @@ describe("ingestLead", () => {
     expect(data.status).toBe("new");
     expect(data.sourceApp).toBe("betonscan_landing");
     expect(data.customFields).toMatchObject({ utm_source: "google", lead_score: 42 });
+  });
+
+  it("a private person gets no made-up company: the opportunity is theirs, as its main person", async () => {
+    const { tx, created } = makeTx({});
+    const input = parse({ company_name: `${NO_COMPANY} Kiss Erzsébet (+36301112233)`, contact_name: "Kiss Erzsébet", contact_phone: "+36301112233" });
+    const r = await ingestLead(input, ctx, tx);
+    expect(created).toMatchObject({ company: 0, contact: 0, person: 1, lead: 1 });
+    expect(r).toMatchObject({ companyId: null, companyReused: false });
+    expect((tx.lead.create as ReturnType<typeof vi.fn>).mock.calls[0][0].data).toMatchObject({ companyId: null, contactId: null, buyerType: "private" });
+    expect(tx.opportunityPerson.create).toHaveBeenCalledExactlyOnceWith({ data: { tenantId: 1, leadId: r.leadId, personId: r.personId, roles: ["asked"], isMain: true } });
   });
 
   it("dedupes an existing company (by name) and person (by email)", async () => {

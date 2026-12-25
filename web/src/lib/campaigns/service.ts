@@ -43,6 +43,10 @@ export { requestSpecification } from "./spec-requests";
 import { planMembers, type MemberRow, type MembersPlan, reachFromContacts, isEmailAddress } from "./members";
 import { campaignVariants, emailContext, memberAddress, valuesFor } from "./preview";
 import { pickAsset, renderEmail, renderedText, segmentOf } from "./email-preview";
+import { userCan, worksInTenant } from "@/lib/access/membership";
+import type { Permission } from "@/lib/access/permissions";
+import { mainIs, NO_MAIN } from "@/lib/opportunities/main-contact";
+import { companiesAtWork } from "@/lib/work/read";
 
 export interface CampaignCtx {
   tenantId: number;
@@ -82,19 +86,15 @@ async function isAron(ctx: CampaignCtx): Promise<boolean> {
 /** Automation actions that reach outside the CRM (an e-mail, a webhook into n8n). */
 export const OUTBOUND_ACTIONS = OUTBOUND_ACTION_TYPES;
 
-/** Roles that may write CRM records in bulk (apply a member load, undo one). */
-export const OPERATOR_ROLES: readonly string[] = ["admin", "manager"];
-
 /**
  * Applying a member load and undoing one create and soft-delete CRM records, so they are
- * SESSION ONLY with an operator role (Kai's ruling on Vanda #188-3): an app key may dry-run a
+ * SESSION ONLY with the campaigns.operate permission (Kai's ruling on Vanda #188-3): an app key may dry-run a
  * load and propose, never apply.
  */
-async function needsOperator(ctx: CampaignCtx): Promise<Fail | null> {
+async function needsOperator(ctx: CampaignCtx, permission: Permission = "campaigns.operate"): Promise<Fail | null> {
   const s = needsSession(ctx);
   if (s) return s;
-  const u = await db.user.findFirst({ where: { id: ctx.userId!, tenantId: ctx.tenantId }, select: { role: true } });
-  return u && OPERATOR_ROLES.includes(u.role) ? null : fail(403, "Ehhez admin vagy manager szerep kell");
+  return (await userCan(ctx.tenantId, ctx.userId!, permission)) ? null : fail(403, "Ehhez admin vagy manager szerep kell");
 }
 
 /**
@@ -194,7 +194,7 @@ export async function createCampaign(
   const bad = await checkStepItems(ctx.tenantId, steps, null);
   if (bad) return bad;
   if (input.owner_user_id != null) {
-    const u = await db.user.findFirst({ where: { id: input.owner_user_id, tenantId: ctx.tenantId }, select: { id: true } });
+    const u = await db.user.findFirst({ where: { id: input.owner_user_id, ...worksInTenant(ctx.tenantId) }, select: { id: true } });
     if (!u) return fail(400, "Ismeretlen felelős");
   }
   const slug = await uniqueSlug(ctx.tenantId, slugify(input.slug ?? input.name));
@@ -289,7 +289,7 @@ export async function updateCampaign(
   const scheduledChanged = patch.scheduled_sending !== undefined && patch.scheduled_sending !== c.scheduledSending;
   if (scheduledChanged && patch.scheduled_sending && !(await isAron(ctx))) return fail(403, "Az ütemezett küldést csak Áron kapcsolhatja be");
   if (patch.owner_user_id != null) {
-    const u = await db.user.findFirst({ where: { id: patch.owner_user_id, tenantId: ctx.tenantId }, select: { id: true } });
+    const u = await db.user.findFirst({ where: { id: patch.owner_user_id, ...worksInTenant(ctx.tenantId) }, select: { id: true } });
     if (!u) return fail(400, "Ismeretlen felelős");
   }
   // Cap and outbound switch are part of the approval hash: changing either needs a new approval.
@@ -408,9 +408,10 @@ export async function addMembers(ctx: CampaignCtx, slug: string, input: { dry_ru
   const steps = c.steps as StepDef[];
   const tenantId = ctx.tenantId;
 
-  const [companies, openLeads, members, suppressions] = await Promise.all([
+  const [companies, openLeads, atWork, members, suppressions] = await Promise.all([
     db.company.findMany({ where: { tenantId, deletedAt: null }, select: { id: true, name: true, vatNumber: true, status: true } }),
     db.lead.findMany({ where: { tenantId, outcome: "open", convertedDealId: null, companyId: { not: null } }, select: { companyId: true } }),
+    companiesAtWork(tenantId),
     db.campaignMember.findMany({ where: { tenantId, campaignId: c.id }, select: { companyId: true, state: true } }),
     loadSuppressionSet(tenantId),
   ]);
@@ -442,7 +443,7 @@ export async function addMembers(ctx: CampaignCtx, slug: string, input: { dry_ru
 
   const plan: MembersPlan = planMembers(input.rows, {
     aliveCompanyIds: new Set(companies.map((x) => x.id)), byVat, byName,
-    openLeadCompanyIds: new Set(openLeads.map((l) => l.companyId!)),
+    openLeadCompanyIds: new Set([...openLeads.map((l) => l.companyId!), ...atWork]),
     members: new Map(members.map((m) => [m.companyId, m.state])),
     suppressions, personByEmail, companyReach,
   }, steps);
@@ -677,13 +678,13 @@ export async function dailyList(tenantId: number, slug: string, now: Date = new 
     select: { companyId: true },
   })).map((l) => l.companyId));
   // Prospects: a company that became a lead leaves the list. Leads by stage: the reverse, a lead that closed, or said no, leaves it.
-  const saidNo = await findDoNotCallCompanies(tenantId);
+  const [saidNo, atWork] = await Promise.all([findDoNotCallCompanies(tenantId), companiesAtWork(tenantId)]);
   const leadsAudience = audienceOf(c.audience).source === "leads_by_stage";
   const sel = selectDailyList(
     // Still counted for "touched today" (the cap), never listed.
     all.map((m) => ({
       ...m,
-      state: m.state === "queued" && (leadsAudience ? !open.has(m.companyId) || saidNo.has(m.companyId) : open.has(m.companyId)) ? "has_open_lead" : m.state,
+      state: m.state === "queued" && (leadsAudience ? !open.has(m.companyId) || saidNo.has(m.companyId) : open.has(m.companyId) || atWork.has(m.companyId)) ? "has_open_lead" : m.state,
       nextEligibleOn: m.nextEligibleOn ? m.nextEligibleOn.toISOString().slice(0, 10) : null,
     })),
     callSteps, c.dailyCap, now,
@@ -799,7 +800,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
       interactionId = it.id;
       if (!followup) await proposeLostAfterCall(tx, tenantId, lockedLead, input.outcome, it.id, input.notes);
       // The call happened: the linked lead's open callback tasks are done (same as the lead path).
-      if (lockedLead && (!leavesCallOpen(input.outcome, lockedLead.status) || followup)) await completeOpenLeadCallTasks(tx, lockedLead.id, tenantId, now);
+      if (lockedLead && (!leavesCallOpen(input.outcome) || followup)) await completeOpenLeadCallTasks(tx, lockedLead.id, tenantId, now);
       const newStatus = opts.keepStatus ? null : nextStatusFor(input.outcome, m.company.pipelineStatus);
       await tx.company.updateMany({ where: { id: m.companyId, tenantId }, data: { lastInteractionDate: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) } });
     }
@@ -929,7 +930,6 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   };
 }
 
-
 /** The company's campaign members waiting for a call now: queued, campaign running or paused, current step a call. */
 export async function findCallableMembers(tenantId: number, companyId: number, skipCampaignId?: number) {
   const rows = await db.campaignMember.findMany({
@@ -956,7 +956,7 @@ export async function findOpenLead(client: { lead: Pick<typeof db.lead, "findFir
     orderBy: { createdAt: "desc" },
     select: { id: true, status: true },
   });
-  return (personId != null ? await find({ contact: { personId } }) : null) ?? find(personId != null && !anyLead ? { contactId: null } : {});
+  return (personId != null ? await find(mainIs(personId)) : null) ?? find(personId != null && !anyLead ? NO_MAIN : {});
 }
 
 /**
@@ -974,7 +974,6 @@ export async function advanceMembersForCall(ctx: CampaignCtx, companyId: number,
   }
   return moved;
 }
-
 
 // ---------------------------------------------------------------------------------------------
 // Item 4: leads by stage (retargeting, nurture) and the e-mail step's drafts
@@ -1136,7 +1135,7 @@ export async function campaignSendBlock(tenantId: number, slug: string, via: "re
 
 /** The queued members with an address, as the CSV a cold-mail tool imports. Read only. Operators only (personal data). */
 export async function exportQueued(ctx: CampaignCtx, slug: string, now: Date = new Date()) {
-  const op = await needsOperator(ctx);
+  const op = await needsOperator(ctx, "records.export");
   if (op) return op;
   const c = await db.campaign.findFirst({ where: { tenantId: ctx.tenantId, slug }, select: { id: true, slug: true, audience: true, steps: { select: { position: true, channel: true } } } });
   if (!c) return fail(404, "Kampány nem található");
@@ -1172,7 +1171,7 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
   });
   const queued = all.filter((m) => emailSteps.includes(m.stepPosition) && (m.nextEligibleOn == null || m.nextEligibleOn.toISOString().slice(0, 10) <= today));
   const companyIds = queued.map((m) => m.companyId);
-  const [done, replied, leads, contacts, suppressed, saidNo] = await Promise.all([
+  const [done, replied, leads, contacts, suppressed, saidNo, atWork] = await Promise.all([
     db.emailDraft.findMany({ where: { tenantId, campaign: c.slug, companyId: { in: companyIds } }, select: { companyId: true, step: true } }),
     // A reply in ANY campaign ends cold e-mail to that company (as the scheduler, Vanda #200-6).
     db.emailDraft.findMany({ where: { tenantId, status: "replied", companyId: { in: companyIds } }, select: { companyId: true } }),
@@ -1180,6 +1179,7 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
     db.contact.findMany({ where: { tenantId, endedAt: null, companyId: { in: companyIds } }, select: { companyId: true, personId: true, email: true, person: { select: { email: true } } } }),
     loadSuppressionSet(tenantId),
     findDoNotCallCompanies(tenantId),
+    companiesAtWork(tenantId),
   ]);
   const repliedCo = new Set(replied.map((x) => x.companyId));
   const openLead = new Set(leads.map((l) => l.companyId));
@@ -1188,7 +1188,7 @@ async function emailReachable(tenantId: number, c: { id: number; slug: string; a
   for (const m of queued) {
     const address = memberAddress(m, contacts);
     // A prospect with an open lead belongs to sales; a stage audience needs its lead open (Vanda #194-1).
-    const out = repliedCo.has(m.companyId) || saidNo.has(m.companyId) || (leadsAudience ? !openLead.has(m.companyId) : openLead.has(m.companyId)) || (address != null && isSuppressed(address, suppressed));
+    const out = repliedCo.has(m.companyId) || saidNo.has(m.companyId) || (leadsAudience ? !openLead.has(m.companyId) : openLead.has(m.companyId) || atWork.has(m.companyId)) || (address != null && isSuppressed(address, suppressed));
     if (!out) members.push({ ...m, address });
   }
   // Not-yet-eligible and off-e-mail-step members count as left out too.

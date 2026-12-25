@@ -10,6 +10,7 @@ import { MEMBER_KINDS, audienceOf, inWindow, type CampaignKind } from "./rules";
 import { isProspectEmail, mailboxGapSeconds } from "./send-route";
 import { approvalHashNow, setCampaignStatus } from "./service";
 import { bounceStopped, inboxFresh, inSendWindow, warmupCap } from "./schedule-gates";
+import { worksInTenant } from "@/lib/access/membership";
 
 // Sends the next due, already-approved draft of each campaign whose scheduled-sending switch is on.
 // Every gate is enforced here, in code; a campaign that fails one reports a stable machine string in
@@ -26,8 +27,7 @@ const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const asRecord = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
-export async function runScheduledSends(now = new Date(), opts: { tenantId?: number } = {}) {
-  const tenantId = opts.tenantId ?? 1;
+export async function runScheduledSends(tenantId: number, now = new Date()) {
   const campaigns = await db.campaign.findMany({
     where: { tenantId, scheduledSending: true, status: "running", kind: { in: [...MEMBER_KINDS] as CampaignKind[] } },
     orderBy: { id: "asc" },
@@ -72,7 +72,7 @@ async function runOne(
   if (!str(ts.outreachFooter)) blocked.push("no_footer");
   if (!inboxFresh(typeof ts.inboxCheckedAt === "string" ? ts.inboxCheckedAt : null, now)) blocked.push("inbox_check_stale");
 
-  const sender = c.senderUserId != null ? await db.user.findFirst({ where: { id: c.senderUserId, tenantId }, select: { id: true, name: true, settings: true } }) : null;
+  const sender = c.senderUserId != null ? await db.user.findFirst({ where: { id: c.senderUserId, ...worksInTenant(tenantId) }, select: { id: true, name: true, settings: true } }) : null;
   const us = asRecord(sender?.settings);
   const startedOn = str(us.warmupStartedOn);
   if (!sender) blocked.push("sender_missing");

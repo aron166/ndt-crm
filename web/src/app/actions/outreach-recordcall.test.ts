@@ -83,7 +83,7 @@ describe("recordCall: one call-outcome writer", () => {
     mk(recordOutcome).mockResolvedValue({ error: "A tag időközben változott, frissíts", status: 409 });
     d.lead.findFirst.mockResolvedValue({ id: 250 });
     const r = await recordCall({ companyId: 7, personId: 8, outcome: "no_answer" });
-    expect(r).toMatchObject({ success: true, newStatus: "2", memberError: "A tag időközben változott, frissíts" });
+    expect(r).toMatchObject({ success: true, newStatus: "2", memberError: "The member changed in the meantime, refresh" });
     expect(d.interaction.create.mock.calls[0][0].data).toMatchObject({ userId: 5, leadId: 250, personId: 8 });
     expect(completeOpenLeadCallTasks).not.toHaveBeenCalled(); // nobody was reached: the call still stands
     expect(advanceMembersForCall).toHaveBeenCalledWith({ tenantId: 1, userId: 5 }, 7, "no_answer", expect.any(Date), 3);
@@ -139,7 +139,7 @@ describe("recordCall: one call-outcome writer", () => {
 
   it("a bad follow-up date is refused before anything is written", async () => {
     mk(findCallableMembers).mockResolvedValue([{ memberId: 44, campaignId: 3, slug: "bp", personId: 8 }]);
-    expect(await recordCall({ companyId: 7, outcome: "no_answer", followupDate: "nope" })).toEqual({ error: "Érvénytelen visszahívási dátum" });
+    expect(await recordCall({ companyId: 7, outcome: "no_answer", followupDate: "nope" })).toEqual({ error: "Invalid call back date" });
     expect(recordOutcome).not.toHaveBeenCalled();
     expect(d.interaction.create).not.toHaveBeenCalled();
   });

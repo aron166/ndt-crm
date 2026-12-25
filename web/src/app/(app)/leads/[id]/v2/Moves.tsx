@@ -7,7 +7,7 @@ import s from "./lead2.module.css";
 
 /** One main button, at most two quiet ones. A call is a real tel: link, so the phone dials while the page opens call mode. */
 export function Moves({ moves, phone, pending, onRun }: { moves: NextMoves; phone: string | null; pending: boolean; onRun: (m: Move) => void }) {
-  if (!moves.main) return <p className={s.last}>{/* PROPOSAL copy */}Megnyerve, nincs több teendő.</p>;
+  if (!moves.main) return null;
   const tel = telHref(phone);
   const button = (m: Move, main: boolean) => {
     const cls = `${s.move} ${main ? s.moveMain : ""}`;

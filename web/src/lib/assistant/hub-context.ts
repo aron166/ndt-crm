@@ -1,12 +1,13 @@
 // Hungarian copy is PROPOSAL until Áron approves.
 import { unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
-import { CATEGORY_LABEL, UI } from "@/lib/content/labels";
+import { CATEGORY_LABEL_HU, UI_HU } from "@/lib/content/labels";
 import { countPendingForReviewer, openDecisionsWhere } from "@/lib/content/queries";
 import { reviewersFromSettings } from "@/lib/content/reviewers";
 import { getPatchnotes } from "@/lib/patchnotes/github";
 import { getWeeklyReport, lastDays } from "@/lib/reports/weekly";
 import type { ContentCategory } from "@/lib/content/types";
+import { everInTenant } from "@/lib/access/membership";
 
 /**
  * ~1.1K tokens of CRM state per message (Hungarian ~2.6 chars/token, measured on prod 2026-10-07).
@@ -35,11 +36,11 @@ export type HubData = {
 
 /** Board order (BoardClient COLUMNS); Kampányban is a derived column, not a status. */
 export const STAGES: { key: string; label: string; statuses: string[] }[] = [
-  { key: "draft", label: UI.columnDraft, statuses: ["draft"] },
-  { key: "in_review", label: UI.columnInReview, statuses: ["in_review"] },
-  { key: "changes", label: UI.columnChanges, statuses: ["changes_requested", "rewrite_requested"] },
-  { key: "ai_working", label: UI.columnAiWorking, statuses: ["ai_working"] },
-  { key: "live", label: UI.columnLive, statuses: ["live"] },
+  { key: "draft", label: UI_HU.columnDraft, statuses: ["draft"] },
+  { key: "in_review", label: UI_HU.columnInReview, statuses: ["in_review"] },
+  { key: "changes", label: UI_HU.columnChanges, statuses: ["changes_requested", "rewrite_requested"] },
+  { key: "ai_working", label: UI_HU.columnAiWorking, statuses: ["ai_working"] },
+  { key: "live", label: UI_HU.columnLive, statuses: ["live"] },
   { key: "archived", label: "Archív", statuses: ["archived"] },
 ];
 
@@ -52,7 +53,7 @@ const ITEM_TAKE = 400;
 const DECISION_TAKE = 100;
 const COMMENT_MAX = 160;
 const WHO = { aron: "Áron", peter: "Péter", either: "bárki" } as const;
-const STATE_HU: Record<string, string> = { open: UI.checkStateOpen, resolved: UI.checkStateResolved, waived: UI.checkStateWaived };
+const STATE_HU: Record<string, string> = { open: UI_HU.checkStateOpen, resolved: UI_HU.checkStateResolved, waived: UI_HU.checkStateWaived };
 
 const weeklyCached = unstable_cache(
   async (tenantId: number) => {
@@ -92,7 +93,7 @@ export async function loadHubData(tenantId: number, userId: number, userName: st
     (async () => {
       const t = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
       const ids = reviewersFromSettings(t?.settings);
-      const users = ids.length ? await db.user.findMany({ where: { tenantId, id: { in: ids } }, select: { id: true, name: true } }) : [];
+      const users = ids.length ? await db.user.findMany({ where: { ...everInTenant(tenantId), id: { in: ids } }, select: { id: true, name: true } }) : [];
       return ids.map((id) => users.find((u) => u.id === id)).filter((u): u is { id: number; name: string } => Boolean(u));
     })(),
     db.contentCheck.findMany({
@@ -195,7 +196,7 @@ export function renderHubContext(d: HubData, opts: { budgetChars?: number; inten
   const decAnswered = (x: HubDecision) =>
     `kérdés #${x.checkId} ${clean(x.question).slice(0, 100)} | ${STATE_HU[x.state] ?? x.state} | válasz: ${x.answer ? clean(x.answer).slice(0, 120) : "nincs"}`;
   const full = (i: HubItem) =>
-    `#${i.id} | ${clean(i.title)} | ${CATEGORY_LABEL[i.category as ContentCategory] ?? i.category} | ${i.stage} | v${i.version ?? "-"} | nyitott kérdés: ${i.openChecks} | jóváhagyásra vár: ${i.owedBy.length ? i.owedBy.map(clean).join(", ") : "senki"} | kor: ${i.ageDays} nap | utolsó megjegyzés: ${i.lastComment ? `${clean(i.lastComment.by)}: "${clean(i.lastComment.text)}"` : "nincs"} | /marketing/${i.id}${i.campaign ? ` | kampány: ${clean(i.campaign)}` : ""}`;
+    `#${i.id} | ${clean(i.title)} | ${CATEGORY_LABEL_HU[i.category as ContentCategory] ?? i.category} | ${i.stage} | v${i.version ?? "-"} | nyitott kérdés: ${i.openChecks} | jóváhagyásra vár: ${i.owedBy.length ? i.owedBy.map(clean).join(", ") : "senki"} | kor: ${i.ageDays} nap | utolsó megjegyzés: ${i.lastComment ? `${clean(i.lastComment.by)}: "${clean(i.lastComment.text)}"` : "nincs"} | /marketing/${i.id}${i.campaign ? ` | kampány: ${clean(i.campaign)}` : ""}`;
   const compact = (i: HubItem) => `#${i.id} ${clean(i.title).slice(0, 80)} [${i.stage}]`;
   const ownItem = (id: number) => {
     const i = byId.get(id);

@@ -7,7 +7,7 @@ import css from "./booking.module.css";
 
 const validQuery = (q: string) => /^\d{4}$/.test(q) || q.length >= 2;
 
-/** Type-ahead over /api/booking/settlements. Open when `required` or after "Másik helyszín". */
+/** Type-ahead over /api/booking/settlements. Open when `required` or after "Other site". */
 export function SitePicker({ required, onPick, onCancel }: { required: boolean; onPick: (s: SettlementDto) => void; onCancel?: () => void }) {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<SettlementDto[]>([]);
@@ -34,8 +34,8 @@ export function SitePicker({ required, onPick, onCancel }: { required: boolean; 
   return (
     <div className={css.stack}>
       <TextInput
-        label={required ? "Helyszín (kötelező)" : "Másik helyszín"} // PROPOSAL copy
-        description="Település neve vagy irányítószám" // PROPOSAL copy
+        label={required ? "Site (required)" : "Other site"}
+        description="Town name or postcode"
         value={q}
         onChange={setQ}
         autoComplete="off"
@@ -51,7 +51,7 @@ export function SitePicker({ required, onPick, onCancel }: { required: boolean; 
         </div>
       )}
       {!required && onCancel && (
-        <button type="button" className={css.link} onClick={onCancel}>Mégse</button> // PROPOSAL copy
+        <button type="button" className={css.link} onClick={onCancel}>Cancel</button>
       )}
     </div>
   );

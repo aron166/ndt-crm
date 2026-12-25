@@ -25,17 +25,16 @@ export function isReviewReason(v: unknown): v is ReviewReason {
   return typeof v === "string" && (REVIEW_REASONS as readonly string[]).includes(v);
 }
 
-/** ⚠️ HU PROPOSALS — Áron has not signed these off. */
 export const REVIEW_REASON_LABEL: Record<ReviewReason, string> = {
-  wording: "A megfogalmazás",
-  translated: "Fordításízű",
-  fact_wrong: "Téves tény",
-  claim_not_allowed: "Nem engedélyezett állítás",
-  wrong_contact: "Nem a jó címzett",
-  too_long: "Túl hosszú",
-  wrong_ask: "Nem jó a kérdés vagy a kérés",
-  wrong_format: "Nem jó a forma",
-  other: "Más",
+  wording: "Wording",
+  translated: "Reads like a translation",
+  fact_wrong: "Wrong fact",
+  claim_not_allowed: "Claim not allowed",
+  wrong_contact: "Wrong recipient",
+  too_long: "Too long",
+  wrong_ask: "Wrong question or ask",
+  wrong_format: "Wrong format",
+  other: "Other",
 };
 
 /** A verdict that sends the item back needs a reason tag. */

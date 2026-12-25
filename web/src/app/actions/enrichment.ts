@@ -6,8 +6,7 @@ import { requireCrmUser } from "@/lib/actor";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import Groq from "groq-sdk";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 const GROQ_MODEL = "llama-3.3-70b-versatile";
 const FETCH_TIMEOUT_MS = 8000;
@@ -391,19 +390,20 @@ export async function triggerBulkEnrichment(
   entityType: "company" | "person",
   entityIds: number[],
 ): Promise<number> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   const cappedIds = entityIds.slice(0, 20);
 
   const run = await db.enrichmentRun.create({
-    data: { tenantId: TENANT_ID, entityType, entityIds: cappedIds, status: "running", startedAt: new Date() },
+    data: { tenantId, entityType, entityIds: cappedIds, status: "running", startedAt: new Date() },
   });
 
   for (const entityId of cappedIds) {
     try {
       if (entityType === "company") {
         const company = await db.company.findFirst({
-          where: { id: entityId, tenantId: TENANT_ID },
+          where: { id: entityId, tenantId },
           select: { id: true, name: true, vatNumber: true, city: true, website: true, status: true, address: true, country: true },
         });
         if (!company) continue;
@@ -411,7 +411,7 @@ export async function triggerBulkEnrichment(
         const { changes, rawResponse } = await buildCompanyChanges(company);
         await db.enrichmentProposal.create({
           data: {
-            tenantId: TENANT_ID, runId: run.id, entityType, entityId,
+            tenantId, runId: run.id, entityType, entityId,
             entityName: company.name,
             changes: changes as unknown as object,
             overallStatus: Object.keys(changes).length > 0 ? "pending" : "rejected",
@@ -420,13 +420,13 @@ export async function triggerBulkEnrichment(
         });
       } else {
         const person = await db.person.findFirst({
-          where: { id: entityId, tenantId: TENANT_ID },
+          where: { id: entityId, tenantId },
           select: { id: true, firstName: true, lastName: true, email: true, linkedinUrl: true, notes: true },
         });
         if (!person) continue;
 
         const activeContact = await db.contact.findFirst({
-          where: { personId: entityId, tenantId: TENANT_ID, endedAt: null },
+          where: { personId: entityId, tenantId, endedAt: null },
           include: { company: { select: { name: true } } },
         });
         const currentEmployer = activeContact
@@ -436,7 +436,7 @@ export async function triggerBulkEnrichment(
         const { changes, rawResponse } = await buildPersonChanges(person, currentEmployer);
         await db.enrichmentProposal.create({
           data: {
-            tenantId: TENANT_ID, runId: run.id, entityType, entityId,
+            tenantId, runId: run.id, entityType, entityId,
             entityName: `${person.firstName} ${person.lastName}`,
             changes: changes as unknown as object,
             overallStatus: Object.keys(changes).length > 0 ? "pending" : "rejected",
@@ -447,11 +447,11 @@ export async function triggerBulkEnrichment(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const fallbackName = entityType === "company"
-        ? ((await db.company.findFirst({ where: { id: entityId, tenantId: TENANT_ID }, select: { name: true } }))?.name ?? String(entityId))
+        ? ((await db.company.findFirst({ where: { id: entityId, tenantId }, select: { name: true } }))?.name ?? String(entityId))
         : String(entityId);
       await db.enrichmentProposal.create({
         data: {
-          tenantId: TENANT_ID, runId: run.id, entityType, entityId,
+          tenantId, runId: run.id, entityType, entityId,
           entityName: fallbackName,
           changes: {},
           overallStatus: "rejected",
@@ -473,10 +473,11 @@ export async function triggerBulkEnrichment(
 // ─── Apply proposal ───────────────────────────────────────────────────────────
 
 export async function applyProposal(proposalId: number, approvedFields: string[]): Promise<void> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   const proposal = await db.enrichmentProposal.findFirst({
-    where: { id: proposalId, tenantId: TENANT_ID },
+    where: { id: proposalId, tenantId },
   });
   if (!proposal) throw new Error(`Proposal ${proposalId} not found`);
 
@@ -499,7 +500,7 @@ export async function applyProposal(proposalId: number, approvedFields: string[]
 
   if (Object.keys(updateData).length > 0) {
     if (proposal.entityType === "company") {
-      const before = await db.company.findFirst({ where: { id: proposal.entityId, tenantId: TENANT_ID } });
+      const before = await db.company.findFirst({ where: { id: proposal.entityId, tenantId } });
       if (!before) throw new Error(`Company ${proposal.entityId} not found`);
       await db.company.update({ where: { id: proposal.entityId }, data: updateData });
       audit("company", proposal.entityId, "update",
@@ -507,7 +508,7 @@ export async function applyProposal(proposalId: number, approvedFields: string[]
         { ...updateData, _enrichmentProposalId: proposalId });
       revalidatePath(`/companies/${proposal.entityId}`);
     } else {
-      const before = await db.person.findFirst({ where: { id: proposal.entityId, tenantId: TENANT_ID } });
+      const before = await db.person.findFirst({ where: { id: proposal.entityId, tenantId } });
       if (!before) throw new Error(`Person ${proposal.entityId} not found`);
       await db.person.update({ where: { id: proposal.entityId }, data: updateData });
       audit("person", proposal.entityId, "update",
@@ -539,19 +540,21 @@ export async function applyProposal(proposalId: number, approvedFields: string[]
 // ─── Data fetchers ────────────────────────────────────────────────────────────
 
 export async function getProposalsByRun(runId: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   return db.enrichmentProposal.findMany({
-    where: { tenantId: TENANT_ID, runId },
+    where: { tenantId, runId },
     orderBy: { createdAt: "desc" },
   });
 }
 
 export async function getEnrichmentRuns() {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   return db.enrichmentRun.findMany({
-    where: { tenantId: TENANT_ID },
+    where: { tenantId },
     orderBy: { createdAt: "desc" },
     take: 50,
     include: { _count: { select: { proposals: true } } },
@@ -559,10 +562,11 @@ export async function getEnrichmentRuns() {
 }
 
 export async function getPendingProposals() {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   return db.enrichmentProposal.findMany({
-    where: { tenantId: TENANT_ID, overallStatus: { in: ["pending", "rejected"] } },
+    where: { tenantId, overallStatus: { in: ["pending", "rejected"] } },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: { run: { select: { entityType: true, triggeredBy: true } } },

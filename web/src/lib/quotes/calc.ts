@@ -49,13 +49,13 @@ export function netTotal(lines: ReadonlyArray<QuoteLineInput>): number {
   return lines.reduce((sum, l) => sum + (l.included === false ? 0 : lineAmount(l)), 0);
 }
 
-/** Hungarian error for an invalid discount against the pre-discount net, else null. PROPOSAL copy. */
+/** Hungarian error for an invalid discount against the pre-discount net, else null. */
 export function discountError(d: QuoteDiscount | null | undefined, subtotal: number): string | null {
   if (!d) return null;
-  if ((d.label?.length ?? 0) > 100) return "A kedvezmény felirata legfeljebb 100 karakter lehet.";
-  if (!Number.isFinite(d.value) || d.value < 0) return "A kedvezmény nem lehet negatív.";
-  if (d.type === "percent" && d.value > 100) return "A kedvezmény legfeljebb 100% lehet.";
-  if (d.type === "amount" && d.value > Math.max(0, subtotal)) return "A kedvezmény nem lehet nagyobb a nettó összegnél.";
+  if ((d.label?.length ?? 0) > 100) return "The discount label can be at most 100 characters.";
+  if (!Number.isFinite(d.value) || d.value < 0) return "The discount cannot be negative.";
+  if (d.type === "percent" && d.value > 100) return "The discount can be at most 100%.";
+  if (d.type === "amount" && d.value > Math.max(0, subtotal)) return "The discount cannot be larger than the net amount.";
   return null;
 }
 
@@ -68,7 +68,7 @@ export function templateQuoteEditError(
   input: { discount?: QuoteDiscount | null; lines: ReadonlyArray<{ included?: boolean | null }> },
 ): string | null {
   if (!template) return null;
-  if (input.discount || input.lines.some((l) => l.included === false)) return "Leadből készült ajánlaton nem adható kedvezmény, és tétel sem kapcsolható ki.";
+  if (input.discount || input.lines.some((l) => l.included === false)) return "An offer made from a lead cannot take a discount or an unticked line.";
   return null;
 }
 

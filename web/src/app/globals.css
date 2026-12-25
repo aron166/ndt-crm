@@ -10,6 +10,7 @@
 @import "@astryxdesign/core/astryx.css";
 @import "@astryxdesign/theme-neutral/theme.css";
 @import "../styles/tokens.css";
+@import "../styles/motion.css";
 
 /* Astryx type: Geist loaded by next/font, not the
    theme's render-blocking Google @import. */
@@ -457,30 +458,14 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     font-family: var(--font-family-body);
-    font-feature-settings: 'cv11', 'ss01';
-    letter-spacing: -0.005em;
+        letter-spacing: -0.005em;
   }
 
   body {
-    background: var(--bg-page);
+    background: var(--ui-atmosphere) var(--ui-ground);
     color: var(--fg);
     height: 100vh;
     overflow: hidden;
-  }
-
-  /* Dot grid background */
-  body::before {
-    content: '';
-    position: fixed; inset: 0;
-    background-image: radial-gradient(
-      circle at 1px 1px,
-      var(--dot-grid) 1px,
-      transparent 0
-    );
-    background-size: 24px 24px;
-    mask-image: radial-gradient(ellipse 70% 60% at 60% 30%, black 30%, transparent 100%);
-    pointer-events: none;
-    z-index: 0;
   }
 
   /* Scrollbars */
@@ -492,7 +477,8 @@
   ::selection { background: var(--indigo-soft); color: var(--fg); }
 
   /* Form focus */
-  input:focus-visible, textarea:focus-visible, select:focus-visible {
+  /* data-bare: the field sits in a frame that shows the focus itself */
+  input:not([data-bare], [type="checkbox"]):focus-visible, textarea:focus-visible, select:focus-visible {
     outline: none;
     border-color: var(--indigo-line) !important;
     box-shadow: 0 0 0 3px var(--indigo-soft) !important;
@@ -514,10 +500,10 @@
 
 /* Animations */
 @keyframes fadeUp {
-  from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
-  to   { opacity: 1; transform: translateY(0);   filter: blur(0);   }
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-.mount   { animation: fadeUp 0.40s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+.mount   { animation: fadeUp var(--ui-dur) var(--ui-ease-out) backwards; }
 /* A moving page would carry the fixed lead pane with it, and the pane would jump into place. */
 .mount:has(aside[data-pane]) { animation: none; }
 .mount-1 { animation-delay: 0.05s; }
@@ -621,7 +607,7 @@
 .btn:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .btn:disabled { cursor: not-allowed; opacity: 0.5; }
 .btn.primary { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
-.btn.primary:hover { background: color-mix(in srgb, var(--ui-accent) 85%, white); }
+.btn.primary:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--ui-text); }
 .btn.ghost:hover { background: var(--ui-hover); }
 .btn.sm { min-height: 36px; padding: 0 12px; font-size: var(--ui-text-sm); }
@@ -888,7 +874,7 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
 /* --bottom-nav-h already holds the notch space, so --safe-bottom is 0 where the bar is. */
 :root { --bottom-nav-bar: 0px; --bottom-nav-h: 0px; --safe-bottom: env(safe-area-inset-bottom, 0px); }
 @media (max-width: 1023px) {
-  :root { --bottom-nav-bar: 60px; --bottom-nav-h: calc(60px + env(safe-area-inset-bottom, 0px)); --safe-bottom: 0px; }
+  :root { --bottom-nav-bar: 66px; --bottom-nav-h: calc(66px + env(safe-area-inset-bottom, 0px)); --safe-bottom: 0px; }
 }
 
 /* ndt-crm "moved": the next-step strip text slides in once on a stage change. */
@@ -901,42 +887,62 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
   .strip-moved { animation: none; }
 }
 
-/* ── Astryx shell (CrmSideNav) ───────────────────────────────── */
-.crm-new-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.crm-new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 0; border-radius: var(--radius-element); background: var(--color-background-card); color: var(--color-text-primary); font-size: 14px; font-weight: 600; cursor: pointer; }
-.crm-new:hover { background: var(--color-background-muted); }
-.crm-new:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
-.crm-nav-top { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 8px; }
-.crm-search {
-  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px;
-  border-radius: var(--radius-element); background: var(--color-background-card);
-  color: var(--color-text-secondary); font-size: 14px; cursor: pointer; text-align: left;
-  transition: box-shadow 150ms ease-out;
-}
-.crm-search:hover { box-shadow: inset 0 0 0 1px var(--color-border-emphasized); }
-.crm-search:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
-.crm-search span { flex: 1; }
-.crm-nav-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* Shell overflow guard (Aron's prod report 2026-11-10: nav shifted off the left edge, pages cut on the right).
-   The page itself never scrolls sideways; a screen wider than the content column scrolls inside that column.
-   overflow: hidden backs up Astryx's overflow: clip for browsers without clip. */
+/* ── Shell ───────────────────────────────────────────────────── */
+/* Overflow guard (Áron's prod report 2026-11-10): the page never scrolls sideways; a wide screen scrolls in its column. */
 html, body { overflow-x: hidden; }
-.astryx-app-shell { overflow: hidden; background-color: var(--color-background-body); }
-/* A strip of the navy frame, edge to edge whatever the page's own width and padding. */
-/* The desk and what lies on it: the menu at the edge, the page as one light pane, an opened lead as a second pane. */
-.astryx-app-shell, .astryx-app-shell-main { background-color: var(--desk); }
-.astryx-app-shell :has(> .astryx-side-nav) { border-color: transparent; }
-.crm-page { min-height: 100%; background: var(--color-background-body); padding-inline: max(16px, calc((100% - 1400px) / 2)); }
+.astryx-app-shell { overflow: hidden; }
+.astryx-app-shell, .astryx-app-shell-main { background: transparent !important; }
+[data-astryx-theme] .astryx-app-shell { background: var(--ui-atmosphere) var(--ui-ground) !important; }
+.astryx-app-shell :has(> .astryx-side-nav) { border-color: transparent; background: transparent; }
+.astryx-layout-content { min-width: 0; overflow-x: auto; }
+
+/* The menu: one dark rounded panel, dark in both themes, so it sets its own ink for everything the kit draws in it. */
+.astryx-side-nav {
+  --color-text-primary: var(--ui-on-panel); --color-text-secondary: var(--ui-on-panel-muted); --color-text-accent: var(--ui-on-panel);
+  --color-icon-primary: var(--ui-on-panel); --color-icon-secondary: var(--ui-on-panel-muted); --color-icon-accent: var(--ui-on-panel);
+  --color-overlay-hover: var(--ui-panel-hover); --color-accent-muted: var(--ui-panel-raised); --color-border: var(--ui-panel-line);
+  --color-background-muted: var(--ui-panel-raised); --color-background-card: var(--ui-panel-raised);
+  --ui-focus: var(--ui-on-panel);
+  background: var(--ui-panel-fill) !important; color: var(--ui-on-panel);
+}
+/* Until the page is live the server cannot know it is a phone: never show the desktop menu there. */
+@media (max-width: 1023px) { .astryx-layout-panel:has(> .astryx-side-nav) { display: none; } }
+/* On a phone the same panel is a low bar across the top. */
+.astryx-app-shell-header { border: 0 !important; background: var(--ui-panel-fill) !important; }
+.astryx-app-shell-header .astryx-side-nav { background: none !important; }
+.astryx-app-shell-header button { color: var(--ui-on-panel) !important; }
+.astryx-app-shell-header .crm-brand { padding: 4px 0; }
+.astryx-app-shell-header .crm-brand svg { width: 34px; height: 34px; padding: 7px; border-radius: 12px; }
+.astryx-app-shell-header .crm-brand span span { display: none; }
+@media (min-width: 1024px) { .astryx-side-nav { height: calc(100% - 20px) !important; margin: 10px 0 10px 10px; border-radius: var(--ui-radius-tile); overflow: hidden; } }
+.astryx-side-nav-item { min-height: 46px; padding-inline: 14px !important; border-radius: var(--ui-radius-pill) !important; font-size: 16px; font-weight: 500; }
+.astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; }
+.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background: var(--ui-panel-raised); }
+.crm-brand { display: flex; align-items: center; gap: 12px; padding: 8px 6px 14px; color: var(--ui-on-panel); text-decoration: none; }
+.crm-brand svg { flex: none; width: 40px; height: 40px; padding: 8px; box-sizing: border-box; border-radius: 14px; background: var(--ui-on-panel); color: var(--ui-panel); }
+.crm-brand b { display: block; font-size: 18px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
+.crm-brand span span { font-size: 14px; color: var(--ui-on-panel-muted); }
+.crm-nav-top { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
+.crm-search, .crm-new { display: inline-flex; align-items: center; min-height: 42px; border: 0; border-radius: var(--ui-radius-pill); font: inherit; font-size: 15px; cursor: pointer; transition: background var(--ui-dur-fast) ease-out; }
+.crm-search { gap: 10px; padding: 0 14px; text-align: left; color: var(--ui-on-panel-muted); background: var(--ui-panel-hover); box-shadow: inset 0 0 0 1px var(--ui-panel-line); }
+.crm-search span { flex: 1; }
+.crm-search kbd { font: inherit; font-size: 13px; }
+.crm-new-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.crm-new { justify-content: center; gap: 6px; font-weight: 600; color: var(--ui-on-panel); background: var(--ui-panel-raised); }
+.crm-search:hover, .crm-new:hover { background: var(--ui-panel-line); }
+.crm-foot { display: flex; align-items: center; gap: 4px; padding: 8px 0 4px; }
+.crm-nav-email { flex: 1; min-width: 0; padding-inline-start: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--ui-on-panel-muted); }
+.crm-icon { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--ui-radius-pill); background: none; color: var(--ui-on-panel-muted); cursor: pointer; }
+.crm-icon:hover { background: var(--ui-panel-raised); color: var(--ui-on-panel); }
+:is(.crm-search, .crm-new, .crm-icon, .crm-brand):focus-visible { outline: 2px solid var(--ui-on-panel); outline-offset: 2px; }
+
+/* A page is one sheet on the atmosphere. A page that brings its own sheets (data-canvas) lies on the atmosphere itself. */
+.crm-page { min-height: 100%; background: var(--ui-page); padding-inline: max(16px, calc((100% - 1480px) / 2)); }
+.crm-page:has([data-canvas]) { background: none; }
 .crm-page > :first-child:not(nav) { padding-block-start: 24px; } /* a page without room tabs */
 @media (min-width: 1024px) {
-  .crm-page { min-height: calc(100dvh - 16px); margin: 8px; padding-inline: max(28px, calc((100% - 1400px) / 2)); border-radius: 12px; }
-  .crm-page:has(aside[data-pane]) { margin-inline-end: 468px; }
+  .crm-page { min-height: calc(100dvh - 20px); margin: 10px; padding-inline: max(28px, calc((100% - 1480px) / 2)); border-radius: var(--ui-radius-tile); }
+  .crm-page:not(:has([data-canvas])) { padding-block-start: 4px; }
+  .crm-page:has([data-canvas]) { padding-inline: max(14px, calc((100% - 1480px) / 2)); }
+  .crm-page:has(aside[data-pane]) { margin-inline-end: 470px; }
 }
-/* The three rooms. */
-.astryx-side-nav-item { min-height: 44px; font-size: 16px; font-weight: 500; }
-.astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; font-weight: 500; }
-.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background: var(--color-background-surface); }
-.astryx-side-nav-item { --color-icon-primary: var(--mark); --color-icon-secondary: var(--mark); }
-.astryx-side-nav-item svg:not([class*="chevron"]) { color: var(--mark) !important; } /* the kit sets its own icon colour inline */
-.astryx-layout-content { min-width: 0; overflow-x: auto; }

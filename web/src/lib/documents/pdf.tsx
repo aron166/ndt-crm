@@ -2,7 +2,7 @@
 // is PROPOSAL until Áron approves it. Same pinned Roboto setup as lib/offers/pdf.tsx;
 // renders ONLY the frozen DocumentData, never recomputes anything.
 import { Document, Page, Text, View, Image, StyleSheet, Font, renderToBuffer } from "@react-pdf/renderer";
-import { PLACEHOLDER } from "@/lib/offers/offer";
+import { customerLines, PLACEHOLDER } from "@/lib/offers/offer";
 import { DOCUMENT_TITLE, ORDER_VALIDITY, type DocumentData, type Party } from "./document";
 
 const ROBOTO_VERSION = "5.2.10";
@@ -51,13 +51,12 @@ const styles = StyleSheet.create({
 });
 
 function CustomerBlock({ cu, label }: { cu: Party; label: string }) {
+  const [name, ...who] = customerLines(cu);
   return (
     <View style={styles.block}>
       <Text style={styles.label}>{label}</Text>
-      <Text style={styles.strong}>{cu.company ?? "-"}</Text>
-      <Text>{cu.contactName ?? "-"}</Text>
-      <Text>{cu.email ?? "-"}</Text>
-      <Text>{cu.phone ?? "-"}</Text>
+      <Text style={styles.strong}>{name}</Text>
+      {who.map((t, i) => <Text key={i}>{t}</Text>)}
     </View>
   );
 }

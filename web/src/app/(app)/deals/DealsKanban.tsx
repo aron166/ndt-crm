@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, AlertTriangle, Building2, User, Calendar, Trash2 } from "lucide-react";
@@ -10,6 +10,9 @@ import { DeleteCardDialog, type DeleteCascade } from "@/components/DeleteCardDia
 import k from "@/components/astryx/page.module.css";
 import { formatDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
+import { en } from "@/lib/en";
+import { useCan } from "@/components/access/Access";
+import { useBusy } from "@/lib/use-busy";
 
 interface Stage {
   id: number; name: string; color: string;
@@ -52,7 +55,7 @@ function formatValue(value: string | number | null) {
   if (value == null) return null;
   const n = typeof value === "string" ? parseFloat(value) : value;
   if (isNaN(n)) return null;
-  return Math.round(n).toLocaleString("hu-HU") + " HUF";
+  return Math.round(n).toLocaleString("en-GB") + " Ft";
 }
 
 function DealCard({
@@ -70,6 +73,7 @@ function DealCard({
   onEdit: (deal: Deal) => void;
   onDelete: (id: number) => void;
 }) {
+  const canDelete = useCan("records.delete");
   const isStale = !deal.stage?.isTerminalWon && !deal.stage?.isTerminalLost && deal.tasks.length === 0;
   const formattedValue = formatValue(deal.value);
   const personName = deal.person
@@ -110,10 +114,10 @@ function DealCard({
         e.currentTarget.style.transform = "none";
       }}
     >
-      <button
+      {canDelete && <button
         type="button"
-        title="Munka törlése"
-        aria-label="Munka törlése"
+        title="Delete job"
+        aria-label="Delete job"
         draggable={false}
         onClick={(e) => { e.stopPropagation(); onDelete(deal.id); }}
         className={`absolute ${k.btn} ${k.btnIcon}`}
@@ -125,13 +129,13 @@ function DealCard({
         onMouseOut={(e) => { e.currentTarget.style.color = "var(--ui-text-muted)"; }}
       >
         <Trash2 style={{ width: 12, height: 12 }} />
-      </button>
+      </button>}
 
       {/* Stale warning */}
       {isStale && (
         <div className="flex items-center gap-1.5 mb-2" style={{ fontSize: 14, color: "var(--ui-danger-text)" }}>
           <AlertTriangle style={{ width: 11, height: 11 }} />
-          <span>Nincs következő lépés</span>
+          <span>No next step</span>
         </div>
       )}
 
@@ -198,7 +202,7 @@ export function DealsKanban({ pipeline, deals: initialDeals }: DealsKanbanProps)
   const [editDeal, setEditDeal] = useState<Deal | null>(null);
   const [newStageId, setNewStageId] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Deal | null>(null);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
 
   function handleDrop(stageId: number) {
     if (!draggingId) return;
@@ -288,11 +292,11 @@ export function DealsKanban({ pipeline, deals: initialDeals }: DealsKanbanProps)
             >
               <div className="kcol-head">
                 <span className="kcol-dot" style={{ background: stage.color, }} />
-                <span className="kcol-title" style={{ fontSize: 15, fontWeight: 600, color: "var(--ui-text)" }}>{stage.name}</span>
+                <span className="kcol-title" style={{ fontSize: 15, fontWeight: 600, color: "var(--ui-text)" }}>{en(stage.name)}</span>
                 <span className="kcol-count" style={{ background: "transparent", color: "var(--ui-text-muted)", fontSize: 14, fontVariantNumeric: "tabular-nums" }}>{cards.length}</span>
                 {colValue > 0 && (
                   <span style={{ fontSize: 14, color: "var(--ui-text-muted)", marginLeft: 4, fontVariantNumeric: "tabular-nums" }}>
-                    {Math.round(colValue).toLocaleString("hu-HU")}
+                    {Math.round(colValue).toLocaleString("en-GB")}
                   </span>
                 )}
               </div>
@@ -317,7 +321,7 @@ export function DealsKanban({ pipeline, deals: initialDeals }: DealsKanbanProps)
                     style={{ background: "transparent", borderColor: "transparent", justifyContent: "flex-start", width: "100%", minHeight: 40, fontSize: 14, color: "var(--ui-text-muted)" }}
                   >
                     <Plus style={{ width: 11, height: 11 }} />
-                    Munka hozzáadása
+                    Add job
                   </button>
                 )}
               </div>

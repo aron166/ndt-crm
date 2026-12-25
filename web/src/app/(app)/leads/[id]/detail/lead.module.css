@@ -1,10 +1,10 @@
 /* Shared by the next-step strip, the call pad and the open-task list. Astryx tokens only. */
-.muted { color: var(--ui-text-muted); font-size: 14px; }
+.muted { color: var(--ui-text-muted); font-size: 15px; }
 
-.strip { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: var(--ui-radius-control); background: var(--ui-surface-muted); }
-.k { font-size: 13px; color: var(--ui-text-muted); }
-.v { font-size: 20px; line-height: 1.25; font-weight: 600; color: var(--ui-text); overflow-wrap: anywhere; }
-.due { font-size: 14px; color: var(--ui-text-muted); }
+.strip { display: flex; flex-direction: column; gap: 3px; padding: 14px 18px 16px; border-radius: var(--ui-radius-control); background: var(--ui-surface-muted); }
+.k { font-size: 14px; color: var(--ui-text-muted); }
+.v { font-size: 22px; line-height: 1.2; font-weight: 500; color: var(--ui-text); overflow-wrap: anywhere; }
+.due { font-size: 15px; color: var(--ui-text-muted); }
 .strip[data-u="overdue"] .due { color: var(--ui-danger-text); font-weight: 600; }
 .strip[data-u="today"] .due { color: var(--ui-warning-text); font-weight: 600; }
 
@@ -23,8 +23,8 @@
 @media (prefers-reduced-motion: reduce) { .pad button { transition: none; } }
 
 .list { display: flex; flex-direction: column; gap: 10px; }
-.row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; }
 .row a { color: var(--ui-text); }
-.rowEnd { margin-left: auto; font-size: 12px; color: var(--ui-text-muted); }
+.rowEnd { margin-left: auto; font-size: 14px; color: var(--ui-text-muted); }
 .overdue { color: var(--ui-danger-text); }
 .soon { color: var(--ui-warning-text); }

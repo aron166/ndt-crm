@@ -23,9 +23,9 @@ vi.mock("@/lib/db", () => {
   const db = {
     campaign: { findFirst: m(), update: m(), updateMany: m() },
     campaignMember: { findFirst: m(), findMany: m(), updateMany: m(), create: m(), deleteMany: m() },
-    user: { findFirst: m() },
+    user: { findFirst: m() }, membership: { findFirst: m() },
     person: { findMany: m(), create: m(), updateMany: m() },
-    emailDraft: { findMany: m(), findFirst: m(), updateMany: m() }, invoice: { findMany: m() }, proposal: { findMany: m() }, quote: { findMany: m() },
+    emailDraft: { findMany: m(), findFirst: m(), updateMany: m() }, invoice: { findMany: m() }, proposal: { findMany: m() }, quote: { findMany: m() }, work: { findMany: vi.fn().mockResolvedValue([]) },
     company: { findMany: m(), updateMany: m(), create: m() },
     campaignStep: { deleteMany: m(), createMany: m(), findMany: vi.fn().mockResolvedValue([]) },
     campaignEvent: { create: m(), findFirst: m() },
@@ -304,9 +304,9 @@ describe("member loads and undo are session only with an operator role (Kai, Van
     expect(d.company.findMany).not.toHaveBeenCalled();
   });
   it("a member-role user gets 403 on apply; an admin applies", async () => {
-    d.user.findFirst.mockResolvedValue({ role: "member" });
+    d.membership.findFirst.mockResolvedValue({ allow: [], deny: [], role: "member" });
     expect(await addMembers(SESSION, "bp", { dry_run: false, batch: "b1", rows })).toMatchObject({ status: 403 });
-    d.user.findFirst.mockResolvedValue({ role: "admin" });
+    d.membership.findFirst.mockResolvedValue({ allow: [], deny: [], role: "admin" });
     d.company.create.mockResolvedValue({ id: 70 });
     expect(await addMembers(SESSION, "bp", { dry_run: false, batch: "b1", rows })).toMatchObject({ ok: true, dry_run: false, added: 1 });
   });
@@ -317,7 +317,7 @@ describe("member loads and undo are session only with an operator role (Kai, Van
   });
   it("an undo that removes members of a running campaign sends it back to draft", async () => {
     d.campaign.findFirst.mockResolvedValue({ ...SEQ, status: "running" });
-    d.user.findFirst.mockResolvedValue({ role: "admin" });
+    d.membership.findFirst.mockResolvedValue({ allow: [], deny: [], role: "admin" });
     d.campaignMember.findMany.mockResolvedValue([{ id: 9, companyId: 70, personId: null, attempts: 0, lastTouchedAt: null, leadId: null, createdCompany: false, createdPerson: false }]);
     d.campaignMember.deleteMany.mockResolvedValue({ count: 1 });
     expect(await undoBatch(SESSION, "bp", "b1", false)).toMatchObject({ ok: true });
@@ -342,7 +342,7 @@ describe("member loads and undo are session only with an operator role (Kai, Van
       expect(await addMembers(LEGACY, "bp", { dry_run: false, batch: "b1", rows })).toMatchObject({ status: 403 });
       expect(await addMembers(READ, "bp", { dry_run: false, batch: "b1", rows })).toMatchObject({ status: 403 });
       expect(d.$transaction).not.toHaveBeenCalled();
-      d.user.findFirst.mockResolvedValue({ role: "admin" });
+      d.membership.findFirst.mockResolvedValue({ allow: [], deny: [], role: "admin" });
       expect(await addMembers(SESSION, "bp", { dry_run: false, batch: "b1", rows })).toMatchObject({ ok: true, added: 1 });
     });
     it("undoBatch apply: prospects:write proceeds, legacy and read-only get 403, session operator unchanged", async () => {
@@ -351,7 +351,7 @@ describe("member loads and undo are session only with an operator role (Kai, Van
       expect(await undoBatch(KEY, "bp", "corvid-b1", false)).toMatchObject({ ok: true, dry_run: false });
       expect(await undoBatch(LEGACY, "bp", "b1", false)).toMatchObject({ status: 403 });
       expect(await undoBatch(READ, "bp", "b1", false)).toMatchObject({ status: 403 });
-      d.user.findFirst.mockResolvedValue({ role: "admin" });
+      d.membership.findFirst.mockResolvedValue({ allow: [], deny: [], role: "admin" });
       expect(await undoBatch(SESSION, "bp", "b1", false)).toMatchObject({ ok: true });
     });
   });

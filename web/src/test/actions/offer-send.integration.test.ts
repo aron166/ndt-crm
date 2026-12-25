@@ -139,16 +139,16 @@ describe.skipIf(!enabled)("sending an offer by mail (integration)", () => {
     expect(server.delivered).toHaveLength(1);
   });
 
-  it("when the server has this offer already, it says so in Hungarian and what to do", async () => {
+  it("when the server has this offer already, it says so and what to do", async () => {
     server.answers = ["late"];
     await send();
     // Something outside the offer changed the request, such as the sender's name.
     await db.integrationCredential.updateMany({ where: { tenantId }, data: { credentials: { apiKey: "test", fromEmail: "crm@example.test", fromName: "Más" } } });
     const r = await send();
-    expect(r).toMatchObject({ error: expect.stringContaining("Elküldtem") });
+    expect(r).toMatchObject({ error: expect.stringContaining("I sent it") });
     expect(server.delivered).toHaveLength(1);
     server.answers = ["busy"];
-    expect(await send()).toMatchObject({ error: expect.stringContaining("folyamatban") });
+    expect(await send()).toMatchObject({ error: expect.stringContaining("in progress") });
     expect(await service.markLeadOfferSent(quoteId, ctx())).toEqual({ success: true });
     expect(await quote()).toMatchObject({ status: "sent" });
   });

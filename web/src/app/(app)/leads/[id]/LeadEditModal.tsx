@@ -1,7 +1,7 @@
 "use client";
 
 import { LOST_REASONS, LOST_REASON_LABEL, isLostReason } from "@/lib/leads/lifecycle";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EntitySearch } from "@/components/EntitySearch";
 import { updateLead } from "@/app/actions/leads";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 export interface LeadEditInitial {
   id: number;
@@ -34,7 +35,7 @@ interface LeadEditModalProps {
 
 export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const [company, setCompany] = useState<{ id: number; label: string } | null>(
     initial.companyId ? { id: initial.companyId, label: initial.companyName ?? "" } : null
@@ -53,7 +54,7 @@ export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModal
     const form = formRef.current;
     if (!form) return;
     const data = new FormData(form);
-    // A lead must keep a company; send empty so the action rejects clearing.
+    // Empty = no company: the action allows it only when a main contact is named.
     data.set("companyId", company ? String(company.id) : "");
 
     startTransition(async () => {
@@ -67,36 +68,36 @@ export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModal
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Lead szerkesztése</DialogTitle>
+          <DialogTitle>Edit opportunity</DialogTitle>
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-          <FormField label="Tárgy">
-            <Input name="subject" defaultValue={initial.subject ?? ""} placeholder="Rövid tárgy" autoFocus />
+          <FormField label="Subject">
+            <Input name="subject" defaultValue={initial.subject ?? ""} placeholder="Short subject" autoFocus />
           </FormField>
 
-          <FormField label="Szolgáltatás / érdeklődés">
-            <Input name="serviceInterest" defaultValue={initial.serviceInterest ?? ""} placeholder="pl. UT vizsgálat" />
+          <FormField label="Service or interest">
+            <Input name="serviceInterest" defaultValue={initial.serviceInterest ?? ""} placeholder="e.g. UT inspection" />
           </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Csatorna">
-              <Input name="source" defaultValue={initial.source ?? ""} placeholder="pl. web, telefon, ajánlás" />
+            <FormField label="Channel">
+              <Input name="source" defaultValue={initial.source ?? ""} placeholder="e.g. web, telefon, referral" />
             </FormField>
-            <FormField label="Becsült érték (HUF)">
-              <Input type="number" name="estimatedValue" defaultValue={initial.estimatedValue ?? ""} placeholder="pl. 850000" min={0} />
+            <FormField label="Estimated value (HUF)">
+              <Input type="number" name="estimatedValue" defaultValue={initial.estimatedValue ?? ""} placeholder="e.g. 850000" min={0} />
             </FormField>
           </div>
 
-          <FormField label="Cég">
-            <EntitySearch endpoint="/api/search/companies" placeholder="Keresés..." value={company} onChange={setCompany} />
+          <FormField label="Company">
+            <EntitySearch endpoint="/api/search/companies" placeholder="Search..." value={company} onChange={setCompany} />
           </FormField>
 
-          <FormField label="Üzenet">
-            <Textarea name="message" defaultValue={initial.message ?? ""} placeholder="A lead üzenete / megjegyzés" rows={4} />
+          <FormField label="Message">
+            <Textarea name="message" defaultValue={initial.message ?? ""} placeholder="Their message or a note" rows={4} />
           </FormField>
 
-          <FormField label="Elvesztés oka">
+          <FormField label="Lost reason">
             {/* The reason is a code (Péter's list); a legacy free-text value stays selectable as is. */}
             <select name="lostReason" defaultValue={initial.lostReason ?? ""} className="input-ds">
               <option value="">-</option>
@@ -105,16 +106,16 @@ export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModal
             </select>
           </FormField>
 
-          <FormField label="Kampány">
-            <Input name="campaign" defaultValue={initial.campaign ?? ""} placeholder="pl. BirdsView Q3" />
+          <FormField label="Campaign">
+            <Input name="campaign" defaultValue={initial.campaign ?? ""} placeholder="e.g. BirdsView Q3" />
           </FormField>
 
           {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Cancel</Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Mentés..." : "Mentés"}
+              {isPending ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
         </form>

@@ -76,15 +76,15 @@ describe("askedText", () => {
 
 describe("dueLabel", () => {
   it.each([
-    ["2026-11-07T09:00:00Z", "3 napja késik", true],
-    ["2026-11-09T22:30:00Z", "tegnap óta késik", true], // 23:30 in Budapest
-    ["2026-11-10T08:00:00Z", "ma 9:00, késik", true],
-    ["2026-11-10T13:30:00Z", "ma 14:30", false],
-    ["2026-11-10T00:00:00Z", "ma", false], // a day without an hour is stored as UTC midnight
-    ["2026-11-09T00:00:00Z", "tegnap óta késik", true],
+    ["2026-11-07T09:00:00Z", "3 days late", true],
+    ["2026-11-09T22:30:00Z", "1 day late", true], // 23:30 in Budapest
+    ["2026-11-10T08:00:00Z", "today 09:00, late", true],
+    ["2026-11-10T13:30:00Z", "today 14:30", false],
+    ["2026-11-10T00:00:00Z", "today", false], // a day without an hour is stored as UTC midnight
+    ["2026-11-09T00:00:00Z", "1 day late", true],
   ])("%s -> %s", (iso, text, late) => expect(dueLabel(new Date(iso), now)).toEqual({ text, late }));
   it("a task due today is not late: it has a day, not an hour", () => {
-    expect(dueLabel(new Date("2026-11-09T23:00:00Z"), now, true)).toEqual({ text: "ma", late: false });
+    expect(dueLabel(new Date("2026-11-09T23:00:00Z"), now, true)).toEqual({ text: "today", late: false });
   });
 });
 
@@ -98,6 +98,6 @@ describe("the next call", () => {
     ["a call nobody agreed a time for waits behind it", call("2026-12-22T13:00:00Z", false), 1],
   ])("%s", (_n, c, place) => expect(callOrder([late], [c], at).indexOf(c)).toBe(place));
   it.each([
-    ["2026-12-23T13:00:00Z", "holnap 14:00"], ["2027-01-15T08:00:00Z", "jan. 15. 9:00"],
+    ["2026-12-23T13:00:00Z", "tomorrow 14:00"], ["2027-01-15T08:00:00Z", "15 Jan 09:00"],
   ])("a call due %s never reads as today", (iso, text) => expect(dueLabel(new Date(iso), at)).toEqual({ text, late: false }));
 });

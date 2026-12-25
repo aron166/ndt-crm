@@ -7,9 +7,10 @@ import { REPLY_DISMISSED_EVENT } from "@/lib/leads/lifecycle";
 import { dismissReason, findHeldReplies } from "@/lib/leads/reply-check";
 import { changeLeadStatus } from "@/lib/leads/service";
 import { db } from "@/lib/db";
+import { en } from "@/lib/en";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
-const DECIDED = "Ezt a választ már ellenőrizte valaki."; // PROPOSAL copy
+const DECIDED = "Someone has already checked this reply.";
 const validId = (id: unknown): id is number => Number.isInteger(id) && (id as number) > 0;
 
 /** The badges in the menu are drawn by the layout, so the whole tree is stale. */
@@ -17,9 +18,10 @@ const refresh = () => revalidatePath("/", "layout");
 
 /** "Igen, lead": the reply joins the call list as a new lead. */
 export async function confirmReply(leadId: number): Promise<{ success: true } | { error: string }> {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
-  if (!validId(leadId)) return { error: "Lead nem található" };
+  if (!validId(leadId)) return { error: "Lead not found" };
   const started = await startHeldReply(ctx.tenantId, leadId, { userId: ctx.userId });
   refresh();
   return started ? { success: true } : { error: DECIDED };
@@ -27,9 +29,10 @@ export async function confirmReply(leadId: number): Promise<{ success: true } | 
 
 /** "Nem lead": closed as lost, with the reason that fits the reply. No automation runs, nothing is sent. */
 export async function dismissReply(leadId: number): Promise<{ success: true } | { error: string }> {
-  const ctx = await userLeadCtx(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
   if ("error" in ctx) return ctx;
-  if (!validId(leadId)) return { error: "Lead nem található" };
+  if (!validId(leadId)) return { error: "Lead not found" };
   const held = (await findHeldReplies(db, ctx.tenantId, leadId))[0];
   if (!held) { refresh(); return { error: DECIDED }; }
   let decided = false;
@@ -50,7 +53,7 @@ export async function dismissReply(leadId: number): Promise<{ success: true } | 
         throw new Error(DECIDED);
       },
     });
-    if ("error" in res) return { error: res.error };
+    if ("error" in res) return { error: en(res.error) };
   } catch (err) {
     if (!decided) throw err;
     refresh();

@@ -9,6 +9,7 @@ import type { Move } from "@/lib/leads/next-move";
 import { SaleTrack } from "@/components/sale-line/SaleLine";
 import type { Kind } from "@/lib/leads/kinds";
 import s from "./lead2.module.css";
+import { useCan } from "@/components/access/Access";
 
 /** Who this is and how to reach them. The stage is said here and nowhere else on the page. */
 export function Header(p: {
@@ -17,6 +18,10 @@ export function Header(p: {
   contactName: string | null;
   personHref: string | null;
   role: string | null;
+  /** The person named under the title is the main contact. */
+  isMain?: boolean;
+  /** Said after the stage: paused until a date. */
+  note?: string | null;
   town: string | null;
   phone: string | null;
   /** An older number of theirs, when the first one does not answer. */
@@ -35,28 +40,30 @@ export function Header(p: {
   onClose: () => void;
   onDelete: () => void;
 }) {
-  const contact = p.contactName && p.contactName !== p.name ? (p.personHref ? <Link href={p.personHref}>{p.contactName}</Link> : p.contactName) : null;
+  const named = p.contactName && p.contactName !== p.name ? (p.personHref ? <Link href={p.personHref}>{p.contactName}</Link> : p.contactName) : null;
+  const contact = named && p.isMain ? <>{named} (main contact)</> : named;
   const subParts = [contact, p.role, p.town].filter(Boolean);
   const tel = telHref(p.phone);
+  const canDelete = useCan("records.delete");
   return (
     <div className={s.who}>
       <div className={s.chips}>
         <SaleTrack kind={p.kind} />
+        {p.note && <span className={s.muted}>{p.note}</span>}
         <span className={s.menu}>
           <DropdownMenu>
-            <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Lead műveletek" /* PROPOSAL copy: own name, the nav already has Továbbiak */>
+            <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Opportunity actions" /* own name, the nav already has More */>
               <MoreHorizontal size={18} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
-              {/* PROPOSAL copy: menu items */}
               {p.more.map((m) => <DropdownMenuItem key={m.key} onClick={() => p.onRun(m)}>{m.hint ? `${m.label}: ${m.hint}` : m.label}</DropdownMenuItem>)}
               {p.more.length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem onClick={p.onEdit}>Szerkesztés</DropdownMenuItem>
-              <DropdownMenuItem onClick={p.onOwner}>Felelős módosítása</DropdownMenuItem>
-              {p.canMove && <DropdownMenuItem onClick={p.onStage}>Szakasz váltása</DropdownMenuItem>}
-              {p.canClose && <DropdownMenuItem onClick={p.onClose}>Lezárás</DropdownMenuItem>}
+              <DropdownMenuItem onClick={p.onEdit}>Edit</DropdownMenuItem>
+              <DropdownMenuItem onClick={p.onOwner}>Change owner</DropdownMenuItem>
+              {p.canMove && <DropdownMenuItem onClick={p.onStage}>Change stage</DropdownMenuItem>}
+              {p.canClose && <DropdownMenuItem onClick={p.onClose}>Close as lost</DropdownMenuItem>}
               <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Törlés…" : "Törlés"}</DropdownMenuItem>
+              {canDelete && <DropdownMenuItem disabled={p.deleting} onClick={p.onDelete}>{p.deleting ? "Deleting…" : "Delete"}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </span>

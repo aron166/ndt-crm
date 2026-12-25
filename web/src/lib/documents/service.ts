@@ -1,60 +1,51 @@
-import { leadPhone } from "@/lib/leads/lead-phone";
-import { INVOICE_SENT_EVENT, INVOICE_TASK, PAYMENT_STEP } from "@/lib/leads/next-move";
-import { jobOffers, jobStart, sinceJob } from "@/lib/leads/deal";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { asActor } from "@/lib/leads/actor-stamp";
 import { audit } from "@/lib/audit";
-import { reportError } from "@/lib/report-error";
-import { changeLeadStatus, LIFECYCLE_TASK_TAG, type LeadCtx } from "@/lib/leads/service";
-import { addWorkdays } from "@/lib/leads/lifecycle";
+import { stampActor } from "@/lib/leads/actor-stamp";
+import { lockLead, type LeadCtx } from "@/lib/leads/service";
 import { loadOfferPdfDoc } from "@/lib/offers/service";
 import { offerConfigFromSettings } from "@/lib/offers/offer";
 import {
   buildOrderData, nextDocumentNumber, signOffIssue,
   type CompletionData, type DocumentKind, type DocumentData,
 } from "./document";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
+import { Refused } from "@/lib/work/accept";
+import { closeVisits, lockWork, writeStep } from "@/lib/work/service";
+import { whoToReach } from "@/lib/work/reach";
+import { isFinished } from "@/lib/work/work";
 
-// Lead documents, DB side. Nothing here sends anything to the lead.
-// Invoicing stays manual: the sign-off creates a task to issue the invoice.
+// The papers of a job, DB side. Nothing here sends anything to the customer.
+// Invoicing stays manual: the job itself asks for the invoice once it is done.
 // shortcut: no számlázz.hu / Billingo API yet (raw60 D14), add it when invoice volume justifies it.
 
 type Result<T = object> = ({ success: true } & T) | { error: string };
+type Tx = Prisma.TransactionClient;
 
-/** Insert a document with the next number of its kind; retries a number collision (double click, two users). */
+/** Insert a document with the next number of its kind. Two at once can pick the same number: `numbered` runs it again. */
 async function insertDocument(
-  args: { tenantId: number; leadId: number; quoteId: number | null; kind: DocumentKind; data: DocumentData; createdById: number | null },
+  tx: Tx, args: { tenantId: number; leadId: number; workId: number | null; quoteId: number | null; kind: DocumentKind; data: DocumentData; createdById: number | null },
 ): Promise<{ id: number; number: string }> {
   const year = new Date().getFullYear();
+  const existing = await tx.leadDocument.findMany({
+    where: { tenantId: args.tenantId, kind: args.kind, number: { startsWith: `${args.kind === "order" ? "MR" : "TI"}-${year}-` } },
+    select: { number: true },
+  });
+  return tx.leadDocument.create({
+    data: {
+      tenantId: args.tenantId, leadId: args.leadId, workId: args.workId, quoteId: args.quoteId, kind: args.kind,
+      number: nextDocumentNumber(args.kind, existing.map((e) => e.number), year),
+      data: args.data as unknown as Prisma.InputJsonValue, createdById: args.createdById,
+    },
+    select: { id: true, number: true },
+  });
+}
+
+async function numbered<T>(write: (tx: Tx) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    try {
-      return await db.$transaction(async (tx) => {
-        const existing = await tx.leadDocument.findMany({
-          where: { tenantId: args.tenantId, kind: args.kind, number: { startsWith: `${args.kind === "order" ? "MR" : "TI"}-${year}-` } },
-          select: { number: true },
-        });
-        const number = nextDocumentNumber(args.kind, existing.map((e) => e.number), year);
-        return tx.leadDocument.create({
-          data: {
-            tenantId: args.tenantId, leadId: args.leadId, quoteId: args.quoteId, kind: args.kind, number,
-            data: args.data as unknown as Prisma.InputJsonValue, createdById: args.createdById,
-          },
-          select: { id: true, number: true },
-        });
-      });
-    } catch (err) {
-      const code = (err as { code?: string; meta?: { target?: unknown } })?.code;
-      if (code === "P2002" && attempt < 4) {
-        // A Megrendelő already made for this quote is not a collision to retry: the caller handles it.
-        if (args.quoteId != null) {
-          const prior = await db.leadDocument.findFirst({ where: { quoteId: args.quoteId, kind: args.kind, tenantId: args.tenantId }, select: { id: true, number: true } });
-          if (prior) return prior;
-        }
-        continue;
-      }
-      throw err;
-    }
+    try { return await db.$transaction(write, { timeout: 15_000 }); }
+    catch (err) { if ((err as { code?: string })?.code !== "P2002" || attempt >= 4) throw err; }
   }
 }
 
@@ -68,64 +59,18 @@ export async function createOrderDocument(quoteId: number, ctx: LeadCtx): Promis
   if (prior) return { success: true, documentId: prior.id, number: prior.number };
   const q = await db.quote.findFirst({
     where: { id: quoteId, tenantId, status: "accepted", leadId: { not: null } },
-    select: { leadId: true, acceptedAt: true },
+    select: { leadId: true, acceptedAt: true, work: { select: { id: true } } },
   });
-  if (!q?.leadId) return { error: "Csak elfogadott ajánlatból készül megrendelő" };
+  if (!q?.leadId) return { error: "An order form is only made from an accepted offer" };
   const offer = await loadOfferPdfDoc(quoteId, tenantId);
-  if (!offer) return { error: "Ajánlat nem található" };
-  const doc = await insertDocument({
-    tenantId, leadId: q.leadId, quoteId, kind: "order",
+  if (!offer) return { error: "Offer not found" };
+  const leadId = q.leadId;
+  const doc = await numbered(async (tx) => await tx.leadDocument.findFirst({ where: { tenantId, quoteId, kind: "order" }, select: { id: true, number: true } }) ?? insertDocument(tx, {
+    tenantId, leadId, workId: q.work?.id ?? null, quoteId, kind: "order",
     data: buildOrderData(offer, q.acceptedAt ?? new Date()), createdById: ctx.userId,
-  });
+  }));
   audit("lead", q.leadId, "update", null, { document: doc.number, kind: "order", quoteId }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
   return { success: true, documentId: doc.id, number: doc.number };
-}
-
-/**
- * Called by settleOrder (lib/leads/service) on every path to ordered or won: make the Megrendelő of the accepted offer. Never throws and never
- * undoes the order; returns the reason when there is no document.
- */
-export async function ensureOrderDocument(leadId: number, stage: "ordered" | "won", ctx: LeadCtx): Promise<string | null> {
-  try {
-    const { out } = await jobOffers(db, ctx.tenantId, leadId, await jobStart(db, ctx.tenantId, leadId), true);
-    // Won by hand without an offer is a choice; an order without one is worth saying.
-    if (out?.status !== "accepted") return stage === "ordered" ? "nincs elfogadott ajánlat a CRM-ben" : null; // PROPOSAL copy
-    const doc = await createOrderDocument(out.id, ctx);
-    return "error" in doc ? doc.error : null;
-  } catch (err) {
-    reportError("documents.ensureOrder", err, { leadId });
-    return "váratlan hiba";
-  }
-}
-
-const PAYMENT_DAYS = 8;
-
-/**
- * "Számla kiküldve": the invoice was issued outside the CRM. Closes the invoice task; the next step is the payment. Kept as
- * a history event: the next step changes with every postponed call, the invoice stays out.
- */
-export async function markLeadInvoiced(leadId: number, ctx: LeadCtx): Promise<Result> {
-  const { tenantId } = ctx;
-  const lead = await db.lead.findFirst({ where: { id: leadId, tenantId }, select: { status: true, outcome: true, nextAction: true } });
-  if (!lead) return { error: "Lead nem található" };
-  if (lead.status !== "ordered" || lead.outcome !== "open") return { error: "Számla csak megrendelt, nyitott munkához jelölhető" };
-  const start = await jobStart(db, tenantId, leadId);
-  const already = await db.leadStatusHistory.findFirst({ where: { tenantId, leadId, event: INVOICE_SENT_EVENT, ...(start ? { at: { gt: start } } : {}) }, select: { id: true } });
-  if (already) return { success: true };
-  const now = new Date();
-  const nextAction = PAYMENT_STEP;
-  await asActor({ userId: ctx.userId, agentId: ctx.actorAgentId }, async (tx) => {
-    await tx.leadStatusHistory.create({
-      data: { tenantId, leadId, fromStatus: "ordered", toStatus: "ordered", event: INVOICE_SENT_EVENT, actorUserId: ctx.userId, actorAgentId: ctx.actorAgentId ?? null, at: now },
-    });
-    await tx.task.updateMany({
-      where: { tenantId, leadId, status: { in: ["created", "in_progress"] }, title: { startsWith: INVOICE_TASK } },
-      data: { status: "done", completedAt: now },
-    });
-    await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction, nextDue: new Date(now.getTime() + PAYMENT_DAYS * 86_400_000) } });
-  });
-  audit("lead", leadId, "update", { nextAction: lead.nextAction }, { nextAction, invoiced: true }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
-  return { success: true };
 }
 
 export interface SignOffInput {
@@ -134,116 +79,78 @@ export interface SignOffInput {
   signature: string;
   doneScope: string;
   scopeChange?: { text: string; newNetHuf: number } | null;
-  /** The visit the page showed: closed as done with the sign-off. */
-  visitTaskId?: number;
 }
 
 /**
- * On-site sign-off (raw60 D16): the customer signs on the tablet; we store the
- * teljesítésigazolás with a server timestamp, then log the W2 work_completed
- * move (still `ordered`: done, not paid) with the invoice task. The signed
- * document is never deleted, even if the move fails afterwards: it is the
- * customer's signed record.
+ * On-site sign-off (raw60 D16): the customer signs on the tablet, and the signed sheet and the end of the job are written together
+ * with a server timestamp. A retry, a timeout or a double tap finds the job done and gets the sheet it already has (Vanda #B1).
+ * A changed scope carries its new price to the job: that is what the invoice is for.
  */
-export async function signOffLead(leadId: number, input: SignOffInput, ctx: LeadCtx): Promise<Result<{ documentId: number; number: string }>> {
-  const { tenantId } = ctx;
+export async function signOffWork(workId: number, input: SignOffInput, ctx: LeadCtx): Promise<Result<{ documentId: number; number: string }>> {
+  const { tenantId, userId } = ctx;
   const issue = signOffIssue(input);
   if (issue) return { error: issue };
-  const lead = await db.lead.findFirst({
-    where: { id: leadId, tenantId },
-    select: {
-      status: true, companyId: true, customFields: true, sourceApp: true,
-      company: { select: { name: true } },
-      contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
-    },
-  });
-  if (!lead) return { error: "Lead nem található" };
-  if (lead.status !== "ordered") return { error: "Teljesítésigazolás csak megrendelt munkához készül" };
-
-  // Only the current job's papers: the previous one was signed for already.
-  const own = sinceJob(await jobStart(db, tenantId, leadId));
-  const [order, tenant] = await Promise.all([
-    db.leadDocument.findFirst({ where: { tenantId, leadId, kind: "order", ...own }, orderBy: { createdAt: "desc" }, select: { number: true, data: true, createdAt: true } }),
+  if (ctx.actor !== "user" || userId == null) return { error: "Only a person can do this" };
+  const [work, tenant] = await Promise.all([
+    db.work.findFirst({
+      where: { id: workId, tenantId },
+      select: {
+        leadId: true, companyId: true, company: { select: { name: true } },
+        person: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, contacts: { where: { endedAt: null }, orderBy: { id: "desc" }, select: { companyId: true, phone: true, email: true } } } },
+        lead: { select: { customFields: true, sourceApp: true, people: MAIN_PERSON, contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true, email: true } } } } } },
+      },
+    }),
     db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } }),
   ]);
-  // Idempotent (Vanda #B1): a retry, a timeout or a double tap finds the sign-off of
-  // this order already signed and only completes what is missing (move, task); it
-  // never makes a second signed document.
-  const prior = await db.leadDocument.findFirst({
-    where: { tenantId, leadId, kind: "completion", ...(order ? { createdAt: { gte: order.createdAt } } : own) },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, number: true, data: true, createdAt: true },
-  });
-  if (prior) {
-    const scopeChanged = (prior.data as { scopeChange?: unknown } | null)?.scopeChange != null;
-    const finished = await finishSignOff(leadId, prior.number, scopeChanged, prior.createdAt, lead.companyId, lead.contact?.personId ?? null, ctx, input.visitTaskId);
-    return "error" in finished ? finished : { success: true, documentId: prior.id, number: prior.number };
-  }
-  const cf = (lead.customFields ?? {}) as Record<string, unknown>;
-  const p = lead.contact?.person;
-  const now = new Date();
-  const data: CompletionData = {
-    kind: "completion",
-    issuer: offerConfigFromSettings(tenant?.settings).issuer,
-    customer: {
-      company: lead.company?.name ?? null,
-      contactName: (typeof cf.contact_name === "string" && cf.contact_name) || (p ? `${p.lastName} ${p.firstName}`.trim() : null),
-      email: lead.contact?.email ?? null,
-      phone: leadPhone(lead),
-    },
-    orderNumber: order?.number ?? null,
-    signerName: input.signerName.trim(),
-    signature: input.signature,
-    signedAt: now.toISOString(),
-    doneScope: input.doneScope.trim(),
-    scopeChange: input.scopeChange ? { text: input.scopeChange.text.trim(), newNetHuf: Math.round(input.scopeChange.newNetHuf) } : null,
-  };
-  const doc = await insertDocument({ tenantId, leadId, quoteId: null, kind: "completion", data, createdById: ctx.userId });
-  audit("lead", leadId, "update", null, { document: doc.number, kind: "completion", scopeChanged: data.scopeChange != null }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
-
-  const finished = await finishSignOff(leadId, doc.number, data.scopeChange != null, now, lead.companyId, lead.contact?.personId ?? null, ctx, input.visitTaskId);
-  return "error" in finished ? finished : { success: true, documentId: doc.id, number: doc.number };
-}
-
-/**
- * The parts of a sign-off after the signed document exists: the W2 work_completed
- * move (once per document) and the invoice task (once per document). Safe to call again.
- */
-async function finishSignOff(
-  leadId: number, number: string, scopeChanged: boolean, signedAt: Date,
-  companyId: number | null, personId: number | null, ctx: LeadCtx, visitTaskId?: number,
-): Promise<Result> {
-  const { tenantId } = ctx;
-  const due = addWorkdays(new Date(), 1);
-  const alreadyMoved = await db.leadStatusHistory.findFirst({
-    where: { tenantId, leadId, event: "work_completed", at: { gte: signedAt } }, select: { id: true },
-  });
-  if (!alreadyMoved) {
-    const moved = await changeLeadStatus(leadId, "ordered", ctx, {
-      event: "work_completed", nextAction: "Számla kiállítása a teljesítésigazolás alapján", nextDue: due, visitTaskId,
-    });
-    if ("error" in moved) {
-      reportError("documents.signOff.move", new Error(moved.error), { leadId, document: number });
-      return { error: `A teljesítésigazolás elkészült (${number}), de a lead állapota nem frissült: ${moved.error}` };
-    }
-  }
-  const title = `${INVOICE_TASK} (${number}${scopeChanged ? ", módosított ár" : ""})`;
+  if (!work) return { error: "Job not found" };
+  const lead = withMain(work.lead);
+  const { person: p, phone, email } = whoToReach(work.person, lead, work.companyId);
+  const scopeChange = input.scopeChange ? { text: input.scopeChange.text.trim(), newNetHuf: Math.round(input.scopeChange.newNetHuf) } : null;
+  let made = false;
   try {
-    const exists = await db.task.findFirst({ where: { tenantId, leadId, title }, select: { id: true } });
-    if (!exists) {
-      await db.task.create({
-        data: {
-          tenantId, leadId, companyId, personId,
-          assignedToId: ctx.userId, title,
-          type: "internal", category: "revenue_generating", status: "created", dueDate: due,
-          setMembership: [LIFECYCLE_TASK_TAG],
+    const doc = await numbered(async (tx) => {
+      made = false;
+      const now = new Date();
+      await stampActor(tx, { userId });
+      await lockLead(tx, tenantId, work.leadId); // the sale before its job, everywhere
+      const w = await lockWork(tx, tenantId, workId, now);
+      const papers = (kind: DocumentKind) => tx.leadDocument.findFirst({ where: { tenantId, workId, kind }, orderBy: { id: "desc" }, select: { id: true, number: true } });
+      if (w.facts.doneAt) {
+        const prior = await papers("completion");
+        if (prior) return prior;
+        throw new Refused("This job is already marked as done");
+      }
+      if (isFinished(w.facts)) throw new Refused("This job is over");
+      const data: CompletionData = {
+        kind: "completion",
+        issuer: offerConfigFromSettings(tenant?.settings).issuer,
+        customer: {
+          company: work.company?.name ?? null,
+          contactName: p ? `${p.lastName} ${p.firstName}`.trim() : null,
+          email, phone,
         },
-      });
-    }
-  } catch (err) {
-    reportError("documents.signOff.task", err, { leadId });
+        orderNumber: (await papers("order"))?.number ?? null,
+        signerName: input.signerName.trim(),
+        signature: input.signature,
+        signedAt: now.toISOString(),
+        doneScope: input.doneScope.trim(),
+        scopeChange,
+      };
+      const created = await insertDocument(tx, { tenantId, leadId: work.leadId, workId, quoteId: null, kind: "completion", data, createdById: userId });
+      await closeVisits(tx, tenantId, workId, now);
+      await writeStep(tx, tenantId, userId, w, {
+        event: "signed", note: `${created.number}, ${data.signerName}${scopeChange ? `. New price: net ${new Intl.NumberFormat("en-GB").format(scopeChange.newNetHuf)} Ft (${scopeChange.text})` : ""}`,
+        data: { doneAt: now, ...(scopeChange ? { netAmount: scopeChange.newNetHuf } : {}) },
+      }, now);
+      made = true;
+      return created;
+    });
+    if (made) audit("work", workId, "update", null, { document: doc.number, kind: "completion", scopeChanged: scopeChange != null }, { tenantId, actor: ctx.actor });
+    return { success: true, documentId: doc.id, number: doc.number };
+  } catch (e) {
+    if (e instanceof Refused) return { error: e.message };
+    throw e;
   }
-  return { success: true };
 }
 
 /** The frozen data of one document of this tenant's lead, for the PDF route. */

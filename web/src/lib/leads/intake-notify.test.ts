@@ -101,6 +101,9 @@ describe("sendLeadPing", () => {
     vi.stubEnv("TELEGRAM_LEADS_CHAT_ID", "-100");
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 5 } }) });
     expect(await sendLeadPing(1, 22)).toEqual({ ok: true });
+    const calls = vi.mocked(fetch).mock.calls.length;
+    expect(await sendLeadPing(2, 22)).toEqual({ ok: false }); // our own chat: another business's lead never goes there
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, { method: string; body: string }];
     expect(url).toBe("https://api.telegram.org/bottok/sendMessage");

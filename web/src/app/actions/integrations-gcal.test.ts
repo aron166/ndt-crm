@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 // PR 224 review: a client may not write another user's calendar link through the generic save.
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-vi.mock("@/lib/actor", () => ({ requireCrmUser: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/actor", () => ({ requireCrmUser: vi.fn().mockResolvedValue(null), requirePermission: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/crypto", () => ({ encrypt: (v: string) => `enc:${v}` }));
 vi.mock("@/lib/db", () => ({
   db: {

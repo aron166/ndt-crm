@@ -23,10 +23,7 @@ const TENANT_ID = 1;
 
 describe.skipIf(!enabled)("theme setting (integration)", () => {
   let db: (typeof import("@/lib/db"))["db"];
-  // Imported inside beforeAll, not at the top: lib/theme.ts pulls in lib/db,
-  // and db builds its pool from DATABASE_URL at module load. A static import
-  // would build it before the line below repoints it at the fixture.
-  let parseTheme: (typeof import("./theme"))["parseTheme"];
+  const themeOf = async (id: number) => (await settingsOf(id) as { theme?: string } | null)?.theme ?? null;
   let userId: number;
 
   // The statement under test, a private copy (the server action that
@@ -44,7 +41,6 @@ describe.skipIf(!enabled)("theme setting (integration)", () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = CONNECTION;
     ({ db } = await import("@/lib/db"));
-    ({ parseTheme } = await import("./theme"));
     await db.user.deleteMany({ where: { email: EMAIL } });
     const u = await db.user.create({
       data: { tenantId: TENANT_ID, name: "IT Theme", email: EMAIL, passwordHash: "x" },
@@ -58,14 +54,14 @@ describe.skipIf(!enabled)("theme setting (integration)", () => {
     await db.$disconnect();
   });
 
-  it("starts NULL, which every existing user is, and reads as dark", async () => {
+  it("starts NULL, which every existing user is, and has no theme", async () => {
     expect(await settingsOf(userId)).toBeNull();
-    expect(parseTheme(await settingsOf(userId))).toBe("dark");
+    expect(await themeOf(userId)).toBeNull();
   });
 
   it("writes a theme into a NULL settings column", async () => {
     expect(await writeTheme(userId, "light")).toBe(1);
-    expect(parseTheme(await settingsOf(userId))).toBe("light");
+    expect(await themeOf(userId)).toBe("light");
   });
 
   it("preserves the rest of the bag, which is the whole reason for jsonb_set", async () => {

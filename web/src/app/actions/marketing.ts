@@ -5,22 +5,23 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { parseMetrics } from "@/lib/content/metrics";
+import { currentTenantId } from "@/lib/access/current";
 
 // Legacy marketing actions (pre content-approval). Approve / reject / back to
 // edit are GONE — status now only changes through lib/content/service.ts
 // (reviews, versions). What remains: edit (= a new version), and recording a
 // manual publication of a LIVE item, which no longer changes its status.
 
-const TENANT_ID = 1;
-
 async function requireUser(): Promise<{ userId: number } | { error: string }> {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   return userId == null ? { error: NOT_A_CRM_USER } : { userId };
 }
 
 async function loadItem(id: number) {
+  const tenantId = await currentTenantId();
   return db.contentItem.findFirst({
-    where: { id, tenantId: TENANT_ID },
+    where: { id, tenantId },
     select: {
       id: true, status: true, internal: true, title: true, body: true,
       currentVersionId: true, liveVersionId: true, publishedAt: true,
@@ -34,7 +35,7 @@ function revalidate(id: number) {
 }
 
 /**
- * Manual-publish flow (the "Másolás" button): the operator copied the body and
+ * Manual-publish flow (the "Copy" button): the operator copied the body and
  * posted it themselves; entering the URL marks it published in one step.
  * INTERNAL items are never postable — guarded here as the hard backstop behind
  * the hidden UI.
@@ -43,23 +44,23 @@ export async function publishContent(id: number, externalUrl: string) {
   const me = await requireUser();
   if ("error" in me) return me;
   const item = await loadItem(id);
-  if (!item) return { error: "Tartalom nem található" };
-  if (item.internal) return { error: "Belső tartalom nem publikálható" };
+  if (!item) return { error: "Content not found" };
+  if (item.internal) return { error: "Internal content cannot be published" };
   // Only dual-approved content may go out (spec §6).
-  if (!item.liveVersionId) return { error: "Csak élő (mindkét bíráló által jóváhagyott) tartalom tehető közzé" };
+  if (!item.liveVersionId) return { error: "Only live content (approved by both reviewers) can be published" };
 
   const url = externalUrl?.trim();
-  if (!url) return { error: "A megjelenés linkje kötelező" };
+  if (!url) return { error: "The link to the post is required" };
   // Only http(s) — new URL() also accepts javascript:/data:, which would become
   // a stored XSS sink once rendered into an href.
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return { error: "Érvénytelen URL" };
+    return { error: "Invalid URL" };
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return { error: "Csak http/https link engedélyezett" };
+    return { error: "Only http or https links are allowed" };
   }
 
   const publishedAt = new Date();
@@ -80,8 +81,8 @@ export async function saveContentMetrics(
   const metrics = parseMetrics(input && typeof input === "object" ? input : {});
   if ("error" in metrics) return metrics;
   const item = await loadItem(id);
-  if (!item) return { error: "Tartalom nem található" };
-  if (!item.publishedAt) return { error: "Metrikák csak megjelent tartalmon" };
+  if (!item) return { error: "Content not found" };
+  if (!item.publishedAt) return { error: "Metrics only on published content" };
 
   await db.contentItem.update({ where: { id }, data: { metrics } });
   audit("content_item", id, "update", null, { metrics });

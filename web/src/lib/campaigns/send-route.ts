@@ -7,9 +7,9 @@ export const SEND_ROUTES = ["resend", "mailbox", "export"] as const;
 export type SendRoute = (typeof SEND_ROUTES)[number];
 
 export const ROUTE_LABELS: Record<SendRoute, string> = {
-  resend: "Resend (rendszerlevél)",
-  mailbox: "Postafiók (Google Workspace)",
-  export: "Export hidegküldő eszközbe (CSV)",
+  resend: "Resend (system mail)",
+  mailbox: "Mailbox (Google Workspace)",
+  export: "Export to a cold mail tool (CSV)",
 };
 
 export const RESEND_PROSPECT_REFUSAL =

@@ -111,12 +111,14 @@ describe("planTransition", () => {
     if ("error" in r) throw new Error(r.error);
     expect(r.data).toMatchObject({ status: "new", outcome: "open", closedAt: null });
   });
-  it("ordered -> won (order_won) closes the lead as won and plans the handover task", () => {
-    const r = planTransition(lead("ordered", { nextAction: "x", nextDue: now }), row("ordered", "order_won"), {}, now);
+  it("won closes the lead with nothing left to do on it: the job carries the rest", () => {
+    const r = planTransition(lead("offer_sent", { nextAction: "x", nextDue: now }), { from: "offer_sent", to: "won", event: "offer_accepted", action: null }, {}, now);
     if ("error" in r) throw new Error(r.error);
     expect(r.data).toMatchObject({ status: "won", outcome: "won", closedAt: now, nextAction: null, nextDue: null });
-    expect(r.tasks).toHaveLength(1);
-    expect(r.tasks[0].title).toContain("Átadás");
+    expect(r.tasks).toEqual([]);
+  });
+  it("no row of the table leads to a yes: that needs an accepted offer", () => {
+    expect(DEFAULT_TRANSITIONS.filter((t) => t.to === "won" || t.to === "ordered" || t.from === "ordered")).toEqual([]);
   });
   it("a from mismatch errors", () => {
     expect(err(planTransition(lead("new"), row("contacting", "call_no_answer"), {}, now))).toContain("Nem engedélyezett");
@@ -195,14 +197,6 @@ describe("call_logged: reached, second call agreed", () => {
   it("still needs a next action (no entry task)", () => {
     const t1 = findTransition(DEFAULT_TRANSITIONS, "new", "call_logged")!;
     expect(planTransition(base, t1, {}, now)).toHaveProperty("error");
-  });
-});
-
-describe("entryTasks ordered", () => {
-  it("plans the booking call task first", () => {
-    const t = entryTasks("ordered", "offer_accepted", new Date("2026-11-09T10:00:00Z"));
-    expect(t[0].title).toContain("Időpont-egyeztető hívás");
-    expect(t[0].type).toBe("call");
   });
 });
 

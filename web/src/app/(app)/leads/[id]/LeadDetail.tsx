@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { en } from "@/lib/en";
 import { openChecks } from "@/lib/leads/do-not-call";
 import { sourceLabel } from "@/lib/leads/sources";
 import { ReplyDecision } from "../../_today/ReplyDecision";
@@ -13,17 +14,23 @@ import { INTENT_LABEL, callWindowLabel } from "@/lib/leads/intake-notify";
 import { LazyLeadDetailClient, LazyLeadOffersPanel } from "./LazyLead";
 import { loadDeal } from "@/lib/leads/deal";
 import { offerTypeOf } from "@/lib/leads/lifecycle";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
+import { colleagues, peopleOn } from "@/lib/opportunities/people";
 import { getActor } from "@/lib/actor";
 import { CALL_LOGGED, pendingProposal } from "@/lib/leads/proposals";
 import { ProposalAnswer } from "./v2/ProposalAnswer";
-
-const TENANT_ID = 1;
+import { works } from "@/lib/work/read";
+import { JobList } from "@/components/work/Jobs";
+import { currentTenantId } from "@/lib/access/current";
+import { everInTenant, worksInTenant } from "@/lib/access/membership";
 
 /** One lead with everything that can be done on it: as its own page, or beside the table. Null = no such lead here. */
 export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeHref?: string }) {
-  const lead = await db.lead.findFirst({
-    where: { id: leadId, tenantId: TENANT_ID },
+  const tenantId = await currentTenantId();
+  const lead = withMain(await db.lead.findFirst({
+    where: { id: leadId, tenantId },
     include: {
+      people: MAIN_PERSON,
       company: { select: { id: true, name: true, city: true, website: true } },
       contact: {
         select: {
@@ -32,17 +39,17 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         },
       },
     },
-  });
+  }));
   if (!lead) return null;
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, everyone, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits, people, others, jobs] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
       where: {
-        tenantId: TENANT_ID,
+        tenantId,
         OR: [
           { leadId },
           ...(lead.companyId ? [{ companyId: lead.companyId }] : []),
@@ -59,60 +66,65 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
       take: 50,
     }),
     getEntityHistory("lead", leadId),
-    getLeadStatuses(TENANT_ID),
+    getLeadStatuses(tenantId),
     // A lead already owned by a @system user keeps that owner in the select.
-    db.user.findMany({ where: { tenantId: TENANT_ID, OR: [{ email: { not: { endsWith: "@system" } } }, { assignedLeads: { some: { id: leadId, tenantId: TENANT_ID } } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { OR: [{ ...worksInTenant(tenantId), email: { not: { endsWith: "@system" } } }, { assignedLeads: { some: { id: leadId, tenantId } } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    // Names for the history: also the people who no longer work here.
+    db.user.findMany({ where: everInTenant(tenantId), select: { id: true, name: true } }),
     db.task.findMany({
-      where: { tenantId: TENANT_ID, leadId, status: { in: ["created", "in_progress"] } },
+      where: { tenantId, leadId, status: { in: ["created", "in_progress"] } },
       select: { id: true, title: true, dueDate: true, startsAt: true, type: true, assignedTo: { select: { name: true } } },
       orderBy: { dueDate: "asc" },
       take: 20,
     }),
-    getQuestionModel(TENANT_ID),
-    getScriptVariants(TENANT_ID),
+    getQuestionModel(tenantId),
+    getScriptVariants(tenantId),
     db.interaction.groupBy({
       by: ["callType"],
-      where: { tenantId: TENANT_ID, leadId, type: "call", supersededBy: { none: {} } },
+      where: { tenantId, leadId, type: "call", supersededBy: { none: {} } },
       _count: { _all: true },
     }),
     db.quote.findMany({
-      where: { tenantId: TENANT_ID, leadId, template: { not: null } },
+      where: { tenantId, leadId, template: { not: null } },
       select: { id: true, quoteNumber: true, template: true, status: true, netAmount: true, createdAt: true, sentAt: true, acceptedAt: true },
       orderBy: { id: "desc" },
     }),
     db.leadDocument.findMany({
-      where: { tenantId: TENANT_ID, leadId },
+      where: { tenantId, leadId },
       orderBy: { createdAt: "desc" },
       select: { id: true, kind: true, number: true, createdAt: true },
     }),
     // Read-only inputs for the single timeline.
     db.leadStatusHistory.findMany({
-      where: { tenantId: TENANT_ID, leadId },
-      select: { id: true, fromStatus: true, toStatus: true, event: true, at: true, actorUser: { select: { name: true } } },
+      where: { tenantId, leadId },
+      select: { id: true, fromStatus: true, toStatus: true, event: true, note: true, at: true, actorUser: { select: { name: true } } },
       orderBy: { at: "desc" },
       take: 50,
     }),
     db.task.findMany({
-      where: { tenantId: TENANT_ID, leadId, dueDate: { not: null }, OR: [{ status: { in: ["created", "in_progress"] } }, { type: "meeting" }] },
+      where: { tenantId, leadId, dueDate: { not: null }, OR: [{ status: { in: ["created", "in_progress"] } }, { type: "meeting" }] },
       select: { id: true, title: true, type: true, status: true, dueDate: true },
       orderBy: { dueDate: "desc" },
       take: 30,
     }),
-    loadDeal(TENANT_ID, lead),
-    openChecks(TENANT_ID),
-    getActor(TENANT_ID),
-    pendingProposal(TENANT_ID, leadId),
+    loadDeal(tenantId, lead),
+    openChecks(tenantId),
+    getActor(tenantId),
+    pendingProposal(tenantId, leadId),
     db.leadEvent.findMany({
-      where: { tenantId: TENANT_ID, leadId, kind: "changed" },
+      where: { tenantId, leadId, kind: "changed" },
       select: { id: true, at: true, changes: true, actorUserId: true, actorAgentId: true }, orderBy: { at: "desc" }, take: 100,
     }),
+    peopleOn(tenantId, leadId),
+    colleagues(tenantId, lead.companyId, leadId),
+    works(tenantId, { leadId }),
   ]);
   const check = checks.find((c) => c.id === leadId);
   const held = check != null && check.proposalId == null;
 
   const firstContactMin = minutesToFirstContact(
     lead.createdAt,
-    (await firstContactByLead(TENANT_ID, [{ id: leadId, companyId: lead.companyId, personId, createdAt: lead.createdAt }])).get(leadId) ?? null,
+    (await firstContactByLead(tenantId, [{ id: leadId, companyId: lead.companyId, personId, createdAt: lead.createdAt }])).get(leadId) ?? null,
   );
 
   const qa = answersFrom(lead.qualification);
@@ -120,34 +132,32 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const callWindow = str(qa.call_window) ?? str(cf.call_window);
   const town = str(qa.location);
-  // PROPOSAL copy: the key-fact captions. Only facts that are present are listed.
+// The key-fact captions. Only facts that are present are listed.
   const keyFacts = [
-    lead.intent ? { label: "Szándék", value: INTENT_LABEL[lead.intent] ?? lead.intent } : null,
-    lead.buyerType ? { label: "Ügyfél", value: lead.buyerType === "company" ? "cég" : lead.buyerType === "private" ? "magánszemély" : lead.buyerType } : null,
-    callWindow ? { label: "Hívható", value: callWindowLabel(callWindow) } : null,
-    town ? { label: "Település", value: town } : null,
+    lead.intent ? { label: "Intent", value: en(INTENT_LABEL[lead.intent] ?? lead.intent) } : null,
+    lead.buyerType ? { label: "Customer", value: lead.buyerType === "company" ? "company" : lead.buyerType === "private" ? "private person" : lead.buyerType } : null,
+    callWindow ? { label: "Call window", value: en(callWindowLabel(callWindow)) } : null,
+    town ? { label: "Town", value: town } : null,
   ].filter((f): f is { label: string; value: string } => f !== null);
 
   const papers = offers.map((o) => ({ ...o, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
 
   return (
-    <div className="mount">
+    <div className="mount" data-canvas>
       <LazyLeadDetailClient
         key={leadId}
         closeHref={closeHref}
         caller={users.find((u) => u.id === actor.userId)?.name ?? null}
         edits={serializeDates(edits)}
         check={!held && proposal ? (
-          <section className={today.checkNote} aria-label="Lezárási javaslat">
-            {/* PROPOSAL copy */}
-            <p>{proposal.proposedBy === "explee" ? "A levele" : proposal.proposedBy === CALL_LOGGED ? "A hívás" /* PROPOSAL copy */ : sourceLabel(proposal.proposedBy, null)} szerint nem kéri. Lezárjuk?</p>
+          <section className={today.checkNote} aria-label="Proposal to close">
+            <p>Not wanted, according to {proposal.proposedBy === "explee" ? "their email" : proposal.proposedBy === CALL_LOGGED ? "the call" : sourceLabel(proposal.proposedBy, null)}. Close it?</p>
             {proposal.note && <blockquote className={today.reply}>{proposal.note}</blockquote>}
             <ProposalAnswer id={proposal.id} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} />
           </section>
         ) : held && (
-          <section className={today.checkNote} aria-label="Ellenőrzésre vár">
-            {/* PROPOSAL copy */}
-            <p>Ez a válasz még ellenőrzésre vár. Lead lesz belőle?</p>
+          <section className={today.checkNote} aria-label="Waiting for a check">
+            <p>This reply is still waiting for a check. Is it a lead?</p>
             <ReplyDecision leadId={leadId} name={lead.company?.name ?? lead.subject ?? `#${leadId}`} />
           </section>
         )}
@@ -164,6 +174,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         auditEntries={serializeDates(auditEntries)}
         statuses={statuses}
         users={users}
+        everyone={everyone}
         openTasks={serializeDates(openTasks)}
         questions={questionModel.questions}
         questionSets={questionModel.sets}
@@ -175,8 +186,11 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         datedTasks={serializeDates(datedTasks)}
         offers={serializeDates(papers)}
         deal={deal}
+        jobs={jobs.length > 0 && <JobList rows={jobs} now={new Date()} hideCustomer />}
         documents={serializeDates(documents)}
         // The booking API refuses a lead that is not open (409), so a closed lead gets the note, not the search.
+        people={people}
+        colleagues={others}
         leadOpen={lead.outcome === "open" && lead.convertedDealId == null}
         offersPanel={<LazyLeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} />}
       />

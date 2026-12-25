@@ -6,14 +6,17 @@ import { leadStatusLabel, type LeadStatusDef } from "@/lib/leads/statuses";
 import { callOutcomeLabel } from "@/lib/leads/outcomes";
 import { getWeeklyReport, lastDays, type WeeklyReport } from "@/lib/reports/weekly";
 import { monthUsage } from "@/lib/assistant/cap";
-import { REPORT_UI, formatMinutesOrDash, revenueLines } from "@/lib/reports/labels";
+import { formatMinutesEn } from "@/lib/leads/first-contact";
+import { REPORT_UI, revenueLines } from "@/lib/reports/labels";
 import { formatHUF } from "@/lib/utils";
+import { en } from "@/lib/en";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./weekly.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
-// Hungarian copy (lib/reports/labels.ts) is PROPOSAL until Áron approves.
+/** A segment revenue line carries the Hungarian segment name in brackets. */
+const revenueLabel = (label: string) => label.replace(/\((.+)\)$/, (_, seg: string) => `(${en(seg)})`);
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -62,8 +65,8 @@ function Window({ title, r, statuses }: { title: string; r: WeeklyReport; status
         <Stat label={REPORT_UI.calls} value={r.callsTotal} />
         <Stat label={REPORT_UI.demosBooked} value={r.demos.booked} />
         <Stat label={REPORT_UI.demosHeld} value={r.demos.held} />
-        <Stat label={`${REPORT_UI.tierA} ${REPORT_UI.median}`} value={formatMinutesOrDash(t.medianMinutes)} />
-        <Stat label={`${REPORT_UI.tierA} ${REPORT_UI.p90}`} value={formatMinutesOrDash(t.p90Minutes)} />
+        <Stat label={`${REPORT_UI.tierA} ${REPORT_UI.median}`} value={t.medianMinutes === null ? "-" : formatMinutesEn(t.medianMinutes)} />
+        <Stat label={`${REPORT_UI.tierA} ${REPORT_UI.p90}`} value={t.p90Minutes === null ? "-" : formatMinutesEn(t.p90Minutes)} />
       </div>
 
       <Panel title={REPORT_UI.bySourceTier}>
@@ -81,7 +84,7 @@ function Window({ title, r, statuses }: { title: string; r: WeeklyReport; status
       </Panel>
 
       <Panel title={REPORT_UI.callOutcomes}>
-        <Table head={[REPORT_UI.callOutcomes, REPORT_UI.count]} rows={r.callOutcomes.map((x) => [callOutcomeLabel(x.outcome), x.count])} />
+        <Table head={[REPORT_UI.callOutcomes, REPORT_UI.count]} rows={r.callOutcomes.map((x) => [en(callOutcomeLabel(x.outcome)), x.count])} />
       </Panel>
 
       <Panel title={REPORT_UI.demos}>
@@ -94,14 +97,14 @@ function Window({ title, r, statuses }: { title: string; r: WeeklyReport; status
       <Panel title={REPORT_UI.stageTransitions}>
         <Table
           head={[REPORT_UI.transition, REPORT_UI.count]}
-          rows={r.stageTransitions.map((x) => [`${x.from ? leadStatusLabel(x.from, statuses) : "-"} -> ${leadStatusLabel(x.to, statuses)}`, x.count])}
+          rows={r.stageTransitions.map((x) => [`${x.from ? en(leadStatusLabel(x.from, statuses)) : "-"} -> ${en(leadStatusLabel(x.to, statuses))}`, x.count])}
         />
       </Panel>
 
       <Panel title={REPORT_UI.revenue}>
         <Table
           head={[REPORT_UI.source, REPORT_UI.revenueWon, REPORT_UI.revenueWonValue, REPORT_UI.revenueConverted, REPORT_UI.revenueConvertedValue]}
-          rows={revenueLines(r.revenue).map((x) => [x.label, x.won, formatHUF(x.wonValue), x.converted, formatHUF(x.convertedValue)])}
+          rows={revenueLines(r.revenue).map((x) => [revenueLabel(x.label), x.won, formatHUF(x.wonValue), x.converted, formatHUF(x.convertedValue)])}
         />
         {r.revenue.total.otherCurrency > 0 && <p className={k.muted}>{REPORT_UI.revenueOtherCurrency(r.revenue.total.otherCurrency)}</p>}
       </Panel>
@@ -124,14 +127,15 @@ function Window({ title, r, statuses }: { title: string; r: WeeklyReport; status
 }
 
 export default async function WeeklyReportPage() {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) notFound();
 
   const [r7, r28, statuses, assistant] = await Promise.all([
-    getWeeklyReport(TENANT_ID, lastDays(7)),
-    getWeeklyReport(TENANT_ID, lastDays(28)),
-    getLeadStatuses(TENANT_ID),
-    monthUsage(TENANT_ID),
+    getWeeklyReport(tenantId, lastDays(7)),
+    getWeeklyReport(tenantId, lastDays(28)),
+    getLeadStatuses(tenantId),
+    monthUsage(tenantId),
   ]);
 
   return (

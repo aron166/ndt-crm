@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -17,6 +17,7 @@ import { getCostRates, type CostRateEntry } from "@/app/actions/cost-rates";
 import { formatHUF } from "@/lib/utils";
 import { onlyChanged } from "@/lib/form-changes";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 interface TaskFormData {
   id?: number;
@@ -45,19 +46,19 @@ interface TaskModalProps {
 }
 
 const TYPES = [
-  { value: "call",        label: "Hívás" },
+  { value: "call",        label: "Call" },
   { value: "email",       label: "Email" },
-  { value: "meeting",     label: "Találkozó" },
-  { value: "document",    label: "Dokumentum" },
-  { value: "field_visit", label: "Helyszíni munka" },
-  { value: "internal",    label: "Belső" },
+  { value: "meeting",     label: "Meeting" },
+  { value: "document",    label: "Document" },
+  { value: "field_visit", label: "Field work" },
+  { value: "internal",    label: "Internal" },
 ];
 
 const STATUSES = [
-  { value: "created",     label: "Kiírva" },
-  { value: "in_progress", label: "Folyamatban" },
-  { value: "done",        label: "Elvégezve" },
-  { value: "cancelled",   label: "Törölve" },
+  { value: "created",     label: "To do" },
+  { value: "in_progress", label: "In progress" },
+  { value: "done",        label: "Done" },
+  { value: "cancelled",   label: "Deleted" },
 ];
 
 export function TaskModal({ open, onClose, initial }: TaskModalProps) {
@@ -76,7 +77,7 @@ export function TaskModal({ open, onClose, initial }: TaskModalProps) {
 function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> & { onSaving: (saving: boolean) => void }) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
 
   const [type, setType] = useState(initial?.type ?? "internal");
@@ -105,7 +106,7 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
   // Rate card → auto-fill unit/rate when a cost code is picked (without clobbering edits).
   const [rates, setRates] = useState<CostRateEntry[]>([]);
   useEffect(() => {
-    getCostRates().then(setRates).catch((e) => console.error("Díjszabás betöltése sikertelen", e));
+    getCostRates().then(setRates).catch((e) => console.error("Could not load the rates", e));
   }, []);
 
   function handleCostCodeChange(v: string | null) {
@@ -169,22 +170,22 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
   return (
       <>
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Feladat szerkesztése" : "Új feladat"}</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit task" : "New task"}</DialogTitle>
         </DialogHeader>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-          <FormField label="Cím" required>
+          <FormField label="Title" required>
             <Input
               name="title"
               defaultValue={initial?.title}
-              placeholder="Feladat megnevezése"
+              placeholder="Task name"
               required
               autoFocus
             />
           </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Típus">
+            <FormField label="Type">
               <Select value={type ?? "internal"} onValueChange={(v) => v && setType(v)}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -192,23 +193,23 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="Határidő">
+            <FormField label="Due">
               <Input type="date" name="dueDate" defaultValue={dueDateValue} />
             </FormField>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Tervezett perc">
+            <FormField label="Planned minutes">
               <Input
                 type="number"
                 name="estimatedMinutes"
                 defaultValue={initial?.estimatedMinutes ?? ""}
-                placeholder="pl. 30"
+                placeholder="e.g. 30"
                 min={1}
               />
             </FormField>
             {isEdit && (
-              <FormField label="Státusz">
+              <FormField label="Status">
                 <Select value={status ?? "created"} onValueChange={(v) => v && setStatus(v)}>
                   <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -219,29 +220,29 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
             )}
           </div>
 
-          <FormField label="Leírás">
+          <FormField label="Description">
             <Textarea
               name="description"
               defaultValue={initial?.description ?? ""}
-              placeholder="Megjegyzések..."
+              placeholder="Notes..."
               rows={2}
             />
           </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Cég">
+            <FormField label="Company">
               <EntitySearch
                 endpoint="/api/search/companies"
-                placeholder="Keresés..."
+                placeholder="Search..."
                 value={company}
                 onChange={setCompany}
                 disabled={contextLocked && !!initial?.companyId}
               />
             </FormField>
-            <FormField label="Személy">
+            <FormField label="Person">
               <EntitySearch
                 endpoint="/api/search/persons"
-                placeholder="Keresés..."
+                placeholder="Search..."
                 value={person}
                 onChange={setPerson}
                 disabled={contextLocked && !!initial?.personId}
@@ -254,17 +255,17 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
             open={!!(initial?.costCode || type === "field_visit")}
           >
             <summary className="cursor-pointer list-none px-3 py-2 text-xs font-medium text-[var(--ui-text-muted)] flex items-center justify-between">
-              <span>Költség / elszámolás</span>
+              <span>Cost / billing</span>
               {liveAmount != null && (
                 <span className="text-[var(--ui-text-muted)] tabular-nums">{formatHUF(liveAmount)}</span>
               )}
             </summary>
             <div className="px-3 pb-3 space-y-3">
-              <FormField label="Költségkód">
+              <FormField label="Cost code">
                 <Select value={costCode || "none"} onValueChange={handleCostCodeChange}>
                   <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Nincs</SelectItem>
+                    <SelectItem value="none">None</SelectItem>
                     {COST_CODES.map((c) => (
                       <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
                     ))}
@@ -272,7 +273,7 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
                 </Select>
               </FormField>
               <div className="grid grid-cols-3 gap-3">
-                <FormField label="Mennyiség">
+                <FormField label="Quantity">
                   <Input
                     type="number"
                     inputMode="decimal"
@@ -280,17 +281,17 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
                     min={0}
                     value={costQuantity}
                     onChange={(e) => setCostQuantity(e.target.value)}
-                    placeholder="pl. 80"
+                    placeholder="e.g. 80"
                   />
                 </FormField>
-                <FormField label="Egység">
+                <FormField label="Unit">
                   <Input
                     value={costUnit}
                     onChange={(e) => setCostUnit(e.target.value)}
-                    placeholder={costCodeUnitHint(costCode) || "pl. m²"}
+                    placeholder={costCodeUnitHint(costCode) || "e.g. m²"}
                   />
                 </FormField>
-                <FormField label="Egységár (Ft)">
+                <FormField label="Unit price (Ft)">
                   <Input
                     type="number"
                     inputMode="decimal"
@@ -298,16 +299,16 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
                     min={0}
                     value={costUnitRate}
                     onChange={(e) => setCostUnitRate(e.target.value)}
-                    placeholder="pl. 300"
+                    placeholder="e.g. 300"
                   />
                 </FormField>
               </div>
               <p className="text-xs text-[var(--ui-text-muted)]">
-                Összeg:{" "}
+                Amount:{" "}
                 <span className="text-[var(--ui-text)] tabular-nums">
                   {liveAmount != null ? formatHUF(liveAmount) : "-"}
                 </span>
-                <span className="text-[var(--ui-text-muted)]"> · mennyiség × egységár, automatikusan</span>
+                <span className="text-[var(--ui-text-muted)]"> · quantity × unit price, automatic</span>
               </p>
             </div>
           </details>
@@ -316,13 +317,13 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Mégse
+              Cancel
             </Button>
             <Button
               type="submit"
               disabled={isPending}
             >
-              {isPending ? "Mentés..." : isEdit ? "Mentés" : "Létrehozás"}
+              {isPending ? "Saving..." : isEdit ? "Save" : "Create"}
             </Button>
           </DialogFooter>
         </form>

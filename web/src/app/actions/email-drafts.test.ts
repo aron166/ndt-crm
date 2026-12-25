@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { db } from "@/lib/db";
 import { getDraftBody, sendDraft, settleStuckDraftAction } from "./email-drafts";
-import { getActor } from "@/lib/actor";
+import { getActor, requirePermission } from "@/lib/actor";
 import { sendEmail } from "@/lib/integrations/resend";
 import { resolveDraftRecipient } from "@/lib/outreach/recipient";
 import { SUPPRESSED_ERROR } from "@/lib/suppression";
+import { en } from "@/lib/en";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/actor", () => ({ getActor: vi.fn().mockResolvedValue({ userId: 2 }), isCrmUser: vi.fn().mockResolvedValue(true), NOT_A_CRM_USER: "x" }));
+vi.mock("@/lib/actor", () => ({ getActor: vi.fn().mockResolvedValue({ userId: 2 }), requirePermission: vi.fn().mockResolvedValue(null), NOT_A_CRM_USER: "x" }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
@@ -38,7 +39,7 @@ describe("getDraftBody", () => {
     m.emailDraft.findFirst.mockResolvedValue({ body: "b", campaign: "c", step: 1, toEmail: null, personId: 5, companyId: 10 });
     m.contact.findFirst.mockResolvedValue({ email: null, person: { email: "nem@tilos.hu" } });
     m.suppression.findMany.mockResolvedValue([{ email: null, domain: "tilos.hu" }]);
-    expect(await getDraftBody(1)).toEqual({ ok: false, error: SUPPRESSED_ERROR });
+    expect(await getDraftBody(1)).toEqual({ ok: false, error: en(SUPPRESSED_ERROR) });
   });
 });
 
@@ -95,15 +96,15 @@ describe("settleStuckDraftAction", () => {
     expect(m.emailDraft.updateMany).not.toHaveBeenCalled();
   });
   it("refuses role member", async () => {
-    m.user.findFirst.mockResolvedValue({ role: "member" });
-    expect(await settleStuckDraftAction(7, "not_sent")).toEqual({ ok: false, error: "Ehhez admin vagy manager szerep kell" });
+    vi.mocked(requirePermission).mockResolvedValueOnce("no");
+    expect(await settleStuckDraftAction(7, "not_sent")).toEqual({ ok: false, error: "no" });
     expect(m.emailDraft.updateMany).not.toHaveBeenCalled();
   });
   it("rejects an invalid outcome", async () => {
-    expect(await settleStuckDraftAction(7, "x" as never)).toEqual({ ok: false, error: "Érvénytelen adat" });
+    expect(await settleStuckDraftAction(7, "x" as never)).toEqual({ ok: false, error: "Invalid data" });
   });
   it("admin + not_sent reaches the update", async () => {
-    m.user.findFirst.mockResolvedValue({ role: "admin" });
+    vi.mocked(requirePermission).mockResolvedValueOnce(null);
     expect(await settleStuckDraftAction(7, "not_sent")).toEqual({ ok: true });
     expect(m.emailDraft.updateMany).toHaveBeenCalled();
   });

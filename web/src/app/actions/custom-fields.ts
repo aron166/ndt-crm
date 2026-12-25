@@ -4,9 +4,8 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { audit } from "@/lib/audit";
-import { requireCrmUser } from "@/lib/actor";
-
-const TENANT_ID = 1;
+import { requirePermission } from "@/lib/actor";
+import { currentTenantId } from "@/lib/access/current";
 
 /** A stable key from the label, once per pipeline (the table enforces it): "Mérés helye" is meres_helye, the next one meres_helye_2. */
 function newKey(label: string, taken: string[]): string {
@@ -17,7 +16,8 @@ function newKey(label: string, taken: string[]): string {
 }
 
 export async function upsertCustomField(formData: FormData) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) return { error: denied };
   const pipelineId = parseInt(formData.get("pipelineId") as string);
   const fieldId    = formData.get("fieldId") as string | null;
@@ -27,22 +27,22 @@ export async function upsertCustomField(formData: FormData) {
   const position   = parseInt(formData.get("position") as string) || 0;
   const optionsRaw = (formData.get("options") as string)?.trim();
 
-  if (!label) return { error: "Mező neve kötelező" };
+  if (!label) return { error: "Field name is required" };
 
   const options: string[] | null = optionsRaw
     ? optionsRaw.split("\n").map((s) => s.trim()).filter(Boolean)
     : null;
   // The ticked options are saved joined with commas: one that has a comma would come back as two.
   const comma = type === "multi_select" ? options?.find((o) => o.includes(",")) : undefined;
-  if (comma) return { error: `Több választós mezőben az opcióban nem lehet vessző: ${comma}` }; // PROPOSAL copy
+  if (comma) return { error: `An option in a multi-select field cannot contain a comma: ${comma}` };
 
   if (fieldId) {
     const id = parseInt(fieldId);
     const before = await db.pipelineCustomField.findFirst({
-      where: { id, pipeline: { tenantId: TENANT_ID } },
+      where: { id, pipeline: { tenantId } },
       select: { label: true, type: true, required: true, position: true },
     });
-    if (!before) return { error: "Mező nem található" };
+    if (!before) return { error: "Field not found" };
     await db.pipelineCustomField.update({
       where: { id },
       data: {
@@ -53,10 +53,10 @@ export async function upsertCustomField(formData: FormData) {
     audit("custom_field", id, "update", before, { label, type, required, position });
   } else {
     const pipeline = await db.pipeline.findFirst({
-      where: { id: pipelineId, tenantId: TENANT_ID },
+      where: { id: pipelineId, tenantId },
       select: { id: true, customFields: { select: { key: true } } },
     });
-    if (!pipeline) return { error: "Pipeline nem található" };
+    if (!pipeline) return { error: "Pipeline not found" };
     const key = newKey(label, pipeline.customFields.map((f) => f.key));
     const field = await db.pipelineCustomField.create({
       data: {
@@ -73,10 +73,11 @@ export async function upsertCustomField(formData: FormData) {
 }
 
 export async function deleteCustomField(fieldId: number) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) throw new Error(denied);
   const before = await db.pipelineCustomField.findFirst({
-    where: { id: fieldId, pipeline: { tenantId: TENANT_ID } },
+    where: { id: fieldId, pipeline: { tenantId } },
     select: { pipelineId: true, key: true, label: true, type: true },
   });
   if (!before) return;

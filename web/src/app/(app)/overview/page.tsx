@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { notHeldContact } from "@/lib/leads/reply-check";
 import Link from "next/link";
+import { en } from "@/lib/en";
 import { formatRelativeTime, contactFreshness } from "@/lib/utils";
 import { NOT_FA } from "@/lib/companies/filters";
 import { PipelineStatusBadge } from "@/components/PipelineStatusBadge";
@@ -11,14 +12,13 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import h from "./home.module.css";
 import { UI } from "@/lib/content/labels";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 const FRESHNESS_COLOR: Record<string, string> = {
   mint: "var(--ui-success-text)", mute: "var(--ui-text-muted)", amber: "var(--ui-warning-text)", coral: "var(--ui-danger-text)",
 };
 const INTERACTION_LABEL: Record<string, string> = {
-  call: "Hívás", email: "Email", meeting: "Találkozó", site_visit: "Helyszíni", note: "Megjegyzés",
+  call: "Call", email: "Email", meeting: "Meeting", site_visit: "Site visit", note: "Note",
 };
 const INTERACTION_COLOR: Record<string, string> = {
   call: "var(--ui-text-muted)", email: "var(--ui-text-muted)", meeting: "var(--ui-text-muted)",
@@ -26,15 +26,16 @@ const INTERACTION_COLOR: Record<string, string> = {
 };
 
 export default async function DashboardPage() {
+  const tenantId = await currentTenantId();
   const now = new Date();
   const todayStart = new Date(now.toDateString());
   const weekStart = new Date(todayStart.getTime() - now.getDay() * 86400000);
   const weekEnd = new Date(todayStart.getTime() + 7 * 86400000);
 
-  const { userId } = await getActor(TENANT_ID);
+  const { userId } = await getActor(tenantId);
   // The call of a reply that waits for a check is not owed yet.
-  const calls = { AND: [notHeldContact(await doNotCallIds(TENANT_ID))] };
-  const contentPending = userId == null ? 0 : await countPendingForReviewer(TENANT_ID, userId);
+  const calls = { AND: [notHeldContact(await doNotCallIds(tenantId))] };
+  const contentPending = userId == null ? 0 : await countPendingForReviewer(tenantId, userId);
 
   const [
     overdueTasks,
@@ -49,22 +50,22 @@ export default async function DashboardPage() {
     statInteractionsWeek,
   ] = await Promise.all([
     db.task.findMany({
-      where: { tenantId: TENANT_ID, status: { in: ["created", "in_progress"] }, dueDate: { lt: todayStart }, parentTaskId: null, ...calls },
+      where: { tenantId, status: { in: ["created", "in_progress"] }, dueDate: { lt: todayStart }, parentTaskId: null, ...calls },
       include: { company: { select: { id: true, name: true } } },
       orderBy: { dueDate: "asc" },
       take: 8,
     }),
     db.task.findMany({
-      where: { tenantId: TENANT_ID, status: { in: ["created", "in_progress"] }, dueDate: { gte: todayStart, lt: new Date(todayStart.getTime() + 86400000) }, parentTaskId: null, ...calls },
+      where: { tenantId, status: { in: ["created", "in_progress"] }, dueDate: { gte: todayStart, lt: new Date(todayStart.getTime() + 86400000) }, parentTaskId: null, ...calls },
       include: { company: { select: { id: true, name: true } } },
       orderBy: { dueDate: "asc" },
       take: 10,
     }),
     db.task.count({
-      where: { tenantId: TENANT_ID, status: { in: ["created", "in_progress"] }, dueDate: { gte: todayStart, lt: weekEnd }, parentTaskId: null, ...calls },
+      where: { tenantId, status: { in: ["created", "in_progress"] }, dueDate: { gte: todayStart, lt: weekEnd }, parentTaskId: null, ...calls },
     }),
     db.interaction.findMany({
-      where: { tenantId: TENANT_ID },
+      where: { tenantId },
       include: {
         company: { select: { id: true, name: true } },
         person:  { select: { id: true, firstName: true, lastName: true } },
@@ -74,7 +75,7 @@ export default async function DashboardPage() {
     }),
     db.company.findMany({
       where: {
-        tenantId: TENANT_ID,
+        tenantId,
         OR: [{ lastInteractionDate: null }, { lastInteractionDate: { lt: new Date(now.getTime() - 90 * 86400000) } }],
         pipelineStatus: { in: ["1", "2", "3", "5"] },
         AND: [NOT_FA],
@@ -88,26 +89,26 @@ export default async function DashboardPage() {
              COALESCE(SUM(d.value::numeric), 0)::float as total_value
       FROM deals d
       JOIN pipeline_stages ps ON ps.id = d.stage_id
-      WHERE d.tenant_id = ${TENANT_ID}
+      WHERE d.tenant_id = ${tenantId}
         AND ps.is_terminal_won = false AND ps.is_terminal_lost = false
       GROUP BY ps.id, ps.name, ps.color, ps.position
       ORDER BY ps.position
     `,
-    db.company.count({ where: { tenantId: TENANT_ID, AND: [NOT_FA] } }),
-    db.deal.count({ where: { tenantId: TENANT_ID, stage: { isTerminalWon: false, isTerminalLost: false } } }),
-    db.task.count({ where: { tenantId: TENANT_ID, status: { in: ["created", "in_progress"] }, parentTaskId: null, ...calls } }),
-    db.interaction.count({ where: { tenantId: TENANT_ID, occurredAt: { gte: weekStart } } }),
+    db.company.count({ where: { tenantId, AND: [NOT_FA] } }),
+    db.deal.count({ where: { tenantId, stage: { isTerminalWon: false, isTerminalLost: false } } }),
+    db.task.count({ where: { tenantId, status: { in: ["created", "in_progress"] }, parentTaskId: null, ...calls } }),
+    db.interaction.count({ where: { tenantId, occurredAt: { gte: weekStart } } }),
   ]);
 
-  const weekday = now.toLocaleDateString("hu-HU", { weekday: "long" });
-  const dateStr = now.toLocaleDateString("hu-HU", { year: "numeric", month: "long", day: "numeric" });
+  const weekday = now.toLocaleDateString("en-GB", { weekday: "long" });
+  const dateStr = now.toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" });
 
   const stats = [
-    { label: "Aktív cég",        value: statCompanies.toLocaleString("hu-HU"),    href: "/companies", color: "var(--ui-text)" },
-    { label: "Nyitott munka",     value: statOpenDeals.toLocaleString("hu-HU"),     href: "/deals",     color: "var(--ui-text)" },
-    { label: "Nyitott feladat",  value: statOpenTasks.toLocaleString("hu-HU"),     href: "/tasks",     color: overdueTasks.length > 0 ? "var(--ui-danger-text)" : "var(--ui-text)" },
-    { label: "Interakció / hét", value: statInteractionsWeek.toLocaleString("hu-HU"), href: "/companies", color: "var(--ui-text)" },
-    { label: UI.inboxTitle,      value: contentPending.toLocaleString("hu-HU"),    href: "/marketing", color: contentPending > 0 ? "var(--ui-danger-text)" : "var(--ui-text)", sub: UI.mine },
+    { label: "Active companies",        value: statCompanies.toLocaleString("en-GB"),    href: "/companies", color: "var(--ui-text)" },
+    { label: "Open jobs",     value: statOpenDeals.toLocaleString("en-GB"),     href: "/deals",     color: "var(--ui-text)" },
+    { label: "Open tasks",  value: statOpenTasks.toLocaleString("en-GB"),     href: "/tasks",     color: overdueTasks.length > 0 ? "var(--ui-danger-text)" : "var(--ui-text)" },
+    { label: "Interactions / week", value: statInteractionsWeek.toLocaleString("en-GB"), href: "/companies", color: "var(--ui-text)" },
+    { label: UI.inboxTitle,      value: contentPending.toLocaleString("en-GB"),    href: "/marketing", color: contentPending > 0 ? "var(--ui-danger-text)" : "var(--ui-text)", sub: UI.mine },
   ];
 
   const pipeline = pipelineStats as { stage_name: string; color: string; cnt: bigint; total_value: number }[];
@@ -122,12 +123,12 @@ export default async function DashboardPage() {
           <div className={h.chips}>
             {overdueTasks.length > 0 && (
               <Link href="/tasks" className={h.pill} style={{ color: "var(--ui-danger-text)" }}>
-                {overdueTasks.length} lejárt feladat
+                {overdueTasks.length} overdue {overdueTasks.length === 1 ? "task" : "tasks"}
               </Link>
             )}
             {weekTasks > 0 && (
               <Link href="/tasks" className={h.pill} style={{ color: "var(--ui-warning-text)" }}>
-                {weekTasks} a héten esedékes
+                {weekTasks} due this week
               </Link>
             )}
           </div>
@@ -151,17 +152,17 @@ export default async function DashboardPage() {
         <section className={k.section}>
           <div className={h.sectionHead}>
             <h2 className={k.h2}>
-              Feladatok
+              Tasks
               {todayTasks.length > 0 && (
                 <span className={k.muted} style={{ marginLeft: 8, color: "var(--ui-warning-text)" }}>
-                  {todayTasks.length} ma
+                  {todayTasks.length} today
                 </span>
               )}
             </h2>
-            <Link href="/tasks" className={k.link}>Összes →</Link>
+            <Link href="/tasks" className={k.link}>All →</Link>
           </div>
           {overdueTasks.length === 0 && todayTasks.length === 0 ? (
-            <div className={k.empty}>Nincs esedékes feladat</div>
+            <div className={k.empty}>No tasks due</div>
           ) : (
             <div>
               {[...overdueTasks.map((t) => ({ t, color: "var(--ui-danger)" })), ...todayTasks.map((t) => ({ t, color: "var(--ui-mark)" }))].map(({ t, color }) => (
@@ -169,7 +170,7 @@ export default async function DashboardPage() {
                   <span className={h.lineMain}>
                     <span className={h.dot} style={{ background: color }} />
                     <span className={h.lineText}>
-                      <span className={h.ellipsis}>{t.title}</span>
+                      <span className={h.ellipsis}>{en(t.title)}</span>
                       {t.company && <span className={k.muted}>{t.company.name}</span>}
                     </span>
                   </span>
@@ -182,10 +183,10 @@ export default async function DashboardPage() {
         {/* Cold companies */}
         <section className={k.section}>
           <div className={h.sectionHead}>
-            <h2 className={k.h2}>Hívandók</h2>
+            <h2 className={k.h2}>To call</h2>
           </div>
           {coldCompanies.length === 0 ? (
-            <div className={k.empty}>Nincs hívandó cég</div>
+            <div className={k.empty}>No companies to call</div>
           ) : (
             <div>
               {coldCompanies.map((c) => {
@@ -208,9 +209,9 @@ export default async function DashboardPage() {
 
         {/* Recent interactions */}
         <section className={k.section}>
-          <h2 className={k.h2}>Aktivitás</h2>
+          <h2 className={k.h2}>Activity</h2>
           {recentInteractions.length === 0 ? (
-            <div className={k.empty}>Nincs aktivitás</div>
+            <div className={k.empty}>No activity</div>
           ) : (
             <div>
               {recentInteractions.map((r) => {
@@ -248,7 +249,7 @@ export default async function DashboardPage() {
         {pipeline.length > 0 && (
           <section className={`${k.section} ${h.pipeline}`}>
             <div className={h.sectionHead}>
-              <h2 className={k.h2}>Munkák · {pipelineTotal} nyitott</h2>
+              <h2 className={k.h2}>Jobs · {pipelineTotal} open</h2>
               <Link href="/deals" className={k.link}>Kanban →</Link>
             </div>
             <div className={h.bar}>
@@ -263,7 +264,7 @@ export default async function DashboardPage() {
               {pipeline.map((s) => (
                 <div key={s.stage_name} className={h.stage}>
                   <span className={h.dot} style={{ background: s.color }} />
-                  <span className={k.muted}>{s.stage_name}</span>
+                  <span className={k.muted}>{en(s.stage_name)}</span>
                   <span className={k.strong}>{Number(s.cnt)}</span>
                   <span className={`${k.muted} ${k.num}`}>
                     {s.total_value > 0 ? `${(s.total_value / 1_000_000).toFixed(1)}M` : "-"}

@@ -112,7 +112,7 @@ describe("markDraftSentManually", () => {
   it("a draft still in status 'draft' is refused, no transaction runs", async () => {
     mockDb.emailDraft.findFirst.mockResolvedValue({ ...ROW, status: "draft" });
     const res = await markDraftSentManually({ draftId: 1 });
-    expect(res).toEqual({ ok: false, error: "Előbb hagyd jóvá, vagy ez az érintés már elment" });
+    expect(res).toEqual({ ok: false, error: "Approve it first, or this touch has already gone" });
     expect(mockDb.$transaction).not.toHaveBeenCalled();
   });
 
@@ -143,7 +143,7 @@ describe("markDraftSentManually", () => {
     mockDb.emailDraft.findFirst.mockResolvedValue(ROW);
     mockDb.tenant.findUnique.mockResolvedValue({ settings: {} });
     const res = await markDraftSentManually({ draftId: 1 });
-    expect(res).toEqual({ ok: false, error: "Hiányzik a leiratkozási lábléc: töltsd ki a beállításokban" });
+    expect(res).toEqual({ ok: false, error: "Unsubscribe footer missing: fill it in under settings" });
     expect(mockDb.$transaction).not.toHaveBeenCalled();
   });
 
@@ -184,7 +184,7 @@ describe("markDraftSentManually", () => {
     mockDb.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(tx));
 
     const res = await markDraftSentManually({ draftId: 1 });
-    expect(res).toEqual({ ok: false, error: "Ez az érintés már el lett könyvelve" });
+    expect(res).toEqual({ ok: false, error: "This touch has already been recorded" });
     expect(tx.interaction.create).not.toHaveBeenCalled();
   });
 });
@@ -200,7 +200,7 @@ describe("markDraftReplied", () => {
   it("a draft not in status 'sent' is refused", async () => {
     mockDb.emailDraft.findFirst.mockResolvedValue({ ...ROW, status: "draft" });
     const res = await markDraftReplied({ draftId: 1, replyType: "interested" });
-    expect(res).toEqual({ ok: false, error: "Csak elküldött érintésre jöhet válasz" });
+    expect(res).toEqual({ ok: false, error: "Only a sent touch can get a reply" });
     expect(mockIngestLead).not.toHaveBeenCalled();
   });
 
@@ -209,7 +209,7 @@ describe("markDraftReplied", () => {
       .mockResolvedValueOnce(ROW)
       .mockResolvedValueOnce({ id: 2 });
     const res = await markDraftReplied({ draftId: 1, replyType: "interested" });
-    expect(res).toEqual({ ok: false, error: "Erre a megkeresésre már rögzítettünk választ" });
+    expect(res).toEqual({ ok: false, error: "A reply is already recorded for this contact" });
     expect(mockIngestLead).not.toHaveBeenCalled();
   });
 

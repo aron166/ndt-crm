@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Check, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { applyProposal } from "@/app/actions/enrichment";
 import type { FieldChange, ChangesMap } from "@/app/actions/enrichment";
+import { useBusy } from "@/lib/use-busy";
 
 interface Proposal {
   id: number;
@@ -22,8 +23,8 @@ interface Props {
 }
 
 const FIELD_LABELS: Record<string, string> = {
-  status: "Státusz", website: "Weboldal", industryCode: "Iparág",
-  notes: "Megjegyzés", linkedinUrl: "LinkedIn", address: "Cím", name: "Név",
+  status: "Status", website: "Website", industryCode: "Industry",
+  notes: "Note", linkedinUrl: "LinkedIn", address: "Address", name: "Name",
 };
 
 const SOURCE_COLOR: Record<string, string> = {
@@ -49,7 +50,7 @@ function ProposalCard({ proposal, onApplied }: { proposal: Proposal; onApplied: 
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(fields.filter(([, c]) => c.confidence >= 0.7).map(([k]) => k))
   );
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [done, setDone] = useState(false);
 
   const debug = (() => {
@@ -60,7 +61,7 @@ function ProposalCard({ proposal, onApplied }: { proposal: Proposal; onApplied: 
     return (
       <div style={{ padding: "12px 16px", background: "var(--ui-surface-muted)", borderRadius: "var(--ui-radius-control)", display: "flex", alignItems: "center", gap: 8 }}>
         <Check size={14} aria-hidden="true" style={{ color: "var(--ui-success-text)" }} />
-        <span style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>{proposal.entityName}: alkalmazva</span>
+        <span style={{ fontSize: 14, color: "var(--ui-text-muted)" }}>{proposal.entityName}: applied</span>
       </div>
     );
   }
@@ -81,16 +82,16 @@ function ProposalCard({ proposal, onApplied }: { proposal: Proposal; onApplied: 
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ui-text)" }}>{proposal.entityName}</span>
           <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>
-            {proposal.entityType === "company" ? "cég" : "személy"}
+            {proposal.entityType === "company" ? "company" : "person"}
           </span>
         </div>
         {fields.length > 0 && (
           <div style={{ display: "flex", gap: 4 }}>
             <Button type="button" variant="outline" size="xs" onClick={() => setSelected(new Set(fields.map(([k]) => k)))}>
-              Mind
+              All
             </Button>
             <Button type="button" variant="ghost" size="xs" onClick={() => setSelected(new Set())}>
-              Egyik sem
+              None
             </Button>
           </div>
         )}
@@ -100,7 +101,7 @@ function ProposalCard({ proposal, onApplied }: { proposal: Proposal; onApplied: 
       {fields.length === 0 && (
         <div style={{ padding: "12px 16px" }}>
           <div style={{ fontSize: 14, color: "var(--ui-text-muted)", marginBottom: debug?.facts ? 10 : 0 }}>
-            Nem találtunk változtatnivalót.
+            Found nothing to change.
           </div>
           {debug?.facts && (
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -146,7 +147,7 @@ function ProposalCard({ proposal, onApplied }: { proposal: Proposal; onApplied: 
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span style={{ fontSize: 14, color: "var(--ui-text-muted)", textDecoration: "line-through", maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {change.current ?? "(üres)"}
+                      {change.current ?? "(empty)"}
                     </span>
                     <span style={{ color: "var(--ui-text-muted)", fontSize: 12 }}>→</span>
                     <span style={{ fontSize: 14, color: "var(--ui-success-text)", fontWeight: 500, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -160,9 +161,9 @@ function ProposalCard({ proposal, onApplied }: { proposal: Proposal; onApplied: 
 
           {/* Footer */}
           <div style={{ padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>{selected.size}/{fields.length} kiválasztva</span>
+            <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>{selected.size}/{fields.length} selected</span>
             <Button type="button" onClick={handleApply} disabled={isPending || selected.size === 0}>
-              {isPending ? "Mentés..." : "Alkalmazás"}
+              {isPending ? "Saving..." : "Apply"}
             </Button>
           </div>
         </>
@@ -196,14 +197,14 @@ export function EnrichmentDrawer({ proposals, onClose }: Props) {
         <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--ui-border)", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
           <div>
             <div style={{ fontSize: 16, fontWeight: 600, color: "var(--ui-text)", display: "flex", alignItems: "center", gap: 8 }}>
-              <Sparkles size={16} aria-hidden="true" style={{ color: "var(--ui-text-link)" }} /> Talált adatok
+              <Sparkles size={16} aria-hidden="true" style={{ color: "var(--ui-text-link)" }} /> Data found
             </div>
             <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginTop: 2 }}>
-              {totalWithChanges} javasolt változtatás · {appliedCount} alkalmazva
+              {totalWithChanges} suggested changes · {appliedCount} applied
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Bezárás" /* PROPOSAL copy */>
+            <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close">
               <X aria-hidden="true" />
             </Button>
           </div>
@@ -213,7 +214,7 @@ export function EnrichmentDrawer({ proposals, onClose }: Props) {
         <div style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: 10 }}>
           {proposals.length === 0 ? (
             <div style={{ textAlign: "center", padding: "40px 0", color: "var(--ui-text-muted)", fontSize: 14 }}>
-              Nincs eredmény.
+              No result.
             </div>
           ) : proposals.map(p => (
             <ProposalCard key={p.id} proposal={p} onApplied={() => setAppliedCount(c => c + 1)} />

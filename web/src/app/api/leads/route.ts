@@ -11,7 +11,7 @@ import { sendAutoReply, sendLeadPing } from "@/lib/leads/intake-notify";
 import { sendIntroMaterial, type IntroResult } from "@/lib/leads/intro";
 import { runAutomations } from "@/lib/automations/engine";
 import { serializeDates } from "@/lib/serialize";
-import { leadListQuerySchema, leadSearchWhere, LEAD_API_SELECT } from "@/lib/leads/api";
+import { leadListQuerySchema, leadSearchWhere, LEAD_API_SELECT, toApiLead } from "@/lib/leads/api";
 
 // Public lead-intake endpoint (Platform Foundation #4).
 //
@@ -66,7 +66,7 @@ export async function GET(request: Request) {
     db.lead.findMany({ where, select: LEAD_API_SELECT, orderBy: { createdAt: "desc" }, skip: (page - 1) * page_size, take: page_size }),
     db.lead.count({ where }),
   ]);
-  return json({ ok: true, items: serializeDates(items), page, page_size, total, total_pages: Math.ceil(total / page_size) }, 200);
+  return json({ ok: true, items: serializeDates(items.map(toApiLead)), page, page_size, total, total_pages: Math.ceil(total / page_size) }, 200);
 }
 
 export async function POST(request: Request) {

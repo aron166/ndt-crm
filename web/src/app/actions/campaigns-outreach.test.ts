@@ -21,7 +21,7 @@ describe("setCampaignOutreach: the sender is part of what was approved", () => {
     it(`refuses a sender change on a ${status} campaign`, async () => {
       db.campaign.findFirst.mockResolvedValue({ id: 1, status, senderUserId: 2, currentWave: null });
       const r = await setCampaignOutreach(1, { senderUserId: 9 });
-      expect(r.error).toMatch(/piszkozat/);
+      expect(r.error).toMatch(/draft/);
       expect(db.campaign.update).not.toHaveBeenCalled();
     });
   }
@@ -43,7 +43,7 @@ describe("setCampaignOutreach: who may set the sender (AC1, AC2)", () => {
     db.user.findFirst.mockResolvedValue(null);
     const r = await setCampaignOutreach(2, { senderUserId: 77 });
     expect(r.error).toBeTruthy();
-    expect(db.user.findFirst.mock.calls[0][0].where).toMatchObject({ id: 77, tenantId: 1 });
+    expect(db.user.findFirst.mock.calls[0][0].where).toMatchObject({ id: 77, memberships: { some: { tenantId: 1, status: "active" } } });
     expect(db.campaign.update).not.toHaveBeenCalled();
   });
   it("a caller without a CRM user (an app key has no session) changes nothing", async () => {

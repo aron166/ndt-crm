@@ -147,6 +147,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     const there = { tenantId: tenant2, assignedToId: null };
     const fresh = await reply("email_changed", there); // five days old, no due date: a normal lead would escalate
     const late = await reply("recipient_gone", { ...there, nextDue: yesterday });
+    await db.membership.create({ data: { tenantId: tenant2, userId } });
     const hot = await reply("hot_lead", { ...there, assignedToId: userId, nextDue: yesterday });
     expect(await sweep.runLifecycleSweep(tenant2)).toMatchObject({ slaEscalated: 1, errors: 0 });
     expect(await db.leadStatusHistory.findMany({ where: { leadId: { in: [fresh.id, late.id, hot.id] } }, select: { leadId: true } })).toEqual([{ leadId: hot.id }]);
@@ -247,7 +248,7 @@ describe.skipIf(!enabled)("replies waiting for a check (integration)", () => {
     await call({ occurredAt: new Date(Date.now() - 40 * DAY) }); // logged now, happened long before
     await call({ userId: null });
     await call({ type: "note" });
-    await call({ tenantId: tenant2 });
+    await expect(call({ tenantId: tenant2 })).rejects.toThrow(); // another business cannot write on this lead at all
     expect(await waits(lead.id)).toBe(true);
     await call({});
     expect(await waits(lead.id)).toBe(false);

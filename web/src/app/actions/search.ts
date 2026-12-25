@@ -3,8 +3,7 @@
 import { db } from "@/lib/db";
 import { requireCrmUser } from "@/lib/actor";
 import { employerState, employerLabel } from "@/lib/persons/employer";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 const LIMIT = 5; // results per group
 
@@ -17,7 +16,8 @@ export interface SearchResults {
 }
 
 export async function globalSearch(query: string): Promise<SearchResults> {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
   const q = query.trim();
   if (q.length < 1) return { companies: [], persons: [], deals: [], tasks: [], tags: [] };
@@ -25,14 +25,14 @@ export async function globalSearch(query: string): Promise<SearchResults> {
   // Use Prisma's contains with insensitive mode — backed by the GIN trigram index
   const [companies, persons, deals, tasks, tags] = await Promise.all([
     db.company.findMany({
-      where: { tenantId: TENANT_ID, name: { contains: q, mode: "insensitive" } },
+      where: { tenantId, name: { contains: q, mode: "insensitive" } },
       select: { id: true, name: true, city: true, pipelineStatus: true },
       orderBy: { name: "asc" },
       take: LIMIT,
     }),
     db.person.findMany({
       where: {
-        tenantId: TENANT_ID,
+        tenantId,
         OR: [
           { firstName: { contains: q, mode: "insensitive" } },
           { lastName:  { contains: q, mode: "insensitive" } },
@@ -60,7 +60,7 @@ export async function globalSearch(query: string): Promise<SearchResults> {
       take: LIMIT,
     }),
     db.deal.findMany({
-      where: { tenantId: TENANT_ID, title: { contains: q, mode: "insensitive" } },
+      where: { tenantId, title: { contains: q, mode: "insensitive" } },
       select: {
         id: true, title: true,
         stage: { select: { name: true } },
@@ -71,7 +71,7 @@ export async function globalSearch(query: string): Promise<SearchResults> {
     }),
     db.task.findMany({
       where: {
-        tenantId: TENANT_ID,
+        tenantId,
         title: { contains: q, mode: "insensitive" },
         parentTaskId: null,
       },
@@ -82,7 +82,7 @@ export async function globalSearch(query: string): Promise<SearchResults> {
       take: LIMIT,
     }),
     db.tag.findMany({
-      where: { tenantId: TENANT_ID, name: { contains: q, mode: "insensitive" } },
+      where: { tenantId, name: { contains: q, mode: "insensitive" } },
       select: {
         id: true, name: true, color: true,
         _count: { select: { taggings: true } },

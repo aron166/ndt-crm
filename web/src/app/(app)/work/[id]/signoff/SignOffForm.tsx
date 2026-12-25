@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { signOffLeadAction } from "@/app/actions/documents";
+import { signOffWorkAction } from "@/app/actions/work";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useBusy } from "@/lib/use-busy";
 
 const fieldClass = "min-h-12 text-lg md:text-lg pointer-coarse:min-h-12"; // tablet signer: bigger touch targets
 const label: React.CSSProperties = { display: "block", fontSize: 16, fontWeight: 600, marginBottom: 6 };
 
-export function SignOffForm({ leadId, visitTaskId }: { leadId: number; visitTaskId?: number }) {
+export function SignOffForm({ workId, leadId, signed }: { workId: number; leadId: number; signed?: { id: number; number: string } }) {
   const [signerName, setSignerName] = useState("");
   const [doneScope, setDoneScope] = useState("");
   const [change, setChange] = useState(false);
@@ -18,8 +19,9 @@ export function SignOffForm({ leadId, visitTaskId }: { leadId: number; visitTask
   const [newNet, setNewNet] = useState("");
   const [hasSig, setHasSig] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ id: number; number: string } | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [saved, setDone] = useState<{ id: number; number: string } | null>(null);
+  const done = saved ?? signed ?? null;
+  const [pending, startTransition] = useBusy();
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const last = useRef({ x: 0, y: 0 });
@@ -91,12 +93,11 @@ export function SignOffForm({ leadId, visitTaskId }: { leadId: number; visitTask
     setError(null);
     const signature = canvas.current!.toDataURL("image/png");
     startTransition(async () => {
-      const res = await signOffLeadAction(leadId, {
+      const res = await signOffWorkAction(workId, {
         signerName: signerName.trim(),
         signature,
         doneScope: doneScope.trim(),
         scopeChange: change && changeText.trim() ? { text: changeText.trim(), newNetHuf: Number(newNet) } : null,
-        ...(visitTaskId ? { visitTaskId } : {}),
       });
       if ("error" in res && res.error) { setError(res.error); return; }
       if ("success" in res && res.success) setDone({ id: res.documentId, number: res.number });
@@ -110,7 +111,7 @@ export function SignOffForm({ leadId, visitTaskId }: { leadId: number; visitTask
         <p style={{ fontWeight: 600, margin: "0 0 16px" }}>Kész: {done.number}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
           <a href={`/leads/${leadId}/documents/${done.id}/pdf`} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "lg" }) + " text-lg"}>PDF</a>
-          <Link href={`/leads/${leadId}`} className={buttonVariants({ variant: "outline", size: "lg" }) + " text-lg"}>Vissza a laphoz</Link>
+          <Link href={`/work/${workId}`} className={buttonVariants({ variant: "outline", size: "lg" }) + " text-lg"}>Vissza a laphoz</Link>
         </div>
       </div>
     );

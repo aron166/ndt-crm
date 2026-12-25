@@ -26,36 +26,36 @@ afterEach(() => vi.useRealTimers());
 describe("BookingPanel", () => {
   it("sends the stage step together with the booking", async () => {
     render(<BookingPanel leadId={5} leadOpen eventFor={(kind) => (kind === "job" ? undefined : "demo_booked")} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Foglalás: / }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Book (?!a time)/ }));
     await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ kind: "single_machine_demo", event: "demo_booked" })));
   });
 
   it("says the old visit was missed once its time passes, also while the panel stays open", async () => {
     render(<BookingPanel leadId={5} leadOpen openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-10T08:05:00Z") }, keep: [] })} />);
-    expect(await screen.findByText(/a mostani helyére kerül/)).toBeTruthy();
+    expect(await screen.findByText(/replaces the current one/)).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(6 * 60_000));
-    expect(screen.getByText(/elmaradtként lezárul/)).toBeTruthy();
+    expect(screen.getByText(/closed as missed/)).toBeTruthy();
   });
 
-  describe("a job that has a day still ahead", () => {
-    const open = () => render(<BookingPanel leadId={5} leadOpen initialKind="job" openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-11T09:00:00Z") }, keep: [2] })} />);
-    const book = async () => fireEvent.click(await screen.findByRole("button", { name: /^Foglalás: / }));
+  describe.each(["job", "private"] as const)("a site visit (%s) that has a day still ahead", (initialKind) => {
+    const open = () => render(<BookingPanel leadId={5} leadOpen initialKind={initialKind} openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-11T09:00:00Z") }, keep: [2] })} />);
+    const book = async () => fireEvent.click(await screen.findByRole("button", { name: /^Book (?!a time)/ }));
     it("names its date and shows no time until one of the two is chosen", async () => {
       open();
-      expect(await screen.findByText(/január 11\. 10:00|jan\. 11\. 10:00/)).toBeTruthy();
+      expect(await screen.findByText(/11 Jan, 10:00/)).toBeTruthy();
       await act(() => vi.advanceTimersByTimeAsync(500));
-      expect(screen.queryByRole("button", { name: /^Foglalás: / })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Book (?!a time)/ })).toBeNull();
       expect(api.postSlots).not.toHaveBeenCalled();
     });
     it("moves it", async () => {
       open();
-      fireEvent.click(await screen.findByRole("button", { name: "Áthelyezem" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Move it" }));
       await book();
       await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ replaceTaskId: 3, keepTaskIds: [2] })));
     });
-    it("'További alkalom' keeps both", async () => {
+    it("'One more visit' keeps both", async () => {
       open();
-      fireEvent.click(await screen.findByRole("button", { name: "További alkalom" }));
+      fireEvent.click(await screen.findByRole("button", { name: "One more visit" }));
       await book();
       await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ keepTaskIds: [3, 2] })));
       expect(api.postBooking.mock.calls[0][0]).not.toHaveProperty("replaceTaskId");

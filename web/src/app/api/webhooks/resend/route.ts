@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_TENANT_ID } from "@/lib/integrations/resend";
+import { HOME_TENANT_ID } from "@/lib/access/home";
 import { processResendEvent, verifyResendSignature } from "@/lib/integrations/resend-webhook";
 import { reportError } from "@/lib/report-error";
 
 // Signed by Resend (Svix), no session; on isServiceApiPath.
-// shortcut: one secret = tenant 1, upgrade to a per-tenant secret in integration_credentials with the second tenant
+// shortcut: one secret = the home business, upgrade to a per-tenant secret in integration_credentials with the second tenant
 export async function POST(request: Request) {
   const secret = process.env.RESEND_WEBHOOK_SECRET;
   if (!secret) return NextResponse.json({ error: "Resend webhook not configured" }, { status: 503 });
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   try { parsed = JSON.parse(raw); } catch { return NextResponse.json({ error: "Invalid JSON" }, { status: 400 }); }
 
   try {
-    const r = await processResendEvent(DEFAULT_TENANT_ID, id, parsed);
+    const r = await processResendEvent(HOME_TENANT_ID, id, parsed);
     return NextResponse.json({ ok: true, ...r });
   } catch (err) {
     // 500 makes Resend retry; the row stays unprocessed so the retry redoes the effects.

@@ -1,12 +1,12 @@
 "use client";
-// Prospect quick view: a side sheet over the member list or the Hívás mód card. Read only (the
+// Prospect quick view: a side sheet over the member list or the Call mode card. Read only (the
 // action writes nothing). Built on the native modal <dialog>: focus moves in, Esc closes, the page
 // behind is inert, focus returns to the row. One primary action: open the company.
-// Hungarian copy is PROPOSAL until Áron approves it.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import k from "@/components/astryx/page.module.css";
+import { en } from "@/lib/en";
 import s from "@/app/(app)/campaigns/campaigns.module.css";
 import { memberQuickViewAction } from "@/app/actions/campaign-hub";
 import { assetStateLabel, CHANNEL_LABEL, memberStateLabel } from "@/lib/campaigns/labels";
@@ -14,20 +14,20 @@ import type { QuickView, StepEmail } from "@/lib/campaigns/preview";
 import { fieldLabel, type Part } from "@/lib/campaigns/email-preview";
 import type { StepChannel } from "@/lib/campaigns/rules";
 
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("hu-HU", { timeZone: "Europe/Budapest" }) : null);
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", year: "numeric" }) : null);
 const Missing = ({ children }: { children: React.ReactNode }) => <span className={s.missing}>{children}</span>;
 
 /** Rendered text with each unresolved field as a visible marker (text only: React escapes every value). */
 export function PartsText({ parts }: { parts: readonly Part[] }) {
-  return <>{parts.map((p, i) => ("t" in p ? <span key={i}>{p.t}</span> : <mark key={i} className={s.marker} aria-label={`kitöltetlen mező: ${fieldLabel(p.missing)}`}>{`{{${p.missing}}}`}</mark>))}</>;
+  return <>{parts.map((p, i) => ("t" in p ? <span key={i}>{p.t}</span> : <mark key={i} className={s.marker} aria-label={`empty field: ${fieldLabel(p.missing)}`}>{`{{${p.missing}}}`}</mark>))}</>;
 }
 
 export function EmailPreview({ e, sender, editHref }: { e: StepEmail; sender: QuickView["sender"]; editHref: string }) {
   if (!e.rendered) {
     return (
       <div className={s.mail}>
-        <p className={k.muted} style={{ margin: 0 }}>{e.position}. lépés: ehhez a taghoz nincs e-mail anyag. A lépéshez (vagy a tag szegmenséhez) nincs csatolva anyag.</p>
-        <Link href={editHref} className={k.link}>Anyag csatolása a lépésekhez</Link>
+        <p className={k.muted} style={{ margin: 0 }}>Step {e.position}: no email content for this member. Nothing is attached to the step (or to the member&apos;s segment).</p>
+        <Link href={editHref} className={k.link}>Attach content to the steps</Link>
       </div>
     );
   }
@@ -36,21 +36,21 @@ export function EmailPreview({ e, sender, editHref }: { e: StepEmail; sender: Qu
   return (
     <div className={s.mail}>
       <div className={s.mailMeta}>
-        <span>Állapot</span>
+        <span>Status</span>
         <span className={s.state} data-s={e.status ?? undefined}>
           {e.status ? assetStateLabel(e.status) : "-"}{e.version ? `, v${e.version}` : ""}
-          {e.approvedBy.length ? `, jóváhagyta: ${e.approvedBy.join(", ")}` : approved ? "" : ", még senki nem hagyta jóvá"}
-          {e.via === "variant" ? " (szegmensváltozat)" : ""}
+          {e.approvedBy.length ? `, approved by: ${e.approvedBy.join(", ")}` : approved ? "" : ", not approved by anyone yet"}
+          {e.via === "variant" ? " (segment variant)" : ""}
         </span>
-        <span>Feladó</span><span>{sender.from ?? <Missing>nincs beállítva (Beállítások, Integrációk, Resend)</Missing>}</span>
-        <span>Válaszcím</span><span>{sender.replyTo ?? <Missing>nincs megadva</Missing>}</span>
-        <span>Tárgy</span><span className={k.strong}><PartsText parts={r.subject} /></span>
+        <span>From</span><span>{sender.from ?? <Missing>not set (Settings, Integrations, Resend)</Missing>}</span>
+        <span>Reply to</span><span>{sender.replyTo ?? <Missing>not given</Missing>}</span>
+        <span>Subject</span><span className={k.strong}><PartsText parts={r.subject} /></span>
       </div>
-      {!approved && <p className={s.flag}>Javaslat: amíg nem élő, ebből a levélből nem készül piszkozat, és nem megy ki.</p>}
+      {!approved && <p className={s.flag}>Proposal: until it is live, no draft is made from this email and it is not sent.</p>}
       <pre className={s.mailBody}><PartsText parts={r.body} />{sender.footer ? `\n\n${sender.footer}` : ""}</pre>
-      {!sender.footer && <p className={s.flag}>Nincs leiratkozási lábléc beállítva: a küldés ezt elutasítja.</p>}
-      {r.missing.length > 0 && <p className={s.flag}>{r.missing.length} kitöltetlen mező: {r.missing.map(fieldLabel).join(", ")}. Ilyen levélből nem készül piszkozat.</p>}
-      {r.suffix.length > 0 && <p className={s.flag}>Toldalék tapad a mezőre ({r.suffix.map(fieldLabel).join(", ")}): a sablont toldalék nélküli szerkezetre kell írni.</p>}
+      {!sender.footer && <p className={s.flag}>No unsubscribe footer set: sending is refused.</p>}
+      {r.missing.length > 0 && <p className={s.flag}>Empty fields ({r.missing.length}): {r.missing.map(fieldLabel).join(", ")}. No draft is made from such an email.</p>}
+      {r.suffix.length > 0 && <p className={s.flag}>A suffix is stuck to a field ({r.suffix.map(fieldLabel).join(", ")}): rewrite the template without suffixes on fields.</p>}
       {r.notes.map((n) => <p key={n} className={k.muted} style={{ margin: 0 }}>{n}</p>)}
     </div>
   );
@@ -65,46 +65,46 @@ function Body({ v, slug }: { v: QuickView; slug: string }) {
   return (
     <>
       <section className={s.sheetSec} aria-labelledby="qv-why">
-        <h3 id="qv-why">Miért van a listán</h3>
-        <div>{m.why ?? <Missing>Az ok nincs rögzítve ennél a tagnál.</Missing>}</div>
-        <div className={k.muted}>Forrás: {m.source ?? "nincs rögzítve (a betöltés még nem tárolta)"}{m.importBatch ? `, betöltés: ${m.importBatch}` : ""}</div>
+        <h3 id="qv-why">Why on the list</h3>
+        <div>{m.why ?? <Missing>No reason recorded for this member.</Missing>}</div>
+        <div className={k.muted}>Source: {m.source ?? "not recorded (the load did not store it)"}{m.importBatch ? `, load: ${m.importBatch}` : ""}</div>
       </section>
       <section className={s.sheetSec} aria-labelledby="qv-contact">
-        <h3 id="qv-contact">Elérés</h3>
-        {v.contact.name ? <div className={k.strong}>{v.contact.name}{v.contact.role ? `, ${v.contact.role}` : ""}</div> : <Missing>Nincs megnevezett kapcsolattartó.</Missing>}
+        <h3 id="qv-contact">Contact</h3>
+        {v.contact.name ? <div className={k.strong}>{v.contact.name}{v.contact.role ? `, ${v.contact.role}` : ""}</div> : <Missing>No named contact.</Missing>}
         <div>
           {v.contact.email
-            ? <>{v.contact.email} <span className={k.muted}>({v.contact.kind === "role" ? "közös cím" : "személyes cím"})</span></>
-            : <Missing>Nincs e-mail cím.</Missing>}
+            ? <>{v.contact.email} <span className={k.muted}>({v.contact.kind === "role" ? "shared address" : "personal address"})</span></>
+            : <Missing>No email address.</Missing>}
         </div>
-        <div>{v.contact.phone ?? <Missing>Nincs telefonszám.</Missing>}</div>
+        <div>{v.contact.phone ?? <Missing>No phone number.</Missing>}</div>
         <div className={k.muted}>
-          Honnan: {origin?.kind === "page" ? <>a listaépítő ezen az oldalon találta: <span className={s.code}>{origin.value}</span></>
-            : origin?.kind === "load" ? `a betöltési fájlból (${origin.value ?? "?"}); az oldal, ahol találták, nincs rögzítve`
-            : origin?.kind === "crm" ? "már a CRM-ben volt (meglévő kapcsolat)"
-            : "nincs rögzítve"}
+          Found: {origin?.kind === "page" ? <>by the list builder on this page: <span className={s.code}>{origin.value}</span></>
+            : origin?.kind === "load" ? `from the load file (${origin.value ?? "?"}); the page it was found on is not recorded`
+            : origin?.kind === "crm" ? "already in the CRM (existing contact)"
+            : "not recorded"}
         </div>
       </section>
       <section className={s.sheetSec} aria-labelledby="qv-state">
-        <h3 id="qv-state">Állapot a kampányban</h3>
-        <div>{memberStateLabel(m.state)}, {m.stepPosition}. lépés a {m.stepCount}-ből{m.stepChannel ? ` (${CHANNEL_LABEL[m.stepChannel as StepChannel] ?? m.stepChannel})` : ""}</div>
-        <div className={k.muted}>Próbák: {m.attempts}{m.lastOutcome ? `, utolsó: ${m.lastOutcome}` : ""}{m.lastTouchedAt ? `, ${day(m.lastTouchedAt)}` : ""}</div>
+        <h3 id="qv-state">Status in the campaign</h3>
+        <div>{memberStateLabel(m.state)}, step {m.stepPosition} of {m.stepCount}{m.stepChannel ? ` (${CHANNEL_LABEL[m.stepChannel as StepChannel] ?? m.stepChannel})` : ""}</div>
+        <div className={k.muted}>Attempts: {m.attempts}{m.lastOutcome ? `, last: ${m.lastOutcome}` : ""}{m.lastTouchedAt ? `, ${day(m.lastTouchedAt)}` : ""}</div>
       </section>
       <section className={s.sheetSec} aria-labelledby="qv-history">
-        <h3 id="qv-history">Előzmények nálunk</h3>
-        {!hasHistory && <Missing>Nincs előzmény a CRM-ben: se lead, se üzlet, se korábbi kampány, se Control Labor adat.</Missing>}
-        {h.leads.map((l) => <div key={l.id}><Link href={`/leads/${l.id}`} className={k.link}>Lead #{l.id}</Link> <span className={k.muted}>{l.status ?? ""} {l.outcome}{l.at ? `, ${day(l.at)}` : ""}</span></div>)}
-        {h.deals.map((d) => <div key={d.id}>Üzlet: {d.title} <span className={k.muted}>{d.stage ?? ""}</span></div>)}
+        <h3 id="qv-history">History with us</h3>
+        {!hasHistory && <Missing>No history in the CRM: no lead, job, earlier campaign or Control Labor data.</Missing>}
+        {h.leads.map((l) => <div key={l.id}><Link href={`/leads/${l.id}`} className={k.link}>Lead #{l.id}</Link> <span className={k.muted}>{en(l.status) ?? ""} {l.outcome}{l.at ? `, ${day(l.at)}` : ""}</span></div>)}
+        {h.deals.map((d) => <div key={d.id}>Job: {d.title} <span className={k.muted}>{en(d.stage) ?? ""}</span></div>)}
         {h.campaigns.map((c) => <div key={c.slug}><Link href={`/campaigns/${c.slug}`} className={k.link}>{c.name}</Link> <span className={k.muted}>{memberStateLabel(c.state)}</span></div>)}
-        {h.events.length > 0 && <div className={k.muted}>Érintések itt: {h.events.map((e) => `${e.step}. lépés ${e.outcome} (${day(e.at)})`).join("; ")}</div>}
-        {h.interactions > 0 && <div className={k.muted}>{h.interactions} rögzített interakció{h.lastInteraction ? `, utolsó ${day(h.lastInteraction)}` : ""}</div>}
+        {h.events.length > 0 && <div className={k.muted}>Touches here: {h.events.map((e) => `step ${e.step} ${e.outcome} (${day(e.at)})`).join("; ")}</div>}
+        {h.interactions > 0 && <div className={k.muted}>Interactions logged: {h.interactions}{h.lastInteraction ? `, last ${day(h.lastInteraction)}` : ""}</div>}
         {(cl.accountType || cl.customerValue || cl.frequency || cl.methods.length > 0) && (
-          <div className={k.muted}>Control Labor: {[cl.accountType, cl.customerValue ? `${cl.customerValue.toLocaleString("hu-HU")} Ft forgalom` : null, cl.frequency, cl.methods.length ? cl.methods.join("/") : null].filter(Boolean).join(", ")}</div>
+          <div className={k.muted}>Control Labor: {[cl.accountType, cl.customerValue ? `${cl.customerValue.toLocaleString("en-GB")} Ft turnover` : null, cl.frequency, cl.methods.length ? cl.methods.join("/") : null].filter(Boolean).join(", ")}</div>
         )}
       </section>
       <section className={s.sheetSec} aria-labelledby="qv-mail">
-        <h3 id="qv-mail">Az e-mail, ahogy ő kapná</h3>
-        {v.emails.length === 0 && <Missing>A kampánynak nincs e-mail lépése.</Missing>}
+        <h3 id="qv-mail">The email as they would get it</h3>
+        {v.emails.length === 0 && <Missing>The campaign has no email step.</Missing>}
         {v.emails.map((e) => <EmailPreview key={e.position} e={e} sender={v.sender} editHref={`/campaigns/${slug}?tab=overview`} />)}
       </section>
     </>
@@ -132,7 +132,7 @@ export function MemberQuickView({ slug, memberId, onClose }: { slug: string; mem
     let live = true;
     memberQuickViewAction(slug, memberId)
       .then((r) => { if (live) setRes("error" in r ? { id: memberId, error: r.error } : { id: memberId, view: r.view }); })
-      .catch(() => { if (live) setRes({ id: memberId, error: "Hálózati hiba, próbáld újra" }); });
+      .catch(() => { if (live) setRes({ id: memberId, error: "Network error, try again" }); });
     return () => { live = false; };
   }, [slug, memberId]);
 
@@ -140,7 +140,7 @@ export function MemberQuickView({ slug, memberId, onClose }: { slug: string; mem
   const view = mine?.view ?? null;
   const error = mine?.error ?? null;
   const v = view;
-  const sub = v ? [v.member.segmentLabel ? `${v.member.segment}: ${v.member.segmentLabel}` : "szegmens ismeretlen", v.member.lane, v.member.city, v.member.tier ? `${v.member.tier} szint` : null].filter(Boolean).join(" · ") : "";
+  const sub = v ? [v.member.segmentLabel ? `${v.member.segment}: ${en(v.member.segmentLabel)}` : "segment unknown", v.member.lane, v.member.city, v.member.tier ? `tier ${v.member.tier}` : null].filter(Boolean).join(" · ") : "";
   return (
     <dialog ref={ref} className={s.sheet} aria-labelledby="qv-title" aria-describedby={v ? "qv-sub" : undefined} onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) ref.current?.close(); }}>
@@ -148,16 +148,16 @@ export function MemberQuickView({ slug, memberId, onClose }: { slug: string; mem
       <div className={s.sheetInner}>
       <div className={s.sheetHead}>
         <div>
-          <h2 id="qv-title">{v ? v.company.name : "Tag"}</h2>
+          <h2 id="qv-title">{v ? v.company.name : "Member"}</h2>
           {v && <div id="qv-sub" className={k.muted}>{sub}</div>}
         </div>
-        <button type="button" className={`${k.btn} ${k.btnIcon}`} onClick={() => ref.current?.close()} aria-label="Bezárás">×</button>
+        <button type="button" className={`${k.btn} ${k.btnIcon}`} onClick={() => ref.current?.close()} aria-label="Close">×</button>
       </div>
       <div className={s.sheetBody} aria-busy={!v && !error}>
         {error && <p className={s.err} role="alert">{error}</p>}
-        {!v && !error && <p className={k.muted} role="status">Betöltés...</p>}
+        {!v && !error && <p className={k.muted} role="status">Loading...</p>}
         {v && v.problems.length > 0 && (
-          <ul className={s.flag} aria-label="Ami hiányzik" style={{ listStyle: "none" }}>
+          <ul className={s.flag} aria-label="What is missing" style={{ listStyle: "none" }}>
             {v.problems.map((p) => <li key={p}>{p}</li>)}
           </ul>
         )}
@@ -165,8 +165,8 @@ export function MemberQuickView({ slug, memberId, onClose }: { slug: string; mem
       </div>
       {v && (
         <div className={s.sheetFoot}>
-          <Link href={`/companies/${v.company.id}`} className={`${k.btn} ${k.btnPrimary}`}>Cég megnyitása</Link>
-          {v.history.leadId && <Link href={`/leads/${v.history.leadId}`} className={k.btn}>Lead megnyitása</Link>}
+          <Link href={`/companies/${v.company.id}`} className={`${k.btn} ${k.btnPrimary}`}>Open company</Link>
+          {v.history.leadId && <Link href={`/leads/${v.history.leadId}`} className={k.btn}>Open lead</Link>}
         </div>
       )}
       </div>

@@ -19,9 +19,9 @@ import { MoreFilters } from "@/components/MoreFilters";
 import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./companies.module.css";
+import { currentTenantId } from "@/lib/access/current";
 
 const PAGE_SIZE = 30;
-const TENANT_ID = 1;
 
 const FRESHNESS_COLOR: Record<string, string> = {
   mint:   "var(--ui-success-text)",
@@ -31,15 +31,16 @@ const FRESHNESS_COLOR: Record<string, string> = {
 };
 
 const PIPELINE_LABELS: Record<string, string> = {
-  "0": "KUKA", "1": "Nem hívtuk", "2": "Nem válasz",
-  "3": "Érdekli", "4": "Nem kell", "5": "Kéri",
-  "6": "Függőben", "7": "Elveszett", "8": "Nyert",
+  "0": "KUKA", "1": "Not called", "2": "No answer",
+  "3": "Interested", "4": "Not needed", "5": "Wants it",
+  "6": "Pending", "7": "Lost", "8": "Won",
 };
 
 /** Fixed-enum facets come from config; free-value facets (industry/teaor/county)
  * are the distinct values actually present in the tenant's data. */
 async function loadFacets(): Promise<CompanyFacets> {
-  const base = { tenantId: TENANT_ID, deletedAt: null };
+  const tenantId = await currentTenantId();
+  const base = { tenantId, deletedAt: null };
   const [industries, teaors, counties] = await Promise.all([
     db.company.findMany({
       where: { ...base, industryCode: { not: null } },
@@ -50,7 +51,7 @@ async function loadFacets(): Promise<CompanyFacets> {
     // TEÁOR facets from company_attributes — the SAME source the resolver filters
     // on — so secondary-only current TEÁOR codes are selectable, not just primaries.
     db.companyAttribute.findMany({
-      where: { tenantId: TENANT_ID, attrType: "teaor", validTo: null },
+      where: { tenantId, attrType: "teaor", validTo: null },
       distinct: ["value"],
       select: { value: true, label: true },
       orderBy: { value: "asc" },
@@ -117,7 +118,7 @@ function buildActiveChips(f: CompanyFilters, facets: CompanyFacets): ActiveChip[
   }
 
   if (f.tags?.length) for (const t of f.tags) chips.push({ param: "tag", value: t, label: `#${t}` });
-  if (f.neverContacted) chips.push({ param: "never_contacted", value: undefined, label: "soha nem hívtuk" });
+  if (f.neverContacted) chips.push({ param: "never_contacted", value: undefined, label: "never called" });
 
   return chips;
 }
@@ -127,13 +128,14 @@ export default async function CompaniesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const tenantId = await currentTenantId();
   const params = await searchParams;
   const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
   const parsedPage = Number.parseInt(rawPage ?? "1", 10);
   const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
   const filters = parseCompanyFilters(params);
 
-  const where = await resolveCompanyWhere(filters, TENANT_ID);
+  const where = await resolveCompanyWhere(filters, tenantId);
 
   const [companies, total, savedViews, facets] = await Promise.all([
     db.company.findMany({
@@ -165,9 +167,9 @@ export default async function CompaniesPage({
 
       <PageHeader
         tab
-        title="Cégek"
+        title="Companies"
         eyebrow={
-          `${total.toLocaleString("hu-HU")} cég` // PROPOSAL copy
+          `${total.toLocaleString("en-GB")} ${total === 1 ? "company" : "companies"}`
         }
         actions={<CreateCompanyButton />}
         filters={
@@ -189,7 +191,7 @@ export default async function CompaniesPage({
         <table className={`mount mount-1 ${k.table} ${s.listTable}`}>
           <thead>
             <tr>
-              {["", "Cég", "Állapot", "Területe"].map((h, i) => (
+              {["", "Company", "State", "Area"].map((h, i) => (
                 <th key={i}>{h}</th>
               ))}
             </tr>
@@ -198,10 +200,10 @@ export default async function CompaniesPage({
             {companies.length === 0 && (
               <tr>
                 <td colSpan={4} className={s.emptyCell}>
-                  <div className={k.muted}>Nincs találat</div>
+                  <div className={k.muted}>No results</div>
                   {activeChips.length > 0 && (
                     <div className={s.emptyAction}>
-                      <Link href="/companies" className={k.link}>Szűrő törlése</Link>
+                      <Link href="/companies" className={k.link}>Clear filter</Link>
                     </div>
                   )}
                 </td>
@@ -265,16 +267,16 @@ export default async function CompaniesPage({
       {/* Pagination */}
       {totalPages > 1 && (
         <div className={k.pager}>
-          <span className={k.muted}>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total.toLocaleString("hu-HU")}</span>
+          <span className={k.muted}>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total.toLocaleString("en-GB")}</span>
           <div className="flex gap-2">
             {page > 1 && (
               <Link href={pageHref(page - 1)} className={k.btn}>
-                ← Előző
+                ← Previous
               </Link>
             )}
             {page < totalPages && (
               <Link href={pageHref(page + 1)} className={k.btn}>
-                Következő →
+                Next →
               </Link>
             )}
           </div>

@@ -38,7 +38,7 @@ export async function getScriptStats(tenantId: number, variants: ScriptVariant[]
   for (const g of groups) {
     const key = g.scriptVariant;
     if (!key) continue;
-    if (!rows.has(key)) rows.set(key, { key, label: `(törölt) ${key}`, calls: 0, reached: 0, byOutcome: {}, demoRate: 0 });
+    if (!rows.has(key)) rows.set(key, { key, label: `(deleted) ${key}`, calls: 0, reached: 0, byOutcome: {}, demoRate: 0 });
     const row = rows.get(key)!;
     const count = g._count;
     row.calls += count;

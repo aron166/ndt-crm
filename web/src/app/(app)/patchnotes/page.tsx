@@ -8,12 +8,11 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import m from "./patchnotes.module.css";
 import { StepChecklist } from "./StepChecklist";
+import { currentTenantId } from "@/lib/access/current";
 
 export const dynamic = "force-dynamic";
-const TENANT_ID = 1;
-// Hungarian copy (lib/patchnotes/labels.ts) is PROPOSAL until Áron approves.
 
-const date = (iso: string) => new Date(iso).toLocaleDateString("hu-HU", { timeZone: "Europe/Budapest" });
+const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", year: "numeric" });
 
 function IssueList({ label, items }: { label: string; items: Issue[] }) {
   const list = (
@@ -49,12 +48,13 @@ function RepoCard({ r }: { r: RepoData }) {
 }
 
 export default async function PatchnotesPage() {
-  const { userId } = await getActor(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const { userId } = await getActor(tenantId);
   if (userId == null) notFound();
 
   const [data, marks] = await Promise.all([
     getPatchnotes(),
-    db.patchTestMark.findMany({ where: { tenantId: TENANT_ID, userId }, select: { repo: true, prNumber: true, stepIndex: true, state: true } }),
+    db.patchTestMark.findMany({ where: { tenantId, userId }, select: { repo: true, prNumber: true, stepIndex: true, state: true } }),
   ]);
   const byPr = new Map<string, Record<number, PatchState>>();
   for (const mark of marks) {

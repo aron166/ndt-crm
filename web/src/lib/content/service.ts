@@ -394,16 +394,16 @@ export async function submitReview(
   reason?: string | null,
 ): Promise<{ ok: true; status: ContentStatus; wentLive: boolean } | Fail> {
   const reviewers = await getContentReviewers(actor.tenantId);
-  if (!reviewers.includes(actor.userId)) return fail(403, "Nem vagy bíráló ennél a cégnél");
+  if (!reviewers.includes(actor.userId)) return fail(403, "You are not a reviewer for this company");
   const comment = rawComment?.trim() || null;
   if (verdict !== "approve" && (!comment || comment.length < 3)) {
-    return fail(400, "Írd le, mit kell változtatni (legalább 3 karakter)");
+    return fail(400, "Say what needs to change (at least 3 characters)");
   }
-  if (comment && comment.length > REVIEW_COMMENT_MAX) return fail(400, "A megjegyzés túl hosszú");
+  if (comment && comment.length > REVIEW_COMMENT_MAX) return fail(400, "The comment is too long");
   // A send-back needs a reason TAG as well as the prose (Áron, 2026-09-17).
   let reasonTag: ReviewReason | null = null;
   if (reasonRequiredFor(verdict)) {
-    if (!isReviewReason(reason)) return fail(400, "Válaszd ki, miért küldöd vissza");
+    if (!isReviewReason(reason)) return fail(400, "Pick why you are sending it back");
     reasonTag = reason;
   }
 
@@ -411,11 +411,11 @@ export async function submitReview(
     const version = await tx.contentVersion.findFirst({
       where: { id: versionId, tenantId: actor.tenantId }, select: { id: true, itemId: true, number: true },
     });
-    if (!version) return fail(404, "Nem található");
+    if (!version) return fail(404, "Not found");
     const row = await lockItem(tx, actor.tenantId, version.itemId);
-    if (!row) return fail(404, "Nem található");
+    if (!row) return fail(404, "Not found");
     if (row.currentVersionId !== version.id) {
-      return fail(409, "Ez már nem az aktuális verzió: frissítsd az oldalt");
+      return fail(409, "This is no longer the current version: refresh the page");
     }
     // Reject BEFORE writing anything: a returned fail() commits the transaction,
     // so a review saved first would persist without its audit row (Vanda, #99).
@@ -430,8 +430,8 @@ export async function submitReview(
         { status: state.status, claimedBy: row.claimedBy }, { status: released.state.status, reason: "stale_claim" });
       state = released.state;
     }
-    if (state.status === "archived") return fail(409, "Archivált anyag nem bírálható");
-    if (state.status === "ai_working") return fail(409, "Az AI éppen átírja ezt az anyagot: várj, vagy szerkeszd te");
+    if (state.status === "archived") return fail(409, "Archived items cannot be reviewed");
+    if (state.status === "ai_working") return fail(409, "AI is rewriting this item: wait, or edit it yourself");
 
     const before = await tx.contentReview.findUnique({
       where: { versionId_reviewerUserId: { versionId, reviewerUserId: actor.userId } },
@@ -546,9 +546,9 @@ export async function setOutreachSlot(
   slot: { campaign: string; step: number } | null,
 ): Promise<{ ok: true } | Fail> {
   if (slot) {
-    if (!slot.campaign.trim()) return fail(400, "Hiányzik a kampány");
+    if (!slot.campaign.trim()) return fail(400, "Campaign is missing");
     if (!Number.isInteger(slot.step) || slot.step < 1 || slot.step > MAX_STEP) {
-      return fail(400, `Az érintés sorszáma 1 és ${MAX_STEP} között lehet`);
+      return fail(400, `Touch number must be from 1 to ${MAX_STEP}`);
     }
   }
   return db.$transaction(async (tx) => {
@@ -556,9 +556,9 @@ export async function setOutreachSlot(
       where: { id: itemId, tenantId: actor.tenantId },
       select: { id: true, category: true, internal: true, outreachCampaign: true, outreachStep: true },
     });
-    if (!row) return fail(404, "Nem található");
+    if (!row) return fail(404, "Not found");
     if (slot && row.category !== "email") {
-      return fail(400, "Csak e-mail tartalom tehető kampánylépésbe");
+      return fail(400, "Only email content can go into a campaign step");
     }
     // `internal` means never sent to a customer — the intake schema already
     // says "INTERNAL angles are never postable" — so enforcing it here is what
@@ -567,7 +567,7 @@ export async function setOutreachSlot(
     // "live" still means approved library material, which stays legitimate —
     // this only blocks the step that feeds the cold-email send flow.
     if (slot && row.internal) {
-      return fail(400, "Belső anyag nem tölthet be kampánylépést"); // ⚠ HU PROPOSAL
+      return fail(400, "An internal item cannot fill a campaign step");
     }
     if (slot) {
       const taken = await tx.contentItem.findFirst({
@@ -577,7 +577,7 @@ export async function setOutreachSlot(
         },
         select: { id: true, title: true },
       });
-      if (taken) return fail(409, `Ezt a lépést már betölti: ${taken.title}`);
+      if (taken) return fail(409, `This step is already filled by: ${taken.title}`);
     }
     try {
       await tx.contentItem.update({
@@ -592,7 +592,7 @@ export async function setOutreachSlot(
       // us name the occupying item. A concurrent assignment loses here, and
       // must read as the designed 409, not a 500 (Vanda, #105).
       if ((err as { code?: string }).code === "P2002") {
-        return fail(409, "Ezt a lépést közben betöltötte egy másik tartalom");
+        return fail(409, "Another item filled this step in the meantime");
       }
       throw err;
     }
@@ -606,7 +606,7 @@ export async function setOutreachSlot(
 export async function archiveItem(actor: UserActor, itemId: number): Promise<{ ok: true } | Fail> {
   return db.$transaction(async (tx) => {
     const row = await lockItem(tx, actor.tenantId, itemId);
-    if (!row) return fail(404, "Nem található");
+    if (!row) return fail(404, "Not found");
     const state = stateOf(row);
     if (state.status === "archived") return { ok: true as const }; // already archived: keep prevStatus
     const next = applyEvent(state, { type: "archive" });
@@ -738,7 +738,7 @@ export async function addChecks(
 ): Promise<{ ok: true; created: number } | Fail> {
   const q = tx ?? db;
   const item = await q.contentItem.findFirst({ where: { id: itemId, tenantId: actor.tenantId }, select: { id: true } });
-  if (!item) return fail(404, "Nem található");
+  if (!item) return fail(404, "Not found");
   const clean = checks
     .map((c) => ({
       question: c.question.trim().slice(0, CHECK_QUESTION_MAX),
@@ -768,31 +768,31 @@ export async function setCheckState(
 ): Promise<{ ok: true; itemStatus: ContentStatus; wentLive: boolean } | Fail> {
   const answer = text?.trim() || null;
   if (state !== "open" && (!answer || answer.length < 2)) {
-    return fail(400, state === "resolved" ? "Írd le a választ" : "Írd le, miért nem kell ez");
+    return fail(400, state === "resolved" ? "Write the answer" : "Say why this is not needed");
   }
-  if (answer && answer.length > CHECK_ANSWER_MAX) return fail(400, "A válasz túl hosszú");
+  if (answer && answer.length > CHECK_ANSWER_MAX) return fail(400, "The answer is too long");
 
   // Settling the LAST open check can take an item live (below), so this is a
   // publish-privilege boundary, not a comment box — same class of hole as
   // PR #104. Any CRM user must not be able to settle a check.
   const reviewers = await getContentReviewers(actor.tenantId);
-  if (!reviewers.includes(actor.userId)) return fail(403, "Nem vagy bíráló ennél a cégnél");
+  if (!reviewers.includes(actor.userId)) return fail(403, "You are not a reviewer for this company");
 
   return db.$transaction(async (tx) => {
     const check = await tx.contentCheck.findFirst({
       where: { id: checkId, tenantId: actor.tenantId },
       select: { id: true, itemId: true, state: true, question: true, source: true },
     });
-    if (!check) return fail(404, "Nem található");
+    if (!check) return fail(404, "Not found");
     if (check.source === "rule") {
       // A machine rule is code, not prose: the only way to clear it is a new
       // version that passes the rule (reconcileRuleChecks closes it). Letting a
       // human waive it would make every hard rule advisory, and would let a
       // non-reviewer push an item with a forbidden claim straight to live.
-      return fail(403, "Szabály-ellenőrzést nem lehet kézzel lezárni: javítsd a szöveget");
+      return fail(403, "A rule check cannot be closed by hand: fix the text");
     }
     const row = await lockItem(tx, actor.tenantId, check.itemId);
-    if (!row) return fail(404, "Nem található");
+    if (!row) return fail(404, "Not found");
 
     await tx.contentCheck.update({
       where: { id: checkId },
@@ -841,8 +841,8 @@ export async function setCheckState(
 export async function restoreItem(actor: UserActor, itemId: number): Promise<{ ok: true; status: ContentStatus } | Fail> {
   return db.$transaction(async (tx) => {
     const row = await lockItem(tx, actor.tenantId, itemId);
-    if (!row) return fail(404, "Nem található");
-    if (row.status !== "archived") return fail(409, "Ez az anyag nincs archiválva");
+    if (!row) return fail(404, "Not found");
+    if (row.status !== "archived") return fail(409, "This item is not archived");
     const back = isContentStatus(row.prevStatus) && row.prevStatus !== "archived" ? row.prevStatus : "in_review";
     await tx.contentItem.update({ where: { id: itemId }, data: { status: back, prevStatus: null } });
     await writeAudit(tx, actor, "content_item", itemId, "update", { status: "archived" }, { status: back });
@@ -860,9 +860,9 @@ export async function canHardDelete(tenantId: number, itemIds: number[]): Promis
   });
   return itemIds.map((id) => {
     const row = rows.find((r) => r.id === id);
-    if (!row) return { itemId: id, deletable: false, reason: "Nem található" };
+    if (!row) return { itemId: id, deletable: false, reason: "Not found" };
     if (row.wasLive || row.liveVersionId !== null) {
-      return { itemId: id, deletable: false, reason: "Volt már élő: csak archiválható" };
+      return { itemId: id, deletable: false, reason: "Was live before: archive only" };
     }
     return { itemId: id, deletable: true };
   });
@@ -878,11 +878,11 @@ export async function deleteItemHard(
   actor: UserActor, itemId: number,
 ): Promise<{ ok: true; storagePaths: string[]; title: string } | Fail> {
   const [gate] = await canHardDelete(actor.tenantId, [itemId]);
-  if (!gate.deletable) return fail(gate.reason === "Nem található" ? 404 : 409, gate.reason ?? "Nem törölhető");
+  if (!gate.deletable) return fail(gate.reason === "Not found" ? 404 : 409, gate.reason ?? "Cannot be deleted");
   return db.$transaction(async (tx) => {
     const row = await lockItem(tx, actor.tenantId, itemId);
-    if (!row) return fail(404, "Nem található");
-    if (row.wasLive || row.liveVersionId !== null) return fail(409, "Volt már élő: csak archiválható");
+    if (!row) return fail(404, "Not found");
+    if (row.wasLive || row.liveVersionId !== null) return fail(409, "Was live before: archive only");
     const item = await tx.contentItem.findFirst({ where: { id: itemId, tenantId: actor.tenantId }, select: { title: true } });
     const assets = await tx.contentAsset.findMany({
       where: { tenantId: actor.tenantId, contentItemId: itemId, storagePath: { not: null } },

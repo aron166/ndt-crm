@@ -3,11 +3,11 @@ import { firstPhone } from "@/lib/phone";
 import { isSuppressed, splitAddresses, type SuppressionSet } from "@/lib/suppression/match";
 import { fullName } from "@/lib/utils";
 
-/** They bought different things, so they are called with a different offer. PROPOSAL copy. */
+/** They bought different things, so they are called with a different offer. */
 export const PAST_GROUPS = [
-  { key: "builders", label: "Építőipar és tervezés" },
-  { key: "industry", label: "Ipar" },
-  { key: "other", label: "Egyéb" },
+  { key: "builders", label: "Construction and design" },
+  { key: "industry", label: "Industry" },
+  { key: "other", label: "Other" },
 ] as const;
 export type PastGroup = (typeof PAST_GROUPS)[number]["key"];
 
@@ -51,12 +51,12 @@ export function isResting(call: LastCall | null, now: Date): boolean {
   return now.getTime() - call.at.getTime() < (call.outcome === "no_answer" ? 3 : 90) * DAY;
 }
 
-/** "nem vette fel" for the row, from the stored interaction outcome. PROPOSAL copy. */
+/** "nem vette fel" for the row, from the stored interaction outcome. */
 export function lastCallLabel(outcome: string | null): string {
-  if (outcome === "no_answer") return "nem vette fel";
-  if (outcome === "bad_number" || outcome === "wrong_number") return "rossz szám";
-  if (outcome === "wants" || outcome === "wants_offer" || outcome === "offer_accepted") return "van munka";
-  return "elértük";
+  if (outcome === "no_answer") return "no answer";
+  if (outcome === "bad_number" || outcome === "wrong_number") return "wrong number";
+  if (outcome === "wants" || outcome === "wants_offer" || outcome === "offer_accepted") return "has work";
+  return "reached";
 }
 
 /**

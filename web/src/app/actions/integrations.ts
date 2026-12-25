@@ -5,15 +5,15 @@ import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { encrypt } from "@/lib/crypto";
 import { audit } from "@/lib/audit";
-import { requireCrmUser } from "@/lib/actor";
-
-const TENANT_ID = 1;
+import { requirePermission } from "@/lib/actor";
+import { currentTenantId } from "@/lib/access/current";
 
 export async function saveIntegrationCredential(slug: string, credentials: Record<string, string>) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) return { error: denied };
 
-  if (!slug || Object.keys(credentials).length === 0) return { error: "Hiányzó adatok" };
+  if (!slug || Object.keys(credentials).length === 0) return { error: "Missing data" };
 
   // Encrypt every value before storing — keys stay as plaintext labels.
   // "user:<id>" keys are per-user calendar links written only by the OAuth callback, never by a client.
@@ -25,7 +25,7 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
 
   // Was this an existing credential? Drives create-vs-update on the audit row.
   const existing = await db.integrationCredential.findUnique({
-    where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },
+    where: { tenantId_integrationSlug: { tenantId, integrationSlug: slug } },
     select: { id: true },
   });
 
@@ -33,7 +33,7 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
   // client id/secret must not disconnect everyone.
   if (slug === "google_calendar") {
     const row = await db.integrationCredential.findUnique({
-      where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },
+      where: { tenantId_integrationSlug: { tenantId, integrationSlug: slug } },
       select: { credentials: true },
     });
     for (const [k, v] of Object.entries((row?.credentials ?? {}) as Record<string, string>)) {
@@ -42,9 +42,9 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
   }
 
   const saved = await db.integrationCredential.upsert({
-    where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },
+    where: { tenantId_integrationSlug: { tenantId, integrationSlug: slug } },
     update: { credentials: encrypted as Prisma.InputJsonValue, isActive: true },
-    create: { tenantId: TENANT_ID, integrationSlug: slug, credentials: encrypted as Prisma.InputJsonValue },
+    create: { tenantId, integrationSlug: slug, credentials: encrypted as Prisma.InputJsonValue },
   });
 
   // SECURITY: never put the credential values (API keys) into the audit trail —
@@ -62,16 +62,17 @@ export async function saveIntegrationCredential(slug: string, credentials: Recor
 }
 
 export async function disconnectIntegration(slug: string) {
-  const denied = await requireCrmUser(TENANT_ID);
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "settings.manage");
   if (denied) throw new Error(denied);
 
   const existing = await db.integrationCredential.findUnique({
-    where: { tenantId_integrationSlug: { tenantId: TENANT_ID, integrationSlug: slug } },
+    where: { tenantId_integrationSlug: { tenantId, integrationSlug: slug } },
     select: { id: true, isActive: true },
   });
 
   await db.integrationCredential.updateMany({
-    where: { tenantId: TENANT_ID, integrationSlug: slug },
+    where: { tenantId, integrationSlug: slug },
     data: { isActive: false },
   });
 

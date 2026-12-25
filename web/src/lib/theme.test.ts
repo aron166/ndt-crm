@@ -2,35 +2,16 @@ import { describe, it, expect } from "vitest";
 import { parseTheme, DEFAULT_THEME } from "./theme";
 import { statusTone, STATUS_TONES, STATUS_LABELS } from "@/lib/marketing/types";
 
-// The root layout renders whatever this returns into <html data-theme>, so
-// every shape a nullable JSONB column can hand back has to land on a theme
-// rather than throw. Dark is the default, and only an explicit "light" leaves
-// it — an existing user with no settings must see no change.
+// The root layout renders whatever this returns into <html data-theme>, so any cookie value has to land on a theme.
 describe("parseTheme", () => {
-  it("defaults to dark for a user who has never chosen", () => {
-    expect(parseTheme(null)).toBe("dark");
-    expect(parseTheme(undefined)).toBe("dark");
-    expect(parseTheme({})).toBe("dark");
-    expect(DEFAULT_THEME).toBe("dark");
+  it("reads the two choices", () => {
+    expect(parseTheme("dark")).toBe("dark");
+    expect(parseTheme("light")).toBe("light");
   });
 
-  it("reads an explicit light choice", () => {
-    expect(parseTheme({ theme: "light" })).toBe("light");
-  });
-
-  it("keeps other settings keys out of the way", () => {
-    expect(parseTheme({ density: "compact", theme: "light" })).toBe("light");
-    expect(parseTheme({ density: "compact" })).toBe("dark");
-  });
-
-  it("falls back to dark on anything that is not exactly \"light\"", () => {
-    // Case matters: the action only ever writes the lowercase literal.
-    expect(parseTheme({ theme: "Light" })).toBe("dark");
-    expect(parseTheme({ theme: true })).toBe("dark");
-    expect(parseTheme({ theme: null })).toBe("dark");
-    expect(parseTheme([])).toBe("dark");
-    expect(parseTheme("light")).toBe("dark");
-    expect(parseTheme(42)).toBe("dark");
+  it("is light for somebody who never chose, and for anything else", () => {
+    expect(DEFAULT_THEME).toBe("light");
+    for (const v of [undefined, null, "", "Dark", "system", "dark;x"]) expect(parseTheme(v)).toBe("light");
   });
 });
 

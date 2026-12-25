@@ -28,25 +28,24 @@ export function QuotesClient({ quotes, status }: { quotes: QuoteListItem[]; stat
     // Only forints add up; an offer in another currency is counted, not summed.
     const sum = at.reduce((n, x) => n + (x.currency === "HUF" ? x.grossAmount : 0), 0);
     return {
-      key, label: quoteStatusMeta(key).label, value: sum > 0 ? formatHUF(sum) : at.length > 0 ? "Nincs ár" : "0", note: `${at.length} ajánlat`, // PROPOSAL copy
+      key, label: quoteStatusMeta(key).label, value: sum > 0 ? formatHUF(sum) : at.length > 0 ? "No price" : "0", note: `${at.length} ${at.length === 1 ? "offer" : "offers"}`,
       empty: at.length === 0, href: key === filter ? "/quotes" : `/quotes?status=${key}`,
     };
   });
 
   return (
     <div>
-      {quotes.length > 0 && <SaleLine label="Ajánlatok állapota" current={filter} stations={stations} />} {/* PROPOSAL copy */}
+      {quotes.length > 0 && <SaleLine label="Offer states" current={filter} stations={stations} />}
       <PageHeader
         tab
-        title="Ajánlatok"
-        help="Bruttó árak." // PROPOSAL copy
+        title="Offers"
+        help="Gross prices."
         actions={<NewQuoteDialog />}
       />
 
       {shown.length === 0 ? (
         <div className={k.empty}>
-          {/* PROPOSAL copy */}
-          {quotes.length === 0 ? "Még nincs ajánlat. A leggyorsabb a lead lapjáról: „Ajánlat készítése”." : "Nincs ilyen állapotú ajánlat."}
+          {quotes.length === 0 ? "No offers yet. The quickest way is from the opportunity." : "No offers in this state."}
         </div>
       ) : (
         <ul className={q.list}>
@@ -59,7 +58,7 @@ export function QuotesClient({ quotes, status }: { quotes: QuoteListItem[]; stat
                   <span className={k.muted}>{qt.quoteNumber}</span>
                 </span>
                 <span className={q.side}>
-                  <strong className={q.amount}>{qt.grossAmount > 0 ? formatHUF(qt.grossAmount) : "Nincs ár"}</strong> {/* PROPOSAL copy */}
+                  <strong className={q.amount}>{qt.grossAmount > 0 ? formatHUF(qt.grossAmount) : "No price"}</strong>
                   <StatusBadge status={qt.status} />
                   <span className={k.muted}>{formatDate(qt.lastAt)}</span>
                 </span>

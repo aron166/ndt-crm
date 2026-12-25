@@ -64,7 +64,7 @@ describe("sendFormAlert", () => {
     vi.mocked(getResendConfig).mockResolvedValue({} as never);
     expect(await sendFormAlert(1, 12)).toEqual({ sent: 2 });
     expect(vi.mocked(sendEmail).mock.calls.map((c) => c[0].to)).toEqual(["aron@crm.hu", "peter@crm.hu"]);
-    expect(d.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 1, id: { in: [1, 2] } } }));
+    expect(d.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { memberships: { some: { tenantId: 1, status: "active" } }, id: { in: [1, 2] } } }));
   });
 
   it("reports when no recipients resolve", async () => {

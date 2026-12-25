@@ -68,7 +68,7 @@ describe("fileTicket", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it("rejects a tampered draft", async () => {
-    expect(await fileTicket({ title: "x", body: "y", label: "bug", repo: "evil" } as never)).toEqual({ error: "Érvénytelen kérés." });
+    expect(await fileTicket({ title: "x", body: "y", label: "bug", repo: "evil" } as never)).toEqual({ error: "Invalid request." });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -84,7 +84,7 @@ describe("openAssistant", () => {
   });
   it("item from another tenant gives not found", async () => {
     db.contentItem.findFirst.mockResolvedValue(null);
-    expect(await openAssistant({ itemId: 5, conversationId: null })).toEqual({ error: "Nem található" });
+    expect(await openAssistant({ itemId: 5, conversationId: null })).toEqual({ error: "Not found" });
     expect(db.contentItem.findFirst.mock.calls[0][0].where).toEqual({ id: 5, tenantId: 1 });
   });
   it("lists and loads conversations scoped by tenant, user and not deleted", async () => {
@@ -103,7 +103,7 @@ describe("openAssistant", () => {
     expect(r).toMatchObject({ ok: true, conversation: null });
   });
   it("rejects a bad conversationId", async () => {
-    expect(await openAssistant({ itemId: null, conversationId: -1 })).toEqual({ error: "Érvénytelen kérés." });
+    expect(await openAssistant({ itemId: null, conversationId: -1 })).toEqual({ error: "Invalid request." });
   });
 });
 
@@ -114,9 +114,9 @@ describe("getConversation", () => {
     expect(db.assistantConversation.findFirst.mock.calls[0][0].where).toEqual({ ...own, id: 3 });
     expect(r).toMatchObject({ ok: true, conversation: { id: 3 } });
   });
-  it("foreign or deleted gives Nem található", async () => {
+  it("foreign or deleted gives Not found", async () => {
     db.assistantConversation.findFirst.mockResolvedValue(null);
-    expect(await getConversation(3)).toEqual({ error: "Nem található" });
+    expect(await getConversation(3)).toEqual({ error: "Not found" });
   });
 });
 
@@ -132,7 +132,7 @@ describe("deleteConversation", () => {
   });
   it("foreign id is not found and logs nothing", async () => {
     db.assistantConversation.updateMany.mockResolvedValue({ count: 0 });
-    expect(await deleteConversation(9)).toEqual({ error: "Nem található" });
+    expect(await deleteConversation(9)).toEqual({ error: "Not found" });
     expect(db.assistantCall.create).not.toHaveBeenCalled();
   });
 });
@@ -150,7 +150,7 @@ describe("addItemNote", () => {
     expect("error" in (await addItemNote({ itemId: 5, body: "   " }))).toBe(true);
     expect("error" in (await addItemNote({ itemId: 5, body: "x".repeat(4001) }))).toBe(true);
     db.contentItem.findFirst.mockResolvedValue(null);
-    expect(await addItemNote({ itemId: 6, body: "x" })).toEqual({ error: "Nem található" });
+    expect(await addItemNote({ itemId: 6, body: "x" })).toEqual({ error: "Not found" });
     expect(db.contentNote.create).not.toHaveBeenCalled();
   });
 });

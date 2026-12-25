@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -10,6 +10,7 @@ import { EntitySearch } from "@/components/EntitySearch";
 import { setCurrentEmployer } from "@/app/actions/contacts";
 import { useRouter } from "next/navigation";
 import { FormField } from "@/components/ui/FormField";
+import { useBusy } from "@/lib/use-busy";
 
 interface Props {
   open: boolean;
@@ -30,7 +31,7 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
   const router = useRouter();
   const [mode, setMode] = useState<"find" | "create">("find");
   const [company, setCompany] = useState<{ id: number; label: string; sub?: string } | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -50,7 +51,7 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
     data.set("personId", String(personId));
 
     if (mode === "find") {
-      if (!company) { setError("Válassz céget, vagy válts az 'Új cég' fülre"); return; }
+      if (!company) { setError("Select a company, or switch to the 'New company' tab"); return; }
       data.set("companyId", String(company.id));
     }
 
@@ -62,7 +63,7 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
         router.refresh();
         handleClose();
       } catch {
-        setError("Mentés közben hiba történt. Próbáld újra.");
+        setError("Something went wrong while saving. Try again.");
       }
     });
   }
@@ -71,12 +72,12 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
     <Dialog open={open} onOpenChange={(o) => !o && !isPending && handleClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Munkahely beállítása</DialogTitle>
+          <DialogTitle>Set employer</DialogTitle>
         </DialogHeader>
 
         {currentCompanyName && (
           <p className="text-xs text-[var(--ui-text-muted)] rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] px-3 py-2">
-            Jelenlegi: <span className="text-[var(--ui-text)] font-medium">{currentCompanyName}</span>: ez lezárul, és az új lesz a jelenlegi.
+            Current: <span className="text-[var(--ui-text)] font-medium">{currentCompanyName}</span>: this one ends and the new one becomes current.
           </p>
         )}
 
@@ -90,7 +91,7 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
                 : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
             }`}
           >
-            Meglévő cég
+            Existing company
           </button>
           <button
             type="button"
@@ -101,30 +102,30 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
                 : "text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]"
             }`}
           >
-            Új cég
+            New company
           </button>
         </div>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
           {mode === "find" ? (
-            <FormField label="Cég keresése" required>
+            <FormField label="Search company" required>
               <EntitySearch
                 endpoint="/api/search/companies"
-                placeholder="Cég neve, adószám..."
+                placeholder="Company name, tax number..."
                 value={company}
                 onChange={setCompany}
               />
             </FormField>
           ) : (
             <>
-              <FormField label="Új cég neve" required>
-                <Input name="newCompanyName" placeholder="Pl. NDT Global Kft." autoFocus required={mode === "create"} />
+              <FormField label="New company name" required>
+                <Input name="newCompanyName" placeholder="e.g. NDT Global Kft." autoFocus required={mode === "create"} />
               </FormField>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormField label="Adószám">
+                <FormField label="Tax number">
                   <Input name="newCompanyVat" placeholder="12345678-2-01" />
                 </FormField>
-                <FormField label="Város">
+                <FormField label="Town">
                   <Input name="newCompanyCity" placeholder="Budapest" />
                 </FormField>
               </div>
@@ -132,10 +133,10 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Beosztás">
-              <Input name="role" placeholder="pl. Mérnök, Vezető..." />
+            <FormField label="Role">
+              <Input name="role" placeholder="e.g. Engineer, Manager..." />
             </FormField>
-            <FormField label="Kezdés dátuma">
+            <FormField label="Start date">
               <Input name="startedAt" type="date" />
             </FormField>
           </div>
@@ -144,13 +145,13 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>
-              Mégse
+              Cancel
             </Button>
             <Button
               type="submit"
               disabled={isPending}
             >
-              {isPending ? "Mentés..." : "Mentés"}
+              {isPending ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
         </form>

@@ -102,12 +102,19 @@ describe.skipIf(!enabled)("the Explee sync gets to the end of its list (integrat
   });
 
   it("two runs at once lose nobody", async () => {
+    // Both may start the same lead. The database keeps one, and the run that came second reads that person once more: never a loss.
+    const names = async () => (await db.lead.findMany({ where: { tenantId: tenant }, select: { company: { select: { name: true } } } })).map((l) => l.company?.name.slice(-1)).sort();
     broken = new Set(["b", "c"]);
     await Promise.all([run(), run()]);
+    expect(await names()).toEqual(["a", "d"]);
     broken = new Set(["b"]);
     await run();
-    expect([...read].sort()).toEqual(["b", "c"]);
+    expect(read).toEqual(expect.arrayContaining(["b", "c"]));
+    expect(await names()).toEqual(["a", "c", "d"]);
     await run();
     expect(read).toEqual(["b"]);
+    broken = new Set();
+    await run();
+    expect(await names()).toEqual(["a", "b", "c", "d"]);
   });
 });

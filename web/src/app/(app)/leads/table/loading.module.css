@@ -1,0 +1,9 @@
+.overview { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 8px; }
+.overview > div { height: 180px; border-radius: var(--ui-radius-tile); background: var(--ui-panel-scene); }
+.overview > div + div { background: var(--ui-warm-fill); }
+.tools { width: 420px; max-width: 70%; height: 42px; margin-block: 12px 38px; border-radius: var(--ui-radius-pill); background: var(--ui-surface); }
+.row { display: flex; align-items: center; gap: 8%; height: 62px; margin-block-end: 5px; padding-inline: 20px; border-radius: 20px; background: var(--ui-surface); }
+.row i { height: 12px; border-radius: 6px; background: var(--ui-surface-muted); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.45; } }
+@media (max-width: 760px) { .overview { grid-template-columns: 1fr; } .overview > div + div { display: none; } .row { height: 120px; border-radius: 22px; } }
+@media (prefers-reduced-motion: reduce) { .row i { animation: none; } }

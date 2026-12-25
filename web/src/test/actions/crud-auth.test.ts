@@ -22,6 +22,7 @@ vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn() }));
 vi.mock("@/lib/actor", () => {
   const getActor = vi.fn();
   return { getActor, NOT_A_CRM_USER: "NOT_A_CRM_USER", requireCrmUser: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
+    requirePermission: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
 };
 });
 

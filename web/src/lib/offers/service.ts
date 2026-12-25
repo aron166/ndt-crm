@@ -1,3 +1,4 @@
+import { en } from "@/lib/en";
 import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -9,22 +10,21 @@ import { nextQuoteNumber } from "@/lib/quotes/number";
 import { sendEmail } from "@/lib/integrations/resend";
 import { entryTasks, type OfferType } from "@/lib/leads/lifecycle";
 import { agreedAhead } from "@/lib/leads/agreed";
-import { changeLeadStatus, lockLead, settleOrder, LIFECYCLE_TASK_TAG, OFFER_OWED, type LeadCtx } from "@/lib/leads/service";
-import { jobOffers, jobStart } from "@/lib/leads/deal";
+import { changeLeadStatus, lockLead, LIFECYCLE_TASK_TAG, OFFER_OWED, type LeadCtx } from "@/lib/leads/service";
 import {
   buildOffer, offerConfigFromSettings, offerTotals, issuerMissing, OFFER_TYPE_BY_TEMPLATE, OFFER_TEMPLATE_LABEL, ACCEPTANCE_TEXT,
   type OfferInput, type OfferMeta, type OfferPdfDoc, type OfferLine,
 } from "./offer";
 import { renderOfferPdf } from "./pdf";
 import { offerStatus, unsureTry, type SendTry } from "./sending";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 const actorOf = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgentId });
 
 // Offers from a lead (raw60 D12/D13/D18). Creating an offer is a draft: it sends
 // nothing and moves no stage. The email to the lead is a separate, manual button
 // (sendLeadOffer), and only a successful send moves the lead to offer_sent through
-// the W2 transition table. Acceptance is logged by hand
-// ("Ajánlat elfogadva") and moves the lead to ordered.
+// the W2 transition table. The yes to it makes the job: acceptOffer in lib/leads/service.ts.
 
 type Result<T = object> = ({ success: true } & T) | { error: string };
 const DAY = 86_400_000;
@@ -42,28 +42,31 @@ function leadEmail(lead: { customFields: unknown; contact: { email: string | nul
 export interface CompanyMatch { id: number; name: string; city: string | null }
 
 /**
- * Create the draft offer document for a lead. A lead without a company gets the one named here: an offer, and later the deal,
- * needs it. Two customers can share a name, so companies that have it already come back as `matches` with nothing written, until
+ * Create the draft offer document for a lead: for its company, or for its person when there is none (a private customer). A lead
+ * with neither gets the company named here. Two customers can share a name, so companies that have it already come back as `matches` with nothing written, until
  * the call says which one (companyId) or that it is another (newCompany). No stage move: that happens when the offer is sent.
  */
 export async function createLeadOffer(leadId: number, input: OfferInput & { companyName?: string; companyId?: number; newCompany?: boolean }, ctx: LeadCtx): Promise<Result<{ quoteId: number; hasPlaceholders: boolean }> | { matches: CompanyMatch[] }> {
   const { tenantId } = ctx;
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
-    select: { id: true, status: true, outcome: true, companyId: true, offerType: true, contact: { select: { personId: true } }, company: { select: { name: true } } },
-  });
-  if (!lead) return { error: "Lead nem található" };
-  if (lead.outcome !== "open") return { error: "Lezárt leadhez nem készül ajánlat" };
+    select: { id: true, status: true, outcome: true, companyId: true, offerType: true, people: MAIN_PERSON, contact: { select: { personId: true } }, company: { select: { name: true } } },
+  }));
+  if (!lead) return { error: "Lead not found" };
+  if (lead.outcome !== "open") return { error: "No offer can be made for a closed lead" };
   const companyName = input.companyName?.replace(/\s+/g, " ").trim().slice(0, 200) || null;
-  if (!lead.companyId && !companyName) return { error: "Add meg a cég nevét: anélkül nem készül ajánlat" }; // PROPOSAL copy
+  const person = lead.contact?.personId ?? null;
+  if (!lead.companyId && !companyName && person == null) return { error: "Enter the company name, or add a person to the opportunity first" };
   const status = lead.status ?? "new";
   // A demo often ends in a new price, so the offer can be made before and after it too.
   if (!["qualified", "offer_sent", "demo_booked", "demo_done"].includes(status) && !QUALIFY_EVENT[status]) {
-    return { error: "Ebből a fázisból nem küldhető ajánlat" };
+    return { error: "No offer can be sent from this stage" };
   }
 
-  if (!lead.companyId && input.companyId) {
-    if (!(await db.company.findFirst({ where: { id: input.companyId, tenantId, deletedAt: null }, select: { id: true } }))) return { error: "Ez a cég már nincs a CRM-ben" }; // PROPOSAL copy
+  if (!lead.companyId && !companyName) {
+    // A private person.
+  } else if (!lead.companyId && input.companyId) {
+    if (!(await db.company.findFirst({ where: { id: input.companyId, tenantId, deletedAt: null }, select: { id: true } }))) return { error: "This company is no longer in the CRM" };
   } else if (!lead.companyId && !input.newCompany) {
     // An insensitive "equals" is an ILIKE: % and _ in a name are letters here.
     const name = { equals: companyName!.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
@@ -87,15 +90,15 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
       let companyId = lead.companyId;
       await stampActor(tx, actorOf(ctx));
       newCompanyId = null;
-      if (companyId == null) {
-        companyId = input.companyId ?? (newCompanyId = (await tx.company.create({ data: { tenantId, name: companyName!, accountType: "Lead" }, select: { id: true } })).id);
+      if (companyId == null && companyName) {
+        companyId = input.companyId ?? (newCompanyId = (await tx.company.create({ data: { tenantId, name: companyName, accountType: "Lead" }, select: { id: true } })).id);
         const { count } = await tx.lead.updateMany({ where: { id: leadId, tenantId, companyId: null }, data: { companyId } });
         if (count === 0) throw new Error("LEAD_GOT_COMPANY"); // a second click named it first
       }
       const existing = await tx.quote.findMany({ where: { tenantId, quoteNumber: { startsWith: `AJ-${year}-` } }, select: { quoteNumber: true } });
       const q = await tx.quote.create({
         data: {
-          tenantId, companyId, personId: lead.contact?.personId ?? null, leadId,
+          tenantId, companyId, personId: person, leadId,
           quoteNumber: nextQuoteNumber(existing.map((e) => e.quoteNumber), year),
           title: built.title, status: "draft", vatRate: built.vatRate,
           netAmount: totals.net, vatAmount: totals.vat, grossAmount: totals.gross,
@@ -115,9 +118,9 @@ export async function createLeadOffer(leadId: number, input: OfferInput & { comp
     break;
   } catch (err) {
     if ((err as { code?: string })?.code === "P2002" && attempt < 4) continue;
-    if (err instanceof Error && err.message === "LEAD_GOT_COMPANY") return { error: "A lead időközben változott, frissítsd az oldalt" };
+    if (err instanceof Error && err.message === "LEAD_GOT_COMPANY") return { error: "The lead changed in the meantime, refresh the page" };
     reportError("offers.create", err, { leadId });
-    return { error: "Az ajánlat létrehozása nem sikerült" };
+    return { error: "Could not create the offer" };
   }
   const by = { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId };
   if (newCompanyId != null) audit("company", newCompanyId, "create", null, { name: companyName, leadId }, by);
@@ -168,10 +171,9 @@ export function offerDocHasPlaceholders(doc: OfferPdfDoc): boolean {
   return !doc.totals.complete || issuerMissing(doc.meta.issuer).length > 0;
 }
 
-// PROPOSAL copy
 const KNOWN_TO_SERVICE = {
-  taken: "A levelezőszolgáltató ezt az ajánlatot egyszer már átvette, ezért nem küldi el újra. Kérdezd meg az ügyfelet: ha megkapta, nyomd meg az „Elküldtem” gombot.",
-  busy: "Az előző küldés még folyamatban van. Próbáld újra néhány perc múlva.",
+  taken: "The mail provider already accepted this offer once, so it will not send it again. Ask the customer: if they got it, press “I sent it”.",
+  busy: "The previous send is still in progress. Try again in a few minutes.",
 };
 
 /** The tries to send an offer live in the audit log: it is append-only and needs no column of its own. */
@@ -202,24 +204,25 @@ async function sendTries(quoteId: number, tenantId: number): Promise<SendTry[]> 
  */
 export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again?: boolean } = {}): Promise<Result<{ to: string; warning?: string }> | { error: string; unsure: string }> {
   const { tenantId } = ctx;
-  const q = await db.quote.findFirst({
+  const found = await db.quote.findFirst({
     where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
     select: {
       id: true, status: true, sentAt: true, updatedAt: true, template: true, leadId: true, companyId: true, personId: true, validUntil: true,
-      lead: { select: { status: true, assignedToId: true, outcome: true, customFields: true, contact: { select: { email: true, person: { select: { email: true } } } } } },
+      lead: { select: { status: true, assignedToId: true, outcome: true, customFields: true, people: MAIN_PERSON, contact: { select: { email: true, person: { select: { email: true } } } } } },
     },
   });
-  if (!q || !q.lead) return { error: "Ajánlat nem található" };
+  const q = found && { ...found, lead: withMain(found.lead) };
+  if (!q || !q.lead) return { error: "Offer not found" };
   const status = offerStatus(q);
-  if (status === "sending") return { error: "Az ajánlat küldése már folyamatban van" };
-  if (status !== "draft" && status !== "sent") return { error: "Ez az ajánlat már nem küldhető" };
-  if (q.lead.outcome !== "open") return { error: "Lezárt leadnek nem küldünk ajánlatot" };
-  if (q.validUntil && q.validUntil.getTime() < Date.now()) return { error: "Az ajánlat lejárt: készíts újat" };
+  if (status === "sending") return { error: "The offer is already being sent" };
+  if (status !== "draft" && status !== "sent") return { error: "This offer can no longer be sent" };
+  if (q.lead.outcome !== "open") return { error: "Offers are not sent to a closed lead" };
+  if (q.validUntil && q.validUntil.getTime() < Date.now()) return { error: "The offer has expired: make a new one" };
   const to = leadEmail(q.lead);
-  if (!to) return { error: "A leadnek nincs e-mail címe" };
+  if (!to) return { error: "The lead has no email address" };
   const doc = await loadOfferPdfDoc(quoteId, tenantId);
-  if (!doc) return { error: "Ajánlat nem található" };
-  if (offerDocHasPlaceholders(doc)) return { error: "Az ajánlatban még van egyeztetés alatti adat (ár vagy cégadat): így nem küldhető ki" };
+  if (!doc) return { error: "Offer not found" };
+  if (offerDocHasPlaceholders(doc)) return { error: "The offer still has details to be agreed (price or company details): it cannot be sent like this" };
 
   // The mail service can take a mail and answer too late: we then see an error and the person taps again. The same document
   // to the same address keeps its key until one send is confirmed (sentAt), so that second tap delivers nothing new.
@@ -227,15 +230,15 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again
   const unsure = unsureTry(await sendTries(quoteId, tenantId), q.sentAt, idempotencyKey);
   if (!opts.again && (unsure || status === "sent")) {
     // PROPOSAL copy
-    const day = (at: Date) => new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", dateStyle: "medium", timeStyle: "short" }).format(at);
+    const day = (at: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", dateStyle: "medium", timeStyle: "short" }).format(at);
     if (unsure) return {
-      error: "Nem küldtük el újra. Ha az ügyfél már megkapta az ajánlatot, nyomd meg az „Elküldtem” gombot.",
-      unsure: `Ezt az ajánlatot már megpróbáltuk elküldeni (${day(unsure.at)}), de nem derült ki, hogy kiment-e. Ha most újra elküldöd, az ügyfél kétszer is megkaphatja. Elküldöd újra?`,
+      error: "Not sent again. If the customer already has the offer, press “I sent it”.",
+      unsure: `We already tried to send this offer (${day(unsure.at)}), but could not tell whether it went out. If you send it again, the customer may get it twice. Send again?`,
     };
     // Only a page that does not know yet that the offer went out still has the button.
     return {
-      error: "Nem küldtük el újra: ez az ajánlat már kiment.",
-      unsure: `Ez az ajánlat már kiment${q.sentAt ? ` (${day(q.sentAt)})` : ""}. Ha most újra elküldöd, az ügyfél kétszer kapja meg. Elküldöd újra?`,
+      error: "Not sent again: this offer already went out.",
+      unsure: `This offer already went out${q.sentAt ? ` (${day(q.sentAt)})` : ""}. If you send it again, the customer gets it twice. Send again?`,
     };
   }
 
@@ -244,7 +247,7 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again
     pdf = await renderOfferPdf(doc);
   } catch (err) {
     reportError("offers.send.render", err, { quoteId });
-    return { error: "Az ajánlat PDF előállítása nem sikerült, próbáld újra" };
+    return { error: "Could not create the offer PDF, try again" };
   }
 
   // Claim the quote before sending: two concurrent clicks cannot both send.
@@ -256,7 +259,7 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again
     });
     return claim.count === 0 ? null : logSending(tx, quoteId, ctx, status, { status: "sending", to, sendKey: idempotencyKey });
   });
-  if (tryId === null) return { error: "Az ajánlat küldése már folyamatban van" };
+  if (tryId === null) return { error: "The offer is already being sent" };
 
   const brand = doc.meta.issuer.brand ?? doc.meta.issuer.legalName ?? "";
   const sent = await sendEmail({
@@ -276,7 +279,7 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again
     attachments: [{ filename: `${doc.quoteNumber}.pdf`, content: Buffer.from(pdf).toString("base64") }],
   }).catch((err: unknown) => {
     reportError("offers.send", err, { quoteId });
-    return { ok: false as const, error: "Nem sikerült elküldeni az ajánlatot" };
+    return { ok: false as const, error: "Could not send the offer" };
   });
   if (!sent.ok) {
     // Release the claim so the button works again.
@@ -294,9 +297,9 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again
   const moved = await moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx).catch((err: unknown) => {
     // Never a failed send: the person would send it again.
     reportError("offers.leadMove", err, { leadId: q.leadId });
-    return { error: "a mentés nem sikerült" }; // PROPOSAL copy
+    return { error: "saving failed" };
   });
-  if ("error" in moved) return { success: true, to, warning: `Elküldve, de a lead szakasza nem változott: ${moved.error}` };
+  if ("error" in moved) return { success: true, to, warning: `Sent, but the lead stage did not change: ${en(moved.error)}` };
   return { success: true, to };
 }
 
@@ -308,10 +311,10 @@ async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, f
   const own = { tenantId: ctx.tenantId, leadId };
   const now = new Date();
   await lockLead(tx, ctx.tenantId, leadId);
-  const row = await tx.lead.findFirst({
+  const row = withMain(await tx.lead.findFirst({
     where: { id: leadId, tenantId: ctx.tenantId, status: from },
-    select: { nextAction: true, assignedToId: true, companyId: true, company: { select: { name: true } }, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
-  });
+    select: { nextAction: true, assignedToId: true, companyId: true, company: { select: { name: true } }, people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
+  }));
   if (!row) return;
   const open = { ...own, status: { in: ["created", "in_progress"] } };
   await tx.task.updateMany({ where: { ...open, title: { startsWith: OFFER_OWED } }, data: { status: "done", completedAt: now } });
@@ -355,7 +358,7 @@ async function moveLeadToOfferSent(
       await go().catch(go);
     } catch (err) {
       reportError("offers.leadFollows", err, { leadId });
-      return { error: "A lead következő lépését nem sikerült menteni" }; // PROPOSAL copy
+      return { error: "Could not save the lead's next step" };
     }
   }
   return { success: true };
@@ -371,20 +374,20 @@ export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<
     where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
     select: { status: true, sentAt: true, updatedAt: true, template: true, leadId: true, validUntil: true, lead: { select: { status: true, outcome: true, assignedToId: true } } },
   });
-  if (!q?.lead) return { error: "Ajánlat nem található" };
+  if (!q?.lead) return { error: "Offer not found" };
   const status = offerStatus(q);
-  if (!["draft", "sent", "accepted"].includes(status)) return { error: "Ez az ajánlat már nem jelölhető elküldöttnek" };
-  if (q.lead.outcome !== "open") return { error: "A lead már lezárt" };
+  if (!["draft", "sent", "accepted"].includes(status)) return { error: "This offer can no longer be marked as sent" };
+  if (q.lead.outcome !== "open") return { error: "The lead is already closed" };
   // Out already (marked on /quotes, or mailed while the move failed): only the stage is behind.
   if (status !== "draft" && q.status !== "sending") return moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx, false);
-  if (q.validUntil && q.validUntil.getTime() < Date.now()) return { error: "Az ajánlat lejárt: készíts újat" };
+  if (q.validUntil && q.validUntil.getTime() < Date.now()) return { error: "The offer has expired: make a new one" };
   const doc = await loadOfferPdfDoc(quoteId, tenantId);
-  if (!doc) return { error: "Ajánlat nem található" };
-  if (offerDocHasPlaceholders(doc)) return { error: "Hiányzik az ár vagy a cégadat: készíts új ajánlatot árral" };
+  if (!doc) return { error: "Offer not found" };
+  if (offerDocHasPlaceholders(doc)) return { error: "The price or company details are missing: make a new offer with a price" };
   const claim = await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: q.status, updatedAt: q.updatedAt }, data: { status: "sent", sentAt: new Date() } }));
   if (claim.count === 0) {
     const now = await db.quote.findFirst({ where: { id: quoteId, tenantId }, select: { status: true } });
-    return now?.status === "sent" ? { success: true } : { error: "Az ajánlat időközben változott, frissítsd az oldalt" };
+    return now?.status === "sent" ? { success: true } : { error: "The offer changed in the meantime, refresh the page" };
   }
   const moved = await moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx);
   if ("error" in moved) {
@@ -394,36 +397,4 @@ export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<
   }
   audit("quote", quoteId, "update", { status: "draft" }, { status: "sent", by: "hand" }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
   return { success: true };
-}
-
-/**
- * "Elfogadta": the lead said yes to THIS offer. The offer, the stage (offer_accepted, or order_placed after a demo) and the
- * order document go together (lib/leads/service, one transaction), so there is nothing to undo here. No invoice (raw60 D13).
- */
-export async function acceptLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Result<{ warning?: string }>> {
-  const { tenantId } = ctx;
-  const load = () => db.quote.findFirst({
-    where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
-    select: { id: true, status: true, leadId: true, lead: { select: { status: true } } },
-  });
-  const q = await load();
-  if (!q?.leadId || !q.lead) return { error: "Ajánlat nem található" };
-  const done = (x: typeof q | null) => x?.status === "accepted" && (x.lead?.status === "ordered" || x.lead?.status === "won");
-  if (done(q)) return { success: true };
-  // Only an offer that went out can be accepted (the acceptance is the reply to it).
-  if (q.status !== "sent" && q.status !== "accepted") return { error: "Csak kiküldött ajánlat fogadható el" };
-  let warning: string | null | undefined;
-  if (q.lead.status === "ordered") {
-    // Ordered before its offer was in the CRM: the offer catches up, unless this job already has an accepted one.
-    const { out } = await jobOffers(db, tenantId, q.leadId, await jobStart(db, tenantId, q.leadId), true);
-    if (out?.id !== quoteId) return { error: "Ehhez a munkához már másik ajánlat tartozik" }; // PROPOSAL copy
-    await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sent" }, data: { status: "accepted", acceptedAt: new Date() } }));
-    warning = await settleOrder(q.leadId, "ordered", ctx);
-  } else {
-    const r = await changeLeadStatus(q.leadId, "ordered", ctx, { event: q.lead.status === "demo_done" ? "order_placed" : "offer_accepted", acceptQuoteId: quoteId });
-    if ("error" in r) return done(await load()) ? { success: true } : r; // the other click got there first: this one succeeded too
-    warning = r.warning;
-  }
-  audit("quote", quoteId, "update", { status: q.status }, { status: "accepted" }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
-  return { success: true, ...(warning ? { warning } : {}) };
 }

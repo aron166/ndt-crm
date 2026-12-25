@@ -31,6 +31,6 @@ describe("addSuppression", () => {
     expect(m.emailDraft.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "cancelled" } }));
   });
   it("rejects a second address outside the brackets", async () => {
-    expect(await addSuppression(form("a@b.hu <c@d.hu>"))).toEqual({ error: "Érvénytelen email cím." });
+    expect(await addSuppression(form("a@b.hu <c@d.hu>"))).toEqual({ error: "Invalid email address." });
   });
 });

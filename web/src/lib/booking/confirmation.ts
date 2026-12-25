@@ -2,9 +2,10 @@
 // .ics invite. OFF unless tenants.settings.bookingConfirmationEmail === true (nothing sets it; flip it
 // by hand). Hungarian text here is PROPOSAL until Áron approves it. Automatic text: it says so.
 import { db } from "@/lib/db";
+import { MAIN_PERSON } from "@/lib/opportunities/main-contact";
 import { sendEmail } from "@/lib/integrations/resend";
 import { BOOKING_TZ, localDay, localMinuteOfDay } from "./time";
-import { BOOKING_KIND_LABEL, isBookingKind } from "./priority";
+import { BOOKING_KIND_LABEL_HU, isBookingKind } from "./priority";
 import { greetingFor } from "@/lib/campaigns/email-preview";
 
 export const BOOKING_CONFIRM_KEY = "bookingConfirmationEmail";
@@ -72,7 +73,7 @@ export interface ConfirmTask {
   id: number; startsAt: Date; estimatedMinutes: number | null; bookingKind: string | null; siteAddress: string | null;
   siteSettlement: { name: string } | null; company: { name: string } | null;
   person: { firstName: string; lastName: string; email: string | null; phone: string | null } | null;
-  lead: { contact: { email: string | null } | null } | null;
+  lead: { contact: { email: string | null } | null; people?: { person: { email: string | null } }[] } | null;
   assignedTo: { name: string; email: string } | null;
 }
 
@@ -80,7 +81,7 @@ export function buildConfirmation(t: ConfirmTask & { now: Date }) {
   const day = localDay(t.startsAt), m = localMinuteOfDay(t.startsAt);
   const when = `${day.key}, ${WEEKDAY[day.dow]} ${pad(Math.floor(m / 60))}:${pad(m % 60)} (budapesti idő)`;
   const place = [t.siteSettlement?.name, t.siteAddress].filter(Boolean).join(", ") || null;
-  const kind = t.bookingKind && isBookingKind(t.bookingKind) ? BOOKING_KIND_LABEL[t.bookingKind] : "Demó";
+  const kind = t.bookingKind && isBookingKind(t.bookingKind) ? BOOKING_KIND_LABEL_HU[t.bookingKind] : "Demó";
   const host = t.assignedTo?.name ?? null;
   const company = t.company?.name ?? "ügyfél";
   const ics = buildIcs({
@@ -135,7 +136,7 @@ export async function sendBookingConfirmation(tenantId: number, taskId: number):
       id: true, startsAt: true, estimatedMinutes: true, bookingKind: true, siteAddress: true,
       siteSettlement: { select: { name: true } }, company: { select: { name: true } },
       person: { select: { firstName: true, lastName: true, email: true, phone: true } },
-      lead: { select: { contact: { select: { email: true } } } },
+      lead: { select: { contact: { select: { email: true } }, people: MAIN_PERSON } },
       assignedTo: { select: { name: true, email: true } },
     },
   });
@@ -145,7 +146,7 @@ export async function sendBookingConfirmation(tenantId: number, taskId: number):
   const now = new Date();
   const c = buildConfirmation({ ...task, now });
   const attachments = [{ filename: c.filename, content: Buffer.from(c.ics).toString("base64") }];
-  const customerTo = task.person?.email || task.lead?.contact?.email || null;
+  const customerTo = task.person?.email || task.lead?.contact?.email || task.lead?.people?.[0]?.person.email || null;
   const hostTo = task.assignedTo && !task.assignedTo.email.endsWith("@system") ? task.assignedTo.email : null;
 
   let sent = 0, errors = 0;

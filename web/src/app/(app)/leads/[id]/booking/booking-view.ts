@@ -1,11 +1,12 @@
+import { en } from "@/lib/en";
 import { addDays, atLocal, isWorkingDay, localDay, localMinuteOfDay, type LocalDay } from "@/lib/booking/time";
 import type { CheckResultDto, DriveBandDto, FlagCode, PlacementDto, RouteStopDto, SlotReason } from "./booking-api";
 
 /** PURE helpers of the booking panel: Budapest formatting, grid geometry, labels. */
 
-const WEEKDAY = ["Vasárnap", "Hétfő", "Kedd", "Szerda", "Csütörtök", "Péntek", "Szombat"];
-const WEEKDAY_SHORT = ["V", "H", "K", "Sze", "Cs", "P", "Szo"];
-const MONTH = ["jan.", "febr.", "márc.", "ápr.", "máj.", "jún.", "júl.", "aug.", "szept.", "okt.", "nov.", "dec."];
+const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -14,30 +15,30 @@ export function fmtTime(iso: string): string {
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 }
 
-/** "Szerda, nov. 18. 13:30" */
+/** "Wednesday 18 Nov, 13:30" */
 export function fmtDate(iso: string): string {
   const d = localDay(new Date(iso));
-  return `${WEEKDAY[d.dow]}, ${MONTH[d.m - 1]} ${d.d}. ${fmtTime(iso)}`;
+  return `${WEEKDAY[d.dow]} ${d.d} ${MONTH[d.m - 1]}, ${fmtTime(iso)}`;
 }
 
-/** "szerda 13:30", for aria labels. */
+/** "Wednesday 13:30", for aria labels. */
 export function fmtWeekdayTime(iso: string): string {
-  return `${WEEKDAY[localDay(new Date(iso)).dow].toLowerCase()} ${fmtTime(iso)}`;
+  return `${WEEKDAY[localDay(new Date(iso)).dow]} ${fmtTime(iso)}`;
 }
 
-/** "Sze nov. 18." */
+/** "Wed 18 Nov" */
 export function fmtRowLabel(day: LocalDay): string {
-  return `${WEEKDAY_SHORT[day.dow]} ${MONTH[day.m - 1]} ${day.d}.`;
+  return `${WEEKDAY_SHORT[day.dow]} ${day.d} ${MONTH[day.m - 1]}`;
 }
 
-/** "1 ó 05 p", "45 p" */
+/** "1 h 05 min", "45 min" */
 export function fmtDuration(minutes: number): string {
   const t = Math.round(minutes);
   const h = Math.floor(t / 60);
-  return h > 0 ? `${h} ó ${pad(t % 60)} p` : `${t} p`;
+  return h > 0 ? `${h} h ${pad(t % 60)} min` : `${t} min`;
 }
 
-/** "1 ó 05 p - 1 ó 20 p" when min != max. */
+/** "1 h 05 min - 1 h 20 min" when min != max. */
 export function fmtBand(b: DriveBandDto): string {
   return b.min === b.max ? fmtDuration(b.min) : `${fmtDuration(b.min)} - ${fmtDuration(b.max)}`;
 }
@@ -81,25 +82,25 @@ export function localInputToIso(value: string): string | null {
 export const dayKeyOf = (iso: string) => localDay(new Date(iso)).key;
 
 export const REASON_LABEL: Record<SlotReason, string> = {
-  same_trip: "Egy úton",
-  on_the_way: "Útba esik",
-  earliest: "Legkorábbi szabad",
-  free_day: "Szabad nap",
-  next_free: "Következő szabad",
+  same_trip: "Same trip",
+  on_the_way: "On the way",
+  earliest: "Earliest free",
+  free_day: "Free day",
+  next_free: "Next free",
 };
 
 export const FLAG_SENTENCE: Record<FlagCode, string> = {
-  infeasible: "Nem érhető el időben",
-  machine_clash: "Ütközik egy foglalással",
-  outside_window: "Kívül esik a látogatási időn",
-  day_full: "Betelt a nap",
-  tight: "Szoros átállás",
-  long_day: "Hosszú nap",
-  no_site: "Hiányzó helyszín, az útidő nincs ellenőrizve",
-  site_assumed: "Feltételezett helyszín, erősítsd meg",
+  infeasible: "Cannot get there in time",
+  machine_clash: "Clashes with a booking",
+  outside_window: "Outside visiting hours",
+  day_full: "Day is full",
+  tight: "Tight changeover",
+  long_day: "Long day",
+  no_site: "No site, travel time not checked",
+  site_assumed: "Assumed site, confirm it",
 };
 
-export const stopLabel = (s: RouteStopDto) => s.title ?? s.place?.name ?? "Foglalás"; // PROPOSAL copy
+export const stopLabel = (s: RouteStopDto) => en(s.title) ?? s.place?.name ?? "Booking";
 
 export const blockSentences = (p: PlacementDto) => p.flags.filter((f) => f.severity === "block").map((f) => FLAG_SENTENCE[f.code]);
 export const warnSentences = (p: PlacementDto) => p.flags.filter((f) => f.severity === "warn").map((f) => FLAG_SENTENCE[f.code]);
@@ -127,18 +128,18 @@ export function dayBlocks(p: PlacementDto, withCandidate: boolean): DayBlock[] {
   if (!withCandidate) return out;
   const cs = localMinuteOfDay(new Date(p.startsAt));
   const ce = localMinuteOfDay(new Date(p.endsAt)) || cs + 1;
-  out.push({ kind: "cand", start: cs, end: ce, label: "", tip: `Javaslat, ${range(cs, ce)}` });
+  out.push({ kind: "cand", start: cs, end: ce, label: "", tip: `Suggestion, ${range(cs, ce)}` });
   out.sort((a, b) => a.start - b.start);
   const first = out[0];
   const last = out.reduce((a, b) => (b.end > a.end ? b : a));
   const drives: DayBlock[] = [];
   if (p.leaveBaseAt) {
     const s = localMinuteOfDay(new Date(p.leaveBaseAt));
-    if (s < first.start) drives.push({ kind: "drive", start: s, end: first.start, label: "", tip: `Vezetés, ${range(s, first.start)}` });
+    if (s < first.start) drives.push({ kind: "drive", start: s, end: first.start, label: "", tip: `Driving, ${range(s, first.start)}` });
   }
   if (p.homeAt) {
     const e = localMinuteOfDay(new Date(p.homeAt));
-    if (e > last.end) drives.push({ kind: "drive", start: last.end, end: e, label: "", tip: `Vezetés, ${range(last.end, e)}` });
+    if (e > last.end) drives.push({ kind: "drive", start: last.end, end: e, label: "", tip: `Driving, ${range(last.end, e)}` });
   }
   return [...drives, ...out];
 }

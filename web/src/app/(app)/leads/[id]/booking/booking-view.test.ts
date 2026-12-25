@@ -40,12 +40,12 @@ describe("budapestIso", () => {
 
 describe("formatting", () => {
   it("formats durations and bands", () => {
-    expect(fmtDuration(65)).toBe("1 ó 05 p");
-    expect(fmtDuration(45)).toBe("45 p");
-    expect(fmtBand({ min: 65, max: 65 })).toBe("1 ó 05 p");
-    expect(fmtBand({ min: 65, max: 80 })).toBe("1 ó 05 p - 1 ó 20 p");
+    expect(fmtDuration(65)).toBe("1 h 05 min");
+    expect(fmtDuration(45)).toBe("45 min");
+    expect(fmtBand({ min: 65, max: 65 })).toBe("1 h 05 min");
+    expect(fmtBand({ min: 65, max: 80 })).toBe("1 h 05 min - 1 h 20 min");
   });
   it("formats a Budapest date", () => {
-    expect(fmtDate("2026-11-18T12:30:00Z")).toBe("Szerda, nov. 18. 13:30");
+    expect(fmtDate("2026-11-18T12:30:00Z")).toBe("Wednesday 18 Nov, 13:30");
   });
 });

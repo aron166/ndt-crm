@@ -21,6 +21,7 @@ vi.mock("@/lib/booking/queries", () => ({ resolveDemoHost }));
 vi.mock("@/lib/actor", () => {
   const getActor = vi.fn();
   return { getActor, NOT_A_CRM_USER: "NOT_A_CRM_USER", requireCrmUser: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
+    requirePermission: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
 };
 });
 
@@ -70,14 +71,14 @@ describe("campaign-scoped rules (item 5)", () => {
     return f;
   };
   it("needs a campaign of this tenant", async () => {
-    expect(await createAutomation(rule("create_task", { titleTemplate: "Hívd vissza" }, null))).toEqual({ error: "Kampány szabályhoz kampány kell" });
+    expect(await createAutomation(rule("create_task", { titleTemplate: "Hívd vissza" }, null))).toEqual({ error: "A campaign rule needs a campaign" });
     db.campaign.findFirst.mockResolvedValue(null);
-    expect(await createAutomation(rule("create_task", { titleTemplate: "Hívd vissza" }))).toEqual({ error: "Ismeretlen kampány" });
+    expect(await createAutomation(rule("create_task", { titleTemplate: "Hívd vissza" }))).toEqual({ error: "Unknown campaign" });
     expect(db.automationRule.create).not.toHaveBeenCalled();
   });
   it("an outbound action needs the campaign's outbound switch on (Áron's, in the approval hash)", async () => {
     db.campaign.findFirst.mockResolvedValue({ id: 3, outboundAutomations: false });
-    expect(await createAutomation(rule("webhook_out", { url: "https://n8n.example/hook" }))).toEqual({ error: "Kimenő művelet csak bekapcsolt kimenő automatizmusú kampányban" });
+    expect(await createAutomation(rule("webhook_out", { url: "https://n8n.example/hook" }))).toEqual({ error: "Outbound actions only in a campaign with outbound automations on" });
     db.campaign.findFirst.mockResolvedValue({ id: 3, outboundAutomations: true });
     db.automationRule.create.mockResolvedValue({ id: 1 });
     resolveDemoHost.mockResolvedValue(2); // the caller (user 2) is Áron
@@ -86,26 +87,26 @@ describe("campaign-scoped rules (item 5)", () => {
   it("only Áron saves an outbound campaign rule, even with the switch on (Vanda #193-2)", async () => {
     db.campaign.findFirst.mockResolvedValue({ id: 3, outboundAutomations: true });
     resolveDemoHost.mockResolvedValue(9);
-    expect(await createAutomation(rule("webhook_out", { url: "https://n8n.example/hook" }))).toEqual({ error: "Kimenő kampány szabályt csak Áron menthet" });
+    expect(await createAutomation(rule("webhook_out", { url: "https://n8n.example/hook" }))).toEqual({ error: "Only Áron can save an outbound campaign rule" });
     expect(db.automationRule.create).not.toHaveBeenCalled();
   });
   it("add_note is a campaign rule action only (Vanda #193-4)", async () => {
     const f = new FormData();
     f.set("name", "n"); f.set("triggerType", "lead_created"); f.set("actionType", "add_note"); f.set("actionConfig", JSON.stringify({ textTemplate: "x" }));
-    expect(await createAutomation(f)).toEqual({ error: "Jegyzet művelet csak kampány szabályban" });
+    expect(await createAutomation(f)).toEqual({ error: "The note action is only for campaign rules" });
   });
   it("a reply filter is positive or negative only (Vanda #193 r2-1)", async () => {
     db.campaign.findFirst.mockResolvedValue({ id: 3, outboundAutomations: false });
-    expect(await createAutomation(rule("create_task", { titleTemplate: "x" }, { campaignId: 3, outcome: "no_answer" }))).toEqual({ error: "Ismeretlen válasz típus" });
+    expect(await createAutomation(rule("create_task", { titleTemplate: "x" }, { campaignId: 3, outcome: "no_answer" }))).toEqual({ error: "Unknown reply type" });
   });
   it("a call outcome filter must be a real outcome (Vanda #193-5)", async () => {
     db.campaign.findFirst.mockResolvedValue({ id: 3, outboundAutomations: false });
     const f = rule("create_task", { titleTemplate: "x" }, { campaignId: 3, outcome: "foo" });
     f.set("triggerType", "campaign_call_outcome");
-    expect(await createAutomation(f)).toEqual({ error: "Ismeretlen hívás eredmény" });
+    expect(await createAutomation(f)).toEqual({ error: "Unknown call outcome" });
   });
   it("add_note needs its text", async () => {
     db.campaign.findFirst.mockResolvedValue({ id: 3, outboundAutomations: false });
-    expect(await createAutomation(rule("add_note", { textTemplate: " " }))).toEqual({ error: "A jegyzet szövege kötelező" });
+    expect(await createAutomation(rule("add_note", { textTemplate: " " }))).toEqual({ error: "Note text is required" });
   });
 });

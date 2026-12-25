@@ -27,7 +27,7 @@ describe("dispatchApprovalWebhook", () => {
   it("does nothing when CONTENT_WEBHOOK_URL is unset", async () => {
     delete process.env.CONTENT_WEBHOOK_URL;
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const res = await dispatchApprovalWebhook(payload);
+    const res = await dispatchApprovalWebhook(1, payload);
     expect(res.attempted).toBe(false);
     expect(res.ok).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -36,8 +36,15 @@ describe("dispatchApprovalWebhook", () => {
   it("returns ok on a 2xx response", async () => {
     process.env.CONTENT_WEBHOOK_URL = "https://hook.example/test";
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
-    const res = await dispatchApprovalWebhook(payload);
+    const res = await dispatchApprovalWebhook(1, payload);
     expect(res).toMatchObject({ attempted: true, ok: true, status: 200 });
+  });
+
+  it("never sends another business's content to our address", async () => {
+    process.env.CONTENT_WEBHOOK_URL = "https://hook.example/test";
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    expect(await dispatchApprovalWebhook(2, payload)).toEqual({ attempted: false, ok: false });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("retries once then reports failure without throwing", async () => {
@@ -45,7 +52,7 @@ describe("dispatchApprovalWebhook", () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("ECONNREFUSED"));
-    const res = await dispatchApprovalWebhook(payload);
+    const res = await dispatchApprovalWebhook(1, payload);
     expect(fetchSpy).toHaveBeenCalledTimes(2); // initial + one retry
     expect(res.attempted).toBe(true);
     expect(res.ok).toBe(false);
@@ -57,7 +64,7 @@ describe("dispatchApprovalWebhook", () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response(null, { status: 500 }));
-    const res = await dispatchApprovalWebhook(payload);
+    const res = await dispatchApprovalWebhook(1, payload);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(res.ok).toBe(false);
     expect(res.error).toContain("500");

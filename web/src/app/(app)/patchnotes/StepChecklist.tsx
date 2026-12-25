@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { setPatchStepState } from "@/app/actions/patchnotes";
 import { bugIssueUrl } from "@/lib/patchnotes/parse";
 import { PATCH_UI } from "@/lib/patchnotes/labels";
 import type { PatchState } from "@/lib/patchnotes/repos";
 import k from "@/components/astryx/page.module.css";
 import m from "./patchnotes.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 type Props = { repo: string; prNumber: number; prTitle: string; steps: string[]; initial: Record<number, PatchState> };
 
@@ -26,7 +27,7 @@ function StepText({ text }: { text: string }) {
 export function StepChecklist({ repo, prNumber, prTitle, steps, initial }: Props) {
   const [marks, setMarks] = useState<Record<number, PatchState>>(initial);
   const [error, setError] = useState<string | null>(null);
-  const [, start] = useTransition();
+  const [, start] = useBusy();
 
   const confirmed = useRef<Record<number, PatchState>>({ ...initial });
   // Latest click per step: only the latest settle may repaint that step.

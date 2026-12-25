@@ -9,7 +9,7 @@ export function CreateCompanyButton() {
   return (
     <>
       <CreateCompanyModal open={open} onClose={() => setOpen(false)} />
-      <Button type="button" onClick={() => setOpen(true)}>+ Új cég</Button>
+      <Button type="button" onClick={() => setOpen(true)}>+ New company</Button>
     </>
   );
 }

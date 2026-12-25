@@ -9,8 +9,11 @@ import { CrmSideNav } from "./CrmSideNav";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { BottomNav } from "./BottomNav";
 import { RoomBar } from "./RoomBar";
+import { usePageTop } from "./usePageTop";
 import nav from "./bottom-nav.module.css";
 import { CommandPalette } from "@/components/CommandPalette";
+import { AccessProvider } from "@/components/access/Access";
+import type { Permission } from "@/lib/access/permissions";
 
 // The modals pull in EntitySearch, Select, the costing lib and two server
 // actions (~520 lines + deps). They load after hydration, never on the
@@ -19,34 +22,30 @@ const TaskModal = dynamic(
   () => import("@/app/(app)/tasks/TaskModal").then((m) => m.TaskModal),
   { ssr: false },
 );
-const DealModal = dynamic(
-  () => import("@/app/(app)/deals/DealModal").then((m) => m.DealModal),
+const CreateLeadDialog = dynamic(
+  () => import("@/app/(app)/leads/CreateLeadButton").then((m) => m.CreateLeadDialog),
   { ssr: false },
 );
-
-interface PipelineStub {
-  id: number;
-  name: string;
-  stages: { id: number; name: string; color: string; isTerminalWon: boolean; isTerminalLost: boolean; probability: number; position: number }[];
-  customFields: { id: number; key: string; label: string; type: string; required: boolean; options: unknown }[];
-}
 
 interface AppShellProps {
   children: React.ReactNode;
   email: string;
+  business: string;
+  permissions: readonly Permission[];
   overdueCount?: number;
   overdueLeadCount?: number;
+  overdueWorkCount?: number;
   marketingReviewCount?: number;
-  defaultPipeline?: PipelineStub | null;
 }
 
 export function AppShell({
-  children, email, overdueCount = 0, overdueLeadCount = 0, marketingReviewCount = 0, defaultPipeline,
+  children, email, business, permissions, overdueCount = 0, overdueLeadCount = 0, overdueWorkCount = 0, marketingReviewCount = 0,
 }: AppShellProps) {
   const router = useRouter();
+  usePageTop();
   const [searchOpen, setSearchOpen] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
-  const [dealOpen, setDealOpen] = useState(false);
+  const [saleOpen, setSaleOpen] = useState(false);
   // Mount both closed modals after hydration so the first open paints in one
   // frame instead of waiting on the chunk (a closed base-ui Dialog renders nothing).
   const [modalsMounted, setModalsMounted] = useState(false);
@@ -68,9 +67,10 @@ export function AppShell({
   // The phone drawer is a modal: what opens from it would sit behind it, out of reach. Close it first.
   const fromMenu = (open: () => void) => () => { setDrawerOpen(false); open(); };
 
-  const late = { "/leads": overdueLeadCount, "/tasks": overdueCount };
+  const late = { "/leads": overdueLeadCount, "/tasks": overdueCount, "/work": overdueWorkCount };
 
   return (
+    <AccessProvider permissions={permissions}>
     <AstryxProviders>
       {/* Toasts and menus stay clear of the phone bar; Astryx adds the notch space itself. */}
       <LayerProvider inset={{ blockEnd: "var(--bottom-nav-bar, 0px)" }}>
@@ -82,12 +82,13 @@ export function AppShell({
         mobileNav={{ breakpoint: "lg", isOpen: drawerOpen, onOpenChange: setDrawerOpen }}
         sideNav={
           <CrmSideNav
+            business={business}
             email={email}
             late={late}
             marketingReview={marketingReviewCount}
             onSearch={fromMenu(() => setSearchOpen(true))}
             onNewTask={fromMenu(() => setTaskOpen(true))}
-            onNewDeal={fromMenu(() => (defaultPipeline ? setDealOpen(true) : router.push("/deals/setup")))}
+            onNewSale={fromMenu(() => setSaleOpen(true))}
           />
         }
       >
@@ -101,11 +102,10 @@ export function AppShell({
       {modalsMounted && (
         <TaskModal open={taskOpen} onClose={() => { setTaskOpen(false); router.refresh(); }} />
       )}
-      {modalsMounted && defaultPipeline && (
-        <DealModal open={dealOpen} onClose={() => { setDealOpen(false); router.refresh(); }} pipeline={defaultPipeline} />
-      )}
+      {modalsMounted && <CreateLeadDialog open={saleOpen} onClose={() => setSaleOpen(false)} />}
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       </LayerProvider>
     </AstryxProviders>
+    </AccessProvider>
   );
 }

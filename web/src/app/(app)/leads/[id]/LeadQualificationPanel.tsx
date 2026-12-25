@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveLeadQualification } from "@/app/actions/leads";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +18,8 @@ import {
 } from "@/lib/leads/qualification";
 import { MACHINE_SET } from "@/lib/leads/machine-sales";
 import { formatDateTime } from "@/lib/utils";
+import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 /**
  * The setter's own answers, one per slug — never the form's, and only for
@@ -25,8 +27,8 @@ import { formatDateTime } from "@/lib/utils";
  *
  * Seeding from every slug in `answer_sources` meant a question deleted at
  * /leads/setup kept feeding its old answer into the draft, and `parseAnswers`
- * rejects an unknown slug: the whole block became unsavable with "Ismeretlen
- * kérdés" until the question was put back. (Vanda, #113.)
+ * rejects an unknown slug: the whole block became unsavable with "Unknown
+ * question" until the question was put back. (Vanda, #113.)
  */
 function setterAnswersFrom(
   sources: AnswerSources,
@@ -45,9 +47,9 @@ function DraftChip() {
     <span
       className="badge-ds"
       style={{ marginLeft: 6, color: "var(--ui-text-muted)", borderColor: "var(--ui-border)", fontWeight: 500 }}
-      title="A kérdés szövege még javaslat, Áron véglegesíti"
+      title="The question wording is still a draft, Áron finalises it"
     >
-      javaslat
+draft
     </span>
   );
 }
@@ -80,23 +82,23 @@ function FormAnswersBlock({
   const when = receivedDate ?? anyForm?.at ?? null;
 
   const headerParts = [
-    campaign ? `kampány: ${campaign}` : null,
+    campaign ? `campaign: ${campaign}` : null,
     // The stored value is the set KEY; show the tenant's name for it, falling
     // back to the key when the set has since been renamed away.
-    setKey ? `kérdéscsoport: ${sets.find((x) => x.key === setKey)?.label ?? setKey}` : null,
+    setKey ? `question set: ${en(sets.find((x) => x.key === setKey)?.label ?? setKey)}` : null,
     when ? formatDateTime(when) : null,
   ].filter(Boolean);
 
   return (
     <div className="panel">
-      <div className="panel-head"><div className="panel-title">Az űrlapon ezt válaszolta</div></div>
+      <div className="panel-head"><div className="panel-title">Their answers on the form</div></div>
       <div className="panel-pad space-y-3">
         {headerParts.length > 0 && formEntries.length > 0 && (
           <div style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>{headerParts.join(" · ")}</div>
         )}
 
         {formEntries.length === 0 && legacyEntries.length === 0 ? (
-          <div style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>Nincs űrlapos válasz.</div>
+          <div style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>No form answers.</div>
         ) : (
           <>
             {formEntries.map(([slug, rec]) => {
@@ -104,8 +106,8 @@ function FormAnswersBlock({
               return (
                 <div key={slug} className="flex justify-between" style={{ fontSize: 13, gap: 10 }}>
                   <span style={{ color: q ? "var(--ui-text-muted)" : "var(--ui-text-disabled)" }}>
-                    {q ? q.label : slug}
-                    {!q && <span style={{ fontStyle: "italic" }}> (kérdés törölve)</span>}
+                    {q ? en(q.label) : slug}
+                    {!q && <span style={{ fontStyle: "italic" }}> (question deleted)</span>}
                   </span>
                   <span style={{ color: "var(--ui-text)", textAlign: "right" }}>{rec.form!.value}</span>
                 </div>
@@ -115,14 +117,14 @@ function FormAnswersBlock({
             {legacyEntries.length > 0 && (
               <div style={{ paddingTop: 8, marginTop: 4, borderTop: "1px solid var(--ui-border)" }}>
                 <div style={{ fontSize: 11, color: "var(--ui-text-muted)", marginBottom: 6 }}>
-                  forrás ismeretlen (a rögzítés előttről)
+source unknown (from before recording)
                 </div>
                 <div className="space-y-2">
                   {legacyEntries.map(([slug, value]) => {
                     const q = bySlug.get(slug);
                     return (
                       <div key={slug} className="flex justify-between" style={{ fontSize: 13, gap: 10 }}>
-                        <span style={{ color: "var(--ui-text-muted)" }}>{q ? q.label : slug}</span>
+                        <span style={{ color: "var(--ui-text-muted)" }}>{q ? en(q.label) : slug}</span>
                         <span style={{ color: "var(--ui-text-muted)", textAlign: "right" }}>{value}</span>
                       </div>
                     );
@@ -156,7 +158,7 @@ function CallAnswersBlock({
   const [prevAnswers, setPrevAnswers] = useState(answers);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useBusy();
 
   // Render-phase sync when the server sends fresh answers (same idiom as
   // LeadStatusSetupClient) — never a useEffect that fights the user's typing.
@@ -186,7 +188,7 @@ function CallAnswersBlock({
 
   return (
     <div className="panel">
-      <div className="panel-head"><div className="panel-title">Amit a hívásból tudunk</div></div>
+      <div className="panel-head"><div className="panel-title">What we know from the call</div></div>
       <div className="panel-pad space-y-3">
         {questions.map((q) => {
           const rec = sources[q.slug];
@@ -197,13 +199,13 @@ function CallAnswersBlock({
             <div key={q.slug}>
               {section?.slug === q.slug && (
                 <div className="panel-title" style={{ borderTop: "1px solid var(--ui-border)", paddingTop: 12, marginBottom: 8 }}>
-                  {section.label}
+{en(section.label)}
                 </div>
               )}
               <label className="field-label">
                 {phoneWording(q)}
                 {q.required && (
-                  <span style={{ marginLeft: 6, fontSize: 11, color: "var(--ui-danger-text)" }}>kötelező</span>
+                  <span style={{ marginLeft: 6, fontSize: 11, color: "var(--ui-danger-text)" }}>required</span>
                 )}
                 {q.draft && <DraftChip />}
               </label>
@@ -234,13 +236,13 @@ function CallAnswersBlock({
               )}
               {rec?.form && (
                 <div style={{ fontSize: 11, color: "var(--ui-text-muted)", marginTop: 2 }}>
-                  Űrlapon: «{rec.form.value}» · {formatDateTime(rec.form.at)}
+                  On the form: “{rec.form.value}” · {formatDateTime(rec.form.at)}
                 </div>
               )}
               {rec?.setter && rec?.form && (
                 // Only where there is a form answer to outrank — on a slug the
-                // form never answered, "ez az érvényes" says nothing.
-                <div style={{ fontSize: 11, color: "var(--ui-success-text)", marginTop: 2 }}>ez az érvényes</div>
+                // form never answered, "this one counts" says nothing.
+                <div style={{ fontSize: 11, color: "var(--ui-success-text)", marginTop: 2 }}>this one counts</div>
               )}
             </div>
           );
@@ -248,9 +250,9 @@ function CallAnswersBlock({
         {error && <p style={{ fontSize: 12, color: "var(--ui-danger-text)" }}>{error}</p>}
         <div className="flex items-center gap-2">
           <Button size="sm" onClick={handleSave} disabled={isPending || !dirty}>
-            {isPending ? "Mentés…" : "Mentés"}
+            {isPending ? "Saving…" : "Save"}
           </Button>
-          {saved && !dirty && <span style={{ fontSize: 12, color: "var(--ui-success-text)" }}>Mentve</span>}
+          {saved && !dirty && <span style={{ fontSize: 12, color: "var(--ui-success-text)" }}>Saved</span>}
         </div>
       </div>
     </div>

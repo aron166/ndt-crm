@@ -35,7 +35,7 @@ describe("getScriptStats", () => {
     const rows = await getScriptStats(1, VARIANTS);
     const row = rows.find((r) => r.key === "old_deleted");
     expect(row).toBeDefined();
-    expect(row!.label).toBe("(törölt) old_deleted");
+    expect(row!.label).toBe("(deleted) old_deleted");
     expect(row!.calls).toBe(2);
   });
 

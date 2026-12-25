@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { NextResponse } from "next/server";
+import { currentTenantId } from "@/lib/access/current";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -8,7 +9,7 @@ export async function GET(request: Request) {
 
   const results = await db.company.findMany({
     where: {
-      tenantId: 1,
+      tenantId: await currentTenantId(),
       deletedAt: null,
       name: { contains: q, mode: "insensitive" },
     },

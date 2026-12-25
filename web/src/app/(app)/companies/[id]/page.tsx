@@ -12,8 +12,13 @@ import { serializeTaskCost } from "@/lib/tasks/costing";
 import { isConnected } from "@/lib/integrations/google_maps";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
-
-const TENANT_ID = 1;
+import { Opportunities } from "@/components/opportunities/Opportunities";
+import { Jobs } from "@/components/work/Jobs";
+import { works } from "@/lib/work/read";
+import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
+import { opportunitiesOf } from "@/lib/opportunities/list";
+import { fullName } from "@/lib/utils";
+import { currentTenantId } from "@/lib/access/current";
 
 // One neutral avatar style (taste rules): no per-name colours.
 
@@ -22,19 +27,20 @@ export default async function CompanyDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   const companyId = parseInt(id, 10);
   if (isNaN(companyId)) notFound();
 
-  const [company, contacts, interactions, tasks, invoices, appEvents, initialTags, auditEntries, attributes] = await Promise.all([
-    db.company.findFirst({ where: { id: companyId, tenantId: TENANT_ID } }),
+  const [company, contacts, interactions, tasks, invoices, appEvents, initialTags, auditEntries, attributes, opportunities, jobs] = await Promise.all([
+    db.company.findFirst({ where: { id: companyId, tenantId } }),
     db.contact.findMany({
-      where: { companyId, tenantId: TENANT_ID },
+      where: { companyId, tenantId },
       include: { person: true },
       orderBy: [{ endedAt: "asc" }, { startedAt: "desc" }],
     }),
     db.interaction.findMany({
-      where: { companyId, tenantId: TENANT_ID },
+      where: { companyId, tenantId },
       select: {
         id: true, type: true, direction: true, outcome: true, notes: true, occurredAt: true,
         person: { select: { id: true, firstName: true, lastName: true } },
@@ -43,18 +49,18 @@ export default async function CompanyDetailPage({
       take: 50,
     }),
     db.task.findMany({
-      where: { companyId, tenantId: TENANT_ID, parentTaskId: null },
+      where: { companyId, tenantId, parentTaskId: null },
       include: { _count: { select: { subTasks: true } } },
       orderBy: [{ status: "asc" }, { dueDate: "asc" }],
     }),
     db.invoice.findMany({
-      where: { companyId, tenantId: TENANT_ID },
+      where: { companyId, tenantId },
       select: { netAmount: true, issuedDate: true },
       orderBy: { issuedDate: "asc" },
       take: 24,
     }),
     db.appEvent.findMany({
-      where: { companyId, tenantId: TENANT_ID },
+      where: { companyId, tenantId },
       include: { agent: { select: { id: true, name: true, owner: true } } },
       orderBy: { createdAt: "desc" },
       take: 30,
@@ -62,6 +68,8 @@ export default async function CompanyDetailPage({
     getTagsForEntity("company", companyId),
     getEntityHistory("company", companyId),
     getCompanyAttributes(companyId),
+    opportunitiesOf(tenantId, { companyId }),
+    works(tenantId, { companyId }),
   ]);
 
   if (!company) notFound();
@@ -78,22 +86,22 @@ export default async function CompanyDetailPage({
     typeCounts[t] = (typeCounts[t] ?? 0) + 1;
   }
   const engagementBreakdown = [
-    { label: "Hívás",              value: typeCounts.call       ?? 0, color: "var(--ui-chart-1)"   },
+    { label: "Call",              value: typeCounts.call       ?? 0, color: "var(--ui-chart-1)"   },
     { label: "Email",              value: typeCounts.email      ?? 0, color: "var(--ui-chart-2)"    },
-    { label: "Találkozó",         value: typeCounts.meeting    ?? 0, color: "var(--ui-chart-3)" },
-    { label: "Helyszíni látogatás",value: typeCounts.site_visit ?? 0, color: "var(--ui-chart-4)"  },
+    { label: "Meeting",         value: typeCounts.meeting    ?? 0, color: "var(--ui-chart-3)" },
+    { label: "Site visit",value: typeCounts.site_visit ?? 0, color: "var(--ui-chart-4)"  },
   ].filter((e) => e.value > 0);
   if (!engagementBreakdown.length) {
-    engagementBreakdown.push({ label: "Nincs adat", value: 1, color: "var(--ui-surface-muted)" });
+    engagementBreakdown.push({ label: "No data", value: 1, color: "var(--ui-surface-muted)" });
   }
 
   // KPI strip
   const openTasks = tasks.filter((t) => t.status !== "done" && t.status !== "cancelled").length;
   const kpis = [
-    { label: "Számlák",         value: invoices.length },
-    { label: "Kapcsolatok",     value: contacts.filter(c => !c.endedAt).length },
-    { label: "Nyitott feladatok", value: openTasks },
-    { label: "Interakciók",     value: interactions.length },
+    { label: "Invoices",         value: invoices.length },
+    { label: "Contacts",     value: contacts.filter(c => !c.endedAt).length },
+    { label: "Open tasks", value: openTasks },
+    { label: "Interactions",     value: interactions.length },
   ];
 
   const initials = company.name.slice(0, 3).toUpperCase();
@@ -105,7 +113,7 @@ export default async function CompanyDetailPage({
       <div className={s.topRow}>
         <Link href="/companies" className={k.back}>
           <ArrowLeft className="size-4" />
-          Vissza a cégekhez
+          Back to companies
         </Link>
         <PipelineStatusBadge status={company.pipelineStatus} />
       </div>
@@ -124,6 +132,12 @@ export default async function CompanyDetailPage({
         initialTags={initialTags}
         auditEntries={serializeDates(auditEntries)}
         attributes={serializeDates(attributes)}
+        opportunities={<>
+          <Jobs rows={jobs} />
+          <Opportunities rows={opportunities} of="company" action={!company.deletedAt && (
+            <NewOpportunity company={{ id: company.id, name: company.name }} people={contacts.filter((c) => !c.endedAt && !c.person.deletedAt).map((c) => ({ id: c.personId, name: fullName(c.person.firstName, c.person.lastName) }))} />
+          )} />
+        </>}
       />
     </div>
   );

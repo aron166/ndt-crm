@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-vi.mock("@/lib/actor", () => ({ requireCrmUser: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/actor", () => ({ requireCrmUser: vi.fn().mockResolvedValue(null), requirePermission: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn() }));
 const updateMany = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ db: { pipelineStage: { updateMany } } }));

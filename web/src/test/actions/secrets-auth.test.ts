@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({ db }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/crypto", () => ({ encrypt }));
-vi.mock("@/lib/integrations/resend", () => ({ DEFAULT_TENANT_ID: 1, sendEmail, sendTestEmail }));
+vi.mock("@/lib/integrations/resend", () => ({ sendEmail, sendTestEmail }));
 vi.mock("@/lib/leads/service", () => ({ moveLead, setLeadOutcome: vi.fn() }));
 vi.mock("@/lib/actor", () => {
   const getActor = vi.fn();
@@ -26,7 +26,7 @@ vi.mock("@/lib/actor", () => {
   getActor,
   userLeadCtx: vi.fn(),
   NOT_A_CRM_USER: "NOT_A_CRM_USER", requireCrmUser: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
-  requireAdmin: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
+  requirePermission: async (t: number) => ((await getActor(t)).userId == null ? "NOT_A_CRM_USER" : null),
 };
 });
 

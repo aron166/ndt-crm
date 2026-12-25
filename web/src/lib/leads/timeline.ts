@@ -1,3 +1,4 @@
+import { en } from "@/lib/en";
 import { interactionTypeLabel, interactionDirectionLabel } from "@/lib/interactions";
 import { callOutcomeLabel } from "./outcomes";
 import { sourceLabel } from "./sources";
@@ -22,7 +23,7 @@ export interface TimelineItem {
 export interface TimelineInput {
   interactions: { id: number; type: string | null; direction: string | null; outcome: string | null; notes: string | null; occurredAt: D; user?: { name: string } | null }[];
   auditEntries: { id: number; occurredAt: D; changes: unknown }[];
-  statusHistory: { id: number; fromStatus: string | null; toStatus: string; event: string; at: D; actorUser?: { name: string } | null }[];
+  statusHistory: { id: number; fromStatus: string | null; toStatus: string; event: string; note?: string | null; at: D; actorUser?: { name: string } | null }[];
   tasks: { id: number; title: string; type: string | null; status: string; dueDate: D | null }[];
   offers: { id: number; quoteNumber: string; status: string; createdAt: D; sentAt: D | null; acceptedAt: D | null }[];
   documents: { id: number; kind: string; number: string; createdAt: D }[];
@@ -41,23 +42,23 @@ const SAME_MOVE_MS = 60_000;
 
 function stageTitle(from: string | null, to: string, labels: Record<string, string>): string {
   const l = (k: string) => labels[k] ?? k;
-  return from && from !== to ? `Szakasz: ${l(from)} → ${l(to)}` : `Szakasz: ${l(to)}`; // PROPOSAL copy
+  return from && from !== to ? `Stage: ${en(l(from))} → ${en(l(to))}` : `Stage: ${en(l(to))}`;
 }
 
-// PROPOSAL copy. Fields a person cares about; the rest (stage, dates that move with it) has its own row or is upkeep.
+// Fields a person cares about; the rest (stage, dates that move with it) has its own row or is upkeep.
 const FIELD: Record<string, string> = {
-  assigned_to_id: "Felelős", estimated_value: "Érték", source: "Forrás", campaign: "Kampány", company_id: "Cég", contact_id: "Kapcsolattartó",
-  subject: "Tárgy", message: "Üzenet", service_interest: "Mit kér", offer_type: "Ajánlat fajtája", lost_reason: "Elvesztés oka", recall_date: "Visszahívás napja",
+assigned_to_id: "Owner", estimated_value: "Value", source: "Source", campaign: "Campaign", company_id: "Company", contact_id: "Contact",
+  subject: "Subject", message: "Message", service_interest: "What they want", offer_type: "Offer type", lost_reason: "Lost reason", recall_date: "Call back date",
 };
-const APP_NAME: Record<string, string> = { explee: "Explee", corvid: "Corvid", system: "Rendszer" };
+const APP_NAME: Record<string, string> = { explee: "Explee", corvid: "Corvid", system: "System" };
 
-/** "Felelős: Péter → Áron", or just the field's name where the value is not kept in the log. */
+/** "Owner: Péter → Áron", or just the field's name where the value is not kept in the log. */
 export function editTitle(changes: unknown, users: { id: number; name: string }[]): string | null {
   const parts = Object.entries((changes ?? {}) as Record<string, { from?: unknown; to?: unknown }>).filter(([k]) => FIELD[k]).map(([k, c]) => {
-    const show = (v: unknown) => v == null ? "nincs"
-      : k === "assigned_to_id" ? users.find((u) => u.id === v)?.name ?? "ismeretlen"
+    const show = (v: unknown) => v == null ? "none"
+      : k === "assigned_to_id" ? users.find((u) => u.id === v)?.name ?? "unknown"
       : k === "source" ? sourceLabel(String(v), null)
-      : k === "estimated_value" ? `${Number(v).toLocaleString("hu-HU")} Ft` : String(v);
+      : k === "estimated_value" ? `${Number(v).toLocaleString("en-GB")} Ft` : String(v);
     const readable = ["assigned_to_id", "estimated_value", "source", "campaign"].includes(k) && "to" in c;
     return readable ? `${FIELD[k]}: ${show(c.from)} → ${show(c.to)}` : FIELD[k];
   });
@@ -79,12 +80,12 @@ export function buildTimeline(input: TimelineInput): TimelineItem[] {
   for (const r of input.interactions) {
     const kind: TimelineKind = r.type === "call" ? "call" : r.type === "email" ? "email" : "note";
     const dir = interactionDirectionLabel(r.direction);
-    const title = [interactionTypeLabel(r.type), r.outcome && kind === "call" ? (r.outcome === "transcribed" ? "Átirat rögzítve" : callOutcomeLabel(r.outcome)) : null].filter(Boolean).join(": ");
-    items.push({ id: `i-${r.id}`, at: iso(r.occurredAt), kind, title, meta: [dir, r.user?.name].filter(Boolean).join(" · ") || undefined, body: r.notes?.trim() || undefined });
+    const title = [en(interactionTypeLabel(r.type)), r.outcome && kind === "call" ? (r.outcome === "transcribed" ? "Transcript saved" : en(callOutcomeLabel(r.outcome))) : null].filter(Boolean).join(": ");
+    items.push({ id: `i-${r.id}`, at: iso(r.occurredAt), kind, title, meta: [en(dir), r.user?.name].filter(Boolean).join(" · ") || undefined, body: r.notes?.trim() || undefined });
   }
 
   for (const h of input.statusHistory) {
-    items.push({ id: `h-${h.id}`, at: iso(h.at), kind: "stage", title: h.event === INVOICE_SENT_EVENT ? "Számla kiküldve" : h.event === REPLY_CONFIRMED_EVENT ? "Ellenőrizve: lead" : h.event === REPLY_DISMISSED_EVENT ? "Ellenőrizve: nem lead" : stageTitle(h.fromStatus, h.toStatus, labels), meta: h.actorUser?.name });
+    items.push({ id: `h-${h.id}`, at: iso(h.at), kind: "stage", title: h.event === INVOICE_SENT_EVENT ? "Invoice sent" : h.event === REPLY_CONFIRMED_EVENT ? "Checked: a lead" : h.event === REPLY_DISMISSED_EVENT ? "Checked: not a lead" : stageTitle(h.fromStatus, h.toStatus, labels), meta: h.actorUser?.name, ...(h.note ? { body: h.note } : {}) });
   }
   for (const a of input.auditEntries) {
     const st = auditStage(a.changes);
@@ -92,7 +93,7 @@ export function buildTimeline(input: TimelineInput): TimelineItem[] {
       // Non-stage change (owner, fields): one compact row, unless a status-history row already covers that moment.
       const covered = input.statusHistory.some((h) => Math.abs(ms(h.at) - ms(a.occurredAt)) <= SAME_MOVE_MS);
       const known = input.edits?.some((e) => Math.abs(ms(e.at) - ms(a.occurredAt)) <= SAME_MOVE_MS && editTitle(e.changes, input.users ?? []) != null);
-      if (!covered && !known) items.push({ id: `a-${a.id}`, at: iso(a.occurredAt), kind: "note", title: "Módosítás" }); // PROPOSAL copy
+      if (!covered && !known) items.push({ id: `a-${a.id}`, at: iso(a.occurredAt), kind: "note", title: "Change" });
       continue;
     }
     const dup = input.statusHistory.some((h) => h.toStatus === st.to && Math.abs(ms(h.at) - ms(a.occurredAt)) <= SAME_MOVE_MS);
@@ -111,19 +112,19 @@ export function buildTimeline(input: TimelineInput): TimelineItem[] {
     const open = t.status === "created" || t.status === "in_progress";
     const booking = t.type === "meeting";
     if (!open && !booking) continue;
-    items.push({ id: `t-${t.id}`, at: iso(t.dueDate), kind: booking ? "booking" : "task", title: t.title });
+    items.push({ id: `t-${t.id}`, at: iso(t.dueDate), kind: booking ? "booking" : "task", title: en(t.title) });
   }
 
   for (const o of input.offers) {
-    const state = o.acceptedAt ? "elfogadva" : o.sentAt ? "elküldve" : "elkészült"; // PROPOSAL copy
-    items.push({ id: `o-${o.id}`, at: iso(o.acceptedAt ?? o.sentAt ?? o.createdAt), kind: "offer", title: `Ajánlat ${state}: ${o.quoteNumber}` });
+    const state = o.acceptedAt ? "accepted" : o.sentAt ? "sent" : "created";
+    items.push({ id: `o-${o.id}`, at: iso(o.acceptedAt ?? o.sentAt ?? o.createdAt), kind: "offer", title: `Offer ${state}: ${o.quoteNumber}` });
   }
   for (const d of input.documents) {
-    items.push({ id: `d-${d.id}`, at: iso(d.createdAt), kind: "document", title: `${DOCUMENT_TITLE[d.kind as DocumentKind] ?? d.kind}: ${d.number}` });
+    items.push({ id: `d-${d.id}`, at: iso(d.createdAt), kind: "document", title: `${en(DOCUMENT_TITLE[d.kind as DocumentKind] ?? d.kind)}: ${d.number}` });
   }
 
   items.sort((x, y) => ms(y.at) - ms(x.at));
   // The form is where the lead began: always the bottom row.
-  items.push({ id: "form", at: iso(input.lead.receivedDate ?? input.lead.createdAt), kind: "form", title: "Érdeklődés beérkezett", body: input.lead.message?.trim() || undefined }); // PROPOSAL copy
+  items.push({ id: "form", at: iso(input.lead.receivedDate ?? input.lead.createdAt), kind: "form", title: "Enquiry received", body: input.lead.message?.trim() || undefined });
   return items;
 }

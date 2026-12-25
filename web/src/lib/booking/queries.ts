@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { SlotBooking } from "./slots";
+import { worksInTenant } from "@/lib/access/membership";
 
 /**
  * Who holds the demo for `demo_with` (PR #97 finding 3): the booking task goes
@@ -23,7 +24,7 @@ export async function resolveDemoHost(tenantId: number, demoWith: "aron" | "pete
   const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
   const id = demoHostsFromSettings(tenant?.settings)[demoWith];
   if (id == null) return null;
-  const user = await db.user.findFirst({ where: { id, tenantId }, select: { id: true } });
+  const user = await db.user.findFirst({ where: { id, ...worksInTenant(tenantId) }, select: { id: true } });
   return user?.id ?? null;
 }
 

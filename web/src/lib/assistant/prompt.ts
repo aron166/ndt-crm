@@ -1,6 +1,6 @@
 // Hungarian copy is PROPOSAL until Áron approves.
-import { CATEGORY_LABEL, UI, VERDICT_ACTION } from "@/lib/content/labels";
-import { STATUS_LABELS } from "@/lib/marketing/types";
+import { CATEGORY_LABEL_HU, UI_HU, VERDICT_ACTION_HU } from "@/lib/content/labels";
+import { STATUS_LABELS_HU } from "@/lib/marketing/types";
 import type { ContentCategory, ContentStatus } from "@/lib/content/types";
 import type { ItemContext } from "./context";
 import type { ChatMessage } from "./provider";
@@ -15,9 +15,9 @@ export function isInformal(settings: unknown): boolean {
 const ROLE_HU: Record<string, string> = { admin: "adminisztrátor", manager: "menedzser", member: "munkatárs" };
 
 export const GLOSSARY = `FOGALMAK:
-Szakaszok (a tábla oszlopai): ${UI.columnDraft} (az állapota draft, a felhasználók "Vázlatok"-nak hívják), ${UI.columnInReview}, ${UI.columnChanges} (javítást vagy újraírást kértek), ${UI.columnAiWorking}, ${UI.columnLive}, ${UI.columnInCampaign} (élő anyag, amely kampányhoz van rendelve), Archív (nem látszik a táblán).
+Szakaszok (a tábla oszlopai): ${UI_HU.columnDraft} (az állapota draft, a felhasználók "Vázlatok"-nak hívják), ${UI_HU.columnInReview}, ${UI_HU.columnChanges} (javítást vagy újraírást kértek), ${UI_HU.columnAiWorking}, ${UI_HU.columnLive}, ${UI_HU.columnInCampaign} (élő anyag, amely kampányhoz van rendelve), Archív (nem látszik a táblán).
 Verziók: minden szerkesztés új verziót hoz létre, a bírálat egy konkrét verzióhoz tartozik. Új verziónál a korábbi jóváhagyások elvesznek.
-Bírálat: "${VERDICT_ACTION.approve}", "${VERDICT_ACTION.changes}", "${VERDICT_ACTION.rewrite}". A javításhoz és az újraíráshoz megjegyzés és ok kell.
+Bírálat: "${VERDICT_ACTION_HU.approve}", "${VERDICT_ACTION_HU.changes}", "${VERDICT_ACTION_HU.rewrite}". A javításhoz és az újraíráshoz megjegyzés és ok kell.
 Kettős jóváhagyás: élesbe csak az megy, amit mindkét bíráló jóváhagyott ugyanarról a verzióról. Kategóriánként beállítható, hogy egy jóváhagyás is elég.
 Tisztázandó kérdés (check): nyitott kérdés blokkolja az élesbe kerülést. Megválaszolható, indoklással félretehető, újra megnyitható.
 Döntések: a Döntések oldalon vannak a "döntés" kategóriájú anyagok és a döntési kérdések. Kitől: Áron, Péter vagy bárki. Lehet határidejük. A válasz beírása megválaszolttá teszi a kérdést.
@@ -47,7 +47,7 @@ function itemBlock(i: ItemContext): string {
   const checks = i.checks.length
     ? i.checks.map((c) => `- kérdés #${c.id} [${c.state}] ${clean(c.question)}${c.answer ? ` => ${clean(c.answer)}` : ""}`).join("\n")
     : "(nincs)";
-  return `<item>\nAzonosító: #${i.id}\nCím: ${clean(i.title)}\nKategória: ${CATEGORY_LABEL[i.category as ContentCategory] ?? i.category}\nCél: ${i.purpose ? clean(i.purpose) : "(nincs megadva)"}\nÁllapot: ${STATUS_LABELS[i.status as ContentStatus] ?? i.status}\nTisztázandó kérdések:\n${checks}\nSzöveg:\n${clean(i.body)}\n</item>`;
+  return `<item>\nAzonosító: #${i.id}\nCím: ${clean(i.title)}\nKategória: ${CATEGORY_LABEL_HU[i.category as ContentCategory] ?? i.category}\nCél: ${i.purpose ? clean(i.purpose) : "(nincs megadva)"}\nÁllapot: ${STATUS_LABELS_HU[i.status as ContentStatus] ?? i.status}\nTisztázandó kérdések:\n${checks}\nSzöveg:\n${clean(i.body)}\n</item>`;
 }
 
 export function buildChatSystemPrompt(input: {

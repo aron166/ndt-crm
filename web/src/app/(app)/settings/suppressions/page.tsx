@@ -3,42 +3,43 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../settings.module.css";
 import { SuppressionForm } from "./SuppressionForm";
+import { currentTenantId } from "@/lib/access/current";
 
-const TENANT_ID = 1;
-export const metadata = { title: "Tiltólista: Helm CRM" };
+export const metadata = { title: "Suppression list: Helm CRM" };
 export const dynamic = "force-dynamic";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function SuppressionsPage() {
+  const tenantId = await currentTenantId();
   const rows = await db.suppression.findMany({
-    where: { tenantId: TENANT_ID },
+    where: { tenantId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
 
   return (
     <div className={`mount ${s.stack}`}>
       <PageHeader
-        title="Tiltólista"
-        help="Akik kérték, hogy ne keressük őket. Minden kiküldés és célpontlista kihagyja őket. Csak hozzáadni lehet."
+        title="Suppression list"
+        help="People who asked not to be contacted. Every send and target list leaves them out. Entries can only be added."
       />
       <section className={k.card}>
         <SuppressionForm />
       </section>
       <section className={k.card}>
         {rows.length === 0 ? (
-          <div className={k.muted}>Még nincs senki a tiltólistán.</div>
+          <div className={k.muted}>Nobody on the suppression list yet.</div>
         ) : (
           <div className={k.tableWrap}>
             <table className={k.table}>
               <thead>
                 <tr>
-                  <th>Email cím vagy domain</th>
-                  <th>Kérés dátuma</th>
-                  <th>Csatorna</th>
-                  <th>Forrás</th>
-                  <th>Megjegyzés</th>
-                  <th>Felvéve</th>
+                  <th>Email address or domain</th>
+                  <th>Request date</th>
+                  <th>Channel</th>
+                  <th>Source</th>
+                  <th>Note</th>
+                  <th>Added</th>
                 </tr>
               </thead>
               <tbody>

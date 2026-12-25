@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X, History } from "lucide-react";
 import {
@@ -13,6 +13,7 @@ import {
 import { formatDate } from "@/lib/utils";
 import k from "@/components/astryx/page.module.css";
 import s from "../companies.module.css";
+import { useBusy } from "@/lib/use-busy";
 
 interface Props {
   companyId: number;
@@ -29,14 +30,14 @@ function AttrValueInput({ def, val, onVal, lbl, onLbl, autoFocus }: {
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
       {def.options ? (
         <select className="input-ds" value={val} onChange={(e) => onVal(e.target.value)} style={{ width: 200 }} autoFocus={autoFocus}>
-          <option value="">válassz</option>
+          <option value="">select</option>
           {def.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       ) : (
-        <input className="input-ds" value={val} onChange={(e) => onVal(e.target.value)} placeholder="Érték (pl. 2511)" style={{ width: 160 }} autoFocus={autoFocus} />
+        <input className="input-ds" value={val} onChange={(e) => onVal(e.target.value)} placeholder="Value (e.g. 2511)" style={{ width: 160 }} autoFocus={autoFocus} />
       )}
       {def.primaryLabelColumn && !def.options && (
-        <input className="input-ds" value={lbl} onChange={(e) => onLbl(e.target.value)} placeholder="Megnevezés" style={{ width: 220 }} />
+        <input className="input-ds" value={lbl} onChange={(e) => onLbl(e.target.value)} placeholder="Name" style={{ width: 220 }} />
       )}
     </div>
   );
@@ -45,9 +46,9 @@ function AttrValueInput({ def, val, onVal, lbl, onLbl, autoFocus }: {
 export function CompanyMetadataTab({ companyId, attributes }: Props) {
   return (
     <section className={`${k.card} mount`}>
-      <h2 className={k.h2}>Metaadatok</h2>
+      <h2 className={k.h2}>Metadata</h2>
       <p className={k.muted} style={{ margin: 0, lineHeight: 1.5 }}>
-        Minden érték módosítható, és a korábbi érték megmarad előzményként: nincs felülírás.
+        Every value can be changed and the earlier one is kept as history: nothing is overwritten.
       </p>
       <div className={s.stack}>
         {COMPANY_ATTR_TYPES.map((type) => (
@@ -73,7 +74,7 @@ function AttrSection({ companyId, type, attributes }: { companyId: number; type:
   const [newLabel, setNewLabel] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useBusy();
 
   function savePrimary() {
     setError(null);
@@ -106,7 +107,7 @@ function AttrSection({ companyId, type, attributes }: { companyId: number; type:
       <div className={k.kv}>
         <span>
           {def.label}
-          {def.multi && <span className={k.muted}> (több is lehet, egy a fő)</span>}
+          {def.multi && <span className={k.muted}> (several allowed, one is main)</span>}
         </span>
 
         {/* Current primary */}
@@ -116,21 +117,21 @@ function AttrSection({ companyId, type, attributes }: { companyId: number; type:
               {primary ? (
                 <span style={{ fontWeight: 500 }}>
                   {attrValueLabel(type, primary.value, primary.label)}
-                  {def.multi && <span className="badge-ds indigo" style={{ marginLeft: 8 }}>fő</span>}
+                  {def.multi && <span className="badge-ds indigo" style={{ marginLeft: 8 }}>main</span>}
                 </span>
               ) : (
-                <span className={k.muted}>nincs megadva</span>
+                <span className={k.muted}>not set</span>
               )}
               <button className={k.btn} onClick={() => { setValue(primary?.value ?? ""); setLabel(primary?.label ?? ""); setEditing(true); }} disabled={pending}>
-                {primary ? "Módosítás" : "Beállítás"}
+                {primary ? "Change" : "Set"}
               </button>
             </div>
           ) : (
             <>
               <AttrValueInput def={def} val={value} onVal={setValue} lbl={label} onLbl={setLabel} autoFocus />
               <div className={s.inline}>
-                <button className={`${k.btn} ${k.btnPrimary}`} onClick={savePrimary} disabled={pending}>Mentés</button>
-                <button className={k.btn} onClick={() => { setEditing(false); setError(null); }} disabled={pending}>Mégse</button>
+                <button className={`${k.btn} ${k.btnPrimary}`} onClick={savePrimary} disabled={pending}>Save</button>
+                <button className={k.btn} onClick={() => { setEditing(false); setError(null); }} disabled={pending}>Cancel</button>
               </div>
             </>
           )}
@@ -143,7 +144,7 @@ function AttrSection({ companyId, type, attributes }: { companyId: number; type:
           {secondaries.map((sec) => (
             <span key={sec.id} className={s.inline} style={{ gap: 6, padding: "2px 6px 2px 10px", background: "var(--ui-surface)", border: "1px solid var(--ui-border)", borderRadius: 14, fontSize: 14 }}>
               {attrValueLabel(type, sec.value, sec.label)}
-              <button onClick={() => removeSecondary(sec.id)} disabled={pending} title="Lezárás (előzménybe kerül)" style={{ display: "grid", placeItems: "center", color: "var(--ui-text-muted)", background: "none", border: 0, padding: 0, cursor: "pointer" }}>
+              <button onClick={() => removeSecondary(sec.id)} disabled={pending} title="End (moves to history)" style={{ display: "grid", placeItems: "center", color: "var(--ui-text-muted)", background: "none", border: 0, padding: 0, cursor: "pointer" }}>
                 <X style={{ width: 12, height: 12 }} />
               </button>
             </span>
@@ -155,14 +156,14 @@ function AttrSection({ companyId, type, attributes }: { companyId: number; type:
           <div className={s.attrBody}>
             <AttrValueInput def={def} val={newVal} onVal={setNewVal} lbl={newLabel} onLbl={setNewLabel} autoFocus />
             <div className={s.inline}>
-              <button className={`${k.btn} ${k.btnPrimary}`} onClick={addSecondary} disabled={pending}>Hozzáadás</button>
-              <button className={k.btn} onClick={() => { setAdding(false); setError(null); }} disabled={pending}>Mégse</button>
+              <button className={`${k.btn} ${k.btnPrimary}`} onClick={addSecondary} disabled={pending}>Add</button>
+              <button className={k.btn} onClick={() => { setAdding(false); setError(null); }} disabled={pending}>Cancel</button>
             </div>
           </div>
         ) : (
           <div>
             <button className={k.btn} onClick={() => setAdding(true)} disabled={pending}>
-              <Plus style={{ width: 12, height: 12 }} /> További {def.label}
+              <Plus style={{ width: 12, height: 12 }} /> More {def.label}
             </button>
           </div>
         )
@@ -174,7 +175,7 @@ function AttrSection({ companyId, type, attributes }: { companyId: number; type:
       {history.length > 0 && (
         <div>
           <button onClick={() => setShowHistory((open) => !open)} className={s.linkBtn} style={{ display: "inline-flex", alignItems: "center", gap: 5, textDecoration: "none" }}>
-            <History style={{ width: 12, height: 12 }} /> Korábbi értékek ({history.length})
+            <History style={{ width: 12, height: 12 }} /> Earlier values ({history.length})
           </button>
           {showHistory && (
             <div className={s.stack} style={{ gap: 4, marginTop: 6 }}>

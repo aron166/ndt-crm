@@ -12,11 +12,11 @@ export interface CostCode {
 }
 
 export const COST_CODES: CostCode[] = [
-  { value: "KID",       label: "KID: Kiszállási díj",        description: "Kiszállás / utazás", unitHint: "km", quoteName: "Kiszállási díj" },
-  { value: "MRD",       label: "MRD: Rendelkezésre állás",   description: "Minimális rendelkezésre állási díj", unitHint: "alkalom", quoteName: "Minimális rendelkezésre állási díj" },
-  { value: "DOD",       label: "DOD: Dokumentáció",          description: "Dokumentációs díj", unitHint: "db", quoteName: "Dokumentációs díj" },
-  { value: "SZD",       label: "SZD: Személyzeti díj",       description: "Helyszíni munkaidő", unitHint: "óra", quoteName: "Személyzeti díj" },
-  { value: "VIZSGALAT", label: "VIZSGÁLAT: Vizsgálat",       description: "Vizsgálat / mérés", unitHint: "db", quoteName: "Vizsgálati díj" },
+  { value: "KID",       label: "KID: Call-out fee",        description: "Call-out / travel", unitHint: "km", quoteName: "Kiszállási díj" },
+  { value: "MRD",       label: "MRD: Availability",   description: "Minimum availability fee", unitHint: "alkalom", quoteName: "Minimális rendelkezésre állási díj" },
+  { value: "DOD",       label: "DOD: Documentation",          description: "Documentation fee", unitHint: "db", quoteName: "Dokumentációs díj" },
+  { value: "SZD",       label: "SZD: Staff fee",       description: "On-site working time", unitHint: "óra", quoteName: "Személyzeti díj" },
+  { value: "VIZSGALAT", label: "VIZSGALAT: Inspection",       description: "Inspection / measurement", unitHint: "db", quoteName: "Vizsgálati díj" },
 ];
 
 const COST_CODE_BY_VALUE = new Map(COST_CODES.map((c) => [c.value, c]));

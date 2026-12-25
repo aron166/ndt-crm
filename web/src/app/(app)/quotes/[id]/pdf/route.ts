@@ -3,8 +3,7 @@ import { getQuote } from "@/app/actions/quotes";
 import { renderQuotePdf } from "@/lib/quotes/pdf";
 import { offerConfigFromSettings } from "@/lib/offers/offer";
 import { reportError } from "@/lib/report-error";
-
-const TENANT_ID = 1;
+import { currentTenantId } from "@/lib/access/current";
 
 /**
  * GET /quotes/[id]/pdf — download the árajánlat as a PDF.
@@ -14,6 +13,7 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const tenantId = await currentTenantId();
   const { id } = await params;
   if (!/^\d+$/.test(id)) return new Response("Not found", { status: 404 });
 
@@ -21,7 +21,7 @@ export async function GET(
   if (!quote) return new Response("Not found", { status: 404 });
 
   const tenant = await db.tenant.findUnique({
-    where: { id: TENANT_ID },
+    where: { id: tenantId },
     select: { settings: true },
   });
 
@@ -37,6 +37,6 @@ export async function GET(
     });
   } catch (err) {
     reportError("quote-pdf", err, { quoteId: quote.id });
-    return new Response("Az árajánlat PDF előállítása nem sikerült", { status: 500 });
+    return new Response("Could not generate the offer PDF", { status: 500 });
   }
 }

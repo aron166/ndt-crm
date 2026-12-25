@@ -53,8 +53,8 @@
   /* type and size */
   --ui-font: var(--font-family-body);
   --ui-font-mono: var(--font-family-code);
-  --ui-text-sm: 13px;
-  --ui-text-md: 14px;
+  --ui-text-sm: 14px;
+  --ui-text-md: 15px;
   --ui-text-lg: 16px;
   --ui-control-h: 40px;
   --ui-control-h-touch: 44px;
@@ -65,51 +65,112 @@
   --ui-dur: 220ms;
 }
 
-/* chart series: calm steps of the accent, then a neutral (added by the UI sweep) */
+/* chart series: the stage colours, then a neutral */
 [data-astryx-theme] {
-  --ui-chart-1: var(--ui-mark);
-  --ui-chart-2: color-mix(in oklch, var(--ui-mark) 65%, var(--ui-surface));
-  --ui-chart-3: color-mix(in oklch, var(--ui-mark) 40%, var(--ui-surface));
+  --ui-chart-1: var(--ui-stage-offer);
+  --ui-chart-2: var(--ui-stage-new);
+  --ui-chart-3: var(--ui-stage-working);
   --ui-chart-4: var(--ui-border-strong);
 }
 
-/* Palette: Áron's pick, 2026-12-22 (to be refined later). Base measured on ramp.com: warm paper, near-black ink, lime.
-   The product serves several businesses, so it wears none of their brands. --brand fills the main button and is the ONE
-   value a business may change later (with --on-brand). Lime cannot be read on white, so marks (tab line, menu icons,
-   the edge of what is selected, focus) use --mark, the ink. Late stays red for everybody. */
+/* Palette: Helm V2 (Áron's reference and brief, 2026-12-25). Cool atmosphere, white sheets, near-black ink, one dark
+   panel. Every value is a light and a dark pair; color-scheme on <html data-theme> picks the side. A tenant may later
+   change --brand and --on-brand, nothing else. Contrast of every text pair was measured: 4.5 or better on its ground. */
 [data-astryx-theme] {
-  --brand: #e4f222;
-  --on-brand: #0c0a08;
-  --mark: #0c0a08;
-  --desk: #f4f2f0;
-  --color-background-body: #ffffff;
-  --color-background-surface: #ffffff;
-  --color-background-card: #ffffff;
-  --color-background-popover: #ffffff;
-  --color-background-muted: #f4f2f0;
-  --color-text-primary: #0c0a08;
-  --color-text-secondary: #5f5b56;
-  --color-text-accent: #0c0a08;
-  --color-text-disabled: #8b867f;
-  --color-border: #e7e4e0;
-  --color-border-emphasized: #d4d0ca;
+  --brand: light-dark(#171a22, #edf1f8);
+  --on-brand: light-dark(#ffffff, #171a22);
+  --mark: light-dark(#171a22, #edf1f8);
+
+  --color-background-body: light-dark(#f1f3fa, #182233);
+  --color-background-surface: light-dark(#ffffff, #202d40);
+  --color-background-card: light-dark(#ffffff, #202d40);
+  --color-background-popover: light-dark(#ffffff, #29384b);
+  --color-background-muted: light-dark(#e7ebf6, #2a3a50);
+  --color-overlay-hover: light-dark(rgb(82 108 145 / 0.1), rgb(166 183 242 / 0.1));
+  --color-overlay: light-dark(rgb(23 30 46 / 0.42), rgb(6 10 18 / 0.62));
+  --color-text-primary: light-dark(#171a22, #edf1f8);
+  --color-text-secondary: light-dark(#4a5367, #adb9cc);
+  --color-text-accent: light-dark(#3a557e, #a6b7f2);
+  --color-text-disabled: light-dark(#7c86a0, #7e8fa9);
+  --color-border: light-dark(#dde2f0, #31425a);
+  --color-border-emphasized: light-dark(#c5cbe0, #435774);
   --color-accent: var(--brand);
   --color-on-accent: var(--on-brand);
-  --color-accent-muted: #f4f2f0;
-  --color-text-success: #1c6b43;
-  --color-text-warning: #8a4b00;
-  --color-text-info: #0c0a08;
-  --color-error: #d1330f;
-  --color-text-error: #c02c0b;
-  --color-error-muted: #fdeeea;
-  --color-warning-muted: #fdf1e3;
+  --color-accent-muted: light-dark(#dfe6f8, #30425f);
+  --color-text-success: light-dark(#1f6a52, #86d3b4);
+  --color-success: light-dark(#2f8f70, #6cc3a1);
+  --color-success-muted: light-dark(#dcf0e8, #20453f);
+  --color-text-warning: light-dark(#7d4a06, #ebc07a);
+  --color-warning: light-dark(#d9952b, #e3ae57);
+  --color-warning-muted: light-dark(#fbeeda, #453a2c);
+  --color-text-info: light-dark(#3a557e, #a6b7f2);
+  --color-info-muted: light-dark(#e1e8f8, #2d3f5e);
+  --color-error: light-dark(#b8431d, #ec8a68);
+  --color-on-error: light-dark(#ffffff, #1b1210);
+  --color-text-error: light-dark(#9c2f0e, #f8ab90);
+  --color-error-muted: light-dark(#fbe8e3, #46302f);
   --radius-element: 20px;
-  --radius-container: 16px;
+  --radius-container: 24px;
+  --font-family-body: var(--font-sans), system-ui, sans-serif;
+  --font-family-heading: var(--font-sans), system-ui, sans-serif;
+
   --ui-font-display: var(--font-family-body);
-  --ui-accent-hover: color-mix(in oklch, var(--brand) 88%, var(--on-brand));
+  --ui-accent-hover: light-dark(#343b4b, #ffffff);
   --ui-mark: var(--mark);
-  --ui-focus: var(--mark);
-  --ui-control-border: #8b867f;
-  --ui-shadow-raised: 0 0 0 1px #e7e4e0;
-  --ui-shadow-overlay: 0 0 0 1px #d4d0ca, 0 16px 40px -16px rgb(12 10 8 / 0.3);
+  --ui-focus: light-dark(#526c91, #a6b7f2);
+  --ui-control-border: light-dark(#7c86a0, #7e8fa9);
+  --ui-shadow-raised: 0 1px 2px light-dark(rgb(58 85 126 / 0.07), rgb(0 0 0 / 0.25));
+  --ui-shadow-overlay: 0 0 0 1px light-dark(rgb(58 85 126 / 0.1), rgb(166 183 242 / 0.12)), 0 24px 56px -20px light-dark(rgb(32 45 59 / 0.38), rgb(0 0 0 / 0.7));
+
+  /* the atmosphere behind everything: cool sky, a warm edge, a fine dot grid */
+  --ui-ground: light-dark(#d6ddf2, #111723);
+  --ui-dot: light-dark(rgb(82 108 145 / 0.14), rgb(166 183 242 / 0.08));
+  --ui-atmosphere:
+    radial-gradient(circle at 1px 1px, var(--ui-dot) 1px, transparent 1.4px) 0 0 / 18px 18px,
+    radial-gradient(58% 46% at 100% 104%, light-dark(#f0d2c6, #3b2f43) 0%, transparent 72%),
+    radial-gradient(46% 40% at 14% 106%, light-dark(#eed6d6, #2c2b45) 0%, transparent 72%),
+    linear-gradient(178deg, light-dark(#d3dbf2, #111723) 0%, light-dark(#dde2f4, #151d2c) 58%, light-dark(#e5e2f0, #1a2133) 100%);
+
+  /* the dark panel (menu, pipeline): dark in both themes, so what lies on it has its own ink */
+  --ui-panel: light-dark(#171d29, #1c2738);
+  --ui-panel-fill: linear-gradient(172deg, light-dark(#12161f, #1a2434) 0%, light-dark(#202d3b, #223147) 62%, light-dark(#33465f, #2f425e) 100%);
+  --ui-panel-scene:
+    radial-gradient(70% 150% at 100% 118%, light-dark(#8b6b79, #6a5468) 0%, transparent 62%),
+    radial-gradient(60% 150% at 62% 130%, light-dark(#4c648b, #40567c) 0%, transparent 70%),
+    linear-gradient(115deg, light-dark(#10141d, #17202f) 12%, light-dark(#202d3b, #22314a) 58%, light-dark(#34465f, #344a69) 100%);
+  --ui-panel-raised: rgb(255 255 255 / 0.13);
+  --ui-panel-hover: rgb(255 255 255 / 0.07);
+  --ui-panel-line: rgb(255 255 255 / 0.16);
+  --ui-on-panel: #f4f6fc;
+  --ui-on-panel-muted: #cbd4e4;
+
+  /* glass: a pane over things that move under it. Thick enough that its text keeps its contrast over the dark panel too. */
+  --ui-glass: light-dark(rgb(255 255 255 / 0.8), rgb(36 50 71 / 0.8));
+  --ui-glass-muted: light-dark(rgb(231 235 246 / 0.8), rgb(42 58 80 / 0.8));
+  --ui-glass-blur: blur(16px) saturate(1.6);
+  --ui-glass-edge: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.12)), inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.05)), 0 1px 2px light-dark(rgb(58 85 126 / 0.07), rgb(0 0 0 / 0.25)), 0 10px 24px -16px light-dark(rgb(32 45 59 / 0.4), rgb(0 0 0 / 0.7));
+  --ui-panel-edge: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  --ui-warm-edge: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.14));
+  --ui-shadow-lift: 0 10px 22px -14px light-dark(rgb(32 45 59 / 0.45), rgb(0 0 0 / 0.75));
+
+  /* the warm tile: what is due */
+  --ui-warm-fill:
+    radial-gradient(110% 120% at 0% 0%, light-dark(#c3cdee, #3a4a70) 0%, transparent 62%),
+    linear-gradient(160deg, light-dark(#d8c8de, #46415f) 10%, light-dark(#f2ccbb, #5e4156) 100%);
+  --ui-edge-late: light-dark(#dda59b, #8a5a58);
+
+  /* a stage keeps its colour everywhere: line, dot, segment. Never a text colour. */
+  --ui-stage-new: light-dark(#8a7fd6, #aaa1ea);
+  --ui-stage-working: light-dark(#d9952b, #e3ae57);
+  --ui-stage-qualified: light-dark(#2e9c93, #62c4bb);
+  --ui-stage-offer: light-dark(#4f78d0, #86a6f0);
+  --ui-stage-accepted: light-dark(#5a9e4f, #90cd84);
+  --ui-stage-lost: light-dark(#8b93a5, #8892a6);
+
+  --ui-radius-tile: 28px;
+}
+
+/* Whoever asked their system for less transparency gets solid bars. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-astryx-theme] { --ui-glass: var(--ui-surface); --ui-glass-muted: var(--ui-surface-muted); --ui-glass-blur: none; }
 }

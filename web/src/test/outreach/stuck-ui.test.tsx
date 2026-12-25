@@ -22,7 +22,7 @@ const mk = (id: number, ageMin: number): DraftListRow => ({
   templateBlockedReason: null,
 } as DraftListRow);
 
-const SENT = "Elment (megnéztem az Elküldöttek mappát)";
+const SENT = "It was sent (I checked the Sent folder)";
 const draw = (rows: DraftListRow[]) =>
   render(<OutreachQueue initialDrafts={rows} campaigns={["bp"]} initialSettings={{ replyTo: null, footer: null } as never} senders={[]} />);
 
@@ -35,12 +35,12 @@ describe("stuck sending row", () => {
     draw([r]);
     await userEvent.click(screen.getByRole("button", { name: SENT }));
     expect(settleStuckDraftAction).toHaveBeenCalledWith(7, "sent");
-    await userEvent.click(await screen.findByRole("button", { name: "Nem ment el" }));
+    await userEvent.click(await screen.findByRole("button", { name: "It was not sent" }));
     expect(settleStuckDraftAction).toHaveBeenCalledWith(7, "not_sent");
   });
   it("shows neither for a recent sending row", () => {
     draw([mk(8, 2)]);
     expect(screen.queryByRole("button", { name: SENT })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Nem ment el" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "It was not sent" })).toBeNull();
   });
 });

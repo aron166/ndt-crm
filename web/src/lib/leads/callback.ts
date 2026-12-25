@@ -8,12 +8,13 @@ import { atBudapest, budapestParts } from "./lifecycle";
 import { leadPhone } from "./lead-phone";
 import { LIFECYCLE_TASK_TAG } from "./service";
 import { appBaseUrl, syncCallbackEvent, CALLBACK_TAG } from "@/lib/integrations/google-calendar";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 // Visszahívás (Áron 2026-12-15): one open callback task per lead, carrying everything the
 // caller needs; the Google event (if the assignee connected a calendar) follows the task.
 
 export interface CallbackInput { date: string; time: string; note?: string }
-// PROPOSAL copy (all Hungarian strings in this file)
+// The Hungarian texts below are stored on the task and the lead; errors are on screen.
 const OPEN = ["created", "in_progress"];
 
 export async function scheduleCallback(
@@ -22,25 +23,25 @@ export async function scheduleCallback(
 ): Promise<{ taskId: number; warning: string | null } | { error: string }> {
   const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.date ?? "");
   const tm = /^(\d{2}):(\d{2})$/.exec(input.time ?? "");
-  if (!dm || !tm) return { error: "Adj meg dátumot és időpontot." };
+  if (!dm || !tm) return { error: "Enter a date and time." };
   const due = atBudapest(+dm[1], +dm[2], +dm[3], +tm[1], +tm[2]);
   // Date.UTC rolls 02-31 into March: the round trip must give back exactly what was typed.
   const back = Number.isNaN(due.getTime()) ? null : budapestParts(due);
   if (!back || back.y !== +dm[1] || back.m !== +dm[2] || back.d !== +dm[3] || back.h !== +tm[1] || back.min !== +tm[2]) {
-    return { error: "Érvénytelen időpont." };
+    return { error: "Invalid time." };
   }
-  if (due.getTime() <= Date.now()) return { error: "A hívás időpontja a jövőben legyen." };
+  if (due.getTime() <= Date.now()) return { error: "The call time must be in the future." };
   const note = (input.note ?? "").trim().slice(0, 2000);
 
-  const lead = await db.lead.findFirst({
+  const lead = withMain(await db.lead.findFirst({
     where: { id: leadId, tenantId },
     select: {
       id: true, companyId: true, assignedToId: true, serviceInterest: true, message: true, customFields: true, sourceApp: true,
       company: { select: { name: true } },
-      contact: { select: { personId: true, phone: true, email: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
+      people: MAIN_PERSON, contact: { select: { personId: true, phone: true, email: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
     },
-  });
-  if (!lead) return { error: "Lead nem található" };
+  }));
+  if (!lead) return { error: "Lead not found" };
   const last = await db.interaction.findFirst({
     where: { tenantId, leadId }, orderBy: { occurredAt: "desc" }, select: { notes: true, occurredAt: true, type: true },
   });
@@ -72,7 +73,7 @@ export async function scheduleCallback(
   if (open) {
     taskId = open.id;
     await db.task.updateMany({ where: { id: taskId, tenantId }, data: { title, description, dueDate: due, assignedToId } });
-    audit("task", taskId, "update", null, { dueDate: due.toISOString(), callback: true });
+    audit("task", taskId, "update", null, { dueDate: due.toISOString(), callback: true }, { tenantId });
   } else {
     const t = await db.task.create({
       data: {
@@ -83,7 +84,7 @@ export async function scheduleCallback(
       select: { id: true },
     });
     taskId = t.id;
-    audit("task", taskId, "create", null, { title, leadId, dueDate: due.toISOString(), callback: true });
+    audit("task", taskId, "create", null, { title, leadId, dueDate: due.toISOString(), callback: true }, { tenantId });
   }
 
   // The asked-for date replaces the automatic first-call deadline (Áron 12-15: a lead who wrote

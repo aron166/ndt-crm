@@ -23,14 +23,14 @@ export function LeaveCompanyModal({ open, personName, companyName, onConfirm, on
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Kilépés rögzítése</DialogTitle>
+          <DialogTitle>Record departure</DialogTitle>
         </DialogHeader>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <p style={{ margin: 0, fontSize: 14, color: "var(--ui-text-muted)" }}>
-            <strong style={{ color: "var(--ui-text)" }}>{personName}</strong> mikor hagyta el a(z){" "}
-            <strong style={{ color: "var(--ui-text)" }}>{companyName}</strong> céget?
+            When did <strong style={{ color: "var(--ui-text)" }}>{personName}</strong> leave{" "}
+            <strong style={{ color: "var(--ui-text)" }}>{companyName}</strong>?
           </p>
-          <FormField label="Kilépés dátuma">
+          <FormField label="Leaving date">
             <Input
               type="date"
               value={date}
@@ -39,16 +39,16 @@ export function LeaveCompanyModal({ open, personName, companyName, onConfirm, on
             />
           </FormField>
           <p style={{ margin: 0, fontSize: 12, color: "var(--ui-text-muted)" }}>
-            Egy „Utánkövetés" feladat automatikusan létrejön 2 hetes határidővel.
+            A follow-up task is created automatically, due in 2 weeks.
           </p>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
             <Button
               type="button"
               disabled={pending || !date}
               onClick={() => start(() => { onConfirm(new Date(date)); })}
             >
-              {pending ? "Mentés..." : "Rögzítés"}
+              {pending ? "Saving..." : "Record"}
             </Button>
           </DialogFooter>
         </div>

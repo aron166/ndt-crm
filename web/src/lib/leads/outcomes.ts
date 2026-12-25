@@ -5,7 +5,7 @@ import {
   CALL_OUTCOME_EVENT, CALL_OUTCOME_LOST_REASON, MAX_ATTEMPTS, addWorkdays, cadenceTask, findTransition,
   type LeadTransition, type LifecycleLead, type TransitionInput,
 } from "./lifecycle";
-import { endsJob } from "./next-move";
+import { en } from "@/lib/en";
 
 // Lead call-outcome logging — PURE module (no DB), shared by the UI modal, the
 // server action and the public API. The note-required / callback rules live in
@@ -16,9 +16,9 @@ import { endsJob } from "./next-move";
 export const LEAD_OUTCOMES = ["open", "won", "lost"] as const;
 export type LeadOutcome = (typeof LEAD_OUTCOMES)[number];
 export const LEAD_OUTCOME_LABEL: Record<LeadOutcome, string> = {
-  open: "Nyitott",
-  won: "Nyert",
-  lost: "Vesztett",
+open: "Open",
+  won: "Accepted",
+  lost: "Lost",
 };
 
 export const CALL_OUTCOMES = [
@@ -39,22 +39,23 @@ export const offerIsOut = (stage: string | null) => stage === "offer_sent" || st
 /** A lost lead only logs the call: what needs a working lead waits until it is reopened. */
 const NEEDS_OPEN: readonly CallOutcomeKey[] = ["wants_offer", "callback_requested", "meeting_booked"];
 
-/** The full list for the board and the drive screen; "accepted" only where an offer is out (null = stage not known). */
+/** The full list for the board and the drive screen; "accepted" only where an offer is out (null = stage not known).
+ *  Labels for the screen; CALL_OUTCOMES itself stays Hungarian (weekly mail, task text). */
 export const outcomesFor = (stage: string | null) =>
-  CALL_OUTCOMES.filter((o) => (o.key !== "offer_accepted" || offerIsOut(stage)) && !(stage === "lost" && NEEDS_OPEN.includes(o.key)));
+CALL_OUTCOMES.filter((o) => (o.key !== "offer_accepted" || offerIsOut(stage)) && !(stage === "lost" && NEEDS_OPEN.includes(o.key)))
+    .map((o) => ({ key: o.key, label: en(o.label) }));
 
 /**
  * The results the lead page offers after a call, by stage: only the ones that can be true there. `disqualified` is a
- * reason of "Nem kéri", so it has no button. PROPOSAL copy.
+ * reason of "Not wanted", so it has no button.
  */
 export interface CallResult { key: CallOutcomeKey; label: string }
 export function callResultsFor(stage: string): CallResult[] {
   const offerOut = offerIsOut(stage);
-  const done = stage === "ordered";
   const all: CallResult[] = [
     { key: "no_answer", label: "Nem vette fel" },
     ...(offerOut ? [{ key: "offer_accepted", label: "Elfogadta" } as const] : []),
-    ...(!done ? [{ key: "wants_offer", label: offerOut ? "Új ajánlatot kér" : "Ajánlatot kér" } as const] : []),
+    { key: "wants_offer", label: offerOut ? "Új ajánlatot kér" : "Ajánlatot kér" },
     { key: "callback_requested", label: "Később hívjam" },
     { key: "meeting_booked", label: "Időpontot kér" },
     { key: "not_interested", label: "Nem kéri" },
@@ -65,13 +66,13 @@ export function callResultsFor(stage: string): CallResult[] {
 
 /**
  * Call LABELS (raw60 D20, Péter): what kind of call it was, deliberately NOT a
- * numbered sequence. Counts per lead are a signal. Labels are PROPOSAL copy.
+ * numbered sequence. Counts per lead are a signal.
  */
 export const CALL_TYPES = [
-  { key: "qualification",  label: "Minősítő hívás" },
-  { key: "support",        label: "Kérdés / árkifogás / tisztázás" },
-  { key: "booking",        label: "Időpont-egyeztetés (elfogadás után)" },
-  { key: "offer_followup", label: "Gépajánlat utánkövetése" },
+  { key: "qualification",  label: "Qualification call" },
+  { key: "support",        label: "Question, price objection or clarification" },
+  { key: "booking",        label: "Arranging a time (after acceptance)" },
+  { key: "offer_followup", label: "Machine offer follow-up" },
 ] as const;
 export type CallTypeKey = (typeof CALL_TYPES)[number]["key"];
 export const CALL_TYPE_KEYS = CALL_TYPES.map((t) => t.key) as [CallTypeKey, ...CallTypeKey[]];
@@ -84,9 +85,8 @@ export function callTypeLabel(key: string | null): string {
  * lost/disqualified" — the outcome key on its own is not a reason, so these two
  * additionally require a short free-text `lostReason`.
  */
-/** Every call result that closes the lead: the server closes on it, and each screen asks first when that ends an order. */
+/** Every call result that closes the lead: the server closes on it. */
 export const closesLead = (key: string) => Object.hasOwn(CALL_OUTCOME_LOST_REASON, key);
-export const callEndsJob = (stage: string | null, key: string) => closesLead(key) && endsJob(stage, "lost");
 
 /** The ones that need a typed reason ("Rossz szám" says it all). */
 export const LOST_CALL_OUTCOMES: readonly CallOutcomeKey[] = ["not_interested", "disqualified"];
@@ -229,7 +229,6 @@ export function planCallOutcome(
   }
   // The same answer has another event name in these stages; a parked lead has no row of its own to come back on a call.
   if (input.outcome === "wants_offer" && from === "discovery_booked") event = "meeting_done_fit";
-  if (input.outcome === "offer_accepted" && from === "demo_done") event = "order_placed";
   plan.transition = event ? findTransition(table, from, event) : null;
   if (lead.recallMissed) plan.transition = { from, event: "call_no_answer", to: "contacting", action: null };
   if (input.outcome === "wants_offer" && from === "recall") plan.transition = { from, event, to: "qualified", action: null };

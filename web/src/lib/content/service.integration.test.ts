@@ -255,7 +255,7 @@ describe.skipIf(!enabled)("content service (integration)", () => {
     const notInternal = await newItem("outbound copy", "email");
 
     const refused = await service.setOutreachSlot(actorA(), internal.itemId, { campaign, step: 1 });
-    expect(refused).toMatchObject({ ok: false, status: 400, error: "Belső anyag nem tölthet be kampánylépést" });
+    expect(refused).toMatchObject({ ok: false, status: 400, error: "An internal item cannot fill a campaign step" });
 
     const ok = await service.setOutreachSlot(actorA(), notInternal.itemId, { campaign, step: 1 });
     expect(ok).toMatchObject({ ok: true });

@@ -173,13 +173,12 @@ export function ReviewerSettings() {
                   style={{ marginTop: 16, cursor: digestSaving ? "default" : "pointer" }}
                 >
                   <input
-                    type="checkbox"
+                    type="checkbox" data-switch
                     checked={digest.enabled}
                     disabled={digestSaving}
                     onChange={toggleDigest}
-                    className={s.check}
                   />
-                  <span className={k.strong}>Napi e-mail összefoglaló (hétköznap 8:00)</span>
+                  <span className={k.strong}>Daily email summary (weekdays 8:00)</span>
                 </label>
               )}
             </>

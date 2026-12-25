@@ -19,7 +19,7 @@ const VIEW: QuickView = {
   history: { leadId: null, leads: [], deals: [], campaigns: [], events: [], interactions: 0, lastInteraction: null, controlLabor: { accountType: null, customerValue: null, frequency: null, methods: [] } },
   emails: [{ position: 1, itemId: 60, title: "T", status: "in_review", version: 1, approvedBy: [], via: "variant",
     rendered: renderEmail({ subject: "Mérés: {{company}}", body: "{{greeting}}\n{{sender_phone}}" }, VALUES) }],
-  problems: ["nincs e-mail cím", "1. lépés: kitöltetlen mező: feladó telefonszáma"],
+  problems: ["no email address", "step 1: empty field: sender phone"],
   sender: { name: "Balogh Áron", phone: null, from: null, replyTo: null, footer: null },
 };
 const ROWS = [{ id: 1, company: "<b>Minta</b> Kft.", city: "Győr", tier: "B", lane: "MEP and drilling", segment: "D" as const, state: "needs_email", stepPosition: 1 }];
@@ -36,19 +36,19 @@ describe("prospect quick view", () => {
     const dlg = await screen.findByRole("dialog", { name: "<b>Minta</b> Kft." });
     // Markup in a company name is text, never HTML.
     expect(dlg.querySelector("b")).toBeNull();
-    expect(within(dlg).getByText("Nincs e-mail cím.")).toBeTruthy();
-    expect(within(dlg).getByText("Az ok nincs rögzítve ennél a tagnál.")).toBeTruthy();
-    expect(within(dlg).getByLabelText("kitöltetlen mező: feladó telefonszáma")).toBeTruthy();
+    expect(within(dlg).getByText("No email address.")).toBeTruthy();
+    expect(within(dlg).getByText("No reason recorded for this member.")).toBeTruthy();
+    expect(within(dlg).getByLabelText("empty field: sender phone")).toBeTruthy();
     expect(within(dlg).getByText(/Jó napot kívánok!/)).toBeTruthy();
-    expect(within(dlg).getByText(/Javaslat: amíg nem élő/)).toBeTruthy();
-    expect(within(dlg).getByRole("link", { name: "Cég megnyitása" }).getAttribute("href")).toBe("/companies/40");
-    expect(within(dlg).getByRole("button", { name: "Bezárás" })).toBeTruthy();
+    expect(within(dlg).getByText(/Proposal: until it is live/)).toBeTruthy();
+    expect(within(dlg).getByRole("link", { name: "Open company" }).getAttribute("href")).toBe("/companies/40");
+    expect(within(dlg).getByRole("button", { name: "Close" })).toBeTruthy();
   });
   it("says exactly that a step has no asset and links to where to attach one", async () => {
     A.memberQuickViewAction.mockResolvedValue({ ok: true, view: { ...VIEW, emails: [{ ...VIEW.emails[0], itemId: null, rendered: null, status: null }] } });
     render(<MemberList slug="bp" rows={ROWS} openId={1} />);
     const dlg = await screen.findByRole("dialog");
-    expect(within(dlg).getByText(/ehhez a taghoz nincs e-mail anyag/)).toBeTruthy();
-    expect(within(dlg).getByRole("link", { name: "Anyag csatolása a lépésekhez" }).getAttribute("href")).toBe("/campaigns/bp?tab=overview");
+    expect(within(dlg).getByText(/no email content for this member/)).toBeTruthy();
+    expect(within(dlg).getByRole("link", { name: "Attach content to the steps" }).getAttribute("href")).toBe("/campaigns/bp?tab=overview");
   });
 });

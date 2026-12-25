@@ -1,10 +1,15 @@
-/* Small track: six marks, filled up to where the sale stands. */
+/* How far one sale is: a mark per stage, each past one in its own colour, the current one taller. */
 .track { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
-.marks { display: inline-flex; align-items: center; gap: 3px; color: var(--ui-text); }
-.marks i { width: 12px; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.22; }
-.marks i[data-s="done"] { opacity: 1; }
-.marks i[data-s="here"] { height: 12px; width: 5px; opacity: 1; }
-.trackLabel { font-size: 14px; font-weight: 600; }
+.marks { display: inline-flex; align-items: center; gap: 3px; }
+.marks i { width: 12px; height: 4px; border-radius: 2px; background: var(--ui-border-strong); }
+.marks[data-kind] i[data-s] { background: var(--c); }
+.marks i[data-s="here"] { width: 20px; height: 6px; border-radius: 3px; }
+.marks[data-kind="new"] { --c: var(--ui-stage-new); }
+.marks[data-kind="working"] { --c: var(--ui-stage-working); }
+.marks[data-kind="offer"] { --c: var(--ui-stage-offer); }
+.marks[data-kind="qualified"] { --c: var(--ui-stage-qualified); }
+.marks:is([data-kind="accepted"], [data-kind="work"]) { --c: var(--ui-stage-accepted); }
+.trackLabel { font-size: 15px; font-weight: 600; }
 
 /* Large line: a white sheet with one station per stage. */
 .line { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-inline: -12px; padding: 0 0 20px; }

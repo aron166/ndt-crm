@@ -28,7 +28,7 @@ export interface CompanyAttrTypeDef {
 
 export const COMPANY_ATTR_DEFS: Record<CompanyAttrType, CompanyAttrTypeDef> = {
   industry: {
-    type: "industry", label: "Iparág", multi: false,
+    type: "industry", label: "Industry", multi: false,
     primaryValueColumn: "industryCode", primaryLabelColumn: "industryEn",
   },
   teaor: {
@@ -36,32 +36,32 @@ export const COMPANY_ATTR_DEFS: Record<CompanyAttrType, CompanyAttrTypeDef> = {
     primaryValueColumn: "teaorCode", primaryLabelColumn: "teaorDescription",
   },
   warmth: {
-    type: "warmth", label: "Hőfok (warmth)", multi: false,
+    type: "warmth", label: "Warmth", multi: false,
     primaryValueColumn: "warmth",
     options: [
-      { value: "cold", label: "Hideg" },
-      { value: "warm", label: "Langyos" },
-      { value: "hot", label: "Forró" },
+      { value: "cold", label: "Cold" },
+      { value: "warm", label: "Warm" },
+      { value: "hot", label: "Hot" },
     ],
   },
   account_type: {
-    type: "account_type", label: "Partner kategória", multi: false,
+    type: "account_type", label: "Account type", multi: false,
     primaryValueColumn: "accountType",
     options: [
       { value: "Prospect", label: "Prospect" },
-      { value: "Customer", label: "Ügyfél" },
-      { value: "Vendor", label: "Szállító" },
+      { value: "Customer", label: "Customer" },
+      { value: "Vendor", label: "Vendor" },
       { value: "Lead", label: "Lead" },
-      { value: "Competitor", label: "Versenytárs" }, // HU label: PROPOSAL
+      { value: "Competitor", label: "Competitor" },
     ],
   },
   status: {
-    type: "status", label: "Státusz", multi: false,
+    type: "status", label: "Status", multi: false,
     primaryValueColumn: "status",
     options: [
-      { value: "active", label: "Aktív" },
-      { value: "inactive", label: "Inaktív" },
-      { value: "fa", label: "Felszámolás alatt" },
+      { value: "active", label: "Active" },
+      { value: "inactive", label: "Inactive" },
+      { value: "fa", label: "F.A." },
     ],
   },
 };

@@ -19,7 +19,7 @@ const { db, audit, getActor } = vi.hoisted(() => ({
 
 // createBooking runs its check and create inside db.$transaction (advisory lock): the tx is the same table mocks.
 vi.mock("@/lib/db", () => ({
-  db: { ...db, $transaction: (fn: (tx: unknown) => unknown) => fn({ ...db, $executeRaw: vi.fn() }) },
+  db: { ...db, $transaction: (fn: (tx: unknown) => unknown) => fn({ ...db, $executeRaw: vi.fn(), $queryRaw: vi.fn() }) },
 }));
 vi.mock("@/lib/audit", () => ({ audit }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

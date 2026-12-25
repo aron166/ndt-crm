@@ -1,13 +1,14 @@
 "use client";
 // Export tab section: downloads the queued members as a CSV for a cold-mail tool, then marks them exported.
-// Hungarian copy is PROPOSAL until Áron approves it.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { exportCampaignCsvAction, markExportedAction } from "@/app/actions/campaign-hub";
+import { useCan } from "@/components/access/Access";
 import k from "@/components/astryx/page.module.css";
 
 export function ExportPanel({ slug, queued }: { slug: string; queued: number }) {
   const router = useRouter();
+  const canExport = useCan("records.export");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -15,7 +16,7 @@ export function ExportPanel({ slug, queued }: { slug: string; queued: number }) 
 
   async function run(fn: () => Promise<void>) {
     setBusy(true); setError(null);
-    try { await fn(); } catch { setError("Hálózati hiba, próbáld újra"); } finally { setBusy(false); }
+    try { await fn(); } catch { setError("Network error, try again"); } finally { setBusy(false); }
   }
   const download = () => run(async () => {
     setIds(null); setInfo(null);
@@ -29,23 +30,24 @@ export function ExportPanel({ slug, queued }: { slug: string; queued: number }) 
       URL.revokeObjectURL(url);
     }
     setIds(res.memberIds);
-    setInfo(`${res.memberIds.length} tag a fájlban; ${res.skippedNoEmail} tag kimaradt (nincs e-mail cím).`);
+    setInfo(`Members in the file: ${res.memberIds.length}. Left out with no email address: ${res.skippedNoEmail}.`);
   });
   const mark = () => run(async () => {
     const res = await markExportedAction(slug, ids ?? []);
     if ("error" in res) { setError(res.error); return; }
     setIds(null);
-    setInfo(`${res.marked} tag megjelölve: a CRM már nem küld nekik e-mailt.`);
+    setInfo(`Members marked: ${res.marked}. The CRM will not email them.`);
     router.refresh();
   });
 
+  if (!canExport) return <p className={k.muted}>Your role cannot download lists. Ask an admin.</p>;
   return (
     <section aria-label="Export">
-      <h2>Export hidegküldő eszközbe</h2>
-      <p className={k.muted}>Csak a még elérhető (várakozó) tagok kerülnek a fájlba. Megjelölés után a CRM nem küld nekik levelet, a hidegküldő eszköz viszi tovább őket.</p>
-      <button type="button" className={k.btn} onClick={download} disabled={busy}>CSV letöltése</button>
+      <h2>Export to a cold mail tool</h2>
+      <p className={k.muted}>Only members still ready go into the file. Once marked, the CRM sends them nothing and the cold mail tool takes over.</p>
+      <button type="button" className={k.btn} onClick={download} disabled={busy}>Download CSV</button>
       {ids && ids.length > 0 && (
-        <button type="button" className={k.btn} onClick={mark} disabled={busy}>{`Exportáltnak jelölöm (${ids.length})`}</button>
+        <button type="button" className={k.btn} onClick={mark} disabled={busy}>{`Mark as exported (${ids.length})`}</button>
       )}
       {info && <p>{info}</p>}
       {error && <p className={k.error} role="alert">{error}</p>}

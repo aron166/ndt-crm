@@ -1,7 +1,7 @@
 "use client";
 
 import { TYPE_LABEL } from "./labels";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, Clock } from "lucide-react";
@@ -11,12 +11,14 @@ import { TaskModal } from "./TaskModal";
 import { formatDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { BOOKING_KIND_LABEL, isBookingKind } from "@/lib/booking/priority";
+import { en } from "@/lib/en";
+import { useBusy } from "@/lib/use-busy";
 
 const COLUMNS = [
-  { key: "created",     label: "Kiírva",      color: "var(--ui-text-muted)" },
-  { key: "in_progress", label: "Folyamatban", color: "var(--ui-mark)" },
-  { key: "done",        label: "Elvégezve",   color: "var(--ui-success-text)" },
-  { key: "cancelled",   label: "Törölve",     color: "var(--ui-danger-text)" },
+  { key: "created",     label: "To do",      color: "var(--ui-text-muted)" },
+  { key: "in_progress", label: "In progress", color: "var(--ui-mark)" },
+  { key: "done",        label: "Done",   color: "var(--ui-success-text)" },
+  { key: "cancelled",   label: "Deleted",     color: "var(--ui-danger-text)" },
 ] as const;
 
 type Status = (typeof COLUMNS)[number]["key"];
@@ -146,7 +148,7 @@ function KanbanCard({
         onMouseOver={(e) => { if (task.status !== "done") e.currentTarget.style.color = "var(--ui-mark)"; }}
         onMouseOut={(e) => { e.currentTarget.style.color = task.status === "done" ? "var(--ui-text-muted)" : "var(--ui-text)"; }}
       >
-        {task.title}
+        {en(task.title)}
       </Link>
 
       {/* Booking: start time + priority-rung chip (task with startsAt IS a booking) */}
@@ -154,7 +156,7 @@ function KanbanCard({
         <div className="flex items-center gap-2" style={{ marginBottom: 8 }}>
           <span className="flex items-center gap-1" style={{ fontSize: 12, color: "var(--ui-text-muted)", fontWeight: 600 }}>
             <Clock style={{ width: 9, height: 9 }} />
-            {new Date(task.startsAt).toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+            {new Date(task.startsAt).toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
           </span>
           {isBookingKind(task.bookingKind) && (
             <span
@@ -216,7 +218,7 @@ function KanbanCard({
           >
             <Clock style={{ width: 9, height: 9 }} />
             {formatDate(task.dueDate)}
-            {overdue && " Lejárt"}
+            {overdue && " Late"}
           </span>
         )}
         {task._count.subTasks > 0 && (
@@ -242,7 +244,7 @@ export function TasksKanban({ tasks: initialTasks }: TasksKanbanProps) {
   const [filter, setFilter] = useState<"all" | "overdue">("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [modalStatus, setModalStatus] = useState<Status>("created");
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useBusy();
   const { promptLog, logModal } = useTaskCompletion();
 
   function handleDrop(colKey: string) {
@@ -302,8 +304,8 @@ export function TasksKanban({ tasks: initialTasks }: TasksKanbanProps) {
       {/* Filter chips + stats */}
       <div className="flex items-center gap-2 mb-4 flex-wrap">
         {[
-          { key: "all",     label: "Összes" },
-          { key: "overdue", label: "Lejárt" },
+          { key: "all",     label: "All" },
+          { key: "overdue", label: "Late" },
         ].map(({ key, label }) => (
           <button
             key={key}
@@ -406,7 +408,7 @@ export function TasksKanban({ tasks: initialTasks }: TasksKanbanProps) {
                   onMouseOut={(e) => { e.currentTarget.style.color = "var(--ui-text-muted)"; e.currentTarget.style.borderColor = "var(--ui-border)"; }}
                 >
                   <Plus style={{ width: 11, height: 11 }} />
-                  Feladat hozzáadása
+                  Add task
                 </button>
               </div>
             </div>

@@ -13,18 +13,18 @@ describe("validateInteractionInput", () => {
   });
 
   it("requires type", () => {
-    expect(validateInteractionInput({ ...valid, type: "" })).toBe("Típus kötelező");
-    expect(validateInteractionInput({ ...valid, type: undefined })).toBe("Típus kötelező");
+    expect(validateInteractionInput({ ...valid, type: "" })).toBe("Type is required");
+    expect(validateInteractionInput({ ...valid, type: undefined })).toBe("Type is required");
   });
 
   it("requires notes", () => {
-    expect(validateInteractionInput({ ...valid, notes: "" })).toBe("Megjegyzés kötelező");
-    expect(validateInteractionInput({ ...valid, notes: "   " })).toBe("Megjegyzés kötelező");
+    expect(validateInteractionInput({ ...valid, notes: "" })).toBe("Note is required");
+    expect(validateInteractionInput({ ...valid, notes: "   " })).toBe("Note is required");
   });
 
   it("requires occurredAt", () => {
-    expect(validateInteractionInput({ ...valid, occurredAt: "" })).toBe("Dátum kötelező");
-    expect(validateInteractionInput({ ...valid, occurredAt: undefined })).toBe("Dátum kötelező");
+    expect(validateInteractionInput({ ...valid, occurredAt: "" })).toBe("Date is required");
+    expect(validateInteractionInput({ ...valid, occurredAt: undefined })).toBe("Date is required");
   });
 
   it("accepts optional direction and outcome", () => {
