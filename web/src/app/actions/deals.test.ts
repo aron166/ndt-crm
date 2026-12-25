@@ -113,6 +113,25 @@ describe("deal stage change: one path for the board and the modal", () => {
   });
 });
 
+describe("updateDeal: the pipeline's own fields", () => {
+  const saved = { fromLeadId: 3, note: "régi", moments: "a,b", kept: "x" };
+  const written = () => d.deal.updateMany.mock.calls[0][0].data.customFields;
+  beforeEach(() => d.deal.findFirst.mockResolvedValue({ ...DEAL, customFields: saved }));
+
+  it("a field emptied in the window is emptied, the ones not shown stay", async () => {
+    expect(await updateDeal(5, form({ cf_note: "", "cf_moments[]": "" }))).toEqual({ success: true });
+    expect(written()).toEqual({ fromLeadId: 3, kept: "x" });
+  });
+  it("a changed field is saved beside the others", async () => {
+    await updateDeal(5, form({ cf_note: "új" }));
+    expect(written()).toEqual({ ...saved, note: "új" });
+  });
+  it("a save without any of these fields does not touch them", async () => {
+    await updateDeal(5, form());
+    expect(written()).toBeUndefined();
+  });
+});
+
 describe("updateDeal writes only the fields it was sent", () => {
   const only = (fields: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.set(k, v); return f; };
   const written = () => { const data = { ...d.deal.updateMany.mock.calls[0][0].data }; delete data.updatedAt; return data; };
@@ -128,6 +147,20 @@ describe("updateDeal writes only the fields it was sent", () => {
   });
   it("an empty title is still refused", async () => {
     expect(await updateDeal(5, only({ title: " " }))).toEqual({ error: "Cím kötelező" });
+    expect(d.deal.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateDeal: the company", () => {
+  it("another company chosen in the window is saved", async () => {
+    d.company.findFirst.mockResolvedValue({ id: 12 });
+    expect(await updateDeal(5, form({ companyId: "12" }))).toEqual({ success: true });
+    expect(d.deal.updateMany.mock.calls[0][0].data.companyId).toBe(12);
+  });
+  it("no company, or one of another tenant, is refused before anything is written", async () => {
+    d.company.findFirst.mockResolvedValue(null);
+    expect(await updateDeal(5, form({ companyId: "" }))).toEqual({ error: "Cég kötelező" });
+    expect(await updateDeal(5, form({ companyId: "99" }))).toEqual({ error: "Cég nem található" });
     expect(d.deal.updateMany).not.toHaveBeenCalled();
   });
 });

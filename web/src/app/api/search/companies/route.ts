@@ -15,5 +15,6 @@ export async function GET(request: Request) {
     orderBy: { name: "asc" },
     take: 10,
   });
-  return NextResponse.json(results);
+  // The shape EntitySearch shows, as the person search answers.
+  return NextResponse.json(results.map((c) => ({ id: c.id, label: c.name, sub: c.vatNumber ?? undefined })));
 }

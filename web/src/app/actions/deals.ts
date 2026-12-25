@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
-import { customFieldsFromForm, moveDealToStage } from "@/lib/deals/service";
+import { clearedCustomFields, customFieldsFromForm, moveDealToStage } from "@/lib/deals/service";
 import { deleteCompany } from "@/app/actions/companies";
 import { deletePerson } from "@/app/actions/persons";
 import { requireCrmUser } from "@/lib/actor";
@@ -86,12 +86,16 @@ export async function updateDeal(id: number, formData: FormData) {
 
   const valueStr  = formData.get("value") as string | null;
   const closeDate = formData.get("expectedCloseDate") as string | null;
+  const companyIdStr = formData.get("companyId") as string | null;
+  if (companyIdStr === "") return { error: "Cég kötelező" };
   const personIdStr = formData.get("personId") as string | null;
   const stageIdStr  = formData.get("stageId") as string | null;
 
   const customFields = customFieldsFromForm(formData);
+  const cleared = clearedCustomFields(formData);
 
   const refErr = await foreignIdError({
+    companyId: companyIdStr ? parseInt(companyIdStr) : null,
     personId: personIdStr ? parseInt(personIdStr) : null,
     stageId: stageIdStr ? parseInt(stageIdStr) : null,
   });
@@ -99,7 +103,7 @@ export async function updateDeal(id: number, formData: FormData) {
 
   const before = await db.deal.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { title: true, stageId: true, value: true, customFields: true },
+    select: { title: true, stageId: true, companyId: true, value: true, customFields: true },
   });
 
   // Every check moveDealToStage makes (deal, tenant stage) is done before the first write,
@@ -108,21 +112,28 @@ export async function updateDeal(id: number, formData: FormData) {
   const stageId = stageIdStr ? parseInt(stageIdStr) : null;
   const stageMove = stageId != null && stageId !== before.stageId;
 
+  const nextFields = { ...(before.customFields as Record<string, string> | null), ...customFields };
+  for (const key of cleared) delete nextFields[key];
+
   await db.deal.updateMany({
     where: { id, tenantId: TENANT_ID },
     data: {
       ...(title !== undefined ? { title } : {}),
       ...(valueStr !== null ? { value: valueStr ? parseFloat(valueStr) : null } : {}),
       ...(closeDate !== null ? { expectedCloseDate: closeDate ? new Date(closeDate) : null } : {}),
+      ...(companyIdStr !== null ? { companyId: parseInt(companyIdStr) } : {}),
       ...(personIdStr !== null ? { personId: personIdStr ? parseInt(personIdStr) : null } : {}),
       // A real stage change goes through the board's path below; an empty stage = cleared, as before.
       ...(stageMove || stageIdStr === null ? {} : { stageId }),
-      ...(Object.keys(customFields).length > 0 ? { customFields: { ...(before?.customFields as Record<string, string> ?? {}), ...customFields } } : {}),
+      ...(Object.keys(customFields).length + cleared.length > 0 ? { customFields: nextFields } : {}),
       updatedAt: new Date(),
     },
   });
 
-  audit("deal", id, "update", { title: before.title }, { title: title ?? before.title });
+  const movedCompany = companyIdStr !== null && parseInt(companyIdStr) !== before.companyId;
+  audit("deal", id, "update",
+    { title: before.title, ...(movedCompany ? { companyId: before.companyId } : {}) },
+    { title: title ?? before.title, ...(movedCompany ? { companyId: parseInt(companyIdStr) } : {}) });
   // "Fázis" in the modal = a drag on the board: stage clock, audit with the stages, deal_stage_changed.
   if (stageMove && stageId != null) {
     const moved = await moveDealToStage(TENANT_ID, id, stageId);

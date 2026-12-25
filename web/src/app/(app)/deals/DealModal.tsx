@@ -96,8 +96,9 @@ function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) 
     const data = readForm(form);
     if (isEdit) {
       for (const key of new Set(data.keys())) {
-        // The pipeline's own fields are all sent: the server merges them.
-        if (!key.startsWith("cf_") && data.get(key) === opened.current?.get(key)) data.delete(key);
+        // getAll: a multiple choice has one entry per ticked box. A saved value the field cannot show (a text in a field that
+        // is a number now) reads as empty both times, so it is kept.
+        if (opened.current && data.getAll(key).join() === opened.current.getAll(key).join()) data.delete(key);
       }
     }
     data.set("pipelineId", String(pipeline.id));
@@ -175,7 +176,10 @@ function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) 
               <div className="space-y-3">
                 {pipeline.customFields.map((f) => {
                   const savedVal = initial?.customFieldValues?.[f.key] ?? "";
-                  const opts = Array.isArray(f.options) ? (f.options as string[]) : [];
+                  const listed = Array.isArray(f.options) ? (f.options as string[]) : [];
+                  // A saved choice taken off the list since is still offered, or saving anything else would clear it.
+                  const saved = f.type === "multi_select" ? savedVal.split(",") : f.type === "single_select" ? [savedVal] : [];
+                  const opts = [...listed, ...saved.filter((v) => v && !listed.includes(v))];
                   return (
                     <FormField key={f.key} label={f.label} required={f.required}>
                       {f.type === "text" && (
@@ -200,6 +204,8 @@ function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) 
                       )}
                       {f.type === "multi_select" && opts.length > 0 && (
                         <div className="flex flex-wrap gap-2 mt-1">
+                          {/* A form posts nothing when no box is ticked: this says the field was shown. */}
+                          <input type="hidden" name={`cf_${f.key}[]`} value="" />
                           {opts.map((o) => {
                             const checked = savedVal.split(",").includes(o);
                             return (
