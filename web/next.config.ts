@@ -10,6 +10,9 @@ export const REMOVED_PAGES: [from: string, to: string][] = [
   ["/automations", "/leads"],
   ["/deals", "/work"],
   ["/rate-card", "/quotes"],
+  ["/overview", "/reports/weekly"],
+  ["/analytics/invoices", "/invoices"],
+  ["/analytics", "/reports/weekly"],
 ];
 
 const nextConfig: NextConfig = {

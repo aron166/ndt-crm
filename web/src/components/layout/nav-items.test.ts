@@ -6,8 +6,8 @@ describe("menu", () => {
     expect(ROOMS.map((r) => r.label)).toEqual(["Today", "Sales", "Work", "Finance"]);
     // Every screen of the old menu is still one or two taps away.
     expect([...ROOMS.flatMap((r) => r.tabs), ...MORE].map((i) => i.href).sort()).toEqual([
-      "/", "/analytics", "/companies", "/companies/past", "/import", "/invoices", "/leads", "/marketing",
-      "/overview", "/patchnotes", "/persons", "/quotes", "/reports/weekly", "/settings", "/tasks", "/work",
+      "/", "/companies", "/companies/past", "/import", "/invoices", "/leads", "/marketing",
+      "/patchnotes", "/persons", "/quotes", "/reports/weekly", "/settings", "/tasks", "/work",
     ]);
   });
   it.each([

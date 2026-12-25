@@ -1,5 +1,5 @@
 import {
-  BarChart3, CalendarDays, HardHat, LayoutDashboard, Megaphone, PhoneCall, ScrollText, Settings, TrendingUp, Upload, Wallet, type LucideIcon,
+  CalendarDays, HardHat, Megaphone, PhoneCall, ScrollText, Settings, TrendingUp, Upload, Wallet, type LucideIcon,
 } from "lucide-react";
 
 export interface NavItem { href: string; label: string; icon: LucideIcon; also?: string[] }
@@ -30,9 +30,7 @@ export const ROOMS: Room[] = [
 /** Not part of a sales day: under More. */
 export const MORE: NavItem[] = [
   { href: "/marketing", label: "Marketing", icon: Megaphone, also: ["/campaigns"] },
-  { href: "/overview", label: "Overview", icon: LayoutDashboard },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/reports/weekly", label: "Weekly report", icon: CalendarDays },
+  { href: "/reports/weekly", label: "Report", icon: CalendarDays },
   { href: "/import", label: "Import", icon: Upload },
   { href: "/patchnotes", label: "What's new", icon: ScrollText },
   { href: "/settings", label: "Settings", icon: Settings },
