@@ -27,6 +27,7 @@ import { heldVisit, offerLabel, winAccepts } from "./next-move";
 import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
+import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
 import { DEFAULT_BOOKING_MINUTES, conflictsFor } from "@/lib/booking/conflicts";
 import { loadBookings, resolveDemoHost } from "@/lib/booking/queries";
 
@@ -117,10 +118,16 @@ export async function keepLeadDated(leadId: number, tenantId: number, now: Date)
   }));
 }
 
+type OpenCall = { title: string; dueDate: Date | null; setMembership: string[] | null };
+/** Our own tasks are titled "step: who", and the step is what the lead's next action says. */
+const stepOf = (t: { title: string }) => t.title.split(": ")[0];
+const isStep = (t: { title: string }, nextAction: string | null) => nextAction != null && `${t.title}: `.startsWith(`${nextAction}: `);
+
 /**
- * Nobody answered, in a stage where that moves nothing: the lead is not due today any more. The next date is the next open
- * call, else the next workday; an agreed call that went unanswered is tried again the next workday at the latest. The due
- * calls stay open and move there too. What lies ahead stands: a later date, a call agreed for later today, a visit.
+ * Nobody answered, in a stage where that moves nothing: the lead is not due today any more. When its step was that call, the
+ * next date is the next open call, else the next workday; an agreed call that went unanswered is tried again the next workday
+ * at the latest. The due calls stay open and move there too. Any other step (an offer we owe) stays the step and is due the
+ * next workday. What lies ahead stands: a later date, a call agreed for later that day, a visit. `now` is when the call was made.
  */
 async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Date): Promise<void> {
   const lead = await tx.lead.findFirst({
@@ -133,12 +140,14 @@ async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Da
   });
   const today = budapestDay(now);
   const agreed = (t: (typeof open)[number]) => !t.setMembership?.includes(LIFECYCLE_TASK_TAG);
-  const calls = open.filter((t) => t.type === "call");
+  // "Was this the result?" is a question for us, not a call to them.
+  const calls = open.filter((t) => t.type === "call" && !t.title.startsWith(AUTO_OUTCOME_LABELS.confirmTaskTitle));
   const isDue = (t: (typeof open)[number]) => t.dueDate != null && budapestDay(t.dueDate) <= today && !(agreed(t) && t.dueDate > now);
   const due = calls.filter(isDue);
   const ahead = calls.find((t) => t.dueDate != null && !isDue(t));
   const retry = addWorkdays(now, 1);
-  const useAhead = ahead != null && (ahead.dueDate! <= retry || !due.some(agreed));
+  const wasTheCall = due.some((t) => lead.nextAction == null || isStep(t, lead.nextAction));
+  const useAhead = ahead != null && (ahead.dueDate! <= retry || (wasTheCall && !due.some(agreed)));
   const next = useAhead ? ahead.dueDate! : retry;
   if (due.length > 0) await tx.task.updateMany({ where: { tenantId, id: { in: due.map((t) => t.id) } }, data: { dueDate: next } });
 
@@ -150,8 +159,7 @@ async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Da
     where: { id: leadId, tenantId },
     data: {
       nextDue: next, ...(parked ? { recallDate: next } : {}),
-      // Our own tasks are titled "step: who".
-      nextAction: useAhead ? ahead.title.split(": ")[0] : lead.nextAction ?? "Következő lépés megadása", // PROPOSAL copy
+      nextAction: useAhead && (wasTheCall || lead.nextAction == null) ? stepOf(ahead) : lead.nextAction ?? "Következő lépés megadása", // PROPOSAL copy
     },
   });
 }
