@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-// Wire shapes for /api/deals (app key). Deal reads carry the pipeline's custom
-// field definitions so an agent knows which keys PATCH accepts.
+// Wire shapes for /api/deals (app key), read only.
 
 const emptyToUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optInt = z.preprocess(emptyToUndef, z.coerce.number().int().positive().optional());
@@ -15,14 +14,8 @@ export const dealListQuerySchema = z.object({
   updated_since: z.preprocess(emptyToUndef, z.coerce.date().optional()),
 });
 
-export const dealPatchSchema = z
-  .object({
-    stage_id: z.number().int().positive().optional(),
-    /** Merged into deal.custom_fields; keys must be the pipeline's fields; null deletes. */
-    custom_fields: z.record(z.string().max(100), z.string().max(500).nullable()).optional(),
-  })
-  .strict()
-  .refine((d) => d.stage_id !== undefined || (d.custom_fields && Object.keys(d.custom_fields).length > 0), { message: "Empty patch" });
+/** What a write to the old jobs is answered with (410). */
+export const DEALS_GONE = "Jobs now come from accepted offers. The old deals can only be read.";
 
 export const DEAL_API_SELECT = {
   id: true, title: true, value: true, currency: true, pipelineId: true, stageId: true,

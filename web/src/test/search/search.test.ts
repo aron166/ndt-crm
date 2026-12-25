@@ -1,18 +1,17 @@
 import { describe, it, expect } from "vitest";
 
 // Test the result flattening logic (pure, no DB)
-type ResultKind = "company" | "person" | "deal" | "task" | "tag";
+type ResultKind = "company" | "person" | "task" | "tag";
 
 interface SearchResults {
   companies: { id: number; name: string; city: string | null; pipelineStatus: string | null }[];
   persons:   { id: number; firstName: string | null; lastName: string | null; email: string | null; company: string | null }[];
-  deals:     { id: number; title: string; stageName: string | null; value: number | null; companyName: string }[];
   tasks:     { id: number; title: string; status: string; companyName: string | null }[];
   tags:      { id: number; name: string; color: string; count: number }[];
 }
 
 function totalResults(r: SearchResults): number {
-  return r.companies.length + r.persons.length + r.deals.length + r.tasks.length + r.tags.length;
+  return r.companies.length + r.persons.length + r.tasks.length + r.tags.length;
 }
 
 function hasResultsFor(r: SearchResults, kind: ResultKind): boolean {
@@ -24,7 +23,6 @@ describe("search result counting", () => {
     const r: SearchResults = {
       companies: [{ id: 1, name: "MÁV", city: "Budapest", pipelineStatus: "3" }],
       persons:   [{ id: 2, firstName: "Béla", lastName: "Kovács", email: null, company: "MÁV" }],
-      deals:     [],
       tasks:     [{ id: 3, title: "MÁV audit", status: "created", companyName: "MÁV" }],
       tags:      [],
     };
@@ -32,7 +30,7 @@ describe("search result counting", () => {
   });
 
   it("returns 0 for empty results", () => {
-    const empty: SearchResults = { companies: [], persons: [], deals: [], tasks: [], tags: [] };
+    const empty: SearchResults = { companies: [], persons: [], tasks: [], tags: [] };
     expect(totalResults(empty)).toBe(0);
   });
 });

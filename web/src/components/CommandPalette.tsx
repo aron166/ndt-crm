@@ -3,18 +3,17 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { globalSearch, type SearchResults } from "@/app/actions/search";
-import { Building2, Users, TrendingUp, CheckSquare, Tag, Search, X } from "lucide-react";
+import { Building2, Users, CheckSquare, Tag, Search, X } from "lucide-react";
 import { PipelineStatusBadge } from "./PipelineStatusBadge";
 import { TaskStatusBadge } from "./TaskStatusBadge";
 import { Button } from "@/components/ui/button";
 import { useBusy } from "@/lib/use-busy";
 
-const EMPTY: SearchResults = { companies: [], persons: [], deals: [], tasks: [], tags: [] };
+const EMPTY: SearchResults = { companies: [], persons: [], tasks: [], tags: [] };
 
 type ResultItem =
   | { kind: "company"; id: number; label: string; sub: string | null; status: string | null }
   | { kind: "person";  id: number; label: string; sub: string | null }
-  | { kind: "deal";    id: number; label: string; sub: string; value: number | null }
   | { kind: "task";    id: number; label: string; status: string }
   | { kind: "tag";     id: number; label: string; color: string; count: number };
 
@@ -22,7 +21,6 @@ function hrefFor(item: ResultItem): string {
   switch (item.kind) {
     case "company": return `/companies/${item.id}`;
     case "person":  return `/persons/${item.id}`;
-    case "deal":    return `/deals`;
     case "task":    return `/tasks/${item.id}`;
     case "tag":     return `/companies?tag=${encodeURIComponent(item.label)}`;
   }
@@ -33,7 +31,6 @@ function iconFor(kind: ResultItem["kind"]) {
   switch (kind) {
     case "company": return <Building2 style={s} />;
     case "person":  return <Users style={s} />;
-    case "deal":    return <TrendingUp style={s} />;
     case "task":    return <CheckSquare style={s} />;
     case "tag":     return <Tag style={s} />;
   }
@@ -43,14 +40,13 @@ function flattenResults(r: SearchResults): ResultItem[] {
   return [
     ...r.companies.map((c) => ({ kind: "company" as const, id: c.id, label: c.name, sub: c.city, status: c.pipelineStatus })),
     ...r.persons.map((p)   => ({ kind: "person" as const,  id: p.id, label: `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim(), sub: p.company })),
-    ...r.deals.map((d)     => ({ kind: "deal" as const,    id: d.id, label: d.title, sub: d.companyName, value: d.value })),
     ...r.tasks.map((t)     => ({ kind: "task" as const,    id: t.id, label: t.title, status: t.status })),
     ...r.tags.map((t)      => ({ kind: "tag" as const,     id: t.id, label: t.name, color: t.color, count: t.count })),
   ];
 }
 
 const GROUP_LABELS: Record<ResultItem["kind"], string> = {
-  company: "Companies", person: "People", deal: "Jobs", task: "Tasks", tag: "Tags",
+  company: "Companies", person: "People", task: "Tasks", tag: "Tags",
 };
 
 interface CommandPaletteProps {
@@ -144,7 +140,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             value={query}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder="Search companies, people, jobs..."
+            placeholder="Search companies, people, tasks..."
             style={{
               flex: 1, background: "transparent", border: "none", outline: "none",
               fontSize: 14, color: "var(--ui-text)",
@@ -218,11 +214,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                         <span style={{ width: 8, height: 8, borderRadius: "50%", background: item.color }} />
                         <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>{item.count}</span>
                       </div>
-                    )}
-                    {item.kind === "deal" && item.value && (
-                      <span style={{ fontSize: 12, color: "var(--ui-success-text)" }}>
-                        {Math.round(item.value).toLocaleString("en-GB")} Ft
-                      </span>
                     )}
                   </button>
                 );

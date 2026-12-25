@@ -487,7 +487,8 @@ No new endpoint and no new column: a BirdsView machine sale uses the routes abov
 
 ## Deals
 
-App key, same auth and rate limit as `/api/leads`. Tenant scoped.
+App key, same auth and rate limit as `/api/leads`. Tenant scoped. The deals from before
+jobs were made by accepted offers, read only.
 
 ### `GET /api/deals?pipeline_id=&stage_id=&page=&page_size=`
 Paginated (max 100), newest first. Each item: `id, title, value, currency, pipelineId, stageId,
@@ -496,26 +497,15 @@ customFields, convertedFromLeads [{ id }], expectedCloseDate, stageEnteredAt, cr
 
 ### `GET /api/deals/:id`
 The deal plus `pipeline { name, stages [{ id, name, position, isTerminalWon, isTerminalLost }],
-customFields [{ key, label, type, options }] }`: the stage ids a move may use and the field keys a
-PATCH may write.
+customFields [{ key, label, type, options }] }`.
 
-### `PATCH /api/deals/:id`
-```json
-{ "custom_fields": { "offer_sent_at": "2026-11-20", "demo_moments": "művezető kezelte a gépet,statikus megkapta az adatlapot" },
-  "stage_id": 41 }
-```
-- `custom_fields` merges; only keys the deal's pipeline defines are accepted (so `saleKind`,
-  `fromLeadId`, `offerType` cannot be overwritten); `null` deletes a key. Values are strings in the
-  form the `/deals` modal stores: `number` digits, `date` `YYYY-MM-DD`, `single_select` one option,
-  `multi_select` options joined with commas. A wrong key or value, or a bad `stage_id`, is a 400 and nothing is written.
-- `stage_id` must be a stage of the deal's own pipeline (400 otherwise). A real stage change resets
-  `stageEnteredAt` and fires `deal_stage_changed` automations, the same path as a drag on `/deals`.
-- Fields are written before the move. Returns `{ ok, deal }` (the GET shape).
+### `PATCH /api/deals/:id`: gone
+Answers `410 { "error": "Jobs now come from accepted offers. The old deals can only be read." }` (since 2026-12-25).
+To make a job, move the offer: an accepted offer creates it.
 
-Gépeladás pipeline (seeded, editable at `/deals/setup`): Bemutató lefoglalva, Bemutató megtartva,
-Ajánlat elküldve, Döntési hívás, Finanszírozás, Megrendelve, Leszállítva, betanítva (won),
-Elveszett (lost). Fields: `offer_shape`, `offer_sent_at`, `offer_incentive_until`, `demo_credit_ft`,
-`demo_moments`, `unit_count`.
+### `GET /api/stage-proposals` (scope `stage-proposals`)
+The stage moves this app once proposed for the old deals, newest first (`page`, `page_size`, `deal_id`, `status`,
+`external_id`). `POST` answers the same `410`.
 
 ## Suppressions
 
