@@ -276,6 +276,18 @@ export async function runLeadAction(
   return false;
 }
 
+/**
+ * The seeded "new lead: call it tomorrow" rule is older than the first call every new lead gets now (startLeadLifecycle, which
+ * runs before the rules). With that call open, the rule's would be a second task for the same call. A rule that asks for
+ * something else, a later call or a call by a named colleague, is still followed.
+ */
+async function isSecondFirstCall(cfg: CreateTaskActionConfig, ev: AutomationEvent): Promise<boolean> {
+  if (ev.type !== "lead_created" || !ev.leadId || cfg.type !== "call" || cfg.assignedToId != null || (cfg.dueInDays ?? 0) > 1) return false;
+  return (await db.task.findFirst({
+    where: { tenantId: ev.tenantId, leadId: ev.leadId, type: "call", status: { in: ["created", "in_progress"] } }, select: { id: true },
+  })) != null;
+}
+
 function systemCtx(tenantId: number) {
   return { tenantId, userId: null, actor: "agent" as const, actorAgentId: "automation" };
 }
@@ -293,6 +305,7 @@ export async function runAutomationAction(
     const cfg = rule.actionConfig as unknown as CreateTaskActionConfig;
     if (!cfg?.titleTemplate) return false;
     const data = buildCreateTaskData(cfg, ev);
+    if (await isSecondFirstCall(cfg, ev)) return false;
     const task = await db.task.create({ data, select: { id: true } });
     // Rule-created tasks are audited with the rule as the actor (Codex Batch A
     // #6b, #61). auditRuleTask never throws — the task is already committed.
