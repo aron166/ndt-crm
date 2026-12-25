@@ -176,6 +176,9 @@ export const undoWork = (id: number, ctx: LeadCtx) => takeStep(ctx, id, async (t
     where: { tenantId: ctx.tenantId, workId: id, event: { in: last === "done" ? ["done", "signed"] : [last] } }, orderBy: { id: "desc" }, select: { before: true },
   });
   const was = step?.before as { nextDue: string | null; net: number | null } | null | undefined; // null: from before we kept it
+  // Money taken back on a job still to be done: its day may have been changed since, and that one counts.
+  const running = (last === "invoiced" || last === "paid") && !w.facts.doneAt;
+  if (running) return { event: "undone", note: words[last], data: { ...back[last], ...(w.facts.nextDue ? { nextDue: w.facts.nextDue } : {}) } };
   return { event: "undone", note: words[last], data: { ...back[last], ...(was?.nextDue ? { nextDue: new Date(was.nextDue) } : {}), ...(was && last === "done" ? { netAmount: was.net } : {}) } };
 });
 

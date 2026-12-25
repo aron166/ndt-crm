@@ -60,7 +60,7 @@ export function stoodAt(history: Move[]): string | null {
 
 /** When the round before this one ended: older offers belong to that one. The same rule as jobStart in deal.ts. */
 export function lastJobEnd(history: Move[]): Date | null {
-  const end = inOrder(history).findLast((h) => h.toStatus === "lost" || (h.fromStatus === "ordered" && h.toStatus !== "ordered" && h.toStatus !== "won"));
+  const end = inOrder(history).findLast((h) => h.toStatus === "lost" || (h.fromStatus === "ordered" && h.event !== "job_split" && h.toStatus !== "ordered" && h.toStatus !== "won"));
   return end ? new Date(end.at) : null;
 }
 

@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { DEFAULT_LEAD_STATUSES, STAGE_DESCRIPTION_PLACEHOLDER, STAGE_DESCRIPTION_MAX } from "@/lib/leads/statuses";
 import {
   changeLeadStatus, setLeadOutcome, assignLead, logLeadCallOutcome, setLeadQualification,
+  lockLead,
 } from "@/lib/leads/service";
 import type { LeadOutcome } from "@/lib/leads/outcomes";
 import { jobOffers, jobStart, offerRef } from "@/lib/leads/deal";
@@ -257,6 +258,7 @@ export async function updateLead(id: number, formData: FormData) {
   }
 
   await asActor(auth, async (tx) => {
+    await lockLead(tx, tenantId, id);
     // The jobs still to be done or paid are for the corrected company too; a finished one stays as it was.
     if (companyId !== undefined && companyId !== before.companyId) await tx.work.updateMany({ where: { tenantId, leadId: id, ...OPEN_WORK }, data: { companyId } });
     await tx.lead.updateMany({

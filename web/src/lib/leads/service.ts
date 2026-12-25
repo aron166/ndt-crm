@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { audit, type AuditOptions } from "@/lib/audit";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
+import { isSiteVisit } from "@/lib/booking/priority";
 import { asActor, stampActor, SYSTEM } from "./actor-stamp";
 import { setNextCall } from "./next-call";
 import { proposeLost, withdrawProposals } from "./proposals";
@@ -214,12 +215,12 @@ export async function visitBooked(leadId: number, tenantId: number, startsAt: Da
   // PROPOSAL copy
   // Any open stage can wait for a visit: only a booked demo does not take the other kind.
   // It never takes the place of what comes before it: an offer we owe, a call they agreed to.
-  const visit = kind === "job" ? "Helyszíni munka" : "Demó";
+  const visit = isSiteVisit(kind) ? "Helyszíni munka" : "Demó";
   await asActor(SYSTEM, async (tx) => {
     await lockLead(tx, tenantId, leadId);
     const lead = await tx.lead.findFirst({ where: { id: leadId, tenantId, outcome: "open", convertedDealId: null }, select: { status: true, nextAction: true, nextDue: true } });
     // A site visit is not the demo somebody waits for.
-    if (!lead || (lead.status === "demo_booked" && kind === "job")) return;
+    if (!lead || (lead.status === "demo_booked" && isSiteVisit(kind))) return;
     if (lead.nextAction === OFFER_OWED && lead.nextDue && lead.nextDue < startsAt) return;
     const sooner = (await agreedAhead(tx, tenantId, leadId, now)).calls.find((c) => c.nextDue < startsAt);
     const step = sooner ?? { nextAction: lead.status === "discovery_booked" ? "Egyeztetés" : visit, nextDue: startsAt };
@@ -243,7 +244,7 @@ async function closeHeldVisit(tx: Tx, tenantId: number, leadId: number, event: s
   const open = (await tx.task.findMany({
     where: { tenantId, leadId, workId: null, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { not: null } },
     select: { id: true, startsAt: true, bookingKind: true },
-  })).filter((t) => t.bookingKind !== "job").map((t) => ({ id: t.id, at: t.startsAt!.getTime() }));
+  })).filter((t) => !isSiteVisit(t.bookingKind)).map((t) => ({ id: t.id, at: t.startsAt!.getTime() }));
   const held = heldVisit(visitTaskId === undefined ? open : open.filter((t) => t.id === visitTaskId), now.getTime());
   if (held) await tx.task.updateMany({ where: { id: held.id, tenantId }, data: { status: "done", completedAt: now } });
 }
@@ -440,7 +441,8 @@ export async function changeLeadStatus(
     return { error: `Nem engedélyezett lépés: ${leadStatusLabel(before.status, statuses)} → ${leadStatusLabel(newStatus, statuses)}` };
   }
   // An accepted demo is held or called off on its job, and that moves the sale. The other way round the job would be left behind.
-  if (!opts.first && from === "demo_booked" && ["demo_delivered", "demo_cancelled"].includes(transition.event)
+  const past = ["demo_delivered", "demo_cancelled", ...(ctx.actor === "user" ? ["inbound_received"] : [])];
+  if (!opts.first && from === "demo_booked" && past.includes(transition.event)
     && await db.work.findFirst({ where: { tenantId: ctx.tenantId, leadId, kind: "demo", doneAt: null, cancelledAt: null }, select: { id: true } })) {
     return { error: "The demo has its own job. Mark it there as held or cancelled" };
   }

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { audit, type AuditOptions } from "@/lib/audit";
 import { answersFrom } from "@/lib/leads/qualification";
-import { isBookingKind, type BookingKind } from "./priority";
+import { isBookingKind, isSiteVisit, type BookingKind } from "./priority";
 import { bookingConfigFromSettings, visitMinutes, type BookingConfig } from "./config";
 import { checkPlacement } from "./feasibility";
 import { nearbyBookings } from "./bundles";
@@ -16,7 +16,7 @@ import { reportError } from "@/lib/report-error";
 import { stampActor } from "@/lib/leads/actor-stamp";
 import { findTransition } from "@/lib/leads/lifecycle";
 import { getLeadTransitions } from "@/lib/leads/queries";
-import { changeLeadStatus, visitBooked } from "@/lib/leads/service";
+import { changeLeadStatus, lockLead, visitBooked } from "@/lib/leads/service";
 import { lockWork } from "@/lib/work/service";
 import { isFinished } from "@/lib/work/work";
 import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
@@ -405,7 +405,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   const { workId } = input;
   const work = workId == null ? null : await db.work.findFirst({ where: { id: workId, tenantId: ctx.tenantId }, select: { leadId: true, kind: true, assignedToId: true } });
   if (workId != null && !work) return { error: "Job not found", status: 404 };
-  if (work && (work.kind === "demo") !== (input.kind !== "job" && input.kind !== "private")) return { error: "This kind of visit does not go with this job", status: 409 };
+  if (work && (work.kind === "demo") === isSiteVisit(input.kind)) return { error: "This kind of visit does not go with this job", status: 409 };
   const lead = withMain(await db.lead.findFirst({
     where: { id: work?.leadId ?? input.leadId, tenantId: ctx.tenantId },
     select: { id: true, status: true, outcome: true, companyId: true, assignedToId: true, people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } }, company: { select: { name: true } } },
@@ -424,7 +424,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
   const cfg = await loadBookingConfig(ctx.tenantId);
   const p = lead.contact?.person;
   const who = lead.company?.name ?? (p ? `${p.lastName} ${p.firstName}`.trim() : `Lead #${lead.id}`);
-  const title = `${work ? work.kind !== "demo" ? "Munka" : "Demó" : input.kind === "job" ? "Munka" : "Demó"}: ${who}`; // PROPOSAL copy
+  const title = `${work ? work.kind !== "demo" ? "Munka" : "Demó" : isSiteVisit(input.kind) ? "Munka" : "Demó"}: ${who}`; // PROPOSAL copy
   // Check and write under one per-tenant lock: two clicks (or Áron and Péter at
   // once) must not both see a free machine. The check reads on the transaction's
   // connection; a second booking waits on the lock until the first commits.
@@ -445,7 +445,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
     const ahead = (await tx.task.findMany({
       where: { ...of, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { gt: new Date() } },
       select: { id: true, startsAt: true, bookingKind: true },
-    })).filter((t) => (work != null || (t.bookingKind === "job") === (input.kind === "job")) && t.id !== old?.id);
+    })).filter((t) => (work != null || isSiteVisit(t.bookingKind) === isSiteVisit(input.kind)) && t.id !== old?.id);
     if (ahead.some((t) => !input.keepTaskIds?.includes(t.id))) return { error: "Ehhez a leadhez már van időpont, frissítsd az oldalt", status: 409 }; // PROPOSAL copy
     const check = await checkTimeFor(ctx.tenantId, {
       ...(old ? { excludeTaskId: old.id } : {}),
@@ -499,7 +499,8 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
     }
     out = written[0];
   } else {
-    out = await db.$transaction(write, { timeout: 15_000 });
+    // The sale before everything under it, as in changeLeadStatus.
+    out = await db.$transaction(async (tx) => { await lockLead(tx, ctx.tenantId, lead.id); return write(tx); }, { timeout: 15_000 });
   }
   if (out.error !== undefined) return { error: out.error, status: out.status, check: "check" in out ? out.check : undefined };
   const { task, check, machineId, overridden, replaced, next } = out;

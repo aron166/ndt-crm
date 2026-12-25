@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { isSiteVisit } from "@/lib/booking/priority";
 import type { OfferTemplate } from "@/lib/offers/offer";
 import { OFFER_TYPE_BY_TEMPLATE } from "@/lib/offers/offer";
 import { titleOf } from "@/lib/opportunities/title";
@@ -19,7 +20,7 @@ export async function agreedVisits(client: { task: Pick<Prisma.TransactionClient
     where: { tenantId, leadId, workId: null, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { gt: now } },
     orderBy: { startsAt: "asc" }, select: { id: true, startsAt: true, bookingKind: true },
   });
-  return rows.filter((t) => (t.bookingKind !== "job") === demo).map((t) => ({ id: t.id, at: t.startsAt! }));
+  return rows.filter((t) => isSiteVisit(t.bookingKind) !== demo).map((t) => ({ id: t.id, at: t.startsAt! }));
 }
 
 /**

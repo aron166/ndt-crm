@@ -1,15 +1,19 @@
 import { db } from "@/lib/db";
+import { isSiteVisit } from "@/lib/booking/priority";
 import { offerStatus } from "@/lib/offers/sending";
 import type { DealFacts, OfferRef, Visit } from "./next-move";
 
 // Which offers belong to the CURRENT round of a sale: when it was lost and opened again, the older ones were refused with it.
+
+/** The order got its own record (carry_over_works): the round goes on. */
+const JOB_SPLIT = "job_split";
 
 type Client = Pick<typeof db, "leadStatusHistory" | "quote">;
 
 /** When the round before this one ended (lost, or an order that was left before jobs had a record); null on the first one. */
 export async function jobStart(c: Client, tenantId: number, leadId: number): Promise<Date | null> {
   const left = await c.leadStatusHistory.findFirst({
-    where: { tenantId, leadId, OR: [{ fromStatus: "ordered", toStatus: { notIn: ["ordered", "won"] } }, { toStatus: "lost" }] }, orderBy: { at: "desc" }, select: { at: true },
+    where: { tenantId, leadId, OR: [{ fromStatus: "ordered", toStatus: { notIn: ["ordered", "won"] }, event: { not: JOB_SPLIT } }, { toStatus: "lost" }] }, orderBy: { at: "desc" }, select: { at: true },
   });
   return left?.at ?? null;
 }
@@ -57,8 +61,8 @@ export async function loadDeal(tenantId: number, lead: { id: number }): Promise<
   const visit = (t: (typeof meetings)[number]): Visit => ({ id: t.id, at: t.startsAt!.getTime() });
   return {
     out: offerRef(offers.out), outs: offers.outs.map((o) => offerRef(o)), draft: offerRef(offers.draft),
-    visits: meetings.filter((t) => t.bookingKind === "job").map(visit),
-    demos: meetings.filter((t) => t.bookingKind !== "job").map(visit),
+    visits: meetings.filter((t) => isSiteVisit(t.bookingKind)).map(visit),
+    demos: meetings.filter((t) => !isSiteVisit(t.bookingKind)).map(visit),
     demoWorkId: demoWork?.id ?? null,
   };
 }

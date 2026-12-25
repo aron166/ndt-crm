@@ -78,7 +78,7 @@ export async function loadWork(tenantId: number, id: number) {
     select: {
       ...ROW, acceptedVia: true, acceptedNote: true, cancelReason: true, invoiceNumber: true,
       company: { select: { id: true, name: true, city: true } },
-      person: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
+      person: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, contacts: { where: { endedAt: null }, orderBy: { id: "desc" }, select: { companyId: true, phone: true, email: true } } } },
       acceptedBy: { select: { name: true } },
       quote: { select: { id: true, quoteNumber: true } },
       lead: { select: { id: true, outcome: true, subject: true, serviceInterest: true, customFields: true, sourceApp: true, people: MAIN_PERSON, contact: { select: { personId: true, email: true, phone: true, person: { select: { id: true, email: true, phone: true } } } } } },

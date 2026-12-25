@@ -54,9 +54,9 @@ async function correctLeadPhones(tx: Prisma.TransactionClient, personId: number,
   const tenantId = await currentTenantId();
   const leads = (await tx.lead.findMany({
     // A private person is on the lead without a company between them. A won one is still dialled while its job runs.
-    where: { tenantId, convertedDealId: null, AND: [
+    where: { tenantId, AND: [
       { OR: [{ contact: { personId } }, { contactId: null, ...mainIs(personId) }] },
-      { OR: [{ outcome: { in: ["open", "lost"] } }, { works: { some: OPEN_WORK } }] },
+      { OR: [{ outcome: { in: ["open", "lost"] }, convertedDealId: null }, { works: { some: OPEN_WORK } }] },
     ] },
     select: { id: true, sourceApp: true, customFields: true, people: MAIN_PERSON, contact: { select: { phone: true, person: { select: { phone: true } } } } },
   })).map(withMain);

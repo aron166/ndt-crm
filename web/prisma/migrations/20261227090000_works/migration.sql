@@ -88,7 +88,7 @@ ALTER TABLE "quotes" ADD CONSTRAINT "quotes_for_someone_check" CHECK ("company_i
 -- NOT run here: it closes the sales the old code still signs off and invoices. Run it once, right AFTER the new code is live:
 --   SELECT "carry_over_works"();
 -- Safe to run again: it only takes leads that have no job. What it does not decide itself it names in a notice:
--- a stage and an outcome that say two things, and a second accepted offer.
+-- a stage and an outcome that say two things, a sale won by hand or with a demo only, and a second accepted offer.
 CREATE FUNCTION "carry_over_works"() RETURNS INTEGER AS $$
 DECLARE
   l RECORD;
@@ -106,7 +106,7 @@ DECLARE
 BEGIN
   FOR l IN SELECT x."id", x."status", x."outcome" FROM "leads" x
     WHERE (x."status" IN ('ordered', 'won') OR x."outcome" = 'won') AND NOT EXISTS (SELECT 1 FROM "works" e WHERE e."lead_id" = x."id")
-      AND (x."status", x."outcome") NOT IN (('ordered', 'open'), ('won', 'won')) ORDER BY x."id"
+      AND (COALESCE(x."status", ''), COALESCE(x."outcome", '')) NOT IN (('ordered', 'open'), ('won', 'won')) ORDER BY x."id"
   LOOP
     RAISE NOTICE 'opportunity % left alone: stage %, outcome %. A person decides.', l."id", l."status", l."outcome";
   END LOOP;
@@ -133,6 +133,8 @@ BEGIN
     IF l."status" = 'won' AND EXISTS (SELECT 1 FROM "lead_status_history" h WHERE h."lead_id" = l."id" AND h."from_status" = 'ordered' AND h."to_status" = 'won' AND (start_at IS NULL OR h."at" > start_at)) THEN
       paid := COALESCE(l."closed_at", l."status_entered_at", l."updated_at");
       done := COALESCE(done, paid);
+    ELSIF l."status" = 'won' THEN
+      RAISE NOTICE 'opportunity % was won by hand: its job is open now. If it ended long ago, a person closes it.', l."id";
     END IF;
     -- A price changed at the signature is only in that paper, and it is the one to invoice.
     price := COALESCE((SELECT (d."data"->'scopeChange'->>'newNetHuf')::numeric FROM "lead_documents" d
@@ -155,7 +157,7 @@ BEGIN
     INSERT INTO "work_events" ("tenant_id", "work_id", "event") VALUES (l."tenant_id", w, 'carried_over');
 
     UPDATE "lead_documents" d SET "work_id" = w WHERE d."lead_id" = l."id" AND d."work_id" IS NULL AND (start_at IS NULL OR d."created_at" > start_at);
-    UPDATE "tasks" t SET "work_id" = w WHERE t."lead_id" = l."id" AND t."type" = 'meeting' AND t."status" IN ('created', 'in_progress') AND (is_demo OR t."booking_kind" = 'job');
+    UPDATE "tasks" t SET "work_id" = w WHERE t."lead_id" = l."id" AND t."type" = 'meeting' AND t."status" IN ('created', 'in_progress') AND (is_demo OR t."booking_kind" IN ('job', 'private'));
     SELECT min(t."starts_at") INTO visit_at FROM "tasks" t WHERE t."work_id" = w AND t."starts_at" > now();
     IF l."status" = 'ordered' THEN
       -- The planned steps of the order: the job asks for them itself now. A call somebody agreed stays.
@@ -169,6 +171,9 @@ BEGIN
         UPDATE "leads" SET "status" = 'won', "outcome" = 'won', "closed_at" = COALESCE(l."status_entered_at", now()), "status_entered_at" = now(), "next_action" = NULL, "next_due" = NULL WHERE "id" = l."id";
       END IF;
       INSERT INTO "lead_status_history" ("tenant_id", "lead_id", "from_status", "to_status", "event") SELECT l."tenant_id", l."id", 'ordered', x."status", 'job_split' FROM "leads" x WHERE x."id" = l."id";
+    END IF;
+    IF is_demo AND l."status" = 'won' THEN
+      RAISE NOTICE 'opportunity % is closed as won with a demo only: a person opens a new one if more is to come.', l."id";
     END IF;
     IF EXISTS (SELECT 1 FROM "quotes" o WHERE o."lead_id" = l."id" AND o."status" = 'accepted' AND o."template" IS NOT NULL AND o."id" <> q."id" AND (start_at IS NULL OR o."created_at" > start_at)) THEN
       RAISE NOTICE 'opportunity % has more than one accepted offer: only offer % got a job. A person decides about the rest.', l."id", q."id";

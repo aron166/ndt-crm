@@ -31,6 +31,9 @@ export const BOOKING_KIND_LABEL: Record<BookingKind, string> = {
   private: "Private person",
 };
 
+/** Work at the customer's, at a firm or at somebody's home. Everything else is a demo. */
+export const isSiteVisit = (kind: string | null | undefined): boolean => kind === "job" || kind === "private";
+
 export function isBookingKind(v: unknown): v is BookingKind {
   return typeof v === "string" && (BOOKING_KINDS as readonly string[]).includes(v);
 }

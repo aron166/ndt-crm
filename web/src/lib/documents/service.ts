@@ -95,7 +95,8 @@ export async function signOffWork(workId: number, input: SignOffInput, ctx: Lead
     db.work.findFirst({
       where: { id: workId, tenantId },
       select: {
-        leadId: true, company: { select: { name: true } }, person: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
+        leadId: true, companyId: true, company: { select: { name: true } },
+        person: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, contacts: { where: { endedAt: null }, orderBy: { id: "desc" }, select: { companyId: true, phone: true, email: true } } } },
         lead: { select: { customFields: true, sourceApp: true, people: MAIN_PERSON, contact: { select: { email: true, phone: true, personId: true, person: { select: { firstName: true, lastName: true, phone: true, email: true } } } } } },
       },
     }),
@@ -103,7 +104,7 @@ export async function signOffWork(workId: number, input: SignOffInput, ctx: Lead
   ]);
   if (!work) return { error: "Job not found" };
   const lead = withMain(work.lead);
-  const { person: p, phone, email } = whoToReach(work.person, lead);
+  const { person: p, phone, email } = whoToReach(work.person, lead, work.companyId);
   const scopeChange = input.scopeChange ? { text: input.scopeChange.text.trim(), newNetHuf: Math.round(input.scopeChange.newNetHuf) } : null;
   let made = false;
   try {

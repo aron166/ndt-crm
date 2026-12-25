@@ -1,5 +1,5 @@
 import { DEFAULT_TRANSITIONS, findTransition } from "./lifecycle";
-import { BOOKING_KINDS, type BookingKind } from "@/lib/booking/priority";
+import { BOOKING_KINDS, isSiteVisit, type BookingKind } from "@/lib/booking/priority";
 import { budapestDay } from "@/lib/day";
 
 // The lead page's one answer to "what do I do now". Pure: the stage and the facts of the deal pick one main
@@ -151,11 +151,11 @@ export const heldVisit = <V extends Visit>(visits: V[], now: number): V | null =
   visits.filter((v) => budapestDay(new Date(v.at)) <= budapestDay(new Date(now))).sort((a, b) => b.at - a.at)[0] ?? null;
 
 /** The kinds the drawer offers. A call that books on an offer that is out moves the lead to the demo, so no site visit there. */
-export const bookingKinds = (b: { event?: string }, calling: boolean) => BOOKING_KINDS.filter((k) => !(calling && b.event === "demo_booked" && k === "job"));
+export const bookingKinds = (b: { event?: string }, calling: boolean) => BOOKING_KINDS.filter((k) => !(calling && b.event === "demo_booked" && isSiteVisit(k)));
 
 /** The stage step a booking carries. After a call every kind does; from a button a demo for a demo, a site visit for a site visit. */
 export const bookingEvent = (b: { kind: BookingKind; event?: string }, kind: BookingKind, calling: boolean) =>
-  calling || (kind === "job") === (b.kind === "job") ? b.event : undefined;
+  calling || isSiteVisit(kind) === isSiteVisit(b.kind) ? b.event : undefined;
 
 /** What "Wants a time" on a call books in this stage: a demo once an offer is out, else the first visit. */
 export function bookingFor(stage: string): { kind: BookingKind; event?: string; to?: string } {

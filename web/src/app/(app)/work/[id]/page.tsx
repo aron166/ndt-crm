@@ -22,7 +22,7 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
   const now = new Date();
   const facts = factsOf(work, now);
   const open = openVisitsOf(work.tasks);
-  const { phone, email } = whoToReach(work.person, withMain(work.lead));
+  const { phone, email } = whoToReach(work.person, withMain(work.lead), work.company?.id ?? null);
   const visit = nextVisit(open, now);
   const at = visit && work.tasks.find((t) => t.id === visit.id);
   return (
