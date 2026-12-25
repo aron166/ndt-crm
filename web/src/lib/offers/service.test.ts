@@ -8,7 +8,7 @@ import { DEFAULT_OFFER_CONFIG } from "./offer";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
-vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn(), settleOrder: vi.fn().mockResolvedValue(null), LIFECYCLE_TASK_TAG: "w2_lifecycle" }));
+vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn(), settleOrder: vi.fn().mockResolvedValue(null), LIFECYCLE_TASK_TAG: "w2_lifecycle", OFFER_OWED: "Ajánlat összeállítása és kiküldése", lockLead: vi.fn() }));
 vi.mock("@/lib/leads/deal", () => ({ jobStart: vi.fn().mockResolvedValue(null), jobOffers: vi.fn().mockResolvedValue({ count: 1, out: { id: 42 }, draft: null }) }));
 vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn() }));
 vi.mock("./pdf", () => ({ renderOfferPdf: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])) }));
@@ -17,7 +17,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     $executeRaw: vi.fn(),
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
-    task: { updateMany: vi.fn(), createMany: vi.fn() },
+    task: { updateMany: vi.fn(), createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     tenant: { findUnique: vi.fn() },
     quote: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
     $transaction: vi.fn(),
@@ -120,8 +120,8 @@ describe("sendLeadOffer", () => {
     send.mockResolvedValue({ ok: true } as never);
     await sendLeadOffer(42, ctx);
     expect(change).toHaveBeenCalledTimes(2);
-    expect(change).toHaveBeenNthCalledWith(1, 7, "qualified", ctx, { event: "call_qualified", offerType: "service" });
-    expect(change).toHaveBeenNthCalledWith(2, 7, "offer_sent", ctx, { event: "offer_sent", offerType: "service" });
+    expect(change).toHaveBeenNthCalledWith(1, 7, "qualified", ctx, { event: "call_qualified", offerType: "service", keepAgreed: true });
+    expect(change).toHaveBeenNthCalledWith(2, 7, "offer_sent", ctx, { event: "offer_sent", offerType: "service", keepAgreed: true });
   });
 
   it("from qualified only offer_sent; already offer_sent moves nothing", async () => {
@@ -142,6 +142,13 @@ describe("sendLeadOffer", () => {
     send.mockResolvedValue({ ok: true } as never);
     change.mockResolvedValue({ error: "nem lehet" } as never);
     expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, to: "lead@x.hu", warning: expect.stringContaining("nem lehet") });
+  });
+
+  it("the mail is out and the stage move breaks: still a sent offer, with a warning", async () => {
+    d.quote.findFirst.mockResolvedValueOnce(sendRow("lead@x.hu") as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: true } as never);
+    change.mockRejectedValueOnce(new Error("connection lost"));
+    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, warning: expect.stringContaining("Elküldve") });
   });
 
   it("the mail is out but the lead could not follow, not even on a second try: a warning, never a failed send", async () => {
