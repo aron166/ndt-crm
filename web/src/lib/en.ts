@@ -162,7 +162,7 @@ const WORDS: Record<string, string> = {
 // call result labels on the setup table
 "Minősített": "Qualified",
   // stored next steps and seeded texts
-  "Következő lépés megadása": "Set the next step", "Helyszíni munka": "On-site work", "Demó": "Demo", "Demó időpont egyeztetése": "Agree a time for the demo", "Elfogadta az ajánlatot: erősítsd meg": "They accepted the offer: confirm it", "SLA lejárt, hívd most": "SLA missed, call now", "Bejövő válasz: hívd vissza": "Incoming reply: call them back",
+  "Következő lépés megadása": "Set the next step", "Helyszíni munka": "On-site work", "Demó": "Demo", "Demóidőpont egyeztetése": "Agree a time for the demo", "Elfogadta az ajánlatot: erősítsd meg": "They accepted the offer: confirm it", "SLA lejárt, hívd most": "SLA missed, call now", "Bejövő válasz: hívd vissza": "Incoming reply: call them back",
   "Küldd el a termékismertetőt": "Send the product brochure", "Névtelen lead": "Unnamed lead",
   "Ajánlat összeállítása és kiküldése": "Put the offer together and send it", "Demó riport kiküldése + döntési hívás": "Send the demo report and make the decision call",
   "Időpont-egyeztető hívás: üdvözlés és a helyszíni időpont rögzítése": "Scheduling call: welcome them and set the site time",

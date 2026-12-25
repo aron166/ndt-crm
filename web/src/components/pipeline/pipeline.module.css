@@ -59,9 +59,10 @@
 /* Narrow (a lead open beside it, or a phone): the sum on one line, the stages under it, moved sideways if they do not fit. */
 @container (max-width: 720px) {
   .panel { display: block; min-height: 0; padding: 18px 0 8px; }
-  .sum { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 0 20px 6px; }
+  .sum { display: grid; grid-template-columns: auto 1fr; column-gap: 16px; align-items: end; padding: 0 20px 6px; }
   .label { grid-column: 1 / -1; }
   .value { margin-block: 8px 0; font-size: 44px; }
+  .note { text-align: right; }
   .stages { display: flex; overflow-x: auto; scrollbar-width: none; padding-inline: 13px; }
   .stage { flex: 1 0 86px; }
 }

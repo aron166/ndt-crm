@@ -9,6 +9,7 @@ import { CrmSideNav } from "./CrmSideNav";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { BottomNav } from "./BottomNav";
 import { RoomBar } from "./RoomBar";
+import { usePageTop } from "./usePageTop";
 import nav from "./bottom-nav.module.css";
 import { CommandPalette } from "@/components/CommandPalette";
 import { AccessProvider } from "@/components/access/Access";
@@ -41,6 +42,7 @@ export function AppShell({
   children, email, business, permissions, overdueCount = 0, overdueLeadCount = 0, overdueWorkCount = 0, marketingReviewCount = 0,
 }: AppShellProps) {
   const router = useRouter();
+  usePageTop();
   const [searchOpen, setSearchOpen] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
   const [saleOpen, setSaleOpen] = useState(false);

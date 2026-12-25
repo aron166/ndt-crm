@@ -87,7 +87,7 @@ export function WorkDetail({ work, facts, users }: { work: WorkView; facts: Work
   }
 
   const price = facts.net == null ? "No price" : isFree(facts) ? "Free" : `${money(facts.net)} net`;
-  const invoice = facts.invoicedAt && [work.invoiceNumber ?? "Invoice sent", facts.paidAt ? `paid ${formatDate(facts.paidAt)}` : facts.paymentDue && `due ${formatDate(facts.paymentDue)}`].filter(Boolean).join(", ");
+  const payment = facts.paidAt ? `paid ${formatDate(facts.paidAt)}` : facts.paymentDue && `due ${formatDate(facts.paymentDue)}`;
   const events = all ? work.events : work.events.slice(0, EVENTS_SHOWN);
 
   return (
@@ -123,7 +123,7 @@ export function WorkDetail({ work, facts, users }: { work: WorkView; facts: Work
           {facts.visitAt && !facts.doneAt && <div className={s.fact}><span>Booked for</span><span>{visitLabel({ id: 0, at: facts.visitAt.getTime() })}</span></div>}
           {work.site && !facts.doneAt && <div className={s.fact}><span>Site</span><span><MapPin size={14} aria-hidden style={{ display: "inline", verticalAlign: "-2px" }} /> {work.site}</span></div>}
           {facts.doneAt && <div className={s.fact}><span>Done</span><span>{formatDate(facts.doneAt)}</span></div>}
-          {invoice && <div className={s.fact}><span>Invoice</span><span>{invoice}</span></div>}
+          {facts.invoicedAt && <div className={s.fact}><span>Invoice</span><span>{work.invoiceNumber ?? "Sent"}{payment && <>, <span style={{ whiteSpace: "nowrap" }}>{payment}</span></>}</span></div>}
           {work.cancelReason && <div className={s.fact}><span>Cancelled because</span><span>{work.cancelReason}</span></div>}
         </div>
         {error && <p className={s.error} role="alert">{error}</p>}

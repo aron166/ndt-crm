@@ -278,7 +278,7 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     const { getDailyDigest } = await import("@/lib/leads/lifecycle-sweep");
     const digest = await getDailyDigest(1);
     expect(digest.jobs.map((w) => w.id)).toContain(workId);
-    expect(digest.text).toMatch(/Munkák, ma vagy lejárt \(\d+\)/);
+    expect(digest.text).toMatch(/Mai és lejárt munkák \(\d+\)/);
     expect(digest.text).toContain(`- ${MARK} Kft.: felmérés, ${MARK} (${MARK})`);
     await step(workId, { do: "date", due: new Date(Date.now() + 5 * DAY) });
     expect((await getDailyDigest(1)).jobs.map((w) => w.id)).not.toContain(workId);

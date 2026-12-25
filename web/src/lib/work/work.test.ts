@@ -25,6 +25,7 @@ describe("where a job stands follows from its dates", () => {
 describe("the day of the next step", () => {
   it("a booked time is that day; an invoice waits for its payment day; an open job never stays without a day", () => {
     expect(dueOf(job({ visitAt: at(8) }))).toEqual(at(8));
+    expect(dueOf(job({ nextDue: new Date("2027-01-04T22:16:00Z") }))).toEqual(new Date("2027-01-04T00:00:00Z")); // planned for a day: no hour, so none is shown
     expect(dueOf(job(PAID))).toBeNull();
     expect(dueAfter(job(INVOICED), at(12))).toEqual(at(19));
     expect(dueAfter(job(DONE), at(12))).toEqual(at(12));

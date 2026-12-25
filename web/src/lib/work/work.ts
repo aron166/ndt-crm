@@ -61,8 +61,9 @@ export function placeLabel(w: WorkFacts): string {
   return PLACE_LABEL[place] + (early || "");
 }
 
-/** The day somebody has to do something: a booked visit is that day, whatever was planned before it was booked. */
-export const dueOf = (w: WorkFacts): Date | null => (isFinished(w) ? null : !w.doneAt && !w.startedAt && w.visitAt ? w.visitAt : w.nextDue);
+/** When somebody has to do something: a booked visit at its hour, whatever was planned before it was booked, else a whole day. */
+export const dueOf = (w: WorkFacts): Date | null =>
+  isFinished(w) ? null : !w.doneAt && !w.startedAt && w.visitAt ? w.visitAt : w.nextDue && new Date(budapestDay(w.nextDue) * 86_400_000);
 
 /** The day after a step that names none: the payment day of an invoice, what stood before, else the next workday. */
 export function dueAfter(w: WorkFacts, nextWorkday: Date): Date | null {

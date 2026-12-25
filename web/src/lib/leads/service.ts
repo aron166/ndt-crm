@@ -287,7 +287,7 @@ const ONLY_BY_OFFER = "Only an accepted offer closes it as won: press “Accepte
 /** The step a person gets when an app hears a yes. */
 export const CONFIRM_YES = "Elfogadta az ajánlatot: erősítsd meg"; // PROPOSAL copy
 /** The step of a sale while its accepted demo has no time yet. */
-const DEMO_TO_BOOK = "Demó időpont egyeztetése"; // PROPOSAL copy
+const DEMO_TO_BOOK = "Demóidőpont egyeztetése"; // PROPOSAL copy
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 /** The open calls that are done with the offer: all but the agreed ones ahead. Planned ones are retired by the move itself. */

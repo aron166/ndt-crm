@@ -324,6 +324,6 @@ export async function getDailyDigest(tenantId: number, now: Date = new Date()): 
   }));
   const digest = buildDigest(leads, now);
   if (jobs.length === 0) return { ...digest, jobs };
-  const lines = [`Munkák, ma vagy lejárt (${jobs.length})`, ...jobs.map((w) => `- ${w.customer}: ${WORK_KIND_HU[w.kind]}, ${w.title}${w.owner ? ` (${w.owner})` : ""}`)]; // PROPOSAL copy
+  const lines = [`Mai és lejárt munkák (${jobs.length})`, ...jobs.map((w) => `- ${w.customer}: ${WORK_KIND_HU[w.kind]}, ${w.title}${w.owner ? ` (${w.owner})` : ""}`)]; // PROPOSAL copy
   return { ...digest, jobs, text: leads.length === 0 || digest.text === NOTHING_DUE ? lines.join("\n") : [digest.text, ...lines].join("\n") };
 }
