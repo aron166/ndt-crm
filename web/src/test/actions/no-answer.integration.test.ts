@@ -12,6 +12,9 @@ const HOUR = 3_600_000;
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: vi.fn() })); // the audit rows are written after the answer
 
+const syncCalendar = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@/lib/integrations/google-calendar", async (orig) => ({ ...(await orig<object>()), syncLeadCallbackEvents: syncCalendar }));
+
 const network = vi.fn(() => { throw new Error("network call in a test"); });
 vi.stubGlobal("fetch", network);
 
@@ -164,6 +167,14 @@ describe.skipIf(!enabled)("a call nobody answered (integration)", () => {
     const lead = await get(id);
     expect(lead.nextAction).toBe(step);
     expect(lead.nextDue!.getTime()).toBeLessThan(now() + 5 * DAY);
+  });
+
+  it("the calendar follows the call that moved, whoever logged it", async () => {
+    const { id } = await make("offer_sent");
+    await task(id, new Date(now() - 1000), { title: "Ütemezett hívás: Teszt", setMembership: ["callback"] });
+    syncCalendar.mockClear();
+    await noAnswer(id);
+    expect(syncCalendar).toHaveBeenCalledWith(1, id);
   });
 
   describe("a call logged or corrected late, or one before the agreed hour", () => {
