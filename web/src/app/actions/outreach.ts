@@ -25,6 +25,7 @@ import {
 import { audienceWhere } from "@/lib/marketing/audience-query";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import type { Prisma } from "@prisma/client";
+import { leadPhone } from "@/lib/leads/lead-phone";
 
 const TENANT_ID = 1;
 
@@ -128,6 +129,7 @@ export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> 
           person: {
             select: { id: true, firstName: true, lastName: true, phone: true, email: true },
           },
+          leads: { where: { outcome: { in: ["open", "lost"] } }, orderBy: { id: "desc" }, take: 1, select: { sourceApp: true, customFields: true } },
         },
       },
       interactions: {
@@ -146,7 +148,8 @@ export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> 
       personId: ct.person.id,
       name: `${ct.person.lastName} ${ct.person.firstName}`.trim(),
       role: ct.role,
-      phone: ct.phone ?? ct.person.phone,
+      // The number of their newest lead first, as on the lead itself.
+      phone: leadPhone({ sourceApp: ct.leads[0]?.sourceApp ?? null, customFields: ct.leads[0]?.customFields, contact: ct }),
       email: ct.email ?? ct.person.email,
     }));
     return {
