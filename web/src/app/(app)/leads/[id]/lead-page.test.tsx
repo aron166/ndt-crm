@@ -33,7 +33,7 @@ const page = (status: string, deal: object) => {
   return render(<LeadDetailClient {...props} />);
 };
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 beforeEach(() => { vi.clearAllMocks(); query.value = ""; act.moveLead.mockResolvedValue({ success: true }); act.logLeadCall.mockResolvedValue({ success: true, bookingConflicts: [] }); act.setLeadOutcomeAction.mockResolvedValue({ success: true }); });
 
 describe("the lead page", () => {
@@ -68,7 +68,7 @@ describe("the lead page", () => {
 describe("a call that could not be saved", () => {
   it("does not stay on the page as logged", async () => {
     query.value = "mode=call";
-    act.logLeadCall.mockResolvedValue({ error: "Nincs felelős" });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Nincs felelős" }, { status: 422 })));
     vi.useFakeTimers({ shouldAdvanceTime: true });
     page("contacting", {});
     fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
@@ -76,6 +76,31 @@ describe("a call that could not be saved", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     await waitFor(() => expect(screen.getByText("A hívás nem mentődött el: Nincs felelős")).toBeTruthy());
     expect(screen.queryByText("Rögzítve: Nem vette fel.")).toBeNull();
+  });
+});
+
+describe("a one-tap call result", () => {
+  it("is sent in a request that outlives the page when the tab closes right after the tap", async () => {
+    query.value = "mode=call";
+    const sent = vi.fn(async () => Response.json({ success: true }));
+    vi.stubGlobal("fetch", sent);
+    page("contacting", {});
+    fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
+    expect(sent).not.toHaveBeenCalled(); // Undo is still possible
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toHaveBeenCalledExactlyOnceWith("/api/quick-call", expect.objectContaining({ method: "POST", keepalive: true }));
+    const [, init] = sent.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ kind: "lead", leadId: 1, outcome: "no_answer", note: "Nem vette fel" });
+    expect(act.logLeadCall).not.toHaveBeenCalled();
+  });
+
+  it("a login page instead of an answer is not 'saved'", async () => {
+    query.value = "mode=call";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { headers: { "content-type": "text/html" } })));
+    page("contacting", {});
+    fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
+    window.dispatchEvent(new Event("pagehide"));
+    await waitFor(() => expect(screen.getByText(/A hívás nem mentődött el/)).toBeTruthy());
   });
 });
 

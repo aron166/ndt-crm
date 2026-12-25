@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Button as AButton } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useDeferredCall, DEFER_MS } from "./v2/useDeferredCall";
+import { sendLeadCall } from "@/lib/quick-call";
 import { DEFAULT_TRANSITIONS, offerTypeOf } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
 import { getWinOffer, moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
@@ -295,7 +296,7 @@ export function LeadDetailClient({
   // Global toast: still shown if the page was left before the write finished. On the page the "Rögzítve" line must go too.
   const failed = (msg: string, outcome: string) => { clearPending(outcome); setActionNote(null); setActionError(`A hívás nem mentődött el: ${msg}`); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
   const quickCall = useDeferredCall<{ outcome: CallOutcomeKey; note: string }>((item) => {
-    logLeadCall(lead.id, item).then((res) => {
+    sendLeadCall(lead.id, item).then((res) => {
       if ("error" in res) { failed(res.error, item.outcome); return; }
       clearPending(item.outcome);
       noteLogged(item.note); // keeps what was typed since the click
