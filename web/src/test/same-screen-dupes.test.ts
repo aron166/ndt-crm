@@ -7,10 +7,11 @@ const count = (src: string, needle: string) => src.split(needle).length - 1;
 
 // Two controls on one screen making the identical call: only the header one stays.
 describe("no duplicate controls on one screen", () => {
-  it("person page has a single Naplózás button (the header action)", () => {
-    expect(count(read("persons/[id]/PersonDetailClient.tsx"), "<LogInteractionButton")).toBe(1);
+  it("person page has a single button to log a call and one to change the employer", () => {
+    expect(count(read("persons/[id]/PersonDetailClient.tsx"), "setLogging(true)")).toBe(1);
+    expect(count(read("persons/[id]/PersonDetailClient.tsx"), "setMoving(true)")).toBe(1);
   });
-  it("company page opens the add-contact modal from a single button (the header action)", () => {
-    expect(count(read("companies/[id]/CompanyDetailClient.tsx"), "setAddOpen(true)")).toBe(1);
+  it("company page opens the add-contact modal from a single button", () => {
+    expect(count(read("companies/[id]/CompanyDetailClient.tsx"), "setAdding(true)")).toBe(1);
   });
 });
