@@ -11,9 +11,9 @@ vi.mock("@/lib/db", () => ({ db: {} }));
 
 import { useTaskCompletion } from "@/components/useTaskCompletion";
 
-function Tick({ type = "call", leadId = 7 }: { type?: string; leadId?: number }) {
+function Tick({ type = "call", leadId = 7, title = "Visszahívás: Kiss Anna" }: { type?: string; leadId?: number; title?: string }) {
   const { complete, logModal } = useTaskCompletion();
-  return <><button onClick={() => complete({ id: 5, type, companyId: 3, personId: null, leadId })}>kész</button>{logModal}</>;
+  return <><button onClick={() => complete({ id: 5, title, type, companyId: 3, personId: null, leadId })}>kész</button>{logModal}</>;
 }
 
 beforeEach(() => {
@@ -56,6 +56,16 @@ describe("ticking off a lead's call task", () => {
     fireEvent.click(screen.getByText("kész"));
     await waitFor(() => expect(act.completeTask).toHaveBeenCalledTimes(2));
     expect(act.getLeadStagePrompt).not.toHaveBeenCalled();
+  });
+
+  it("the question about a saved call logs nothing: the call is on the lead already, and one agreed since must stay", async () => {
+    render(<Tick title="Kimenetel megerősítése: Kiss Anna" />);
+    fireEvent.click(screen.getByText("kész"));
+    expect(await screen.findByText("Melyik fázisba kerüljön?")).toBeTruthy();
+    expect(screen.queryByText("Hívás eredménye")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Marad ahol van" }));
+    await waitFor(() => expect(screen.queryByText("Melyik fázisba kerüljön?")).toBeNull());
+    expect(act.logLeadCall).not.toHaveBeenCalled();
   });
 
   it("any other task of a lead still asks for the stage", async () => {

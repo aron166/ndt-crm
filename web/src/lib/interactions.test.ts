@@ -57,6 +57,12 @@ describe("completionPromptsFor", () => {
     expect(completionPromptsFor({ ...call, companyId: null })).toEqual(["callResult"]);
   });
 
+  it("the question about a call that is saved already asks for the stage, never for a second call", () => {
+    const confirm = { id: 1, leadId: 7, type: "call", companyId: 3, personId: 4, title: "Kimenetel megerősítése: Kiss Anna" };
+    expect(completionPromptsFor(confirm)).toEqual(["stage"]);
+    expect(completionPromptsFor({ ...confirm, title: "Visszahívás: Kiss Anna" })).toEqual(["callResult"]);
+  });
+
   it("shows the log modal, then the stage modal, for a lead-linked email/meeting/field_visit", () => {
     const email = { id: 2, leadId: 7, type: "email", companyId: 3, personId: null };
     const meeting = { id: 3, leadId: 7, type: "meeting", companyId: 3, personId: null };
