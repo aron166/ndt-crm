@@ -106,8 +106,12 @@ describe.skipIf(!enabled)("the Explee sync gets to the end of its list (integrat
     await Promise.all([run(), run()]);
     broken = new Set(["b"]);
     await run();
-    expect([...read].sort()).toEqual(["b", "c"]);
+    // One that both were saving at the same moment may be read once more; the two that failed always are.
+    expect(read).toEqual(expect.arrayContaining(["b", "c"]));
     await run();
     expect(read).toEqual(["b"]);
+    broken = new Set();
+    await run();
+    expect(await leads()).toBe(4);
   });
 });
