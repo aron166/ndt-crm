@@ -7,12 +7,12 @@ describe("menu", () => {
     // Every screen of the old menu is still one or two taps away.
     expect([...ROOMS.flatMap((r) => r.tabs), ...MORE].map((i) => i.href).sort()).toEqual([
       "/", "/analytics", "/companies", "/companies/past", "/import", "/invoices", "/leads", "/marketing",
-      "/overview", "/patchnotes", "/persons", "/quotes", "/rate-card", "/reports/weekly", "/settings", "/tasks", "/work",
+      "/overview", "/patchnotes", "/persons", "/quotes", "/reports/weekly", "/settings", "/tasks", "/work",
     ]);
   });
   it.each([
     ["/", "Today", "Calls"], ["/tasks/4", "Today", "Tasks"], ["/leads/12", "Sales", "Pipeline"], ["/persons/3", "Sales", "People"],
-    ["/companies/7", "Sales", "Companies"], ["/companies/past", "Sales", "Past clients"], ["/work", "Work", "Jobs"], ["/work/5/signoff", "Work", "Jobs"], ["/quotes/2", "Sales", "Offers"], ["/rate-card", "Finance", "Rates"],
+    ["/companies/7", "Sales", "Companies"], ["/companies/past", "Sales", "Past clients"], ["/work", "Work", "Jobs"], ["/work/5/signoff", "Work", "Jobs"], ["/quotes/2", "Sales", "Offers"], ["/invoices", "Finance", "Invoices"],
   ])("%s is in %s, %s", (path, room, tab) => {
     const p = placeOf(path);
     expect([p?.room.label, p?.tab.label]).toEqual([room, tab]);

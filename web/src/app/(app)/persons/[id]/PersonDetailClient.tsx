@@ -42,7 +42,6 @@ interface Task {
   description: string | null; companyId: number | null; personId: number | null;
   leadId: number | null;
   parentTaskId: number | null;
-  costCode: string | null; costQuantity: number | null; costUnit: string | null; costUnitRate: number | null;
   _count: { subTasks: number };
 }
 interface ConversationMessage {

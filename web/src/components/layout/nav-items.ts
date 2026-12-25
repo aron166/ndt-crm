@@ -24,7 +24,6 @@ export const ROOMS: Room[] = [
   ] },
   { key: "finance", label: "Finance", icon: Wallet, tabs: [
     { href: "/invoices", label: "Invoices" },
-    { href: "/rate-card", label: "Rates" },
   ] },
 ];
 

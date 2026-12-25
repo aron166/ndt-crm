@@ -1,4 +1,4 @@
-/* Quotes, invoices, rate card: small additions to the Astryx page kit. Astryx tokens only. */
+/* Quotes and invoices: small additions to the Astryx page kit. Astryx tokens only. */
 .tab { border: 0; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .tab[aria-pressed="false"] { background: transparent; }
 .tab:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
@@ -16,4 +16,3 @@
 .amount { font-size: 17px; font-weight: 650; white-space: nowrap; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--ui-radius-control); }
-.box { padding: 20px; background: var(--ui-surface); border-radius: var(--ui-radius-surface); box-shadow: var(--ui-shadow-raised); }
