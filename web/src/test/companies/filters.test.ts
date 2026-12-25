@@ -3,8 +3,6 @@ import {
   parseCompanyFilters,
   serializeCompanyFilters,
   buildScalarCompanyWhere,
-  hasActiveCompanyFilters,
-  activeCompanyFilterCount,
   NOT_FA,
   type CompanyFilters,
 } from "@/lib/companies/filters";
@@ -129,18 +127,5 @@ describe("buildScalarCompanyWhere", () => {
     const where = JSON.stringify(buildScalarCompanyWhere({ tags: ["x"], includeFA: true }));
     expect(where).not.toContain("tag");
     expect(where).toBe("{}");
-  });
-});
-
-describe("active-filter helpers", () => {
-  it("hasActiveCompanyFilters ignores the FA toggle but counts real filters", () => {
-    expect(hasActiveCompanyFilters({ includeFA: true })).toBe(false);
-    expect(hasActiveCompanyFilters({ warmth: ["warm"] })).toBe(true);
-    expect(hasActiveCompanyFilters({})).toBe(false);
-  });
-
-  it("activeCompanyFilterCount counts one per active group", () => {
-    expect(activeCompanyFilterCount({ warmth: ["warm"], county: ["Pest"], search: "x" })).toBe(3);
-    expect(activeCompanyFilterCount({ includeFA: true })).toBe(0);
   });
 });

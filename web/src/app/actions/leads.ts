@@ -144,9 +144,18 @@ export async function logLeadCall(leadId: number, input: {
   acceptQuoteId?: number | null;
   /** The meeting task the booking drawer created (call mode): log against it, no second task. */
   existingBookingTaskId?: number | null;
+  /** One tap, sent again after a lost answer: the call is logged once, and the repeat is told it is saved. */
+  tapId?: string;
 }) {
   const ctx = await userLeadCtx(TENANT_ID);
   if ("error" in ctx) return ctx;
+  const callId = typeof input.tapId === "string" ? `tap~${leadId}~${input.tapId}` : null;
+  const saved = async (): Promise<{ success: true; repeated: true; interactionId: number; bookingConflicts: []; warning?: string } | null> => {
+    const call = callId && await db.interaction.findFirst({ where: { tenantId: TENANT_ID, leadId, callId }, select: { id: true } });
+    return call ? { success: true, repeated: true, interactionId: call.id, bookingConflicts: [] } : null;
+  };
+  const before = await saved();
+  if (before) return before;
   const res = await logLeadCallOutcome(
     leadId,
     {
@@ -163,11 +172,16 @@ export async function logLeadCall(leadId: number, input: {
       ...(input.lostCode ? { lostCode: input.lostCode } : {}),
       ...(input.acceptQuoteId !== undefined ? { acceptQuoteId: input.acceptQuoteId } : {}),
       ...(input.existingBookingTaskId ? { existingBookingTaskId: input.existingBookingTaskId } : {}),
+      ...(callId ? { callId } : {}),
     },
     ctx,
-  );
+  ).catch(async (err: unknown) => {
+    // Both at the same moment: the other one wrote it, and this one wrote nothing.
+    const other = (err as { code?: string } | null)?.code === "P2002" ? await saved() : null;
+    if (other) return other;
+    throw err;
+  });
   if ("error" in res) return { error: res.error };
-  await syncLeadCallbackEvents(TENANT_ID, leadId);
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/tasks");

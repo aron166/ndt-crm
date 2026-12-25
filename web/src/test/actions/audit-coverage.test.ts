@@ -37,7 +37,7 @@ const { audit, db } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/audit", () => ({ audit }));
+vi.mock("@/lib/audit", async (orig) => ({ ...(await orig<object>()), audit }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/crypto", () => ({ encrypt: (v: string) => `enc(${v})` }));
 vi.mock("@/lib/db", () => ({ db }));
@@ -135,7 +135,7 @@ describe("integration credential audit coverage", () => {
 
 describe("custom field audit coverage", () => {
   it("upsertCustomField logs a create for a new field", async () => {
-    db.pipeline.findFirst.mockResolvedValue({ id: 1 });
+    db.pipeline.findFirst.mockResolvedValue({ id: 1, customFields: [] });
     db.pipelineCustomField.create.mockResolvedValue({ id: 5 });
 
     await upsertCustomField(fd({ pipelineId: "1", label: "Risk", type: "text" }));

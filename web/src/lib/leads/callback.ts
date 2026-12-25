@@ -1,9 +1,11 @@
 import { db } from "@/lib/db";
 import { asActor, SYSTEM } from "./actor-stamp";
+import { setNextCall } from "./next-call";
 import { withdrawProposals } from "./proposals";
 import { audit } from "@/lib/audit";
 import { resolveDemoHost } from "@/lib/booking/queries";
 import { atBudapest, budapestParts } from "./lifecycle";
+import { leadPhone } from "./lead-phone";
 import { LIFECYCLE_TASK_TAG } from "./service";
 import { appBaseUrl, syncCallbackEvent, CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 
@@ -33,7 +35,7 @@ export async function scheduleCallback(
   const lead = await db.lead.findFirst({
     where: { id: leadId, tenantId },
     select: {
-      id: true, companyId: true, assignedToId: true, serviceInterest: true, message: true, customFields: true,
+      id: true, companyId: true, assignedToId: true, serviceInterest: true, message: true, customFields: true, sourceApp: true,
       company: { select: { name: true } },
       contact: { select: { personId: true, phone: true, email: true, person: { select: { firstName: true, lastName: true, phone: true } } } },
     },
@@ -46,7 +48,7 @@ export async function scheduleCallback(
   const p = lead.contact?.person;
   const who = p ? `${p.lastName} ${p.firstName}`.trim() : null;
   const company = lead.company?.name ?? null;
-  const phone = lead.contact?.phone ?? p?.phone ?? null;
+  const phone = leadPhone(lead);
   const asked = lead.serviceInterest ?? lead.message
     ?? ((lead.customFields as { explee?: { whyHot?: string | null } } | null)?.explee?.whyHot ?? null);
   const description = [
@@ -92,7 +94,7 @@ export async function scheduleCallback(
   });
   await asActor(scheduledById != null ? { userId: scheduledById } : SYSTEM, async (tx) => {
     await withdrawProposals(tx, tenantId, leadId); // they agreed a call: an older "close it?" is over
-    await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: "Ütemezett hívás", nextDue: due } });
+    await setNextCall(tx, tenantId, leadId, "Ütemezett hívás", due);
   });
 
   const ev = await syncCallbackEvent(tenantId, taskId, fetchImpl, scheduledById);

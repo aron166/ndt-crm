@@ -33,7 +33,7 @@ const page = (status: string, deal: object) => {
   return render(<LeadDetailClient {...props} />);
 };
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 beforeEach(() => { vi.clearAllMocks(); query.value = ""; act.moveLead.mockResolvedValue({ success: true }); act.logLeadCall.mockResolvedValue({ success: true, bookingConflicts: [] }); act.setLeadOutcomeAction.mockResolvedValue({ success: true }); });
 
 describe("the lead page", () => {
@@ -68,7 +68,7 @@ describe("the lead page", () => {
 describe("a call that could not be saved", () => {
   it("does not stay on the page as logged", async () => {
     query.value = "mode=call";
-    act.logLeadCall.mockResolvedValue({ error: "Nincs felelős" });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Nincs felelős" }, { status: 422 })));
     vi.useFakeTimers({ shouldAdvanceTime: true });
     page("contacting", {});
     fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
@@ -76,6 +76,53 @@ describe("a call that could not be saved", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     await waitFor(() => expect(screen.getByText("A hívás nem mentődött el: Nincs felelős")).toBeTruthy());
     expect(screen.queryByText("Rögzítve: Nem vette fel.")).toBeNull();
+  });
+});
+
+describe("a one-tap call result", () => {
+  it("is sent in a request that outlives the page when the tab closes right after the tap", async () => {
+    query.value = "mode=call";
+    const sent = vi.fn(async () => Response.json({ success: true }));
+    vi.stubGlobal("fetch", sent);
+    page("contacting", {});
+    fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
+    expect(sent).not.toHaveBeenCalled(); // Undo is still possible
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toHaveBeenCalledExactlyOnceWith("/api/quick-call", expect.objectContaining({ method: "POST", keepalive: true }));
+    const [, init] = sent.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ kind: "lead", leadId: 1, outcome: "no_answer", note: "Nem vette fel", tapId: expect.any(String) });
+    expect(act.logLeadCall).not.toHaveBeenCalled();
+  });
+
+  it("tapped again after a lost answer it is the same call; the next call is a new one", async () => {
+    query.value = "mode=call";
+    let lost = true;
+    const sent = vi.fn(async (_url: string, _init: RequestInit) => { if (lost) throw new TypeError("network"); return Response.json({ success: true }); });
+    vi.stubGlobal("fetch", sent);
+    page("contacting", {});
+    const tap = async (n: number) => {
+      const button = screen.queryByRole("button", { name: "Nem vette fel" });
+      if (!button) fireEvent.click(screen.getAllByRole("button", { name: /Hívás/ })[0]);
+      fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
+      window.dispatchEvent(new Event("pagehide"));
+      await waitFor(() => expect(sent).toHaveBeenCalledTimes(n));
+      return JSON.parse(sent.mock.calls[n - 1][1].body as string).tapId as string;
+    };
+    const first = await tap(1);
+    await waitFor(() => expect(screen.getByText(/A hívás nem mentődött el/)).toBeTruthy());
+    lost = false;
+    expect(await tap(2)).toBe(first);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await tap(3)).not.toBe(first);
+  });
+
+  it("a login page instead of an answer is not 'saved'", async () => {
+    query.value = "mode=call";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { headers: { "content-type": "text/html" } })));
+    page("contacting", {});
+    fireEvent.click(screen.getByRole("button", { name: "Nem vette fel" }));
+    window.dispatchEvent(new Event("pagehide"));
+    await waitFor(() => expect(screen.getByText(/A hívás nem mentődött el/)).toBeTruthy());
   });
 });
 
@@ -197,7 +244,9 @@ describe("the offer form", () => {
     fireEvent.click(ui.getByRole("button", { name: "Ajánlat elkészítése" }));
     const old = await ui.findByRole("button", { name: /Minta Kft\., Győr/ });
     expect(onDone).not.toHaveBeenCalled();
-    fireEvent.click(ui.getByRole("button", { name: /új cég/ }));
+    const fresh = ui.getByRole("button", { name: /új cég/ }) as HTMLButtonElement;
+    await waitFor(() => expect(fresh.disabled).toBe(false)); // shown a moment before the save is over, and locked until then
+    fireEvent.click(fresh);
     await waitFor(() => expect(act.createLeadOfferAction).toHaveBeenLastCalledWith(1, expect.objectContaining({ companyName: "minta kft.", newCompany: true })));
     await waitFor(() => expect((old as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(old);

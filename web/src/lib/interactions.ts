@@ -73,28 +73,33 @@ export function shouldPromptLeadStageOnComplete(task: { leadId?: number | null }
   return task.leadId != null;
 }
 
-export type CompletionPrompt = "log" | "stage";
+export type CompletionPrompt = "log" | "stage" | "callResult";
+
+/** Starts the title of the task that asks what a call already on the lead meant: AUTO_OUTCOME_LABELS.confirmTaskTitle, not
+ *  imported because that file brings the validation library into every page with tasks. A test holds the two together. */
+export const CONFIRM_CALL_TITLE = "Kimenetel megerősítése";
 
 /**
- * Which prompt(s) a completed task raises, in order, per the completion
- * behaviour table (see the comment above useTaskCompletion). A lead-linked
- * `call` skips the log prompt outright, because the lead's own "Hívás
- * eredménye" modal (opened from the stage prompt) is the richer place to log
- * that call. Every other lead-linked, loggable type has no such richer path,
- * so it gets the log prompt first, then the stage prompt, sequential rather
- * than stacked. A task with no lead falls back to the plain log-or-nothing
- * rule.
+ * Which prompt(s) a completed task raises, in order. A lead's call asks for the
+ * call result: that one answer logs the call on the lead, sets its next date
+ * and moves the stage, so nothing else is asked. Every other lead-linked,
+ * loggable type gets the log prompt first, then the stage prompt, sequential
+ * rather than stacked. The question about a call that is saved already is not a
+ * call itself: logged again it would count twice and close the calls agreed
+ * since, so it asks for the stage only. A task with no lead falls back to the plain
+ * log-or-nothing rule.
  */
 export function completionPromptsFor(task: {
   type: string | null;
   companyId: number | null;
   personId: number | null;
   leadId?: number | null;
+  title?: string | null;
 }): CompletionPrompt[] {
   const loggable = shouldLogInteractionOnComplete(task);
   if (shouldPromptLeadStageOnComplete(task)) {
-    if (loggable && task.type !== "call") return ["log", "stage"];
-    return ["stage"];
+    if (task.type === "call") return [task.title?.startsWith(CONFIRM_CALL_TITLE) ? "stage" : "callResult"];
+    return loggable ? ["log", "stage"] : ["stage"];
   }
   return loggable ? ["log"] : [];
 }

@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 import { reportError } from "@/lib/report-error";
 import { validateAppKey, rateLimit } from "@/lib/app-key-auth";
-import { leadIntakeSchema } from "@/lib/leads/schema";
+import { leadIntakeSchema, refusedFields } from "@/lib/leads/schema";
 import { ingestLead, appThreadKey, type IngestResult } from "@/lib/leads/ingest";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { sendFormAlert } from "@/lib/leads/form-alert";
@@ -28,6 +28,12 @@ const CORS_HEADERS = {
 
 /** A repeat younger than this is probably racing the first request's own effects. */
 const RECOVER_AFTER_MS = 60_000;
+
+/** How long the answer waits for the intro mail; callers give up on us after about 8 seconds. */
+const INTRO_ANSWER_MS = 2_000;
+
+/** Mails and alerts run after the answer, inside this limit. */
+export const maxDuration = 60;
 
 function json(body: unknown, status: number) {
   return NextResponse.json(body, { status, headers: CORS_HEADERS });
@@ -71,10 +77,14 @@ export async function POST(request: Request) {
     return json({ error: "Rate limit exceeded (30 req/min)" }, 429);
   }
 
+  // A refused post may be a customer: it leaves a trace, with the field names only.
+  const refused = (why: string) => reportError("api.leads.refused", new Error(why), { sourceApp: key.appSlug });
+
   let raw: unknown;
   try {
     raw = await request.json();
   } catch {
+    refused("invalid JSON");
     return json({ error: "Invalid JSON" }, 400);
   }
 
@@ -82,12 +92,14 @@ export async function POST(request: Request) {
   const header = request.headers.get("idempotency-key")?.trim().toLowerCase();
   const field = raw && typeof raw === "object" ? (raw as Record<string, unknown>).idempotency_key : undefined;
   if (header && typeof field === "string" && field.trim() && field.trim().toLowerCase() !== header) {
+    refused("idempotency keys differ");
     return json({ error: "Idempotency-Key header and idempotency_key differ" }, 400);
   }
   if (header && raw && typeof raw === "object") raw = { ...(raw as object), idempotency_key: header };
 
   const parsed = leadIntakeSchema.safeParse(raw);
   if (!parsed.success) {
+    refused(`validation: ${refusedFields(parsed.error)}`);
     return json(
       { error: "Validation failed", details: parsed.error.flatten() },
       400,
@@ -101,14 +113,19 @@ export async function POST(request: Request) {
       ingestLead(parsed.data, { tenantId: key.tenantId, appSlug: key.appSlug }, tx),
     );
 
-    // Everything that happens AFTER the lead is committed. With an idempotency key a stamp
+    // Everything that happens AFTER the lead is committed. The lead's owner, date and first call come first and are
+    // awaited: whatever fails later, somebody is told to call. Mails, alerts and automations run after the answer, so a
+    // slow mail service cannot make the caller give up on a lead that is saved. With an idempotency key a stamp
     // (customFields.effects_done_at) records that it all ran, so a retry after a crash in here can
     // run it once more instead of being told "deduped" and leaving sales unaware of a real lead.
-    const runEffects = async (result: IngestResult) => {
+    const runEffects = async (result: IngestResult): Promise<IntroResult | null> => {
+      // W2 SLA timer: owner, first-call next action + task. Post-commit, fail-safe.
+      await startLeadLifecycle(key.tenantId, result.leadId);
+
       // The intro material (termékismertető) is the thing the qualification
-      // answers were traded for — send it (or task it) before anything else.
-      const intro: IntroResult | null = parsed.data.send_intro
-        ? await sendIntroMaterial({
+      // answers were traded for: send it (or task it).
+      const intro = parsed.data.send_intro
+        ? sendIntroMaterial({
             tenantId: key.tenantId,
             leadId: result.leadId,
             to: parsed.data.contact_email,
@@ -117,52 +134,52 @@ export async function POST(request: Request) {
           })
         : null;
 
-      // W2 SLA timer: owner, first-call next action + task. Post-commit, fail-safe.
-      await startLeadLifecycle(key.tenantId, result.leadId);
-      // Web form: internal alert to sales (Péter + Áron). Never to the lead; no-op without Resend.
-      if (parsed.data.channel === "landing") {
-        // Sales ping (Telegram) and the lead's auto-reply (off until Áron signs it); both no-op when unconfigured.
-        await Promise.all([
-          sendFormAlert(key.tenantId, result.leadId),
-          sendLeadPing(key.tenantId, result.leadId),
-          sendAutoReply(key.tenantId, result.leadId),
-        ]);
-      }
-
-      // Fire task-automation rules for the new lead (e.g. the seeded follow-up
-      // task). Runs post-commit and is itself fail-safe, so it never blocks or
-      // fails the intake response.
-      await runAutomations({
-        type: "lead_created",
-        tenantId: key.tenantId,
-        leadId: result.leadId,
-        companyId: result.companyId,
-        personId: result.personId,
-        companyName: parsed.data.company_name,
-        fields: {
-          company: parsed.data.company_name,
-          source: parsed.data.source ?? null,
-          channel: parsed.data.channel,
-          campaign: result.campaign ?? parsed.data.campaign ?? null,
-          serviceInterest: parsed.data.service_interest ?? null,
-          message: parsed.data.message ?? null,
-          sourceApp: key.appSlug,
-          // Derived qualification tier (A–E) — lets a rule target e.g. tier D.
-          tier: result.tier,
-        },
-      });
-      if (parsed.data.idempotency_key) {
-        // A failed stamp must not turn a finished request into a 500: the landing would retry and
-        // the intro would go out again after 60 s. Worst case the effects re-run once on a retry.
-        try {
-          await db.$executeRaw`
-            UPDATE "leads" SET "custom_fields" = jsonb_set(COALESCE("custom_fields", '{}'::jsonb), ARRAY['effects_done_at'], to_jsonb(${new Date().toISOString()}::text), true)
-             WHERE "id" = ${result.leadId} AND "tenant_id" = ${key.tenantId}`;
-        } catch (stampErr) {
-          reportError("api.leads.effects_stamp", stampErr, { leadId: result.leadId });
+      after(async () => {
+        await intro;
+        // Web form: internal alert to sales (Péter + Áron). Never to the lead; no-op without Resend.
+        if (parsed.data.channel === "landing") {
+          // Sales ping (Telegram) and the lead's auto-reply (off until Áron signs it); both no-op when unconfigured.
+          await Promise.all([
+            sendFormAlert(key.tenantId, result.leadId),
+            sendLeadPing(key.tenantId, result.leadId),
+            sendAutoReply(key.tenantId, result.leadId),
+          ]);
         }
-      }
-      return intro;
+
+        // Fire task-automation rules for the new lead (e.g. the seeded follow-up
+        // task). Itself fail-safe.
+        await runAutomations({
+          type: "lead_created",
+          tenantId: key.tenantId,
+          leadId: result.leadId,
+          companyId: result.companyId,
+          personId: result.personId,
+          companyName: parsed.data.company_name,
+          fields: {
+            company: parsed.data.company_name,
+            source: parsed.data.source ?? null,
+            channel: parsed.data.channel,
+            campaign: result.campaign ?? parsed.data.campaign ?? null,
+            serviceInterest: parsed.data.service_interest ?? null,
+            message: parsed.data.message ?? null,
+            sourceApp: key.appSlug,
+            // Derived qualification tier (A–E) — lets a rule target e.g. tier D.
+            tier: result.tier,
+          },
+        });
+        if (parsed.data.idempotency_key) {
+          // A failed stamp only means the effects re-run once on a retry.
+          try {
+            await db.$executeRaw`
+              UPDATE "leads" SET "custom_fields" = jsonb_set(COALESCE("custom_fields", '{}'::jsonb), ARRAY['effects_done_at'], to_jsonb(${new Date().toISOString()}::text), true)
+               WHERE "id" = ${result.leadId} AND "tenant_id" = ${key.tenantId}`;
+          } catch (stampErr) {
+            reportError("api.leads.effects_stamp", stampErr, { leadId: result.leadId });
+          }
+        }
+      });
+      // The answer names what happened to the intro only when that is known quickly.
+      return intro && Promise.race([intro, new Promise<null>((r) => setTimeout(r, INTRO_ANSWER_MS, null))]);
     };
 
     // A lead we have already recorded. Nothing was written, so by default nothing downstream fires:

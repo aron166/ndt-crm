@@ -104,6 +104,12 @@ export function customFieldsFromForm(formData: FormData): Record<string, string>
   return out;
 }
 
+/** The cf_ fields the form showed and the user left empty: on an existing deal these are cleared. */
+export function clearedCustomFields(formData: FormData): string[] {
+  const filled = customFieldsFromForm(formData);
+  return [...new Set([...formData.keys()].filter((k) => k.startsWith("cf_")).map((k) => k.slice(3).replace(/\[\]$/, "")))].filter((k) => !(k in filled));
+}
+
 interface FieldDef { key: string; type: string; options: unknown }
 
 /**

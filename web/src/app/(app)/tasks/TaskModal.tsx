@@ -15,6 +15,7 @@ import { createTask, updateTask } from "@/app/actions/tasks";
 import { COST_CODES, computeCostAmount, costCodeUnitHint } from "@/lib/tasks/costing";
 import { getCostRates, type CostRateEntry } from "@/app/actions/cost-rates";
 import { formatHUF } from "@/lib/utils";
+import { onlyChanged } from "@/lib/form-changes";
 import { FormField } from "@/components/ui/FormField";
 
 interface TaskFormData {
@@ -60,6 +61,19 @@ const STATUSES = [
 ];
 
 export function TaskModal({ open, onClose, initial }: TaskModalProps) {
+  // While a save runs the window stays: its answer may be a refusal, and a late one must not close the next window.
+  const [saving, setSaving] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <TaskForm key={initial?.id} onSaving={setSaving} onClose={onClose} initial={initial} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted only while the window is open, so its state is always that of the task just opened. */
+function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> & { onSaving: (saving: boolean) => void }) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
@@ -91,10 +105,8 @@ export function TaskModal({ open, onClose, initial }: TaskModalProps) {
   // Rate card → auto-fill unit/rate when a cost code is picked (without clobbering edits).
   const [rates, setRates] = useState<CostRateEntry[]>([]);
   useEffect(() => {
-    if (open && rates.length === 0) {
-      getCostRates().then(setRates).catch((e) => console.error("Díjszabás betöltése sikertelen", e));
-    }
-  }, [open, rates.length]);
+    getCostRates().then(setRates).catch((e) => console.error("Díjszabás betöltése sikertelen", e));
+  }, []);
 
   function handleCostCodeChange(v: string | null) {
     const code = !v || v === "none" ? "" : v;
@@ -106,37 +118,45 @@ export function TaskModal({ open, onClose, initial }: TaskModalProps) {
     if (!costUnitRate.trim() && rate.unitRate != null) setCostUnitRate(String(rate.unitRate));
   }
 
-  function handleClose() {
-    setError(null);
-    onClose();
+  /** The whole form as it stands now, the parts outside plain inputs included. */
+  function readForm(form: HTMLFormElement) {
+    const data = new FormData(form);
+    data.set("type", type ?? "internal");
+    data.set("status", status ?? "created");
+    data.set("companyId", company ? String(company.id) : "");
+    data.set("personId", person ? String(person.id) : "");
+    data.set("costCode", costCode);
+    data.set("costQuantity", costQuantity);
+    data.set("costUnit", costUnit);
+    data.set("costUnitRate", costUnitRate);
+    return data;
   }
+
+  // What the form held when it opened: an edit sends only what differs (lib/form-changes.ts).
+  const opened = useRef<FormData | null>(null);
+  useEffect(() => {
+    if (formRef.current) opened.current = readForm(formRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the window opens
+  }, []);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const form = formRef.current;
     if (!form) return;
 
-    const data = new FormData(form);
-    data.set("type", type ?? "internal");
-    data.set("status", status ?? "created");
-    if (company) data.set("companyId", String(company.id));
-    if (person)  data.set("personId", String(person.id));
+    const data = isEdit ? onlyChanged(readForm(form), opened.current) : readForm(form);
     if (initial?.parentTaskId) data.set("parentTaskId", String(initial.parentTaskId));
-    data.set("costCode", costCode);
-    data.set("costQuantity", costQuantity);
-    data.set("costUnit", costUnit);
-    data.set("costUnitRate", costUnitRate);
 
+    setError(null);
+    onSaving(true);
     startTransition(async () => {
-      const result = isEdit
-        ? await updateTask(initial!.id!, data)
-        : await createTask(data);
-      if (result?.error) {
-        setError(result.error);
-      } else {
-        handleClose();
-        formRef.current?.reset();
-      }
+      try {
+        const result = isEdit
+          ? await updateTask(initial!.id!, data)
+          : await createTask(data);
+        if (result?.error) setError(result.error);
+        else onClose();
+      } finally { onSaving(false); }
     });
   }
 
@@ -147,8 +167,7 @@ export function TaskModal({ open, onClose, initial }: TaskModalProps) {
   const contextLocked = !!(initial?.companyId || initial?.personId);
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <>
         <DialogHeader>
           <DialogTitle>{isEdit ? "Feladat szerkesztése" : "Új feladat"}</DialogTitle>
         </DialogHeader>
@@ -296,7 +315,7 @@ export function TaskModal({ open, onClose, initial }: TaskModalProps) {
           {error && <p style={{ color: "var(--ui-danger-text)" }} className="text-sm">{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
               Mégse
             </Button>
             <Button
@@ -307,7 +326,6 @@ export function TaskModal({ open, onClose, initial }: TaskModalProps) {
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </>
   );
 }

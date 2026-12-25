@@ -6,6 +6,27 @@ import { validateInteractionInput } from "@/lib/interactions";
 import { audit } from "@/lib/audit";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
+import { findHeldReplies } from "@/lib/leads/reply-check";
+
+/**
+ * The open lead a call belongs to: the called person's only one, else the company's only one. When a person was named, a
+ * colleague's lead is not theirs: only one with nobody on it will do. With several, nobody can tell which one was meant, so it
+ * stays on the company or person. So does a call from before the lead came in, and one at a
+ * company whose lead is a reply nobody checked yet: a call on that lead would end its waiting without giving it a next step.
+ */
+async function leadOfCall(companyId: number | null, personId: number | null, at: Date): Promise<number | null> {
+  const open = { tenantId: 1, outcome: "open", convertedDealId: null, ...(companyId ? { companyId } : {}) };
+  for (const where of [personId ? { ...open, contact: { personId } } : null, companyId ? { ...open, ...(personId ? { contactId: null } : {}) } : null]) {
+    if (!where) continue;
+    const found = await db.lead.findMany({ where, select: { id: true, createdAt: true }, take: 2 });
+    if (found.length === 0) continue;
+    const [lead] = found;
+    // The form saves whole minutes: a call logged in the minute the lead came in still counts.
+    if (found.length > 1 || at.getTime() < Math.floor(lead.createdAt.getTime() / 60_000) * 60_000) return null;
+    return (await findHeldReplies(db, 1, lead.id)).length > 0 ? null : lead.id;
+  }
+  return null;
+}
 
 export async function logInteraction(formData: FormData) {
   const { userId } = await getActor(1);
@@ -30,6 +51,7 @@ export async function logInteraction(formData: FormData) {
   const companyId = companyIdStr ? parseInt(companyIdStr, 10) : null;
   const personId = personIdStr ? parseInt(personIdStr, 10) : null;
 
+  const leadId = type === "call" ? await leadOfCall(companyId, personId, new Date(occurredAt)) : null;
   const interaction = await db.interaction.create({
     data: {
       tenantId: 1,
@@ -40,12 +62,13 @@ export async function logInteraction(formData: FormData) {
       occurredAt: new Date(occurredAt),
       companyId,
       personId,
+      leadId,
       userId,
       campaign,
     },
   });
   await audit("interaction", interaction.id, "create", null,
-    { type, direction, companyId, personId, occurredAt });
+    { type, direction, companyId, personId, leadId, occurredAt });
   await recomputeCloseness({ tenantId: 1, companyId, personId });
 
   if (companyId) {
@@ -55,6 +78,7 @@ export async function logInteraction(formData: FormData) {
     });
     revalidatePath(`/companies/${companyId}`);
   }
+  if (leadId) revalidatePath(`/leads/${leadId}`);
   if (personId) revalidatePath(`/persons/${personId}`);
 
   return { success: true };

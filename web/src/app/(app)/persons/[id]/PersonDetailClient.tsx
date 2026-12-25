@@ -496,7 +496,7 @@ export function PersonDetailClient({
                           firstName:   form.firstName   || undefined,
                           lastName:    form.lastName    || undefined,
                           email:       form.email       || undefined,
-                          phone:       form.phone       || undefined,
+                          phone:       form.phone       || (person.phone ? "" : undefined), // "" = cleared
                           linkedinUrl: form.linkedinUrl || undefined,
                           notes:       form.notes       || undefined,
                         });

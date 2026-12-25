@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Button as AButton } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useDeferredCall, DEFER_MS } from "./v2/useDeferredCall";
+import { sendLeadCall } from "@/lib/quick-call";
 import { DEFAULT_TRANSITIONS, offerTypeOf } from "@/lib/leads/lifecycle";
 import { SendEmailModal } from "@/components/SendEmailModal";
 import { getWinOffer, moveLead, setLeadOutcomeAction, deleteLead, assignLeadAction, logLeadCall } from "@/app/actions/leads";
@@ -19,6 +20,7 @@ import { LeadEditModal } from "./LeadEditModal";
 import { ScheduleCallDialog } from "./ScheduleCallDialog";
 import { OfferForm } from "./OfferForm";
 import { LeadQualificationPanel } from "./LeadQualificationPanel";
+import { leadPhones } from "@/lib/leads/lead-phone";
 import { CallOutcomeModal } from "../CallOutcomeModal";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import type { QualificationQuestion, AnswerSources, QuestionSet } from "@/lib/leads/qualification";
@@ -112,6 +114,9 @@ function undoToast(toast: ReturnType<typeof useToast>, body: string, onUndo: () 
   return close;
 }
 
+/** Past this a second tap is a second call. */
+const SAME_CALL_MS = 10 * 60_000;
+
 export function LeadDetailClient({
   lead, firstContactMin, interactions, auditEntries, statusHistory, datedTasks, offers, documents, statuses, users, openTasks,
   questions, qualification, answerSources, questionSets, scriptVariants, callTypeCounts, offersPanel, keyFacts, leadOpen, deal, check, closeHref, caller, edits,
@@ -187,7 +192,7 @@ export function LeadDetailClient({
   const cf = lead.customFields ?? {};
   const contactName = personName || (cf.contact_name as string | undefined) || null;
   const email = lead.contact?.email ?? person?.email ?? (cf.contact_email as string | undefined) ?? null;
-  const phone = lead.contact?.phone ?? person?.phone ?? (cf.contact_phone as string | undefined) ?? null;
+  const [phone = null, otherPhone = null] = leadPhones(lead);
   const displayName = lead.company?.name ?? contactName ?? lead.subject ?? "Névtelen";
   const kind = kindOf({ status, outcome: lead.outcome, workDone: deal.signed, offerOut: deal.out != null });
   const ownerName = users.find((u) => String(u.id) === assignedTo)?.name ?? null;
@@ -271,7 +276,10 @@ export function LeadDetailClient({
       case "offer_email":
         // PROPOSAL copy
         if (!deal.draft || !confirm(`Elküldöd az ajánlatot (${offerLabel(deal.draft)}) e-mailben ide: ${email}?`)) return;
-        return run(() => sendLeadOfferAction(deal.draft!.id));
+        return run(async () => {
+          const res = await sendLeadOfferAction(deal.draft!.id);
+          return "unsure" in res && typeof res.unsure === "string" && confirm(res.unsure) ? sendLeadOfferAction(deal.draft!.id, true) : res;
+        });
       case "accept": return deal.out ? run(() => acceptLeadOfferAction(deal.out!.id)) : run(() => moveLead(lead.id, m.to!, { event: m.event, acceptQuoteId: null }));
       case "booking": return setBooking({ kind: m.bookingKind ?? "single_machine_demo", event: m.event, to: m.to });
       case "signoff": return router.push(`/leads/${lead.id}/signoff`);
@@ -293,11 +301,17 @@ export function LeadDetailClient({
   };
   // Global toast: still shown if the page was left before the write finished. On the page the "Rögzítve" line must go too.
   const failed = (msg: string, outcome: string) => { clearPending(outcome); setActionNote(null); setActionError(`A hívás nem mentődött el: ${msg}`); toast({ body: msg, type: "error", autoHideDuration: 10000 }); };
+  // A tap whose answer was lost may be saved already: the same result tapped again soon is that call, so it keeps its id.
+  const unsaved = useRef<{ outcome: string; note: string; tapId: string; at: number } | null>(null);
   const quickCall = useDeferredCall<{ outcome: CallOutcomeKey; note: string }>((item) => {
-    logLeadCall(lead.id, item).then((res) => {
+    const again = unsaved.current?.outcome === item.outcome && Date.now() - unsaved.current.at < SAME_CALL_MS ? unsaved.current : null;
+    const tap = again ?? { ...item, tapId: crypto.randomUUID(), at: Date.now() };
+    unsaved.current = tap;
+    sendLeadCall(lead.id, { ...item, tapId: tap.tapId }).then((res) => {
       if ("error" in res) { failed(res.error, item.outcome); return; }
+      if (unsaved.current === tap) unsaved.current = null;
       clearPending(item.outcome);
-      noteLogged(item.note); // keeps what was typed since the click
+      noteLogged("repeated" in res ? tap.note : item.note); // keeps what was typed since the click
       router.refresh();
     }).catch(() => failed("Mentés sikertelen: próbáld újra", item.outcome));
   });
@@ -452,6 +466,7 @@ export function LeadDetailClient({
           role={lead.contact?.role ?? null}
           town={lead.company?.city ?? null}
           phone={phone}
+          otherPhone={otherPhone}
           email={email}
           kind={kind}
           canMove={!closed && stageTargets.length > 0}

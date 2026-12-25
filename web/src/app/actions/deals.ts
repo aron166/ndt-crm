@@ -2,27 +2,15 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { audit } from "@/lib/audit";
-import { customFieldsFromForm, moveDealToStage } from "@/lib/deals/service";
+import { audit, diff } from "@/lib/audit";
+import { clearedCustomFields, customFieldsFromForm, moveDealToStage } from "@/lib/deals/service";
 import { deleteCompany } from "@/app/actions/companies";
 import { deletePerson } from "@/app/actions/persons";
 import { requireCrmUser } from "@/lib/actor";
+import { foreignIdError } from "@/lib/foreign-ids";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 
 const TENANT_ID = 1;
-
-// Foreign ids taken from input must belong to this tenant before they are
-// written onto a deal. Returns an error message or null.
-async function foreignIdError(ids: {
-  companyId?: number | null; personId?: number | null; pipelineId?: number | null; stageId?: number | null;
-}): Promise<string | null> {
-  const { companyId, personId, pipelineId, stageId } = ids;
-  if (companyId != null && !(await db.company.findFirst({ where: { id: companyId, tenantId: TENANT_ID }, select: { id: true } }))) return "Cég nem található";
-  if (personId != null && !(await db.person.findFirst({ where: { id: personId, tenantId: TENANT_ID }, select: { id: true } }))) return "Személy nem található";
-  if (pipelineId != null && !(await db.pipeline.findFirst({ where: { id: pipelineId, tenantId: TENANT_ID }, select: { id: true } }))) return "Pipeline nem található";
-  if (stageId != null && !(await db.pipelineStage.findFirst({ where: { id: stageId, pipeline: { tenantId: TENANT_ID } }, select: { id: true } }))) return "Szakasz nem található";
-  return null;
-}
 
 export async function createDeal(formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
@@ -41,7 +29,7 @@ export async function createDeal(formData: FormData) {
   // collect custom field values (prefixed cf_)
   const customFields = customFieldsFromForm(formData);
 
-  const refErr = await foreignIdError({
+  const refErr = await foreignIdError(TENANT_ID, {
     companyId: parseInt(companyIdStr),
     personId: personIdStr ? parseInt(personIdStr) : null,
     pipelineId: pipelineIdStr ? parseInt(pipelineIdStr) : null,
@@ -77,20 +65,25 @@ export async function createDeal(formData: FormData) {
   return { success: true, dealId: deal.id };
 }
 
+/** Writes only the fields the form sent: an absent one stays as it is, an empty one is emptied. */
 export async function updateDeal(id: number, formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
-  const title     = (formData.get("title") as string)?.trim();
-  if (!title) return { error: "Cím kötelező" };
+  const title = formData.has("title") ? String(formData.get("title")).trim() : undefined;
+  if (title === "") return { error: "Cím kötelező" };
 
   const valueStr  = formData.get("value") as string | null;
   const closeDate = formData.get("expectedCloseDate") as string | null;
+  const companyIdStr = formData.get("companyId") as string | null;
+  if (companyIdStr === "") return { error: "Cég kötelező" };
   const personIdStr = formData.get("personId") as string | null;
   const stageIdStr  = formData.get("stageId") as string | null;
 
   const customFields = customFieldsFromForm(formData);
+  const cleared = clearedCustomFields(formData);
 
-  const refErr = await foreignIdError({
+  const refErr = await foreignIdError(TENANT_ID, {
+    companyId: companyIdStr ? parseInt(companyIdStr) : null,
     personId: personIdStr ? parseInt(personIdStr) : null,
     stageId: stageIdStr ? parseInt(stageIdStr) : null,
   });
@@ -98,7 +91,7 @@ export async function updateDeal(id: number, formData: FormData) {
 
   const before = await db.deal.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { title: true, stageId: true, value: true, customFields: true },
+    select: { title: true, stageId: true, companyId: true, personId: true, value: true, expectedCloseDate: true, customFields: true },
   });
 
   // Every check moveDealToStage makes (deal, tenant stage) is done before the first write,
@@ -107,21 +100,24 @@ export async function updateDeal(id: number, formData: FormData) {
   const stageId = stageIdStr ? parseInt(stageIdStr) : null;
   const stageMove = stageId != null && stageId !== before.stageId;
 
-  await db.deal.updateMany({
-    where: { id, tenantId: TENANT_ID },
-    data: {
-      title,
-      value: valueStr ? parseFloat(valueStr) : null,
-      expectedCloseDate: closeDate ? new Date(closeDate) : null,
-      personId: personIdStr ? parseInt(personIdStr) : null,
-      // A real stage change goes through the board's path below; no stage = cleared, as before.
-      ...(stageMove ? {} : { stageId }),
-      ...(Object.keys(customFields).length > 0 ? { customFields: { ...(before?.customFields as Record<string, string> ?? {}), ...customFields } } : {}),
-      updatedAt: new Date(),
-    },
-  });
+  const nextFields = { ...(before.customFields as Record<string, string> | null), ...customFields };
+  for (const key of cleared) delete nextFields[key];
 
-  audit("deal", id, "update", { title: before.title }, { title });
+  const data = {
+    ...(title !== undefined ? { title } : {}),
+    ...(valueStr !== null ? { value: valueStr ? parseFloat(valueStr) : null } : {}),
+    ...(closeDate !== null ? { expectedCloseDate: closeDate ? new Date(closeDate) : null } : {}),
+    ...(companyIdStr !== null ? { companyId: parseInt(companyIdStr) } : {}),
+    ...(personIdStr !== null ? { personId: personIdStr ? parseInt(personIdStr) : null } : {}),
+    // A real stage change goes through the board's path below; an empty stage = cleared, as before.
+    ...(stageMove || stageIdStr === null ? {} : { stageId }),
+    ...(Object.keys(customFields).length + cleared.length > 0 ? { customFields: nextFields } : {}),
+  };
+  await db.deal.updateMany({ where: { id, tenantId: TENANT_ID }, data: { ...data, updatedAt: new Date() } });
+
+  const was = { ...before, value: before.value != null ? Number(before.value) : null };
+  const d = diff(Object.fromEntries(Object.keys(data).map((key) => [key, was[key as keyof typeof was]])), data);
+  if (Object.keys(d.after).length > 0) audit("deal", id, "update", d.before, d.after);
   // "Fázis" in the modal = a drag on the board: stage clock, audit with the stages, deal_stage_changed.
   if (stageMove && stageId != null) {
     const moved = await moveDealToStage(TENANT_ID, id, stageId);
@@ -190,7 +186,8 @@ export async function upsertStage(formData: FormData) {
   const stageIdStr  = formData.get("stageId") as string | null;
   const name        = (formData.get("name") as string)?.trim();
   const color       = (formData.get("color") as string) || DEFAULT_DATA_COLOR;
-  const probability = parseInt(formData.get("probability") as string) || 50;
+  const typedChance = parseInt(formData.get("probability") as string);
+  const probability = Number.isNaN(typedChance) ? 50 : typedChance; // 0 is a real answer: a lost stage
   const position    = parseInt(formData.get("position") as string) || 0;
   const isTerminalWon  = formData.get("isTerminalWon") === "true";
   const isTerminalLost = formData.get("isTerminalLost") === "true";

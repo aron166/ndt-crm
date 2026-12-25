@@ -28,8 +28,6 @@ export const AUDIENCE_SOURCES = ["prospect_list", "leads_by_stage"] as const;
 export type AudienceSource = (typeof AUDIENCE_SOURCES)[number];
 export const MEMBER_STATES = ["queued", "needs_contact", "needs_email", "promoted", "declined", "unreachable", "excluded", "done"] as const;
 export type MemberState = (typeof MEMBER_STATES)[number];
-
-export const DEFAULT_DAILY_CAP = 15;
 export const DAILY_CAP_MAX = 200;
 /** A "no answer" puts the member back on the list this many working days later. */
 export const NO_ANSWER_RETRY_WORKING_DAYS = 2;
@@ -70,30 +68,15 @@ export function audienceOf(raw: unknown): { source: AudienceSource; stages: stri
   return { source: "prospect_list", stages: [], route };
 }
 
-/** After a mid-run edit a member keeps its place in line; one past the new end is done. */
-export function remapAfterEdit(position: number, steps: readonly StepDef[]): { stepPosition: number; done: boolean } {
-  const last = sortSteps(steps).at(-1)?.position ?? 1;
-  return position > last ? { stepPosition: last, done: true } : { stepPosition: position, done: false };
-}
-
 /** Steps in order. Positions are 1-based and unique (DB unique index). */
 export function sortSteps<T extends StepDef>(steps: readonly T[]): T[] {
   return [...steps].sort((a, b) => a.position - b.position);
-}
-
-export function firstCallStep(steps: readonly StepDef[]): StepDef | null {
-  return sortSteps(steps).find((s) => s.channel === "call") ?? null;
 }
 
 /** The call script (content item) of the call step at `position`; none for another step, never a different step's (item 6). */
 export function scriptItemFor(steps: readonly { position: number; channel: string; contentItemId: number | null }[], position: number): number | null {
   const s = steps.find((x) => x.position === position);
   return s?.channel === "call" ? s.contentItemId : null;
-}
-
-/** The step after `position`, or null at the end of the sequence. */
-export function nextStep(steps: readonly StepDef[], position: number): StepDef | null {
-  return sortSteps(steps).find((s) => s.position > position) ?? null;
 }
 
 /** Steps that touch one member (e-mail or call); ad, post and dm steps have no per-member touch. */

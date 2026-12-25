@@ -1,10 +1,14 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 
-import { requireCrmUser } from "@/lib/actor";
+import { CORRECTED_PHONE, leadPhone, samePhone } from "@/lib/leads/lead-phone";
+import { telHref } from "@/lib/phone";
+import { getActor, requireCrmUser } from "@/lib/actor";
+import { asActor } from "@/lib/leads/actor-stamp";
 
 const TENANT_ID = 1;
 
@@ -39,6 +43,31 @@ export async function createPerson(data: {
   return { success: true, id: person.id };
 }
 
+/**
+ * A person's leads dial the number that came with them; the one typed on the person page is newer than that. It goes on every
+ * lead that would dial another one, lost ones too: "Rossz szám" closes the lead, and it may be opened again. No usable number:
+ * our earlier correction goes, and the lead is back to what it came with.
+ */
+async function correctLeadPhones(tx: Prisma.TransactionClient, personId: number, phone: string | null): Promise<void> {
+  const leads = await tx.lead.findMany({
+    where: { tenantId: TENANT_ID, contact: { personId }, outcome: { in: ["open", "lost"] }, convertedDealId: null },
+    select: { id: true, sourceApp: true, customFields: true, contact: { select: { phone: true, person: { select: { phone: true } } } } },
+  });
+  const usable = telHref(phone) != null;
+  const ids = leads.filter((l) => !usable || !samePhone(leadPhone(l), phone)).map((l) => l.id);
+  if (ids.length === 0) return;
+  // Written key by key in the database, so another field saved at the same moment is not lost.
+  if (usable) {
+    await tx.$executeRaw`
+      UPDATE "leads" SET "custom_fields" = (CASE WHEN jsonb_typeof("custom_fields") = 'object' THEN "custom_fields" ELSE '{}'::jsonb END) || jsonb_build_object(${CORRECTED_PHONE}::text, ${phone}::text)
+       WHERE "id" = ANY(${ids}) AND "tenant_id" = ${TENANT_ID}`;
+  } else {
+    await tx.$executeRaw`
+      UPDATE "leads" SET "custom_fields" = "custom_fields" - ${CORRECTED_PHONE}::text
+       WHERE "id" = ANY(${ids}) AND "tenant_id" = ${TENANT_ID} AND jsonb_typeof("custom_fields") = 'object' AND "custom_fields" ? ${CORRECTED_PHONE}::text`;
+  }
+}
+
 export async function updatePerson(
   id: number,
   data: {
@@ -61,17 +90,24 @@ export async function updatePerson(
     firstName: person.firstName, lastName: person.lastName, email: person.email,
   };
 
-  await db.person.update({
-    where: { id },
-    data: {
-      firstName:   data.firstName?.trim()   ?? person.firstName,
-      lastName:    data.lastName?.trim()    ?? person.lastName,
-      email:       data.email?.trim()       ?? person.email,
-      phone:       data.phone?.trim()       ?? person.phone,
-      linkedinUrl: data.linkedinUrl?.trim() ?? person.linkedinUrl,
-      notes:       data.notes?.trim()       ?? person.notes,
-    },
+  const next = {
+    firstName:   data.firstName?.trim()   ?? person.firstName,
+    lastName:    data.lastName?.trim()    ?? person.lastName,
+    email:       data.email?.trim()       ?? person.email,
+    linkedinUrl: data.linkedinUrl?.trim() ?? person.linkedinUrl,
+    notes:       data.notes?.trim()       ?? person.notes,
+  };
+  const phone = data.phone === undefined ? person.phone : data.phone.trim() || null;
+  // The form sends every field. A save that changes nothing else confirms the number: they looked at it and it is right.
+  const confirmed = (Object.keys(next) as (keyof typeof next)[]).every((k) => next[k] === person[k]);
+  const phoneSaved = data.phone !== undefined && (phone !== (person.phone?.trim() || null) || (confirmed && phone !== null));
+  const { userId } = phoneSaved ? await getActor(TENANT_ID) : { userId: null };
+  // Person and leads together: a half saved correction would look done on the person page and still dial the old number.
+  await asActor({ userId }, async (tx) => {
+    await tx.person.update({ where: { id }, data: { ...next, phone } });
+    if (phoneSaved) await correctLeadPhones(tx, id, phone);
   });
+  if (phoneSaved) revalidatePath("/leads");
   await audit("person", id, "update", before, {
     firstName: data.firstName ?? person.firstName,
     lastName:  data.lastName  ?? person.lastName,

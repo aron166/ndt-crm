@@ -76,7 +76,6 @@ export const RECALL_REASON_LABEL: Record<RecallReason, string> = {
   unreachable: "Nem elérhető",
   no_show: "Nem jelent meg",
 };
-export const isRecallReason = (s: unknown): s is RecallReason => (RECALL_REASONS as readonly unknown[]).includes(s);
 
 export const BUYER_TYPES = ["company", "private"] as const;
 export const INTENTS = ["service_concrete", "service_vague", "rental", "purchase", "unknown"] as const;
@@ -279,11 +278,15 @@ export const CADENCE: CadenceStep[] = [
   { attempt: 8, offsetMs: 14 * DAY, type: "email", title: "Záró email: válaszoljon, ha újranyitná" },
 ];
 
-/** The cadence step for attempt `n` (1..8), due at day0 + offset, never in the past. */
+/**
+ * The cadence step for attempt `n` (1..8), due at day0 + offset. A call made later than planned pushes the next one back:
+ * it keeps at least the gap between the two steps, counted from now, or it would be due again right after the call.
+ */
 export function cadenceTask(n: number, day0: Date, now: Date): { title: string; type: "call" | "email"; dueDate: Date } | null {
   const step = CADENCE.find((c) => c.attempt === n);
   if (!step) return null;
-  const due = new Date(Math.max(day0.getTime() + step.offsetMs, now.getTime()));
+  const gapMs = step.offsetMs - (CADENCE.find((c) => c.attempt === n - 1)?.offsetMs ?? 0);
+  const due = new Date(Math.max(day0.getTime() + step.offsetMs, now.getTime() + gapMs));
   return { title: step.title, type: step.type, dueDate: due };
 }
 

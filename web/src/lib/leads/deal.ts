@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { offerStatus } from "@/lib/offers/sending";
 import { offerTypeOf } from "./lifecycle";
 import { INVOICE_SENT_EVENT, INVOICE_TASK, type DealFacts, type OfferRef, type Visit } from "./next-move";
 
@@ -28,9 +29,10 @@ export interface JobOffers {
 export async function jobOffers(c: Client, tenantId: number, leadId: number, start: Date | null, ordered: boolean): Promise<JobOffers> {
   const rows = await c.quote.findMany({
     where: { tenantId, leadId, template: { not: null }, ...sinceJob(start) }, orderBy: { id: "desc" },
-    select: { id: true, quoteNumber: true, netAmount: true, status: true, template: true, sentAt: true, acceptedAt: true, documents: { where: { kind: "order" }, orderBy: { id: "asc" }, take: 1, select: { id: true } } },
+    select: { id: true, quoteNumber: true, netAmount: true, status: true, template: true, sentAt: true, updatedAt: true, acceptedAt: true, documents: { where: { kind: "order" }, orderBy: { id: "asc" }, take: 1, select: { id: true } } },
   });
-  const offers = rows.map((r) => ({ id: r.id, number: r.quoteNumber, net: Number(r.netAmount), status: r.status, template: r.template, sentAt: (r.sentAt ?? r.acceptedAt)?.getTime() ?? 0, acceptedAt: r.acceptedAt?.getTime() ?? 0, orderId: r.documents[0]?.id ?? Number.MAX_SAFE_INTEGER }));
+  // A first send that died half way: nobody knows whether it went out, so the person is asked again, as for a draft.
+  const offers = rows.map((r) => ({ id: r.id, number: r.quoteNumber, net: Number(r.netAmount), status: offerStatus(r) === "draft" ? "draft" : r.status, template: r.template, sentAt: (r.sentAt ?? r.acceptedAt)?.getTime() ?? 0, acceptedAt: r.acceptedAt?.getTime() ?? 0, orderId: r.documents[0]?.id ?? Number.MAX_SAFE_INTEGER }));
   // "accepted" can also be set by hand on the Ajánlatok page: it decides nothing until the lead itself is ordered,
   // and then the offer the order document was made from stays the job's, whatever is marked later.
   const accepted = ordered ? offers.filter((o) => o.status === "accepted").sort((a, b) => a.orderId - b.orderId || b.acceptedAt - a.acceptedAt || b.id - a.id) : [];

@@ -10,7 +10,6 @@
 
 export const OFFER_TEMPLATES = ["demo", "big_service", "rental", "purchase"] as const;
 export type OfferTemplate = (typeof OFFER_TEMPLATES)[number];
-export const isOfferTemplate = (s: unknown): s is OfferTemplate => (OFFER_TEMPLATES as readonly unknown[]).includes(s);
 
 export const OFFER_TEMPLATE_LABEL: Record<OfferTemplate, string> = {
   demo: "Bevezető vizsgálat (demó)",

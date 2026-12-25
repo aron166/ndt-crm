@@ -1,3 +1,4 @@
+import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
 import { describe, it, expect } from "vitest";
 import {
   completionPromptsFor,
@@ -51,9 +52,16 @@ describe("shouldLogInteractionOnComplete", () => {
 });
 
 describe("completionPromptsFor", () => {
-  it("shows the stage prompt only for a lead-linked call", () => {
+  it("asks for the call result, and nothing else, after a lead-linked call", () => {
     const call = { id: 1, leadId: 7, type: "call", companyId: 3, personId: null };
-    expect(completionPromptsFor(call)).toEqual(["stage"]);
+    expect(completionPromptsFor(call)).toEqual(["callResult"]);
+    expect(completionPromptsFor({ ...call, companyId: null })).toEqual(["callResult"]);
+  });
+
+  it("the question about a call that is saved already asks for the stage, never for a second call", () => {
+    const confirm = { id: 1, leadId: 7, type: "call", companyId: 3, personId: 4, title: `${AUTO_OUTCOME_LABELS.confirmTaskTitle}: Kiss Anna` };
+    expect(completionPromptsFor(confirm)).toEqual(["stage"]);
+    expect(completionPromptsFor({ ...confirm, title: "Visszahívás: Kiss Anna" })).toEqual(["callResult"]);
   });
 
   it("shows the log modal, then the stage modal, for a lead-linked email/meeting/field_visit", () => {

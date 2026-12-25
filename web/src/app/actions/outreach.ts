@@ -2,16 +2,18 @@
 
 import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
-import { asActor } from "@/lib/leads/actor-stamp";
-import { withdrawProposals } from "@/lib/leads/proposals";
+import { asActor, stampActor } from "@/lib/leads/actor-stamp";
+import { proposeLostAfterCall, withdrawProposals } from "@/lib/leads/proposals";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
+import { setNextCall } from "@/lib/leads/next-call";
 import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
 import { advanceMembersForCall, findCallableMembers, findOpenLead, recordOutcome } from "@/lib/campaigns/service";
 import type { CallOutcomeKey as CampaignCallOutcomeKey } from "@/lib/campaigns/rules";
 import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
+import { budapestDay } from "@/lib/day";
 import { reportError } from "@/lib/report-error";
 import {
   CALLABLE_STATUSES,
@@ -20,9 +22,12 @@ import {
   isCallOutcome,
   leavesCallOpen,
 } from "@/lib/outreach/queue";
+import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
+import { retryUnanswered } from "@/lib/leads/service";
 import { audienceWhere } from "@/lib/marketing/audience-query";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import type { Prisma } from "@prisma/client";
+import { leadPhone } from "@/lib/leads/lead-phone";
 
 const TENANT_ID = 1;
 
@@ -126,6 +131,7 @@ export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> 
           person: {
             select: { id: true, firstName: true, lastName: true, phone: true, email: true },
           },
+          leads: { where: { outcome: { in: ["open", "lost"] } }, orderBy: { id: "desc" }, take: 1, select: { sourceApp: true, customFields: true } },
         },
       },
       interactions: {
@@ -144,7 +150,8 @@ export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> 
       personId: ct.person.id,
       name: `${ct.person.lastName} ${ct.person.firstName}`.trim(),
       role: ct.role,
-      phone: ct.phone ?? ct.person.phone,
+      // The number of their newest lead first, as on the lead itself.
+      phone: leadPhone({ sourceApp: ct.leads[0]?.sourceApp ?? null, customFields: ct.leads[0]?.customFields, contact: ct }),
       email: ct.email ?? ct.person.email,
     }));
     return {
@@ -287,6 +294,8 @@ export async function recordCall(
   if (followupDate && Number.isNaN(followupDate.getTime())) {
     return { error: "Érvénytelen visszahívási dátum" };
   }
+  // The form gives a day: today is still fine.
+  if (followupDate && budapestDay(followupDate) < budapestDay(new Date())) return { error: "A hívás időpontja a jövőben legyen." };
 
   const meta = outcomeMeta(input.outcome)!;
   const logAs = input.logAs === "reached" && outcome === "note_only" ? "reached" as const : undefined;
@@ -296,6 +305,13 @@ export async function recordCall(
   const now = new Date();
   const campaignCtx = { tenantId: TENANT_ID, userId: ctx.userId };
   let leadId: number | null = null;
+  /** Nobody answered: the try is counted on a lead being chased, and the lead is not due today any more, as on the lead page. */
+  const unanswered = async (tx: Prisma.TransactionClient, id: number) => {
+    await tx.lead.updateMany({
+      where: { id, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
+    });
+    if (!followupDate) await retryUnanswered(tx, TENANT_ID, id, now);
+  };
 
   // The member of the CALLED person gets the full touch (no person picked: the first member).
   // Calling someone else of the company logs the call on that person and still advances the
@@ -317,7 +333,7 @@ export async function recordCall(
       reportError("outreach.recordCall.member", new Error(r.error), { companyId: company.id, memberId: first.memberId });
     } else {
       logged = true;
-      leadId = r.lead?.id ?? (await findOpenLead(db, TENANT_ID, company.id))?.id ?? null;
+      leadId = r.lead?.id ?? (await findOpenLead(db, TENANT_ID, company.id, personId ?? first.personId))?.id ?? null;
     }
   }
   if (!logged) {
@@ -326,11 +342,14 @@ export async function recordCall(
     const base = input.notes?.trim() || meta.label;
     const dur = input.durationSec && input.durationSec > 0 ? Math.round(input.durationSec) : null;
     const notes = dur ? `${base} · ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, "0")}` : base;
-    const lead = await findOpenLead(db, TENANT_ID, company.id);
+    const lead = await findOpenLead(db, TENANT_ID, company.id, personId);
     leadId = lead?.id ?? null;
 
     // Core write is atomic: the call log, the lead's call tasks and the status/freshness move land together.
     const interaction = await db.$transaction(async (tx) => {
+      await stampActor(tx, { userId: ctx.userId });
+      // The lead before its tasks and calls, as everywhere: two saves at once must not wait for each other.
+      if (leadId != null) await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${TENANT_ID} FOR UPDATE`;
       const it = await tx.interaction.create({
         data: {
           tenantId: TENANT_ID, companyId: company.id, personId, leadId, userId: ctx.userId,
@@ -338,6 +357,8 @@ export async function recordCall(
         },
       });
       if (leadId != null && (!leavesCallOpen(outcome, lead?.status) || followupDate)) await completeOpenLeadCallTasks(tx, leadId, TENANT_ID, now);
+      if (!followupDate) await proposeLostAfterCall(tx, TENANT_ID, lead, outcome, it.id, input.notes);
+      if (leadId != null && outcome === "no_answer") await unanswered(tx, leadId);
       await tx.company.update({
         where: { id: company.id },
         data: { lastInteractionDate: now, updatedAt: now, ...(newStatus !== null ? { pipelineStatus: newStatus } : {}) },
@@ -368,10 +389,11 @@ export async function recordCall(
     : null;
   // They were reached and did not say no: an older "close it?" on the lead is over, whichever way the call was logged.
   if (leadId != null && (outcome === "interested" || outcome === "wants")) await withdrawProposals(db, TENANT_ID, leadId);
-  if (task && leadId != null && !logged) {
-    // Same as a plain callback on the lead page: the lead's next step is this call.
+  if (followupDate && leadId != null) {
+    // Same as a plain callback on the lead page: the lead's next step is this call. After a campaign touch the lead has its
+    // own next step, unless it is parked: then nothing else would keep it parked until this date.
     const id = leadId;
-    await asActor({ userId: ctx.userId }, (tx) => tx.lead.updateMany({ where: { id, tenantId: TENANT_ID }, data: { nextAction: "Visszahívás", nextDue: followupDate } }));
+    await asActor({ userId: ctx.userId }, (tx) => setNextCall(tx, TENANT_ID, id, "Visszahívás", followupDate, { onlyParked: logged }));
   }
   if (task) {
     await audit("task", task.id, "create", null, {
@@ -382,14 +404,14 @@ export async function recordCall(
   }
 
   if (leadId != null) {
-    // The attempt counter of a lead being chased counts every unanswered call, wherever it was logged: "Nem vette fel" never stands next to 0/8.
-    if (outcome === "no_answer") {
+    // Logged by the campaign: that call is saved already, so the lead follows here.
+    if (outcome === "no_answer" && logged) {
       const id = leadId;
-      await asActor({ userId: ctx.userId }, (tx) => tx.lead.updateMany({
-        where: { id, tenantId: TENANT_ID, attempts: { lt: MAX_ATTEMPTS }, OR: [{ status: null }, { status: { in: ["new", "contacting"] } }] }, data: { attempts: { increment: 1 } },
-      }));
+      await asActor({ userId: ctx.userId }, (tx) => unanswered(tx, id));
     }
     await keepLeadDated(leadId, TENANT_ID, now);
+    // A call that moved takes its calendar entry along. Never throws.
+    await syncLeadCallbackEvents(TENANT_ID, leadId);
   }
 
   revalidatePath("/calls");

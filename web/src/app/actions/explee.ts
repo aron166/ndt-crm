@@ -43,7 +43,8 @@ export async function runExpleeSync() {
     revalidatePath("/leads");
     return {
       success: true as const,
-      text: `${r.created} új, ${r.updated} frissítve` + (r.errors ? `, ${r.errors} hiba (a következő futás újrapróbálja)` : ""),
+      text: `${r.created} új, ${r.updated} frissítve` + (r.errors ? `, ${r.errors} hiba (a következő futás újrapróbálja)` : "")
+        + (r.left ? `, ${r.left} még hátravan (a következő futás folytatja)` : ""),
     };
   } catch (err) {
     reportError("explee.sync", err);

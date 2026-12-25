@@ -8,7 +8,7 @@ import { DEFAULT_OFFER_CONFIG } from "./offer";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
-vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn(), settleOrder: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/leads/service", () => ({ changeLeadStatus: vi.fn(), settleOrder: vi.fn().mockResolvedValue(null), LIFECYCLE_TASK_TAG: "w2_lifecycle", OFFER_OWED: "Ajánlat összeállítása és kiküldése", lockLead: vi.fn() }));
 vi.mock("@/lib/leads/deal", () => ({ jobStart: vi.fn().mockResolvedValue(null), jobOffers: vi.fn().mockResolvedValue({ count: 1, out: { id: 42 }, draft: null }) }));
 vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn() }));
 vi.mock("./pdf", () => ({ renderOfferPdf: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])) }));
@@ -17,8 +17,10 @@ vi.mock("@/lib/db", () => ({
   db: {
     $executeRaw: vi.fn(),
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
+    task: { updateMany: vi.fn(), createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     tenant: { findUnique: vi.fn() },
     quote: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
+    auditLog: { findMany: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -40,6 +42,8 @@ beforeEach(() => {
   d.quote.findMany.mockResolvedValue([] as never);
   d.quote.create.mockResolvedValue({ id: 42 } as never);
   d.quote.updateMany.mockResolvedValue({ count: 1 } as never);
+  d.auditLog.findMany.mockResolvedValue([] as never);
+  d.auditLog.create.mockResolvedValue({ id: 1 } as never);
   change.mockResolvedValue({ success: true } as never);
 });
 
@@ -119,8 +123,8 @@ describe("sendLeadOffer", () => {
     send.mockResolvedValue({ ok: true } as never);
     await sendLeadOffer(42, ctx);
     expect(change).toHaveBeenCalledTimes(2);
-    expect(change).toHaveBeenNthCalledWith(1, 7, "qualified", ctx, { event: "call_qualified", offerType: "service" });
-    expect(change).toHaveBeenNthCalledWith(2, 7, "offer_sent", ctx, { event: "offer_sent", offerType: "service" });
+    expect(change).toHaveBeenNthCalledWith(1, 7, "qualified", ctx, { event: "call_qualified", offerType: "service", keepAgreed: true });
+    expect(change).toHaveBeenNthCalledWith(2, 7, "offer_sent", ctx, { event: "offer_sent", offerType: "service", keepAgreed: true });
   });
 
   it("from qualified only offer_sent; already offer_sent moves nothing", async () => {
@@ -141,6 +145,23 @@ describe("sendLeadOffer", () => {
     send.mockResolvedValue({ ok: true } as never);
     change.mockResolvedValue({ error: "nem lehet" } as never);
     expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, to: "lead@x.hu", warning: expect.stringContaining("nem lehet") });
+  });
+
+  it("the mail is out and the stage move breaks: still a sent offer, with a warning", async () => {
+    d.quote.findFirst.mockResolvedValueOnce(sendRow("lead@x.hu") as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: true } as never);
+    change.mockRejectedValueOnce(new Error("connection lost"));
+    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, warning: expect.stringContaining("Elküldve") });
+  });
+
+  it("the mail is out but the lead could not follow, not even on a second try: a warning, never a failed send", async () => {
+    d.quote.findFirst.mockResolvedValueOnce({ ...sendRow("lead@x.hu"), lead: { ...sendRow("lead@x.hu").lead, status: "offer_sent" } } as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: true } as never);
+    d.lead.findFirst.mockRejectedValue(new Error("connection lost"));
+    expect(await sendLeadOffer(42, ctx)).toMatchObject({ success: true, to: "lead@x.hu", warning: expect.stringContaining("Elküldve") });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(d.lead.findFirst).toHaveBeenCalledTimes(2);
+    d.lead.findFirst.mockReset();
   });
 
   it("a failed send moves no stage", async () => {
@@ -171,6 +192,33 @@ describe("sendLeadOffer", () => {
       { ...q, meta: { ...q.meta, issuer: { ...q.meta.issuer, companyRegNo: null } } } as never);
     expect(await sendLeadOffer(42, ctx)).toHaveProperty("error");
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("a tap after an error carries the same key; another address or a wanted resend gets a new one", async () => {
+    const key = async (row: object, again = false) => {
+      d.quote.findFirst.mockResolvedValueOnce(row as never).mockResolvedValueOnce(docQuote({ createdAt: new Date("2026-12-01") }) as never);
+      await sendLeadOffer(42, ctx, { again });
+      return send.mock.calls.at(-1)![0].idempotencyKey;
+    };
+    send.mockResolvedValueOnce({ ok: false, error: "Nem sikerült kapcsolódni a Resendhez." } as never);
+    const first = await key({ ...sendRow("lead@x.hu"), sentAt: null });
+    expect(first).toBeTruthy();
+    send.mockResolvedValue({ ok: true } as never);
+    expect(await key({ ...sendRow("lead@x.hu"), sentAt: null })).toBe(first);
+    expect(await key({ ...sendRow("other@x.hu"), sentAt: null })).not.toBe(first);
+    expect(await key({ ...sendRow("lead@x.hu"), status: "sent", sentAt: new Date() }, true)).not.toBe(first);
+  });
+
+  it("a send that is still running cannot be started again; one that died can, and a failure gives the draft back", async () => {
+    const at = (minutes: number) => ({ ...sendRow("lead@x.hu"), status: "sending", sentAt: null, updatedAt: new Date(Date.now() - minutes * 60_000) });
+    d.quote.findFirst.mockResolvedValueOnce(at(1) as never);
+    expect(await sendLeadOffer(42, ctx)).toHaveProperty("error");
+    expect(send).not.toHaveBeenCalled();
+    d.quote.findFirst.mockResolvedValueOnce(at(11) as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: false, error: "x" } as never);
+    await sendLeadOffer(42, ctx);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(d.quote.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: { status: "draft" } }));
   });
 
   it("a failed send releases the claim", async () => {

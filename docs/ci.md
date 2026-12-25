@@ -13,6 +13,17 @@ runners, ~5-6 min total wall time across jobs (they run in parallel).
 | `eslint` | New lint errors (a fixed baseline of pre-existing ones is allowed) | `cd web && npx eslint src --max-warnings 9999` |
 | `bundle` | Client JS bundle regressions on the heaviest routes | `cd web && npx next build && node scripts/check-bundle.mjs` |
 
+## integration tests: one database per file
+
+`*.integration.test.ts` files run against a real Postgres and skip without one. One variable switches all of them on:
+`cd web && CONTENT_IT_DATABASE_URL=postgresql://...@localhost:5432/<migrated db> npm test`. Only a local host is accepted.
+
+`src/test/own-database.ts` gives each file its own copy of that database (`CREATE DATABASE ... TEMPLATE`), and the copies are
+dropped after the run. The files run in parallel and all work as tenant 1, so on one shared database they saw each other's
+open leads, overwrote each other's tenant settings and left rows that broke the next run. A new integration test needs
+nothing special: put `.integration.test.ts` in its name and read `CONTENT_IT_DATABASE_URL`. Postgres refuses to copy a
+database somebody is connected to, so stop a dev server that uses it first.
+
 ## style: `scripts/check-style.mjs`
 
 Scans `web/src/**/*.{ts,tsx}`, `web/prisma/seed*.ts` and

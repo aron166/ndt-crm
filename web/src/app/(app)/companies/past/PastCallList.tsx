@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { logPastCall } from "@/app/actions/past-calls";
+import { sendPastCall } from "@/lib/quick-call";
 import { CallButton } from "../../leads/queue/CallButton";
 import { useDeferredCall, DEFER_MS } from "../../leads/[id]/v2/useDeferredCall";
 import s from "../../_today/today.module.css";
@@ -27,7 +28,8 @@ export function PastCallList({ rows }: { rows: PastRow[] }) {
 
   const undo = (id: number) => setDone((d) => Object.fromEntries(Object.entries(d).filter(([k]) => Number(k) !== id)));
   const fail = (id: number, error: string) => { undo(id); setOpen(id); toast({ body: error, type: "error", autoHideDuration: 10000 }); };
-  const save = ({ row, outcome }: Item) => logPastCall({ companyId: row.id, contactId: row.contactId, outcome })
+  // The tap that is sent later goes in a request that outlives the page; "Van munka" waits here for its lead.
+  const save = ({ row, outcome }: Item) => (outcome === "work" ? logPastCall : sendPastCall)({ companyId: row.id, contactId: row.contactId, outcome })
     .catch(() => ({ error: `Nem sikerült menteni: ${row.name}. Próbáld újra.` }));
 
   const later = useDeferredCall<Item>((item) => {

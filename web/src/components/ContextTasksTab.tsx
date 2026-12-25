@@ -60,6 +60,7 @@ export function ContextTasksTab({
   async function handleComplete(task: Task) {
     await complete({
       id: task.id,
+      title: task.title,
       type: task.type,
       companyId: task.companyId ?? companyId ?? null,
       personId: task.personId ?? personId ?? null,

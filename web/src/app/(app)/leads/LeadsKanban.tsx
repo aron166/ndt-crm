@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Building2, Phone, Clock, CalendarClock, Trash2, PhoneCall } from "lucide-react";
 import { deleteLead, getWinOffer, setLeadOutcomeAction } from "@/app/actions/leads";
 import { DeleteCardDialog, type DeleteCascade } from "@/components/DeleteCardDialog";
+import { leadPhone } from "@/lib/leads/lead-phone";
 import { CallOutcomeModal } from "./CallOutcomeModal";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
 import { acceptOnWin, wonConfirm } from "@/lib/leads/next-move";
@@ -75,9 +76,6 @@ function personNameOf(lead: Lead): string | null {
   if (p) return `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() || null;
   return (lead.customFields?.contact_name as string | undefined) ?? null;
 }
-function phoneOf(lead: Lead): string | null {
-  return lead.contact?.phone ?? lead.contact?.person?.phone ?? (lead.customFields?.contact_phone as string | undefined) ?? null;
-}
 
 function LeadCard({
   lead, onDragStart, onDragEnd, onDelete, onCall, onOutcome, dragging,
@@ -93,7 +91,7 @@ function LeadCard({
   const router = useRouter();
   const href = `/leads/${lead.id}?${boardParams(useSearchParams())}`;
   const personName = personNameOf(lead);
-  const phone = phoneOf(lead);
+  const phone = leadPhone(lead);
   const days = daysSince(lead.lastContactAt);
   const cbTone = callbackTone(lead.callbackDueAt);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();

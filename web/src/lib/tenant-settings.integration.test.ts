@@ -4,8 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 /**
  * Two settings editors saving different keys at the same moment: both keys survive.
  * Real Postgres only; skipped unless TENANT_SETTINGS_IT_DATABASE_URL is set and local.
- * Needs only a `tenants (id int primary key, settings jsonb)` table; the test creates
- * a row with a fresh id and removes it.
+ * The test creates a tenant with a fresh id and removes it.
  */
 const CONNECTION = process.env.TENANT_SETTINGS_IT_DATABASE_URL;
 const enabled = Boolean(CONNECTION && (CONNECTION.includes("127.0.0.1") || CONNECTION.includes("localhost")));
@@ -19,7 +18,7 @@ describe.skipIf(!enabled)("setTenantSettings (integration)", () => {
     process.env.DATABASE_URL = CONNECTION;
     ({ db } = await import("@/lib/db"));
     ({ setTenantSettings } = await import("./tenant-settings"));
-    await db.$executeRaw`INSERT INTO tenants (id, settings) VALUES (${id}, '{"keep":1}'::jsonb)`;
+    await db.$executeRaw`INSERT INTO tenants (id, name, slug, settings) VALUES (${id}, 'IT Beállítás', 'it-beallitas', '{"keep":1}'::jsonb)`;
   });
   afterAll(async () => {
     await db.$executeRaw`DELETE FROM tenants WHERE id = ${id}`;

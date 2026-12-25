@@ -6,8 +6,9 @@ import { validateAppKey, rateLimit } from "@/lib/app-key-auth";
 import { callResultSchema, composeCallNotes, type CallResultInput } from "@/lib/calls/result";
 import { analyzeCallTranscript } from "@/lib/calls/analyze";
 import {
-  decideAutoOutcome, toCallOutcome, AUTO_OUTCOME_LABELS, AUTO_OUTCOME_REASON_LABEL, type ParsedCall,
+  decideAutoOutcome, toCallOutcome, AUTO_OUTCOME_LABELS, AUTO_OUTCOME_REASON_LABEL,
 } from "@/lib/calls/auto-outcome";
+import type { ParsedCall } from "@/lib/calls/auto-outcome-schema";
 import { logLeadCallOutcome, setLeadQualification, type LeadCtx } from "@/lib/leads/service";
 import { callOutcomeLabel } from "@/lib/leads/outcomes";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";

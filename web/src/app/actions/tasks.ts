@@ -1,10 +1,15 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit, diff } from "@/lib/audit";
-import { computeCostAmount } from "@/lib/tasks/costing";
-import { requireCrmUser } from "@/lib/actor";
+import { computeCostAmount, numFromDecimal } from "@/lib/tasks/costing";
+import { getActor, requireCrmUser } from "@/lib/actor";
+import { asActor } from "@/lib/leads/actor-stamp";
+import { atBudapest, budapestParts } from "@/lib/leads/lifecycle";
+import { foreignIdError } from "@/lib/foreign-ids";
+import { isDayOnly } from "@/lib/day";
 import { syncCallbackEvent, removeCallbackEvent } from "@/lib/integrations/google-calendar";
 
 const TENANT_ID = 1;
@@ -29,6 +34,32 @@ function parseCostFields(formData: FormData) {
   return { costCode, costQuantity, costUnit, costUnitRate, costAmount };
 }
 
+/** The form knows only the day. The agreed hour stays: the same day changes nothing, another day keeps the hour. */
+function dueFromForm(day: string | null, before: Date | null | undefined): Date | null {
+  if (!day) return null;
+  const typed = new Date(day);
+  if (!before || isDayOnly(before)) return typed;
+  if (before.toISOString().slice(0, 10) === day) return before; // what the form showed
+  const { h, min } = budapestParts(before);
+  return atBudapest(typed.getUTCFullYear(), typed.getUTCMonth() + 1, typed.getUTCDate(), h, min);
+}
+
+/**
+ * The lead waited for this very call or visit, so its date moves with it (a parked one is read by its recall date). Moved past
+ * another open task of the lead, that one is the next step now: it must not wait behind the moved one.
+ */
+async function moveLeadWithTask(tx: Prisma.TransactionClient, leadId: number, taskId: number, was: Date, due: Date): Promise<void> {
+  const sooner = await tx.task.findFirst({
+    where: { tenantId: TENANT_ID, leadId, id: { not: taskId }, status: { in: ["created", "in_progress"] }, dueDate: { gte: was, lt: due } },
+    orderBy: [{ dueDate: "asc" }, { id: "asc" }], select: { title: true, dueDate: true },
+  });
+  const next = sooner?.dueDate ?? due;
+  const step = sooner ? { nextAction: sooner.title.split(": ")[0] } : {}; // our own tasks are titled "step: who"
+  const lead = { id: leadId, tenantId: TENANT_ID, outcome: "open" };
+  await tx.lead.updateMany({ where: { ...lead, status: "recall", recallDate: was }, data: { recallDate: next, recallReason: "timing" } }); // as setNextCall: a day somebody picked
+  await tx.lead.updateMany({ where: { ...lead, nextDue: was }, data: { nextDue: next, ...step } });
+}
+
 export async function createTask(formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
@@ -40,6 +71,17 @@ export async function createTask(formData: FormData) {
   const companyIdStr = formData.get("companyId") as string | null;
   const personIdStr  = formData.get("personId") as string | null;
   const parentIdStr  = formData.get("parentTaskId") as string | null;
+
+  const companyId = companyIdStr ? parseInt(companyIdStr, 10) : null;
+  const personId = personIdStr ? parseInt(personIdStr, 10) : null;
+  const parentTaskId = parentIdStr ? parseInt(parentIdStr, 10) : null;
+  const parent = parentTaskId == null ? null
+    : await db.task.findFirst({ where: { id: parentTaskId, tenantId: TENANT_ID }, select: { companyId: true, personId: true } });
+  // A subtask takes its parent's company and person as they are, deleted since or not: the window locks them.
+  const refErr = await foreignIdError(TENANT_ID, {
+    companyId: companyId === parent?.companyId ? null : companyId, personId: personId === parent?.personId ? null : personId,
+  });
+  if (refErr) return { error: refErr };
 
   const cost = parseCostFields(formData);
 
@@ -53,9 +95,9 @@ export async function createTask(formData: FormData) {
       description: (formData.get("description") as string) || null,
       dueDate: dueDateStr ? new Date(dueDateStr) : null,
       estimatedMinutes: estStr ? parseInt(estStr, 10) : null,
-      companyId: companyIdStr ? parseInt(companyIdStr, 10) : null,
-      personId: personIdStr ? parseInt(personIdStr, 10) : null,
-      parentTaskId: parentIdStr ? parseInt(parentIdStr, 10) : null,
+      companyId,
+      personId,
+      parentTaskId,
       ...cost,
     },
   });
@@ -71,63 +113,80 @@ export async function createTask(formData: FormData) {
   return { success: true };
 }
 
+/** Writes only the fields the form sent: an absent one stays as it is, an empty one is emptied. */
 export async function updateTask(id: number, formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
-  const title = formData.get("title") as string;
-  if (!title?.trim()) return { error: "Cím kötelező" };
-
-  const dueDateStr = formData.get("dueDate") as string | null;
-  const estStr     = formData.get("estimatedMinutes") as string | null;
-  const actualStr  = formData.get("actualMinutes") as string | null;
+  const text = (key: string) => (formData.has(key) ? String(formData.get(key)).trim() || null : undefined);
+  const int = (key: string) => { const v = text(key); return v == null ? v : parseInt(v, 10); };
+  const title = text("title");
+  if (title === null) return { error: "Cím kötelező" };
 
   const before = await db.task.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { title: true, status: true, type: true, dueDate: true,
-              estimatedMinutes: true, description: true, companyId: true, personId: true,
-              costCode: true, costAmount: true },
+    select: { title: true, status: true, type: true, category: true, dueDate: true, startsAt: true, leadId: true,
+              estimatedMinutes: true, actualMinutes: true, description: true, companyId: true, personId: true,
+              costCode: true, costQuantity: true, costUnit: true, costUnitRate: true, costAmount: true },
   });
+  if (!before) return { error: "Feladat nem található" }; // PROPOSAL copy
+  const companyId = int("companyId"), personId = int("personId");
+  const refErr = await foreignIdError(TENANT_ID, { companyId, personId });
+  if (refErr) return { error: refErr };
 
-  const newStatus = (formData.get("status") as string) || "created";
+  const dueDate = formData.has("dueDate") ? dueFromForm(formData.get("dueDate") as string, before.dueDate) : before.dueDate;
+  const moved = before.dueDate != null && dueDate != null && dueDate.getTime() !== before.dueDate.getTime();
+  const newStatus = text("status") ?? before.status;
   const cost = parseCostFields(formData);
+  const costQuantity = formData.has("costQuantity") ? cost.costQuantity : numFromDecimal(before.costQuantity);
+  const costUnitRate = formData.has("costUnitRate") ? cost.costUnitRate : numFromDecimal(before.costUnitRate);
 
-  await db.task.updateMany({
-    where: { id, tenantId: TENANT_ID },
-    data: {
-      title: title.trim(),
-      type: (formData.get("type") as string) || "internal",
-      category: (formData.get("category") as string) || null,
-      status: newStatus,
-      description: (formData.get("description") as string) || null,
-      dueDate: dueDateStr ? new Date(dueDateStr) : null,
-      estimatedMinutes: estStr ? parseInt(estStr, 10) : null,
-      actualMinutes: actualStr ? parseInt(actualStr, 10) : null,
-      ...cost,
-      updatedAt: new Date(),
-    },
+  // undefined = not sent: the database keeps it.
+  const data = {
+    title,
+    type: text("type") ?? undefined,
+    category: text("category"),
+    status: newStatus === before.status ? undefined : newStatus,
+    description: text("description"),
+    dueDate: formData.has("dueDate") ? dueDate : undefined,
+    // A visit is where its start says: the two never part.
+    startsAt: moved && before.startsAt?.getTime() === before.dueDate!.getTime() ? dueDate : undefined,
+    companyId,
+    personId,
+    estimatedMinutes: int("estimatedMinutes"),
+    actualMinutes: int("actualMinutes"),
+    costCode: formData.has("costCode") ? cost.costCode : undefined,
+    costUnit: formData.has("costUnit") ? cost.costUnit : undefined,
+    ...(formData.has("costQuantity") || formData.has("costUnitRate")
+      ? { costQuantity, costUnitRate, costAmount: computeCostAmount(costQuantity, costUnitRate) } : {}),
+  };
+  const leadId = moved && !["done", "cancelled"].includes(newStatus) && (before.type === "call" || before.type === "meeting") ? before.leadId : null;
+  const { userId } = await getActor(TENANT_ID);
+  // Both or neither: saved without its lead, a second try would see the new date already there and leave the lead behind for good.
+  await asActor({ userId }, async (tx) => {
+    // The lead's row first, as everywhere: two saves at once must not wait for each other.
+    if (leadId != null) await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${TENANT_ID} FOR UPDATE`;
+    await tx.task.updateMany({ where: { id, tenantId: TENANT_ID }, data: { ...data, updatedAt: new Date() } });
+    if (leadId != null) await moveLeadWithTask(tx, leadId, id, before.dueDate!, dueDate!);
   });
+  if (leadId != null) {
+    revalidatePath("/leads");
+    revalidatePath(`/leads/${leadId}`);
+  }
   // A callback's Google event follows its date and status; a failure only reports, never blocks.
   await syncCallbackEvent(TENANT_ID, id);
 
-  if (before) {
-    const beforeForDiff = {
-      ...before,
-      costAmount: before.costAmount != null ? Number(before.costAmount) : null,
-    };
-    const after = {
-      title: title.trim(), status: newStatus, type: formData.get("type") || "internal", dueDate: dueDateStr,
-      costCode: cost.costCode, costAmount: cost.costAmount,
-    };
-    const d = diff(beforeForDiff as Record<string, unknown>, after as Record<string, unknown>);
-    if (Object.keys(d.after).length > 0) {
-      await audit("task", id, "update", d.before, d.after);
-    }
-  }
+  const sent = Object.entries(data).filter(([, v]) => v !== undefined);
+  const was = Object.fromEntries(sent.map(([k]) => {
+    const v = before[k as keyof typeof before];
+    return [k, k.startsWith("cost") && k !== "costCode" && k !== "costUnit" ? numFromDecimal(v) : v];
+  }));
+  const d = diff(was, Object.fromEntries(sent));
+  if (Object.keys(d.after).length > 0) await audit("task", id, "update", d.before, d.after);
 
   revalidatePath("/tasks");
   revalidatePath(`/tasks/${id}`);
-  if (before?.companyId) revalidatePath(`/companies/${before.companyId}`);
-  if (before?.personId)  revalidatePath(`/persons/${before.personId}`);
+  for (const c of new Set([before.companyId, companyId])) if (c) revalidatePath(`/companies/${c}`);
+  for (const p of new Set([before.personId, personId])) if (p) revalidatePath(`/persons/${p}`);
   return { success: true };
 }
 

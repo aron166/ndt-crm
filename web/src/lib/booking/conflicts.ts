@@ -78,30 +78,6 @@ function ranksEqual(ri: number, rj: number): boolean {
 }
 
 /**
- * Every conflicting pair among these bookings, with the lower-priority one
- * marked as the bumpable side. Equal rank → still reported, but `bump` is the
- * one that STARTS LATER: the earlier promise wins, which is the rule a
- * customer would expect if they asked.
- */
-export function findConflicts(bookings: Booking[]): BookingConflict[] {
-  const out: BookingConflict[] = [];
-  const sorted = [...bookings].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
-
-  for (let i = 0; i < sorted.length; i++) {
-    for (let j = i + 1; j < sorted.length; j++) {
-      const minutes = overlapMinutes(sorted[i], sorted[j]);
-      if (minutes <= 0) continue;
-      const ri = bookingRank(sorted[i]);
-      const rj = bookingRank(sorted[j]);
-      // Equal (or UNKNOWN) rank: sorted[] is start-ascending, so j starts later.
-      const [keep, bump] = ranksEqual(ri, rj) || ri < rj ? [sorted[i], sorted[j]] : [sorted[j], sorted[i]];
-      out.push({ keep, bump, overlapMinutes: minutes });
-    }
-  }
-  return out;
-}
-
-/**
  * The conflicts a single candidate booking would create against what exists.
  * Linear pass over `existing`: no all-pairs scan, because only the candidate
  * side ever changes here. Equal rank (incl. the UNKNOWN rule) → the existing

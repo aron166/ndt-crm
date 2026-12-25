@@ -125,17 +125,3 @@ export async function removeObjects(paths: string[]): Promise<void> {
   const { error } = await admin().storage.from(CONTENT_BUCKET).remove(unique);
   if (error) throw new Error(`storage remove failed: ${error.message}`);
 }
-
-/** Same bucket settings as scripts/ensure-content-bucket.mjs (the ops path). Not called by requests. */
-export async function ensureBucket(): Promise<"created" | "exists"> {
-  const s = admin().storage;
-  const { data } = await s.getBucket(CONTENT_BUCKET);
-  if (data) return "exists";
-  const { error } = await s.createBucket(CONTENT_BUCKET, {
-    public: false,
-    fileSizeLimit: MAX_ASSET_BYTES,
-    allowedMimeTypes: Object.keys(ALLOWED_MIME),
-  });
-  if (error) throw new Error(`createBucket failed: ${error.message}`);
-  return "created";
-}

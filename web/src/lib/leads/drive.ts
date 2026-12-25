@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { leadPhone } from "./lead-phone";
 import { TIERS } from "./tier";
 import { openCallTaskWhere } from "./board";
 import { doNotCallIds } from "./do-not-call";
@@ -41,6 +42,8 @@ type CandidateRow = {
   serviceInterest: string | null;
   message: string | null;
   receivedDate: Date | null;
+  customFields: unknown;
+  sourceApp: string | null;
   company: { name: string | null; city: string | null } | null;
   contact: { phone: string | null; person: { firstName: string | null; lastName: string | null; phone: string | null } | null } | null;
   tasks: { dueDate: Date | null }[];
@@ -66,6 +69,8 @@ export async function getDriveQueue(tenantId: number, limit = 25): Promise<Drive
     serviceInterest: true,
     message: true,
     receivedDate: true,
+    customFields: true,
+    sourceApp: true,
     company: { select: { name: true, city: true } },
     contact: {
       select: {
@@ -141,9 +146,7 @@ export async function getDriveQueue(tenantId: number, limit = 25): Promise<Drive
       stage: lead.status,
       companyName: lead.company?.name ?? `Lead #${lead.id}`,
       personName: p ? `${p.lastName} ${p.firstName}`.trim() : null,
-      // Companies carry no phone column — the number lives on the employment
-      // (contact) or on the person.
-      phone: lead.contact?.phone ?? p?.phone ?? null,
+      phone: leadPhone(lead),
       city: lead.company?.city ?? null,
       tier: lead.tier,
       serviceInterest: lead.serviceInterest,

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { leadListQuerySchema, leadPatchSchema, leadInteractionWireSchema, toCallOutcomeInput } from "./api";
-import { callOutcomeSchema } from "./outcomes";
+import { callOutcomeSchema } from "./outcomes-schema";
 
 describe("lead API schemas", () => {
   it("list query defaults + caps page_size", () => {

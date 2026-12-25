@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   const results = await db.person.findMany({
     where: {
       tenantId: 1,
+      deletedAt: null,
       OR: [
         { firstName: { contains: q, mode: "insensitive" } },
         { lastName:  { contains: q, mode: "insensitive" } },
