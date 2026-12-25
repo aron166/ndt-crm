@@ -38,7 +38,10 @@ export class ExpleeError extends Error {
 
 type Params = Record<string, string | number | undefined | null>;
 
-export function expleeClient(apiKey: string, fetchImpl: typeof fetch = fetch) {
+/** Longer than a normal answer, short enough that one that never comes does not eat the whole run. */
+const REQUEST_MS = 8_000;
+
+export function expleeClient(apiKey: string, fetchImpl: typeof fetch = fetch, requestMs = REQUEST_MS) {
   async function get<T>(path: string, params: Params = {}): Promise<T> {
     const url = new URL(BASE + path);
     for (const [k, v] of Object.entries(params)) if (v != null) url.searchParams.set(k, String(v));
@@ -46,6 +49,7 @@ export function expleeClient(apiKey: string, fetchImpl: typeof fetch = fetch) {
       method: "GET",
       headers: { "X-API-Key": apiKey, Accept: "application/json" },
       cache: "no-store",
+      signal: AbortSignal.timeout(requestMs),
     });
     if (!res.ok) throw new ExpleeError(res.status, path);
     return (await res.json()) as T;

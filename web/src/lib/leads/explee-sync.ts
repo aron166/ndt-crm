@@ -28,15 +28,30 @@ import {
 export { EXPLEE_APP };
 export const EXPLEE_FIRST_SINCE = "2026-11-30T00:00:00.000Z";
 const LAST_SYNC_KEY = "expleeLastSyncAt";
+const TO_READ_KEY = "expleeToRead";
+/** No new contact is started after this: the run is cut off at 60 seconds (the cron route), and what it did must be saved. */
+const BUDGET_MS = 40_000;
 const PETER_EMAILS = ["peterznagy@gmail.com", "peter.z.nagy@gmail.com"];
 /** Doors a person comes through by themselves: a form, a call to us, an ad. */
 const CAME_TO_US = new Set(["web_form", "telefon", "meta"].map((s) => sourceLabel(s, null)));
 /** Machine replies, not a person answering: no lead. */
 const NOT_A_REPLY = new Set(["out_of_office", "auto_reply", "bounce", "bounced"]);
 
-export interface ExpleeSyncResult { created: number; updated: number; skipped: number; messages: number; errors: number }
+export interface ExpleeSyncResult { created: number; updated: number; skipped: number; messages: number; errors: number; /** Not read, out of time: the next run starts with them. */ left: number }
 
 const idemKey = (campaignId: number, personId: string) => `explee~${campaignId}~${personId}`.toLowerCase();
+
+/** A contact a run did not get done. `seen` is the mark it was first missed under: nobody has seen what they wrote after that. */
+interface ToRead { campaignId: number; personId: string; intent: string | null; hot: boolean; seen: string | null; failed?: true }
+
+/** Takes the ones that are done off the list and puts the open ones on, in one statement: the button and the cron may both be running. */
+async function saveToRead(tenantId: number, done: string[], open: Record<string, ToRead>): Promise<void> {
+  await db.$executeRaw`
+    UPDATE "tenants"
+       SET "settings" = (CASE WHEN jsonb_typeof("settings") = 'object' THEN "settings" ELSE '{}'::jsonb END)
+         || jsonb_build_object(${TO_READ_KEY}::text, ((CASE WHEN jsonb_typeof("settings"->${TO_READ_KEY}::text) = 'object' THEN "settings"->${TO_READ_KEY}::text ELSE '{}'::jsonb END) - ${done}::text[]) || ${JSON.stringify(open)}::jsonb)
+     WHERE "id" = ${tenantId}`;
+}
 
 async function findPeter(tenantId: number): Promise<number | null> {
   const u = await db.user.findFirst({
@@ -128,12 +143,16 @@ export async function syncExplee(
   tenantId: number,
   fetchImpl: typeof fetch = fetch,
   full = false, // the button re-reads every thread (new sent mails, late phone numbers); the cron only what is new
+  budgetMs = BUDGET_MS,
 ): Promise<ExpleeSyncResult | { error: string }> {
   const creds = await getExpleeCreds(tenantId);
   if (!creds) return { error: "Az Explee nincs bekötve, vagy az API kulcs nem jó." };
-  const startedAt = new Date().toISOString();
+  const startedMs = Date.now();
+  const startedAt = new Date(startedMs).toISOString();
   const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
-  const stored = (tenant?.settings as Record<string, unknown> | null)?.[LAST_SYNC_KEY] as string | undefined;
+  const settings = tenant?.settings as Record<string, unknown> | null;
+  const stored = settings?.[LAST_SYNC_KEY] as string | undefined;
+  const waiting = Object.entries((settings?.[TO_READ_KEY] ?? {}) as Record<string, ToRead>);
   const since = full ? EXPLEE_FIRST_SINCE : (stored ?? EXPLEE_FIRST_SINCE);
 
   const client = expleeClient(creds.apiKey, fetchImpl);
@@ -148,23 +167,43 @@ export async function syncExplee(
   }
 
   // One entry per (campaign, person): hot leads carry why_hot, the inbox carries everyone else who replied.
-  const todo = new Map<string, { campaignId: number; personId: string; whyHot: string | null; intent: string | null; hot: boolean }>();
+  // First the ones the last run had no time for, last the ones that failed: one that always fails holds up nobody.
+  const todo = new Map<string, { campaignId: number; personId: string; whyHot: string | null; intent: string | null; hot: boolean; seen: string | null }>();
+  const seen = stored ?? null;
+  for (const [k, w] of waiting) if (!w.failed) todo.set(k, { ...w, whyHot: null });
   for (const h of hot) {
     if (h.erased || !h.person_id) continue;
-    todo.set(idemKey(h.campaign_id, h.person_id), { campaignId: h.campaign_id, personId: h.person_id, whyHot: h.why_hot ?? null, intent: null, hot: true });
+    const k = idemKey(h.campaign_id, h.person_id);
+    todo.set(k, { campaignId: h.campaign_id, personId: h.person_id, whyHot: h.why_hot ?? null, intent: null, hot: true, seen: todo.has(k) ? todo.get(k)!.seen : seen });
   }
   for (const c of inbox) {
     if (c.erased || !c.person_id || c.campaign_id == null || !(c.reply_count ?? 0)) continue;
     if (!c.latest_reply_at || new Date(c.latest_reply_at) < new Date(since)) continue;
     const k = idemKey(c.campaign_id, c.person_id);
     const prev = todo.get(k);
-    todo.set(k, { campaignId: c.campaign_id, personId: c.person_id, whyHot: prev?.whyHot ?? null, intent: c.latest_intent ?? prev?.intent ?? null, hot: prev?.hot ?? false });
+    todo.set(k, { campaignId: c.campaign_id, personId: c.person_id, whyHot: prev?.whyHot ?? null, intent: c.latest_intent ?? prev?.intent ?? null, hot: prev?.hot ?? false, seen: prev ? prev.seen : seen });
+  }
+  for (const [k, w] of waiting) {
+    if (!w.failed) continue;
+    const now = todo.get(k);
+    todo.delete(k); // to the end of the list
+    todo.set(k, { ...w, whyHot: now?.whyHot ?? null, intent: now?.intent ?? w.intent, hot: w.hot || (now?.hot ?? false) });
   }
 
   const ownerId = await findPeter(tenantId);
-  const res: ExpleeSyncResult = { created: 0, updated: 0, skipped: 0, messages: 0, errors: 0 };
+  const res: ExpleeSyncResult = { created: 0, updated: 0, skipped: 0, messages: 0, errors: 0, left: 0 };
+  const done: string[] = [];
+  const again: Record<string, ToRead> = {};
 
   for (const [key, item] of todo) {
+    const toRead: ToRead = { campaignId: item.campaignId, personId: item.personId, intent: item.intent, hot: item.hot, seen: item.seen };
+    // One is always read, or slow lists could keep every run from getting anywhere.
+    if (done.length + res.errors > 0 && Date.now() - startedMs >= budgetMs) {
+      again[key] = toRead;
+      res.left++;
+      continue;
+    }
+    done.push(key);
     try {
       // A thread Explee no longer has (erased person, deleted campaign) is skipped, not retried forever.
       const t = await client.get<ExpleeThread>(`/autogtm/campaigns/${item.campaignId}/inbox/${encodeURIComponent(item.personId)}`)
@@ -298,7 +337,7 @@ export async function syncExplee(
         }
         const wrote = words.hot?.body_text ?? meta.whyHot;
         called = (await callOnHotReply(tenantId, targets, lead && !isOpen(lead) ? [lead, ...closed.filter((c) => c.id !== lead.id)] : [], own?.id ?? null, EXPLEE_APP,
-          { hotAt: yesAt, noAt, words: wrote ? ownText(wrote).slice(0, 2000) || null : null, seenUntil: stored ? Date.parse(stored) || Infinity : Infinity })) ?? leadId;
+          { hotAt: yesAt, noAt, words: wrote ? ownText(wrote).slice(0, 2000) || null : null, seenUntil: item.seen ? Date.parse(item.seen) || Infinity : Infinity })) ?? leadId;
       }
       // The call went to another lead of theirs: this one, if nobody has looked at it yet, still waits for that.
       const stillWaits = called !== leadId && (await findHeldReplies(db, tenantId, leadId)).length > 0;
@@ -326,11 +365,15 @@ export async function syncExplee(
       if (isNew) res.created++; else res.updated++;
     } catch (err) {
       res.errors++;
-      reportError("explee.sync.contact", err, { campaignId: item.campaignId });
+      again[key] = { ...toRead, failed: true };
+      reportError("explee.sync.contact", err, { campaignId: item.campaignId, personId: item.personId });
     }
   }
+  if (res.left > 0) reportError("explee.sync.unfinished", new Error(`out of time, ${res.left} contacts left for the next run`));
 
-  // A failed contact keeps the old mark, so the next run sees it again (messages are idempotent).
-  if (res.errors === 0) await setTenantSettings(tenantId, { [LAST_SYNC_KEY]: startedAt });
+  // Who is not done yet is written down first, then the mark moves: if this breaks in between, the next run reads some twice
+  // (messages are idempotent) and misses nobody.
+  if (Object.keys(again).length > 0 || waiting.length > 0) await saveToRead(tenantId, done, again);
+  await setTenantSettings(tenantId, { [LAST_SYNC_KEY]: startedAt });
   return res;
 }
