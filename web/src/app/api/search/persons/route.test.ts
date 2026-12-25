@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-const findMany = vi.hoisted(() => vi.fn(async (_q: { where: object }) => []));
+const findMany = vi.hoisted(() => vi.fn(async (q: { where: object }) => (q ? [] : [])));
 vi.mock("@/lib/db", () => ({ db: { person: { findMany } } }));
 import { GET } from "./route";
 

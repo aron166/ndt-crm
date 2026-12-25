@@ -238,6 +238,7 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
     Array.isArray(field.options) ? (field.options as string[]).join("\n") : ""
   );
   const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const needsOptions = type === "single_select" || type === "multi_select";
 
   function save() {
@@ -250,7 +251,11 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
     data.set("required", String(required));
     data.set("position", String(field.position));
     if (needsOptions) data.set("options", options);
-    startTransition(async () => { await upsertCustomField(data); setEditing(false); router.refresh(); });
+    startTransition(async () => {
+      const r = await upsertCustomField(data);
+      if (r.error) { setError(r.error); return; }
+      setError(null); setEditing(false); router.refresh();
+    });
   }
 
   function handleDelete() {
@@ -315,6 +320,7 @@ function CustomFieldRow({ field, pipelineId }: { field: CustomField; pipelineId:
         <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} />
         Kötelező mező
       </label>
+      {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
       <div className="flex gap-2">
         <button type="button" className={k.btn} onClick={() => setEditing(false)}>Mégse</button>
         <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={save} disabled={isPending}>Mentés</button>
@@ -329,6 +335,7 @@ function AddCustomFieldForm({ pipelineId, position, onDone }: { pipelineId: numb
   const [type, setType] = useState("text");
   const [options, setOptions] = useState("");
   const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const needsOptions = type === "single_select" || type === "multi_select";
 
   function handleAdd() {
@@ -340,7 +347,11 @@ function AddCustomFieldForm({ pipelineId, position, onDone }: { pipelineId: numb
     data.set("required", "false");
     data.set("position", String(position));
     if (needsOptions) data.set("options", options);
-    startTransition(async () => { await upsertCustomField(data); setLabel(""); setType("text"); onDone(); router.refresh(); });
+    startTransition(async () => {
+      const r = await upsertCustomField(data);
+      if (r.error) { setError(r.error); return; }
+      setError(null); setLabel(""); setType("text"); onDone(); router.refresh();
+    });
   }
 
   return (
@@ -370,6 +381,7 @@ function AddCustomFieldForm({ pipelineId, position, onDone }: { pipelineId: numb
             className={s.field} style={{ resize: "vertical" }} />
         </div>
       )}
+      {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
       <div className="flex gap-2">
         <button type="button" className={k.btn} onClick={onDone}>Mégse</button>
         <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={handleAdd} disabled={isPending || !label.trim()}>Hozzáadás</button>

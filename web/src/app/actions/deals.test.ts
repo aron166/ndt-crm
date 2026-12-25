@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Deal stage (inventory 3.D): the board drag (moveDeal) and the modal "Fázis" select
 // (updateDeal) must have the same three effects: stage clock, deal_stage_changed, audit detail.
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+vi.mock("@/lib/audit", async (orig) => ({ ...(await orig<object>()), audit: vi.fn() }));
 vi.mock("@/lib/actor", () => ({ requireCrmUser: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/automations/engine", () => ({ runAutomations: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/app/actions/companies", () => ({ deleteCompany: vi.fn() }));

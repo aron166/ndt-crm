@@ -9,6 +9,7 @@ export async function GET(request: Request) {
   const results = await db.company.findMany({
     where: {
       tenantId: 1,
+      deletedAt: null,
       name: { contains: q, mode: "insensitive" },
     },
     select: { id: true, name: true, vatNumber: true },
