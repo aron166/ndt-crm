@@ -116,9 +116,10 @@ export async function keepLeadDated(leadId: number, tenantId: number, now: Date)
   }));
 }
 
-/** A visit got its date: it is the lead's next step in every open stage, and an ordered job's call to arrange it is done. */
+/** A visit got its date: in a stage that waits for that visit it is the next step, and an ordered job's call to arrange it is done. */
 export async function visitBooked(leadId: number, tenantId: number, startsAt: Date, kind: string, now: Date = new Date()): Promise<void> {
   // PROPOSAL copy
+  // Any open stage can wait for a visit: only an order (its job) and a booked demo (that demo) do not take the other kind.
   const visit = kind === "job" ? "Helyszíni munka" : "Demó";
   const status = await asActor(SYSTEM, async (tx) => {
     await lockLead(tx, tenantId, leadId);
