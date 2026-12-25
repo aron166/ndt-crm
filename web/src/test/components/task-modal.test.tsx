@@ -15,22 +15,25 @@ type ListTask = ComponentProps<typeof TasksClient>["tasks"][number];
 
 beforeEach(() => updateTask.mockClear());
 
+const sent = (n: number) => Object.fromEntries(updateTask.mock.calls[n][1]);
+
 // The task list keeps the window mounted, closed and without a task, and opens it with the task that was clicked.
-it("saving a task without touching its type, status or costs keeps them, also for the second task opened", async () => {
+it("a save without a change sends nothing, also for the second task opened", async () => {
   const tasks = [
-    { id: 5, title: "Hívd vissza", type: "call", status: "in_progress", costCode: null, costQuantity: null, costUnit: null, costUnitRate: null },
-    { id: 6, title: "Helyszíni mérés", type: "field_visit", status: "done", costCode: "KID", costQuantity: 80, costUnit: "m²", costUnitRate: 300 },
+    { id: 5, title: "Hívd vissza", type: "call", status: "in_progress", costCode: null, costQuantity: null, costUnit: null, costUnitRate: null, shows: [/call|Hívás/, /in_progress|Folyamatban/] },
+    { id: 6, title: "Helyszíni mérés", type: "field_visit", status: "done", costCode: "KID", costQuantity: 80, costUnit: "m²", costUnitRate: 300, shows: [/field_visit|Helyszíni munka/, /done|Elvégezve/] },
   ];
   const { rerender } = render(<TaskModal open={false} onClose={() => {}} />);
   for (const [n, t] of tasks.entries()) {
     rerender(<TaskModal open onClose={() => {}} initial={t} />);
-    fireEvent.submit((await screen.findByDisplayValue(t.title)).closest("form")!);
+    const form = (await screen.findByDisplayValue(t.title)).closest("form")!;
+    const selects = form.querySelectorAll("[role=combobox]");
+    t.shows.forEach((text, i) => expect(selects[i].textContent).toMatch(text));
+    if (t.costQuantity) for (const v of ["80", "m²", "300"]) expect(screen.getByDisplayValue(v)).toBeTruthy();
+    fireEvent.submit(form);
     await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(n + 1));
-    const [id, data] = updateTask.mock.calls[n];
-    const sent = Object.fromEntries(["type", "status", "costCode", "costQuantity", "costUnit", "costUnitRate"].map((k) => [k, data.get(k)]));
-    expect({ id, ...sent }).toEqual({
-      id: t.id, type: t.type, status: t.status, costCode: t.costCode ?? "", costQuantity: String(t.costQuantity ?? ""), costUnit: t.costUnit ?? "", costUnitRate: String(t.costUnitRate ?? ""),
-    });
+    expect(updateTask.mock.calls[n][0]).toBe(t.id);
+    expect(sent(n)).toEqual({});
     rerender(<TaskModal open={false} onClose={() => {}} />);
     await waitFor(() => expect(screen.queryByDisplayValue(t.title)).toBeNull());
   }
@@ -39,15 +42,16 @@ it("saving a task without touching its type, status or costs keeps them, also fo
 it.each([
   ["the task list", (t: ListTask) => <TasksClient tasks={[t]} />],
   ["the tasks of a company or person", (t: ListTask) => <ContextTasksTab tasks={[t]} companyId={70} companyName="Minta Kft." />],
-])("a save from %s keeps what the window does not show: the task's category and its actual minutes", async (_, view) => {
+])("from %s only what was changed is sent, an emptied field as empty", async (_, view) => {
   render(view({
-    id: 5, title: "Hívd vissza", type: "call", category: "revenue_generating", status: "created", dueDate: null, estimatedMinutes: 30, actualMinutes: 25,
-    description: null, companyId: 70, personId: null, leadId: null, parentTaskId: null, company: { id: 70, name: "Minta Kft." }, person: null,
-    costCode: null, costQuantity: null, costUnit: null, costUnitRate: null, _count: { subTasks: 0 },
+    id: 5, title: "Hívd vissza", type: "call", category: "revenue_generating", status: "created", dueDate: new Date("2027-01-12T13:30:00Z"), estimatedMinutes: 30,
+    description: "régi", companyId: 70, personId: null, leadId: null, parentTaskId: null, company: { id: 70, name: "Minta Kft." }, person: null,
+    costCode: "KID", costQuantity: 80, costUnit: "km", costUnitRate: 300, _count: { subTasks: 0 },
   }));
   fireEvent.click(screen.getByRole("button", { name: "Szerkesztés" }));
-  fireEvent.submit((await screen.findByDisplayValue("Hívd vissza")).closest("form")!);
+  fireEvent.change(await screen.findByDisplayValue("régi"), { target: { value: "" } });
+  fireEvent.change(screen.getByDisplayValue("80"), { target: { value: "90" } });
+  fireEvent.submit(screen.getByDisplayValue("Hívd vissza").closest("form")!);
   await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(1));
-  const data = updateTask.mock.calls[0][1];
-  expect([data.get("type"), data.get("category"), data.get("actualMinutes")]).toEqual(["call", "revenue_generating", "25"]);
+  expect(sent(0)).toEqual({ description: "", costQuantity: "90" });
 });

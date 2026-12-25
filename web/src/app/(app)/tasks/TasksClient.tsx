@@ -20,7 +20,6 @@ interface Task {
   status: string;
   dueDate: Date | null;
   estimatedMinutes: number | null;
-  actualMinutes?: number | null;
   description: string | null;
   companyId: number | null;
   personId: number | null;
@@ -138,7 +137,6 @@ export function TasksClient({ tasks }: TasksClientProps) {
                 status: editTask.status,
                 dueDate: editTask.dueDate?.toISOString(),
                 estimatedMinutes: editTask.estimatedMinutes,
-                actualMinutes: editTask.actualMinutes,
                 description: editTask.description,
                 companyId: editTask.companyId ?? undefined,
                 personId: editTask.personId ?? undefined,

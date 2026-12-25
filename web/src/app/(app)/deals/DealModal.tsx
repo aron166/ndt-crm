@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { EntitySearch } from "@/components/EntitySearch";
 import { createDeal, updateDeal } from "@/app/actions/deals";
+import { onlyChanged } from "@/lib/form-changes";
 import { FormField } from "@/components/ui/FormField";
 
 interface CustomField {
@@ -81,8 +82,7 @@ function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) 
     return data;
   }
 
-  // What the form held when it opened. An edit sends only what differs, so it never writes back an old value of a field
-  // nobody touched here and someone else changed meanwhile.
+  // What the form held when it opened: an edit sends only what differs (lib/form-changes.ts).
   const opened = useRef<FormData | null>(null);
   useEffect(() => {
     if (formRef.current) opened.current = readForm(formRef.current);
@@ -93,14 +93,7 @@ function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) 
     e.preventDefault();
     const form = formRef.current;
     if (!form) return;
-    const data = readForm(form);
-    if (isEdit) {
-      for (const key of new Set(data.keys())) {
-        // getAll: a multiple choice has one entry per ticked box. A saved value the field cannot show (a text in a field that
-        // is a number now) reads as empty both times, so it is kept.
-        if (opened.current && data.getAll(key).join() === opened.current.getAll(key).join()) data.delete(key);
-      }
-    }
+    const data = isEdit ? onlyChanged(readForm(form), opened.current) : readForm(form);
     data.set("pipelineId", String(pipeline.id));
 
     startTransition(async () => {
