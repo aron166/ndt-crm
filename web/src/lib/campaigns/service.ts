@@ -764,7 +764,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   const plan = planOutcome({ state: m.state as never, stepPosition: m.stepPosition, attempts: m.attempts, hasPhone, replied }, input.outcome, c.steps as StepDef[], today);
   if ("error" in plan) return fail(409, plan.error);
 
-  const existingLead = await findOpenLead(db, tenantId, m.companyId);
+  const existingLead = await findOpenLead(db, tenantId, m.companyId, m.personId);
   const ownerId = c.ownerUserId ?? (await resolveDemoHost(tenantId, "peter"));
   let followup: Date | null = null;
   if (input.followup_date) {
@@ -779,7 +779,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
     let lockedLead = existingLead;
     if (plan.promote) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${m.companyId}::bigint)`;
-      lockedLead = await findOpenLead(tx, tenantId, m.companyId);
+      lockedLead = await findOpenLead(tx, tenantId, m.companyId, m.personId);
     }
     let interactionId: number | null = null;
     if (plan.logCall && !opts.callAlreadyLogged) {
@@ -943,13 +943,17 @@ export async function findCallableMembers(tenantId: number, companyId: number, s
     .map((m) => ({ memberId: m.id, campaignId: m.campaign.id, slug: m.campaign.slug, personId: m.personId }));
 }
 
-/** The company's open lead (open, not converted, newest): the one lookup the call and campaign paths share. */
-export function findOpenLead(client: { lead: Pick<typeof db.lead, "findFirst"> }, tenantId: number, companyId: number) {
-  return client.lead.findFirst({
-    where: { tenantId, companyId, outcome: "open", convertedDealId: null },
+/**
+ * The company's open lead (open, not converted): the called person's own, else the newest. The one lookup the call and campaign
+ * paths share. A "no" must not close the calls of a colleague's lead while the person who said it has their own.
+ */
+export async function findOpenLead(client: { lead: Pick<typeof db.lead, "findFirst"> }, tenantId: number, companyId: number, personId?: number | null) {
+  const find = (own: Prisma.LeadWhereInput) => client.lead.findFirst({
+    where: { tenantId, companyId, outcome: "open", convertedDealId: null, ...own },
     orderBy: { createdAt: "desc" },
     select: { id: true, status: true },
   });
+  return (personId != null ? await find({ contact: { personId } }) : null) ?? find({});
 }
 
 /**

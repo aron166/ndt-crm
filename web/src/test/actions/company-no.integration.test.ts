@@ -30,6 +30,8 @@ describe.skipIf(!enabled)("a no logged on a company with an open lead (integrati
     await db.interaction.deleteMany({ where: mine });
     await db.leadProposal.deleteMany({ where: { lead: mine } });
     await db.lead.deleteMany({ where: mine });
+    await db.contact.deleteMany({ where: mine });
+    await db.person.deleteMany({ where: { lastName: MARK } });
     await db.company.deleteMany({ where: { name: MARK } });
     await db.user.deleteMany({ where: { email: EMAIL } });
   }
@@ -47,7 +49,7 @@ describe.skipIf(!enabled)("a no logged on a company with an open lead (integrati
   });
   afterAll(async () => { await clean(); await db.$disconnect(); });
 
-  const lead = (status: string) => db.lead.create({ data: { tenantId: 1, companyId, assignedToId: userId, subject: MARK, status, nextAction: "Hívás", nextDue: new Date(Date.now() - 86_400_000) } });
+  const lead = (status: string, contactId?: number) => db.lead.create({ data: { tenantId: 1, companyId, contactId, assignedToId: userId, subject: MARK, status, nextAction: "Hívás", nextDue: new Date(Date.now() - 86_400_000) } });
   const asked = (leadId: number) => db.leadProposal.findMany({ where: { leadId, status: "pending" }, select: { toStatus: true, reason: true, note: true } });
 
   it.each([false, true])("asks on Ma whether to close the lead (in a campaign: %s)", async (campaign) => {
@@ -60,6 +62,20 @@ describe.skipIf(!enabled)("a no logged on a company with an open lead (integrati
     expect(await asked(id)).toEqual([{ toStatus: "lost", reason: "no_need", note: "Van már gépük" }]);
     expect((await getToday(userId, new Date(), true)).checks.map((c) => c.id)).toContain(id);
     expect((await db.lead.findUniqueOrThrow({ where: { id } })).outcome).toBe("open"); // a person closes it
+  });
+
+  it("the no of one person is about their own lead, not a colleague's newer one", async () => {
+    const [a, b] = await Promise.all(["Anna", "Béla"].map(async (firstName) => {
+      const p = await db.person.create({ data: { tenantId: 1, firstName, lastName: MARK } });
+      return db.contact.create({ data: { tenantId: 1, companyId, personId: p.id } });
+    }));
+    const hers = await lead("contacting", a.id);
+    const his = await lead("contacting", b.id);
+    const call = await db.task.create({ data: { tenantId: 1, companyId, leadId: his.id, title: MARK, type: "call", status: "created" } });
+    expect(await recordCall({ companyId, personId: a.personId, outcome: "not_interested", notes: "Nem kell" })).toMatchObject({ success: true });
+    expect(await asked(hers.id)).toHaveLength(1);
+    expect(await asked(his.id)).toEqual([]);
+    expect((await db.task.findUniqueOrThrow({ where: { id: call.id } })).status).toBe("created");
   });
 
   it("does not ask about a running order, after another result, or when a next call was agreed", async () => {
