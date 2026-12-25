@@ -4,6 +4,7 @@ import { audit, type AuditOptions } from "@/lib/audit";
 import { runAutomations } from "@/lib/automations/engine";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import { asActor, stampActor, SYSTEM } from "./actor-stamp";
+import { setNextCall } from "./next-call";
 import { proposeLost, withdrawProposals } from "./proposals";
 import { getLeadStatuses, getLeadTransitions, getQualificationQuestions, getScriptVariants } from "./queries";
 import { leadStatusLabel } from "./statuses";
@@ -883,10 +884,7 @@ export async function logLeadCallOutcome(
         escalationUserId, now, acceptQuoteId: input.acceptQuoteId,
       });
     } else if (plan.callbackAt) {
-      await tx.lead.updateMany({
-        where: { id: leadId, tenantId: ctx.tenantId },
-        data: { nextAction: "Visszahívás", nextDue: plan.callbackAt },
-      });
+      await setNextCall(tx, ctx.tenantId, leadId, "Visszahívás", plan.callbackAt);
     }
     if (lead.companyId) {
       await tx.company.updateMany({ where: { id: lead.companyId, tenantId: ctx.tenantId }, data: { lastInteractionDate: input.occurredAt ?? now } });

@@ -6,6 +6,7 @@ import { asActor } from "@/lib/leads/actor-stamp";
 import { withdrawProposals } from "@/lib/leads/proposals";
 import { NOT_FA } from "@/lib/companies/filters";
 import { requireCrmUser, userLeadCtx } from "@/lib/actor";
+import { setNextCall } from "@/lib/leads/next-call";
 import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
 import { advanceMembersForCall, findCallableMembers, findOpenLead, recordOutcome } from "@/lib/campaigns/service";
 import type { CallOutcomeKey as CampaignCallOutcomeKey } from "@/lib/campaigns/rules";
@@ -368,10 +369,11 @@ export async function recordCall(
     : null;
   // They were reached and did not say no: an older "close it?" on the lead is over, whichever way the call was logged.
   if (leadId != null && (outcome === "interested" || outcome === "wants")) await withdrawProposals(db, TENANT_ID, leadId);
-  if (task && leadId != null && !logged) {
-    // Same as a plain callback on the lead page: the lead's next step is this call.
+  if (followupDate && leadId != null) {
+    // Same as a plain callback on the lead page: the lead's next step is this call. After a campaign touch the lead has its
+    // own next step, unless it is parked: then nothing else would keep it parked until this date.
     const id = leadId;
-    await asActor({ userId: ctx.userId }, (tx) => tx.lead.updateMany({ where: { id, tenantId: TENANT_ID }, data: { nextAction: "Visszahívás", nextDue: followupDate } }));
+    await asActor({ userId: ctx.userId }, (tx) => setNextCall(tx, TENANT_ID, id, "Visszahívás", followupDate, { onlyParked: logged }));
   }
   if (task) {
     await audit("task", task.id, "create", null, {
