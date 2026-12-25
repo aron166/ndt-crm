@@ -96,8 +96,9 @@ function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) 
     const data = readForm(form);
     if (isEdit) {
       for (const key of new Set(data.keys())) {
-        // The pipeline's own fields are all sent: the server merges them.
-        if (!key.startsWith("cf_") && data.get(key) === opened.current?.get(key)) data.delete(key);
+        // getAll: a multiple choice has one entry per ticked box. A saved value the field cannot show (a text in a field that
+        // is a number now) reads as empty both times, so it is kept.
+        if (opened.current && data.getAll(key).join() === opened.current.getAll(key).join()) data.delete(key);
       }
     }
     data.set("pipelineId", String(pipeline.id));
