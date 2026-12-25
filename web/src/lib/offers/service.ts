@@ -195,8 +195,8 @@ async function sendTries(quoteId: number, tenantId: number): Promise<SendTry[]> 
 /**
  * The MANUAL send (Péter / Áron press it). Refuses an offer with placeholders,
  * an offer of another tenant, or a lead without an email. Marks the quote sent.
- * `unsure`: an earlier try may have gone out and a repeat could be a second mail, so nothing was sent. It is the question to
- * ask; `again` is the yes.
+ * `unsure`: the offer went out already, or an earlier try may have, and a repeat could be a second mail, so nothing was sent.
+ * It is the question to ask; `again` is the yes.
  */
 export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again?: boolean } = {}): Promise<Result<{ to: string; warning?: string }> | { error: string; unsure: string }> {
   const { tenantId } = ctx;
@@ -223,12 +223,17 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again
   // to the same address keeps its key until one send is confirmed (sentAt), so that second tap delivers nothing new.
   const idempotencyKey = `offer-${quoteId}-${createHash("sha256").update(JSON.stringify([tenantId, to, q.sentAt, doc])).digest("hex").slice(0, 32)}`;
   const unsure = unsureTry(await sendTries(quoteId, tenantId), q.sentAt, idempotencyKey);
-  if (unsure && !opts.again) {
+  if (!opts.again && (unsure || status === "sent")) {
     // PROPOSAL copy
-    const when = new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", dateStyle: "medium", timeStyle: "short" }).format(unsure.at);
-    return {
+    const day = (at: Date) => new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", dateStyle: "medium", timeStyle: "short" }).format(at);
+    if (unsure) return {
       error: "Nem küldtük el újra. Ha az ügyfél már megkapta az ajánlatot, nyomd meg az „Elküldtem” gombot.",
-      unsure: `Ezt az ajánlatot már megpróbáltuk elküldeni (${when}), de nem derült ki, hogy kiment-e. Ha most újra elküldöd, az ügyfél kétszer is megkaphatja. Elküldöd újra?`,
+      unsure: `Ezt az ajánlatot már megpróbáltuk elküldeni (${day(unsure.at)}), de nem derült ki, hogy kiment-e. Ha most újra elküldöd, az ügyfél kétszer is megkaphatja. Elküldöd újra?`,
+    };
+    // Only a page that does not know yet that the offer went out still has the button.
+    return {
+      error: "Nem küldtük el újra: ez az ajánlat már kiment.",
+      unsure: `Ez az ajánlat már kiment${q.sentAt ? ` (${day(q.sentAt)})` : ""}. Ha most újra elküldöd, az ügyfél kétszer kapja meg. Elküldöd újra?`,
     };
   }
 
