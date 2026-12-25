@@ -14,6 +14,7 @@ vi.mock("@/lib/actor", async (orig) => ({ ...(await orig<typeof import("@/lib/ac
 describe.skipIf(!enabled)("saving the task form (integration)", () => {
   let db: (typeof import("@/lib/db"))["db"];
   let updateTask: (typeof import("@/app/actions/tasks"))["updateTask"];
+  let createTask: (typeof import("@/app/actions/tasks"))["createTask"];
   async function clean() {
     await db.task.deleteMany({ where: { title: { startsWith: MARK } } });
     await db.lead.deleteMany({ where: { subject: MARK } });
@@ -21,7 +22,7 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = CONNECTION;
     ({ db } = await import("@/lib/db"));
-    ({ updateTask } = await import("@/app/actions/tasks"));
+    ({ updateTask, createTask } = await import("@/app/actions/tasks"));
   });
   beforeEach(clean);
   afterAll(async () => { await clean(); await db.$disconnect(); });
@@ -153,6 +154,21 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
     expect(await getTask(t.id)).toMatchObject({ companyId: null, personId: person.id });
     await db.task.delete({ where: { id: t.id } });
     await db.person.delete({ where: { id: person.id } });
+    await db.company.deleteMany({ where: { name: MARK } });
+  });
+  it("a subtask can carry its parent's company also after that was deleted, no other deleted one", async () => {
+    const [own, other] = await Promise.all([1, 2].map(() => db.company.create({ data: { tenantId: 1, name: MARK, deletedAt: new Date() } })));
+    const parent = await db.task.create({ data: { tenantId: 1, title: MARK, status: "created", companyId: own.id } });
+    const sub = (companyId: number) => {
+      const f = new FormData();
+      for (const [k, v] of Object.entries({ title: `${MARK} al`, companyId, parentTaskId: parent.id })) f.set(k, String(v));
+      return createTask(f);
+    };
+    expect(await sub(other.id)).toEqual({ error: "Cég nem található" });
+    expect(await sub(own.id)).toEqual({ success: true });
+    expect(await db.task.findFirst({ where: { parentTaskId: parent.id } })).toMatchObject({ companyId: own.id });
+    await db.task.deleteMany({ where: { parentTaskId: parent.id } });
+    await db.task.delete({ where: { id: parent.id } });
     await db.company.deleteMany({ where: { name: MARK } });
   });
   it("when the lead cannot be saved the task is not either, so a second try moves both", async () => {
