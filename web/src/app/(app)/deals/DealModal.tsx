@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -45,6 +45,17 @@ interface DealModalProps {
 }
 
 export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DealForm key={initial?.id} onClose={onClose} pipeline={pipeline} initial={initial} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted only while the window is open, so its state is always that of the deal just opened. */
+function DealForm({ onClose, pipeline, initial }: Omit<DealModalProps, "open">) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
@@ -61,24 +72,42 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
     initial?.personId ? { id: initial.personId, label: initial.personName ?? "" } : null
   );
 
-  function handleClose() { setError(null); onClose(); }
+  /** The whole form as it stands now, the parts outside plain inputs included. */
+  function readForm(form: HTMLFormElement) {
+    const data = new FormData(form);
+    data.set("stageId", stageId);
+    data.set("companyId", company ? String(company.id) : "");
+    data.set("personId", person ? String(person.id) : "");
+    return data;
+  }
+
+  // What the form held when it opened. An edit sends only what differs, so it never writes back an old value of a field
+  // nobody touched here and someone else changed meanwhile.
+  const opened = useRef<FormData | null>(null);
+  useEffect(() => {
+    if (formRef.current) opened.current = readForm(formRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the window opens
+  }, []);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const form = formRef.current;
     if (!form) return;
-    const data = new FormData(form);
+    const data = readForm(form);
+    if (isEdit) {
+      for (const key of new Set(data.keys())) {
+        // The pipeline's own fields are all sent: the server merges them.
+        if (!key.startsWith("cf_") && data.get(key) === opened.current?.get(key)) data.delete(key);
+      }
+    }
     data.set("pipelineId", String(pipeline.id));
-    data.set("stageId", stageId);
-    if (company) data.set("companyId", String(company.id));
-    if (person)  data.set("personId", String(person.id));
 
     startTransition(async () => {
       const result = isEdit
         ? await updateDeal(initial!.id!, data)
         : await createDeal(data);
       if (result?.error) setError(result.error);
-      else handleClose();
+      else onClose();
     });
   }
 
@@ -86,8 +115,7 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
   const terminalStages = pipeline.stages.filter((s) => s.isTerminalWon || s.isTerminalLost);
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <>
         <DialogHeader>
           <DialogTitle>{isEdit ? "Munka szerkesztése" : "Új munka"}</DialogTitle>
         </DialogHeader>
@@ -193,13 +221,12 @@ export function DealModal({ open, onClose, pipeline, initial }: DealModalProps) 
           {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Mégse</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>Mégse</Button>
             <Button type="submit" className="btn primary" disabled={isPending}>
               {isPending ? "Mentés..." : isEdit ? "Mentés" : "Létrehozás"}
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </>
   );
 }

@@ -1,0 +1,43 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const updateDeal = vi.hoisted(() => vi.fn<(id: number, data: FormData) => Promise<object>>(async () => ({ success: true })));
+vi.mock("@/app/actions/deals", () => ({ updateDeal, createDeal: vi.fn(async () => ({ success: true })) }));
+import { DealModal } from "@/app/(app)/deals/DealModal";
+
+// The board keeps the window mounted, closed and without a deal, and opens it with the deal that was clicked.
+const stage = (id: number, name: string) => ({ id, name, color: "#000000", isTerminalWon: false, isTerminalLost: false });
+const pipeline = { id: 9, stages: [stage(1, "Új"), stage(2, "Ajánlat"), stage(3, "Döntés")], customFields: [] };
+const deal = (id: number, stageId: number, person: number) =>
+  ({ id, title: `Munka ${id}`, stageId, companyId: 70 + id, companyName: `Minta ${id} Kft.`, personId: person, personName: `Teszt ${person}` });
+const props = { onClose: () => {}, pipeline };
+
+beforeEach(() => updateDeal.mockClear());
+
+const sent = (n: number) => { const f = Object.fromEntries(updateDeal.mock.calls[n][1]); delete f.pipelineId; return f; };
+
+it("the window shows the clicked deal's own stage and contact, and a save without a change sends nothing, also for the second deal opened", async () => {
+  const { rerender } = render(<DealModal {...props} open={false} />);
+  for (const [n, d] of [deal(5, 3, 8), deal(6, 2, 9)].entries()) {
+    rerender(<DealModal {...props} open initial={d} />);
+    const form = (await screen.findByDisplayValue(d.title)).closest("form")!;
+    for (const shown of [d.companyName, d.personName]) expect(form.textContent).toContain(shown);
+    expect(form.querySelector("[role=combobox]")!.textContent).toContain(String(d.stageId));
+    fireEvent.submit(form);
+    await waitFor(() => expect(updateDeal).toHaveBeenCalledTimes(n + 1));
+    expect(updateDeal.mock.calls[n][0]).toBe(d.id);
+    expect(sent(n)).toEqual({});
+    rerender(<DealModal {...props} open={false} />);
+    await waitFor(() => expect(screen.queryByDisplayValue(d.title)).toBeNull());
+  }
+});
+
+it("only what was changed in the window is sent; a removed contact is sent as empty", async () => {
+  render(<DealModal {...props} open initial={{ ...deal(5, 3, 8), value: "100" }} />);
+  fireEvent.change(await screen.findByDisplayValue("Munka 5"), { target: { value: "Más cím" } });
+  fireEvent.change(screen.getByDisplayValue("100"), { target: { value: "" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Törlés" })[1]);
+  fireEvent.submit(screen.getByDisplayValue("Más cím").closest("form")!);
+  await waitFor(() => expect(updateDeal).toHaveBeenCalledTimes(1));
+  expect(sent(0)).toEqual({ title: "Más cím", value: "", personId: "" });
+});
