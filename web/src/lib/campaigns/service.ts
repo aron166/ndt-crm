@@ -764,7 +764,9 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   const plan = planOutcome({ state: m.state as never, stepPosition: m.stepPosition, attempts: m.attempts, hasPhone, replied }, input.outcome, c.steps as StepDef[], today);
   if ("error" in plan) return fail(409, plan.error);
 
-  const existingLead = await findOpenLead(db, tenantId, m.companyId, m.personId);
+  // A call is about the person called. A reply finds any lead of the company, and so does a member who only follows a call logged elsewhere.
+  const anyLead = !plan.logCall || opts.callAlreadyLogged === true;
+  const existingLead = await findOpenLead(db, tenantId, m.companyId, m.personId, anyLead);
   const ownerId = c.ownerUserId ?? (await resolveDemoHost(tenantId, "peter"));
   let followup: Date | null = null;
   if (input.followup_date) {
@@ -775,11 +777,11 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
   const who = m.person ? `${m.person.lastName} ${m.person.firstName}`.trim() : m.company.name;
 
   const res = await db.$transaction(async (tx) => {
-    // One open lead per company: serialize promotions of the same company and re-check inside (Vanda #188-11).
+    // One open lead per person: serialize promotions of the same company and re-check inside (Vanda #188-11).
     let lockedLead = existingLead;
     if (plan.promote) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${m.companyId}::bigint)`;
-      lockedLead = await findOpenLead(tx, tenantId, m.companyId, m.personId);
+      lockedLead = await findOpenLead(tx, tenantId, m.companyId, m.personId, anyLead);
     }
     let interactionId: number | null = null;
     if (plan.logCall && !opts.callAlreadyLogged) {
@@ -944,16 +946,17 @@ export async function findCallableMembers(tenantId: number, companyId: number, s
 }
 
 /**
- * The company's open lead (open, not converted): the called person's own, else the newest. The one lookup the call and campaign
- * paths share. A "no" must not close the calls of a colleague's lead while the person who said it has their own.
+ * The company's open lead (open, not converted). The one lookup the call and campaign paths share. With a person: their own,
+ * else one with nobody on it. Never a colleague's: a call to one person must not move, close or ask about another person's lead.
+ * `anyLead`: the newest one of the company will do after all (see recordOutcome).
  */
-export async function findOpenLead(client: { lead: Pick<typeof db.lead, "findFirst"> }, tenantId: number, companyId: number, personId?: number | null) {
+export async function findOpenLead(client: { lead: Pick<typeof db.lead, "findFirst"> }, tenantId: number, companyId: number, personId?: number | null, anyLead = false) {
   const find = (own: Prisma.LeadWhereInput) => client.lead.findFirst({
     where: { tenantId, companyId, outcome: "open", convertedDealId: null, ...own },
     orderBy: { createdAt: "desc" },
     select: { id: true, status: true },
   });
-  return (personId != null ? await find({ contact: { personId } }) : null) ?? find({});
+  return (personId != null ? await find({ contact: { personId } }) : null) ?? find(personId != null && !anyLead ? { contactId: null } : {});
 }
 
 /**

@@ -9,7 +9,7 @@ import { openLead } from "./open-lead";
 import { LIFECYCLE_TASK_TAG, writeLeadTransition } from "./service";
 
 /**
- * A company we know has work: its open lead, or a new one with the company, contact and person already on it.
+ * A company we know has work: the open lead of the person who said so (or one with nobody on it), or a new one with the company, contact and person already on it.
  * An open lead that had not got to an offer yet moves to "qualified"; one already further on keeps its stage and
  * next step and gets the offer as a task. A new lead starts in "qualified" like a campaign call that ended in "Kéri / akarja", with that stage's own task (the
  * offer, next working day) as the next step. Never sends anything: send_email and webhook_out rules are skipped, as in createLead.
@@ -23,9 +23,9 @@ export async function openLeadForKnownCompany(
   const { tenantId, userId } = ctx;
   const [first] = entryTasks("qualified", "call_qualified", now);
   const res = await db.$transaction(async (tx) => {
-    // One open lead per company: a double tap or a campaign promotion at the same moment finds this one.
+    // One open lead per person: a double tap or a campaign promotion at the same moment finds this one.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${who.companyId}::bigint)`;
-    const open = await findOpenLead(tx, tenantId, who.companyId);
+    const open = await findOpenLead(tx, tenantId, who.companyId, who.personId);
     if (open) {
       const lead = await tx.lead.findUniqueOrThrow({ where: { id: open.id }, select: { status: true, assignedToId: true, nextDue: true } });
       const ownerId = lead.assignedToId ?? userId;

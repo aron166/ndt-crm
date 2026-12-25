@@ -170,7 +170,7 @@ async function agreedSince(tx: Tx, tenantId: number, leadId: number, lead: { sta
  * next workday. What lies ahead stands: a later date, a call agreed for later that day, a visit. `now` is when the call was made.
  * A parked lead gets here only while its date is not there yet, or while an agreed call is still ahead: then that call is its date.
  */
-async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Date): Promise<void> {
+export async function retryUnanswered(tx: Tx, tenantId: number, leadId: number, now: Date): Promise<void> {
   const lead = await tx.lead.findFirst({
     where: { id: leadId, tenantId, outcome: "open", convertedDealId: null }, select: { status: true, nextAction: true, nextDue: true, recallDate: true, recallReason: true },
   });
