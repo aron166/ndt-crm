@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => {
     campaignMember: { findFirst: m(), findMany: m(), updateMany: m(), create: m(), deleteMany: m() },
     user: { findFirst: m() }, membership: { findFirst: m() },
     person: { findMany: m(), create: m(), updateMany: m() },
-    emailDraft: { findMany: m(), findFirst: m(), updateMany: m() }, invoice: { findMany: m() }, proposal: { findMany: m() }, quote: { findMany: m() },
+    emailDraft: { findMany: m(), findFirst: m(), updateMany: m() }, invoice: { findMany: m() }, proposal: { findMany: m() }, quote: { findMany: m() }, work: { findMany: vi.fn().mockResolvedValue([]) },
     company: { findMany: m(), updateMany: m(), create: m() },
     campaignStep: { deleteMany: m(), createMany: m(), findMany: vi.fn().mockResolvedValue([]) },
     campaignEvent: { create: m(), findFirst: m() },

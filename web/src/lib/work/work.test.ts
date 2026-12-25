@@ -70,6 +70,7 @@ describe("taking back the last step", () => {
   it("not for the end of a demo: its sale went on from there", () => {
     expect(lastStep(job({ kind: "demo", ...DONE }))).toBeNull();
     expect(lastStep(job({ kind: "demo", ...INVOICED }))).toBe("invoiced");
+    expect(lastStep(job({ kind: "demo", invoicedAt: at(6), doneAt: at(9) }))).toBeNull(); // invoiced before it was held
   });
 });
 

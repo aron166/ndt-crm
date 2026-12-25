@@ -505,6 +505,15 @@ describe.skipIf(!enabled)("scheduled sending (integration)", () => {
     await exportOnly(c, 1);
   });
 
+  it("X2b: export leaves out a company we have a running job for", async () => {
+    const c = await mk({ route: "mailbox", n: 2 });
+    const { companyId } = c.members[0];
+    const lead = await db.lead.create({ data: { tenantId, companyId, status: "won", outcome: "won" } });
+    const job = await db.work.create({ data: { tenantId, leadId: lead.id, companyId, title: "Munka", kind: "service", acceptedAt: new Date(), acceptedVia: "before", nextDue: new Date() } });
+    await exportOnly(c, 1);
+    await db.work.delete({ where: { id: job.id } });
+  });
+
   it("X3: export leaves out a company that replied", async () => {
     const c = await mk({ route: "mailbox", n: 2 });
     await db.emailDraft.create({ data: { tenantId, companyId: c.members[0].companyId, campaign: `${tag}-other`, step: 1, subject: "s", body: "b", status: "replied", sentVia: "resend", sentAt: new Date("2026-10-01T10:00:00Z") } });

@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => {
     campaignEvent: { findFirst: m(), create: m() },
     contact: { findFirst: m(), findMany: m() }, lead: { findFirst: m(), findMany: m(), create: m() }, interaction: { create: m(), updateMany: m(), findMany: m() },
     contentItem: { findMany: m() }, contentReview: { findMany: m() }, tenant: { findUnique: m() }, emailDraft: { findMany: m(), createMany: m(), count: m(), updateMany: m(), deleteMany: m() }, user: { findFirst: m() }, membership: { findFirst: m() }, task: { findMany: m(), updateMany: m() },
-    suppression: { upsert: m() }, company: { updateMany: m() }, leadStatusHistory: { create: m() },
+    work: { findMany: vi.fn().mockResolvedValue([]) }, suppression: { upsert: m() }, company: { updateMany: m() }, leadStatusHistory: { create: m() },
     $queryRaw: vi.fn().mockResolvedValue([]), $executeRaw: vi.fn().mockResolvedValue(1), $transaction: vi.fn(),
   } };
 });
