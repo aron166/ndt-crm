@@ -91,6 +91,44 @@ describe.skipIf(!enabled)("pause (integration)", () => {
     expect((await lead(id)).status).toBe("qualified");
   });
 
+  it("a demo day that is still ahead stays agreed; with a price out it goes on at the offer", async () => {
+    const ahead = await at("demo_booked");
+    await db.task.create({ data: { tenantId, leadId: ahead, title: "Demó: Minta", type: "meeting", status: "created", startsAt: inDays(20), dueDate: inDays(20) } });
+    expect(await pause.pauseLead(ahead, { until: inDays(10), reason: "timing" }, ctx)).toEqual({ success: true });
+    await sweep(tenantId, inDays(11));
+    expect((await lead(ahead)).status).toBe("demo_booked");
+
+    const priced = await at("demo_booked");
+    await db.quote.create({ data: { tenantId, leadId: priced, companyId, title: "Slab", quoteNumber: `P-${priced}`, status: "sent", sentAt: new Date(), template: "big_service", netAmount: 100, vatAmount: 27, grossAmount: 127 } });
+    await pause.pauseLead(priced, { until: inDays(10), reason: "timing" }, ctx);
+    await sweep(tenantId, inDays(11));
+    expect((await lead(priced)).status).toBe("offer_sent");
+  });
+
+  it("in winter it is back that same morning: the round runs at 8, the date says 9, and an agreed hour stays", async () => {
+    const id = await at("qualified"), until = new Date(Date.UTC(2027, 0, 11, 13)); // 14:00 in Budapest
+    await pause.pauseLead(id, { until, reason: "timing" }, ctx);
+    await sweep(tenantId, new Date(Date.UTC(2027, 0, 10, 7)));
+    expect((await lead(id)).status).toBe("recall");
+    await sweep(tenantId, new Date(Date.UTC(2027, 0, 11, 7)));
+    expect(await lead(id)).toMatchObject({ status: "qualified", nextDue: until });
+    expect((await openTasks(id)).map((t) => t.dueDate)).toEqual([until]);
+  });
+
+  it("coming back is not a new step: no automation of the stage runs a second time", async () => {
+    const { runAutomations } = await import("@/lib/automations/engine");
+    const id = await at("qualified");
+    await pause.pauseLead(id, { until: inDays(30), reason: "timing" }, ctx);
+    vi.mocked(runAutomations).mockClear();
+    await pause.resumeLead(id, ctx);
+    await pause.pauseLead(id, { until: inDays(30), reason: "timing" }, ctx);
+    await db.lead.update({ where: { id }, data: { recallDate: inDays(-0.1), nextDue: inDays(-0.1) } });
+    await db.task.updateMany({ where: { leadId: id, status: "created" }, data: { dueDate: inDays(-0.1) } });
+    await service.logLeadCallOutcome(id, { outcome: "no_answer", note: "Nem vette fel" }, ctx);
+    expect((await lead(id)).status).toBe("qualified");
+    expect(vi.mocked(runAutomations).mock.calls.map(([e]) => (e as { toStatus?: string }).toStatus)).toEqual(["recall"]);
+  });
+
   it("resumed by hand before the date it is back at its stage, due today, with one call", async () => {
     const id = await at("qualified");
     await pause.pauseLead(id, { until: inDays(30), reason: "timing" }, ctx);
@@ -141,5 +179,7 @@ describe.skipIf(!enabled)("pause (integration)", () => {
     expect(await service.logLeadCallOutcome(id, { outcome: "no_answer", note: "Nem vette fel" }, ctx)).toMatchObject({ success: true });
     expect(await lead(id)).toMatchObject({ status: "qualified", attempts: 1 });
     expect((await lead(id)).nextDue!.getTime()).toBeGreaterThan(Date.now());
+    // The mail after a missed call and the next try, not once more the tasks of a stage it entered long ago.
+    expect((await openTasks(id)).map((t) => t.type).sort()).toEqual(["call", "email"]);
   });
 });

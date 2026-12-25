@@ -71,6 +71,12 @@ describe.skipIf(!enabled)("the signed paper on a job (integration)", () => {
     expect([res.status, res.headers.get("location")]).toEqual([302, `https://files.test/${path}`]);
   });
 
+  it("a name with two dots in a row can be saved like any other", async () => {
+    const dots = await papers.requestPaperUpload(workId, { ...pdf, name: "Kiss Kft..pdf" }) as { path: string };
+    files.set(dots.path, { size: 1000, mimeType: "application/pdf" });
+    expect(await papers.savePaper(workId, dots.path)).toEqual({ success: true });
+  });
+
   it("counts only when the file is really there, and is what it says", async () => {
     const path = await send();
     files.set(path, { size: 10, mimeType: "text/html" });

@@ -359,6 +359,14 @@ describe.skipIf(!enabled)("a job (integration)", () => {
     expect(await job(workId)).toMatchObject({ doneAt: null, cancelledAt: null });
   });
 
+  it("a pause needs a date and a reason: the question after a ticked task offers no such stage, and no bare move makes one", async () => {
+    const l = await lead({ status: "contacting" });
+    const task = await db.task.create({ data: { tenantId: 1, leadId: l.id, title: "Demó", type: "meeting", status: "done" } });
+    expect((await leads.getLeadStagePrompt(task.id))!.statuses.map((x) => x.key)).not.toContain("recall");
+    expect(await leads.moveLead(l.id, "recall")).toEqual({ error: "Pause it with a date and a reason" });
+    expect(await get(l.id)).toMatchObject({ status: "contacting" });
+  });
+
   it("lost and an invoice at the same moment: one of them wins, nothing breaks", async () => {
     for (let i = 0; i < 4; i++) {
       const { leadId, workId } = await ordered({ template: "demo", netHuf: 50_000 });

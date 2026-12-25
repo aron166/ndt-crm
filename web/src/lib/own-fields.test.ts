@@ -22,6 +22,8 @@ describe("own fields", () => {
     expect(withField([f()], { key: "gone", label: "Where", type: "text" })).toHaveProperty("error");
     expect(withField([], { label: "Access", type: "choice", options: ["Lift"] })).toEqual({ error: "Give at least two choices" });
     expect(withField([], { label: "Access", type: "choice", options: ["Lift", " Lift", "Ladder", ""] })).toMatchObject({ fields: [{ options: ["Lift", "Ladder"] }] });
+    // "Site" was renamed to "Where", so its name is free again; what is written in the old one stays there.
+    expect(withField([f({ label: "Where" })], { label: "Site", type: "date" })).toEqual({ fields: [f({ label: "Where" }), f({ key: "site_2", type: "date" })] });
     expect(withField([], { label: "", type: "text" })).toEqual({ error: "Give the field a name" });
   });
 
@@ -40,6 +42,11 @@ describe("own fields", () => {
     expect(showValue(f({ type: "date" }), "2026-02-28")).toBe("28 Feb 2026");
     const values = ownValues({ utm_source: "x", own: { site: "Győr", empty: "", odd: 4 } });
     expect(values).toEqual({ site: "Győr" });
+    // The field came back as another kind: what was written in it is shown as it is, and does not count as filled in.
+    expect(showValue(f({ type: "date" }), "Győr")).toBe("Győr");
+    expect(showValue(f({ type: "number" }), "Győr")).toBe("Győr");
+    expect(showValue(f({ type: "yes_no" }), "Győr")).toBe("Győr");
+    expect(missingFor([f({ type: "date", beforeOffer: true })], values)).toEqual(["Site"]);
     expect(missingFor([f({ beforeOffer: true }), f({ key: "b", label: "Budget", beforeOffer: true }), f({ key: "c", label: "C" })], values)).toEqual(["Budget"]);
   });
 });

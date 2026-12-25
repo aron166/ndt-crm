@@ -87,6 +87,37 @@ describe.skipIf(!enabled)("the setup of a business (integration)", () => {
     expect(await read()).toEqual({ utm_source: "google", own: { access: "yes" } });
   });
 
+  it("two admins add two fields at once and both stay", async () => {
+    await Promise.all(["A", "B", "C", "D"].map((label) => act.saveOwnField("company", { label, type: "text" })));
+    expect((await setup.ownFields(tenantId)).company.map((x) => x.label).sort()).toEqual(["A", "B", "C", "D"]);
+    expect((await db.tenant.findUnique({ where: { id: tenantId } }))?.settings).toMatchObject(KEPT);
+  });
+
+  it("the company named in the offer form has to pass the same rules", async () => {
+    await act.saveSalesRules({ ...RULES, deciderBeforeOffer: true });
+    await act.saveOwnField("company", { label: "Payment terms", type: "text", beforeOffer: true });
+    const anna = await db.person.create({ data: { tenantId, firstName: "Anna", lastName: "Teszt" } });
+    await db.lead.update({ where: { id: leadId }, data: { companyId: null } });
+    await db.opportunityPerson.create({ data: { tenantId, leadId, personId: anna.id, isMain: true, roles: ["asked"] } });
+    const name = (o: object) => offers.createLeadOffer(leadId, { template: "big_service", netHuf: 100_000, companyName: "Minta Kft.", ...o }, ctx());
+    const wanted = { error: expect.stringContaining("Payment terms (company), who decides") };
+    expect(await name({ companyId })).toEqual(wanted);
+    expect(await name({ newCompany: true })).toEqual(wanted);
+    expect(await db.company.count({ where: { tenantId } })).toBe(1);
+    expect(await db.quote.count({ where: { tenantId } })).toBe(0);
+    await act.saveOwnValuesAction("company", companyId, { payment_terms: "30" });
+    await db.opportunityPerson.updateMany({ where: { leadId }, data: { roles: ["asked", "decides"] } });
+    expect(await name({ companyId })).toHaveProperty("quoteId");
+  });
+
+  it("an own field called Status is not a move of the opportunity", async () => {
+    const { audit } = await import("@/lib/audit");
+    await act.saveOwnField("opportunity", { label: "Status", type: "text" });
+    vi.mocked(audit).mockClear();
+    await act.saveOwnValuesAction("opportunity", leadId, { status: "urgent" });
+    expect(vi.mocked(audit).mock.calls[0].slice(0, 5)).toEqual(["lead", leadId, "update", { own: { status: null } }, { own: { status: "urgent" } }]);
+  });
+
   it("a removed field keeps what was written and finds it again", async () => {
     await act.saveOwnField("company", { label: "Supplier no.", type: "text" });
     await act.saveOwnValuesAction("company", companyId, { supplier_no: "A-17" });

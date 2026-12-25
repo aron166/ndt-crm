@@ -72,6 +72,22 @@ describe.skipIf(!enabled)("next steps (integration)", () => {
     expect(await save({ personId }, { title: "Too late" }, r.taskId)).toHaveProperty("error");
   });
 
+  it("a change of one thing leaves the rest: the hour, the kind, and a day that has passed", async () => {
+    const at = new Date(Date.UTC(2027, 0, 11, 13, 30)); // 14:30 in Budapest
+    const t = await db.task.create({ data: { tenantId, companyId, title: "Bejárás", type: "meeting", status: "created", dueDate: at, startsAt: at, assignedToId: userId } });
+    const change = (o: object) => lib.saveNextStep(tenantId, { companyId }, o as never, t.id);
+    const row = () => db.task.findUniqueOrThrow({ where: { id: t.id } });
+    expect(await change({ title: "Walk the site" })).toEqual({ taskId: t.id });
+    expect(await row()).toMatchObject({ title: "Walk the site", type: "meeting", dueDate: at, startsAt: at, assignedToId: userId });
+    expect(await change({ day: "2027-07-12" })).toEqual({ taskId: t.id });
+    const summer = new Date(Date.UTC(2027, 6, 12, 12, 30)); // 14:30 again
+    expect(await row()).toMatchObject({ dueDate: summer, startsAt: summer });
+    await db.task.update({ where: { id: t.id }, data: { dueDate: new Date(day(-5)) } });
+    expect(await change({ title: "Still to do" })).toEqual({ taskId: t.id });
+    expect(await change({ day: day(-3) })).toEqual({ error: "The next step is in the past" });
+    expect(await lib.saveNextStep(tenantId, { companyId }, { title: "New" } as never)).toHaveProperty("error");
+  });
+
   it("refuses one without words, date or owner, in the past, for a deleted customer, and across businesses", async () => {
     expect(await save({ companyId }, { title: " " })).toEqual({ error: "Say what the next step is" });
     expect(await save({ companyId }, { day: "" })).toEqual({ error: "Give the next step a date" });
