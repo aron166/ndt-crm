@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit";
 import { quoteTotals, lineAmount, netTotal, discountError, templateQuoteEditError, type QuoteDiscount } from "@/lib/quotes/calc";
 import { readQuoteMeta } from "@/lib/quotes/document";
 import { nextQuoteNumber } from "@/lib/quotes/number";
-import { QUOTE_STATUSES, type QuoteStatus, FINAL_QUOTE_STATUSES, isFinalQuote } from "@/lib/quotes/status";
+import { QUOTE_STATUSES, type QuoteStatus, OPEN_QUOTE, isFinalQuote } from "@/lib/quotes/status";
 import { requireCrmUser } from "@/lib/actor";
 
 const TENANT_ID = 1;
@@ -301,10 +301,10 @@ export async function updateQuote(
 
   const existing = await db.quote.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { id: true, status: true, grossAmount: true, meta: true, template: true },
+    select: { id: true, status: true, sentAt: true, acceptedAt: true, grossAmount: true, meta: true, template: true },
   });
   if (!existing) return { error: "Árajánlat nem található" };
-  if (isFinalQuote(existing.status)) return { error: FINAL_QUOTE };
+  if (isFinalQuote(existing)) return { error: FINAL_QUOTE };
   const tplErr = templateQuoteEditError(existing.template, input);
   if (tplErr) return { error: tplErr };
   const linkErr = await linkedIdError(input);
@@ -318,7 +318,7 @@ export async function updateQuote(
   // source of truth and the totals are recomputed from it.
   const saved = await db.$transaction(async (tx) => {
     // It may have gone out since it was read; this also locks the row until we are done.
-    const { count } = await tx.quote.updateMany({ where: { id, tenantId: TENANT_ID, status: { notIn: FINAL_QUOTE_STATUSES } }, data: { title: input.title.trim() } });
+    const { count } = await tx.quote.updateMany({ where: { id, tenantId: TENANT_ID, ...OPEN_QUOTE }, data: { title: input.title.trim() } });
     if (count === 0) return false;
     await tx.quoteLineItem.deleteMany({ where: { quoteId: id } });
     await tx.quote.update({
@@ -362,9 +362,14 @@ export async function setQuoteStatus(
   });
   if (!existing) return { error: "Árajánlat nem található" };
 
+  // The send itself decides how "sending" ends, and what the customer has is not a draft any more.
+  if (existing.status === "sending") return { error: "Az ajánlat küldése még folyamatban van, várd meg a végét." }; // PROPOSAL copy
+  if (status === "draft" && isFinalQuote(existing)) return { error: FINAL_QUOTE };
+
   const now = new Date();
-  await db.quote.update({
-    where: { id },
+  // Only from the state just read: a send may have started since.
+  const { count } = await db.quote.updateMany({
+    where: { id, tenantId: TENANT_ID, status: existing.status, ...(status === "draft" ? OPEN_QUOTE : {}) },
     data: {
       status,
       // Stamp the milestone the first time it happens; keep the original date on re-entry.
@@ -372,6 +377,7 @@ export async function setQuoteStatus(
       acceptedAt: status === "accepted" && !existing.acceptedAt ? now : undefined,
     },
   });
+  if (count === 0) return { error: "Az ajánlat időközben változott, frissítsd az oldalt" };
 
   audit("quote", id, "update", { status: existing.status }, { status }, { tenantId: TENANT_ID });
   revalidatePath("/quotes");
@@ -405,7 +411,7 @@ export async function deleteQuote(id: number): Promise<{ success: true } | { err
   if (!existing) return { error: "Árajánlat nem található" };
 
   // Line items cascade on the FK.
-  const { count } = await db.quote.deleteMany({ where: { id, tenantId: TENANT_ID, status: { notIn: FINAL_QUOTE_STATUSES } } });
+  const { count } = await db.quote.deleteMany({ where: { id, tenantId: TENANT_ID, ...OPEN_QUOTE } });
   if (count === 0) return { error: FINAL_QUOTE };
   audit("quote", id, "delete", { quoteNumber: existing.quoteNumber }, null, { tenantId: TENANT_ID });
   revalidatePath("/quotes");
