@@ -135,7 +135,7 @@ describe("integration credential audit coverage", () => {
 
 describe("custom field audit coverage", () => {
   it("upsertCustomField logs a create for a new field", async () => {
-    db.pipeline.findFirst.mockResolvedValue({ id: 1 });
+    db.pipeline.findFirst.mockResolvedValue({ id: 1, customFields: [] });
     db.pipelineCustomField.create.mockResolvedValue({ id: 5 });
 
     await upsertCustomField(fd({ pipelineId: "1", label: "Risk", type: "text" }));

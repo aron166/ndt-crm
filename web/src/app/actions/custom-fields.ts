@@ -8,6 +8,14 @@ import { requireCrmUser } from "@/lib/actor";
 
 const TENANT_ID = 1;
 
+/** A stable key from the label, once per pipeline (the table enforces it): "Mérés helye" is meres_helye, the next one meres_helye_2. */
+function newKey(label: string, taken: string[]): string {
+  const base = label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "").slice(0, 40) || "field";
+  let key = base;
+  for (let n = 2; taken.includes(key); n++) key = `${base}_${n}`;
+  return key;
+}
+
 export async function upsertCustomField(formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
@@ -20,11 +28,6 @@ export async function upsertCustomField(formData: FormData) {
   const optionsRaw = (formData.get("options") as string)?.trim();
 
   if (!label) return { error: "Mező neve kötelező" };
-
-  // derive a stable key from label (slug-like)
-  const key = fieldId
-    ? (formData.get("key") as string)
-    : label.toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "").slice(0, 40);
 
   const options: string[] | null = optionsRaw
     ? optionsRaw.split("\n").map((s) => s.trim()).filter(Boolean)
@@ -48,9 +51,10 @@ export async function upsertCustomField(formData: FormData) {
   } else {
     const pipeline = await db.pipeline.findFirst({
       where: { id: pipelineId, tenantId: TENANT_ID },
-      select: { id: true },
+      select: { id: true, customFields: { select: { key: true } } },
     });
     if (!pipeline) return { error: "Pipeline nem található" };
+    const key = newKey(label, pipeline.customFields.map((f) => f.key));
     const field = await db.pipelineCustomField.create({
       data: {
         pipelineId, key, label, type, required, position,
