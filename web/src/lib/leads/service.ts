@@ -28,7 +28,7 @@ import { OFFER_TYPE_BY_TEMPLATE, type OfferTemplate } from "@/lib/offers/offer";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
 import { AUTO_OUTCOME_LABELS } from "@/lib/calls/auto-outcome";
-import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
+import { CALLBACK_TAG, syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import { DEFAULT_BOOKING_MINUTES, conflictsFor } from "@/lib/booking/conflicts";
 import { loadBookings, resolveDemoHost } from "@/lib/booking/queries";
 
@@ -1054,6 +1054,8 @@ export async function logLeadCallOutcome(
     }
   }
 
+  // Last, because Google can be slow: the calls closed or moved above. Never throws.
+  await syncLeadCallbackEvents(ctx.tenantId, leadId);
   return {
     success: true,
     interactionId: interaction.id,
