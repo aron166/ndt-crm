@@ -78,6 +78,63 @@ describe.skipIf(!enabled)("a no logged on a company with an open lead (integrati
     expect((await db.task.findUniqueOrThrow({ where: { id: call.id } })).status).toBe("created");
   });
 
+  describe("the called person has no lead, a colleague does", () => {
+    const TODAY = new Date(Date.now() - 60_000);
+    let anna: number, annaContact: number, his: number, agreed: number;
+    beforeEach(async () => {
+      const [a, b] = await Promise.all(["Anna", "Béla"].map(async (firstName) => {
+        const p = await db.person.create({ data: { tenantId: 1, firstName, lastName: MARK } });
+        return db.contact.create({ data: { tenantId: 1, companyId, personId: p.id } });
+      }));
+      [anna, annaContact] = [a.personId, a.id];
+      his = (await lead("contacting", b.id)).id;
+      await db.lead.update({ where: { id: his }, data: { nextDue: TODAY, nextAction: "Visszahívás" } });
+      agreed = (await db.task.create({ data: { tenantId: 1, companyId, leadId: his, title: "Ütemezett hívás: Béla", type: "call", status: "created", dueDate: TODAY, setMembership: ["callback"] } })).id;
+    });
+    const campaign = async () => {
+      const c = await db.campaign.create({ data: { tenantId: 1, slug: SLUG, name: MARK, status: "running", steps: { create: { tenantId: 1, position: 1, channel: "call", waitDays: 0 } } } });
+      await db.campaignMember.create({ data: { tenantId: 1, campaignId: c.id, companyId, personId: anna, state: "queued", stepPosition: 1 } });
+    };
+    const untouched = async () => {
+      expect(await db.lead.findUniqueOrThrow({ where: { id: his } })).toMatchObject({ status: "contacting", outcome: "open", attempts: 0, nextAction: "Visszahívás", nextDue: TODAY });
+      expect(await db.task.findUniqueOrThrow({ where: { id: agreed } })).toMatchObject({ status: "created", dueDate: TODAY });
+      expect(await asked(his)).toEqual([]);
+      expect(await db.interaction.count({ where: { leadId: his } })).toBe(0);
+      expect(await db.interaction.count({ where: { companyId, personId: anna, type: "call" } })).toBe(1);
+    };
+
+    it.each(["not_interested", "no_answer", "interested", "wants", "bad_number"])("%s: his lead and agreed call stay as they are", async (outcome) => {
+      expect(await recordCall({ companyId, personId: anna, outcome })).toMatchObject({ success: true });
+      await untouched();
+    });
+
+    it.each([true, false])("nor when a campaign calls the person (named: %s)", async (named) => {
+      await campaign();
+      expect(await recordCall({ companyId, ...(named ? { personId: anna } : {}), outcome: "no_answer" })).toMatchObject({ success: true });
+      await untouched();
+    });
+
+    it("who says yes in a campaign gets a lead of their own", async () => {
+      await campaign();
+      expect(await recordCall({ companyId, personId: anna, outcome: "wants" })).toMatchObject({ success: true });
+      await untouched();
+      expect(await db.lead.findMany({ where: { companyId, id: { not: his } }, select: { contactId: true, status: true } })).toEqual([{ contactId: annaContact, status: "qualified" }]);
+    });
+
+    it("the campaign member nobody spoke to gets none when the colleague says yes", async () => {
+      await campaign();
+      const { personId } = await db.contact.findFirstOrThrow({ where: { leads: { some: { id: his } } } });
+      await recordCall({ companyId, personId, outcome: "wants" });
+      expect(await db.lead.count({ where: { companyId } })).toBe(1);
+    });
+
+    it("a lead with nobody on it still gets the call", async () => {
+      await db.lead.update({ where: { id: his }, data: { contactId: null } });
+      await recordCall({ companyId, personId: anna, outcome: "not_interested" });
+      expect(await asked(his)).toHaveLength(1);
+    });
+  });
+
   it("does not ask about a running order, after another result, or when a next call was agreed", async () => {
     const ordered = await lead("ordered");
     await recordCall({ companyId, outcome: "not_interested" });

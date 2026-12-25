@@ -151,6 +151,18 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
     expect(await db.leadStatusHistory.findMany({ where: { leadId: lead.id }, select: { fromStatus: true, toStatus: true } })).toEqual([{ fromStatus: from, toStatus: "qualified" }]);
   });
 
+  it("'van munka' from one person opens their own lead and leaves a colleague's alone", async () => {
+    const other = await db.person.create({ data: { tenantId: 1, firstName: "Béla", lastName: MARK } });
+    const otherContact = await db.contact.create({ data: { tenantId: 1, companyId, personId: other.id } });
+    const due = new Date(Date.now() + 2 * DAY);
+    const his = await db.lead.create({ data: { tenantId: 1, companyId, contactId: otherContact.id, assignedToId: userId, subject: MARK, status: "contacting", nextAction: "Visszahívás", nextDue: due } });
+    const r = await logPastCall({ companyId, contactId, outcome: "work" });
+    expect(await db.lead.findUniqueOrThrow({ where: { id: his.id } })).toMatchObject({ status: "contacting", nextAction: "Visszahívás", nextDue: due });
+    const own = await db.lead.findFirstOrThrow({ where: { companyId, contactId } });
+    expect(r).toMatchObject({ leadId: own.id });
+    expect((await calls())[0]).toMatchObject({ outcome: "wants", leadId: own.id });
+  });
+
   it("'van munka' on a lead already further on adds the offer task and leaves its stage and next step", async () => {
     const lead = await openLead({ status: "ordered", nextDue: new Date(Date.now() + 2 * DAY), nextAction: "Helyszíni munka" });
     await logPastCall({ companyId, contactId, outcome: "work" });
