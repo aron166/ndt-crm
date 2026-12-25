@@ -1,10 +1,14 @@
 import { firstPhone, splitPhones, telHref } from "@/lib/phone";
 
-/** Set on the open leads of a person whose number we corrected by hand; `contact_phone` stays what the form sent. */
+/** Set on the leads of a person whose number we corrected by hand; `contact_phone` stays what the form sent. */
 export const CORRECTED_PHONE = "corrected_phone";
 
 /** Leads of this app carry a number it looked up, not one the person sent us. */
 export const EXPLEE_APP = "explee";
+
+/** "+36 30 ..." and "06 30 ..." are one number; "" when there is nothing to dial. */
+const tail = (phone: string) => (telHref(phone) ?? "").replace(/\D/g, "").slice(-9);
+export const samePhone = (a: string | null | undefined, b: string | null | undefined): boolean => tail(a ?? "") === tail(b ?? "");
 
 interface PhoneSource {
   /** Required, so that no page can leave it out and dial a looked-up number first. */
@@ -24,9 +28,9 @@ export function leadPhones(lead: PhoneSource): string[] {
   const known = [lead.contact?.phone, lead.contact?.person?.phone];
   const inOrder = lead.sourceApp === EXPLEE_APP ? [...known, cf.contact_phone] : [cf.contact_phone, ...known];
   return [cf[CORRECTED_PHONE], ...inOrder].flatMap(splitPhones).filter((p) => {
-    const tail = (telHref(p) ?? "").replace(/\D/g, "").slice(-9); // "+36 30 ..." and "06 30 ..." are one number
-    if (!tail || seen.has(tail)) return false;
-    seen.add(tail);
+    const number = tail(p);
+    if (!number || seen.has(number)) return false;
+    seen.add(number);
     return true;
   });
 }
