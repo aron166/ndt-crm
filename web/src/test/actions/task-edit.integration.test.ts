@@ -1,0 +1,113 @@
+// @vitest-environment node
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Saving the task form keeps the agreed hour and takes the lead's date along. Skipped unless CONTENT_IT_DATABASE_URL is local. */
+const CONNECTION = process.env.CONTENT_IT_DATABASE_URL;
+const enabled = Boolean(CONNECTION && (CONNECTION.includes("127.0.0.1") || CONNECTION.includes("localhost")));
+const MARK = "IT Feladat szerkesztés";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: vi.fn() })); // the audit rows are written after the answer
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/actor", async (orig) => ({ ...(await orig<typeof import("@/lib/actor")>()), requireCrmUser: async () => null, getActor: async () => ({ userId: null, email: null }) }));
+
+describe.skipIf(!enabled)("saving the task form (integration)", () => {
+  let db: (typeof import("@/lib/db"))["db"];
+  let updateTask: (typeof import("@/app/actions/tasks"))["updateTask"];
+  async function clean() {
+    await db.task.deleteMany({ where: { title: { startsWith: MARK } } });
+    await db.lead.deleteMany({ where: { subject: MARK } });
+  }
+  beforeAll(async () => {
+    process.env.DATABASE_URL = CONNECTION;
+    ({ db } = await import("@/lib/db"));
+    ({ updateTask } = await import("@/app/actions/tasks"));
+  });
+  beforeEach(clean);
+  afterAll(async () => { await clean(); await db.$disconnect(); });
+
+  const half3 = new Date("2027-01-12T13:30:00Z"); // 14:30 in Budapest, winter
+  const lead = (over: { status?: string; nextDue?: Date; recallDate?: Date } = {}) =>
+    db.lead.create({ data: { tenantId: 1, subject: MARK, status: "contacting", nextDue: half3, nextAction: "Visszahívás", ...over } });
+  const task = (leadId: number, over: { type?: string; title?: string; dueDate?: Date; startsAt?: Date } = {}) =>
+    db.task.create({ data: { tenantId: 1, leadId, title: MARK, type: "call", status: "created", dueDate: half3, ...over } });
+  const getLead = (id: number) => db.lead.findUniqueOrThrow({ where: { id } });
+  const getTask = (id: number) => db.task.findUniqueOrThrow({ where: { id } });
+  async function save(id: number, day: string, type = "call", status = "created") {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ title: `${MARK} új cím`, type, status, dueDate: day })) f.set(k, v);
+    expect(await updateTask(id, f)).toEqual({ success: true });
+  }
+
+  it("a new title leaves the agreed hour and the lead alone", async () => {
+    const l = await lead();
+    const t = await task(l.id);
+    await save(t.id, "2027-01-12");
+    expect(await getTask(t.id)).toMatchObject({ title: `${MARK} új cím`, dueDate: half3 });
+    expect((await getLead(l.id)).nextDue).toEqual(half3);
+  });
+  it("another day keeps the hour, also over the clock change, and the lead moves with it", async () => {
+    const l = await lead();
+    const t = await task(l.id);
+    await save(t.id, "2027-06-15");
+    const due = new Date("2027-06-15T12:30:00Z"); // 14:30 in Budapest, summer
+    expect((await getTask(t.id)).dueDate).toEqual(due);
+    expect(await getLead(l.id)).toMatchObject({ nextDue: due, recallDate: null });
+  });
+  it("a parked lead's recall date moves too; a lead that waits for something else does not", async () => {
+    const parked = await lead({ status: "recall", recallDate: half3 });
+    await save((await task(parked.id)).id, "2027-01-20");
+    const due = new Date("2027-01-20T13:30:00Z");
+    expect(await getLead(parked.id)).toMatchObject({ nextDue: due, recallDate: due });
+    const other = new Date("2027-01-14T09:00:00Z");
+    const busy = await lead({ nextDue: other });
+    await save((await task(busy.id)).id, "2027-01-20");
+    expect((await getLead(busy.id)).nextDue).toEqual(other);
+  });
+  it("a visit's start goes with its day", async () => {
+    const l = await lead();
+    const t = await task(l.id, { type: "meeting", startsAt: half3 });
+    await save(t.id, "2027-01-13", "meeting");
+    const due = new Date("2027-01-13T13:30:00Z");
+    expect(await getTask(t.id)).toMatchObject({ dueDate: due, startsAt: due });
+    expect((await getLead(l.id)).nextDue).toEqual(due);
+  });
+  it("a task with a day only stays a day, and an emptied date is cleared without touching the lead", async () => {
+    const day = new Date("2027-01-12");
+    const l = await lead({ nextDue: day });
+    const t = await task(l.id, { dueDate: day });
+    await save(t.id, "2027-01-15");
+    expect((await getTask(t.id)).dueDate).toEqual(new Date("2027-01-15"));
+    await save(t.id, "");
+    expect((await getTask(t.id)).dueDate).toBeNull();
+    expect((await getLead(l.id)).nextDue).toEqual(new Date("2027-01-15"));
+  });
+  it("moved past another open call, that call is the lead's next step", async () => {
+    const l = await lead();
+    const t = await task(l.id);
+    const soon = new Date("2027-01-15T09:00:00Z");
+    await task(l.id, { title: `${MARK} 5. nap: Minta Kft.`, dueDate: soon });
+    await task(l.id, { title: `${MARK} régi`, dueDate: new Date("2026-01-02T09:00:00Z") }); // late since long ago: not what the lead waited for
+    await save(t.id, "2027-03-01");
+    expect(await getLead(l.id)).toMatchObject({ nextDue: soon, nextAction: `${MARK} 5. nap` });
+  });
+  it("closed in the same save, the lead does not wait for it", async () => {
+    const l = await lead();
+    await save((await task(l.id)).id, "2027-03-01", "call", "done");
+    expect((await getLead(l.id)).nextDue).toEqual(half3);
+  });
+  it("when the lead cannot be saved the task is not either, so a second try moves both", async () => {
+    const l = await lead();
+    const t = await task(l.id);
+    await db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION it_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql`);
+    await db.$executeRawUnsafe(`CREATE TRIGGER it_refuse BEFORE UPDATE ON leads FOR EACH ROW WHEN (OLD.id = ${l.id}) EXECUTE FUNCTION it_refuse()`);
+    try { await expect(save(t.id, "2027-01-20")).rejects.toThrow(); } finally {
+      await db.$executeRawUnsafe("DROP TRIGGER it_refuse ON leads");
+      await db.$executeRawUnsafe("DROP FUNCTION it_refuse()");
+    }
+    expect((await getTask(t.id)).dueDate).toEqual(half3);
+    await save(t.id, "2027-01-20");
+    const due = new Date("2027-01-20T13:30:00Z");
+    expect([(await getTask(t.id)).dueDate, (await getLead(l.id)).nextDue]).toEqual([due, due]);
+  });
+});

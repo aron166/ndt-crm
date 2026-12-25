@@ -1,10 +1,14 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit, diff } from "@/lib/audit";
 import { computeCostAmount } from "@/lib/tasks/costing";
-import { requireCrmUser } from "@/lib/actor";
+import { getActor, requireCrmUser } from "@/lib/actor";
+import { asActor } from "@/lib/leads/actor-stamp";
+import { atBudapest, budapestParts } from "@/lib/leads/lifecycle";
+import { isDayOnly } from "@/lib/day";
 import { syncCallbackEvent, removeCallbackEvent } from "@/lib/integrations/google-calendar";
 
 const TENANT_ID = 1;
@@ -27,6 +31,32 @@ function parseCostFields(formData: FormData) {
   const costUnitRate = num("costUnitRate");
   const costAmount = computeCostAmount(costQuantity, costUnitRate);
   return { costCode, costQuantity, costUnit, costUnitRate, costAmount };
+}
+
+/** The form knows only the day. The agreed hour stays: the same day changes nothing, another day keeps the hour. */
+function dueFromForm(day: string | null, before: Date | null | undefined): Date | null {
+  if (!day) return null;
+  const typed = new Date(day);
+  if (!before || isDayOnly(before)) return typed;
+  if (before.toISOString().slice(0, 10) === day) return before; // what the form showed
+  const { h, min } = budapestParts(before);
+  return atBudapest(typed.getUTCFullYear(), typed.getUTCMonth() + 1, typed.getUTCDate(), h, min);
+}
+
+/**
+ * The lead waited for this very call or visit, so its date moves with it (a parked one is read by its recall date). Moved past
+ * another open task of the lead, that one is the next step now: it must not wait behind the moved one.
+ */
+async function moveLeadWithTask(tx: Prisma.TransactionClient, leadId: number, taskId: number, was: Date, due: Date): Promise<void> {
+  const sooner = await tx.task.findFirst({
+    where: { tenantId: TENANT_ID, leadId, id: { not: taskId }, status: { in: ["created", "in_progress"] }, dueDate: { gte: was, lt: due } },
+    orderBy: [{ dueDate: "asc" }, { id: "asc" }], select: { title: true, dueDate: true },
+  });
+  const next = sooner?.dueDate ?? due;
+  const step = sooner ? { nextAction: sooner.title.split(": ")[0] } : {}; // our own tasks are titled "step: who"
+  const lead = { id: leadId, tenantId: TENANT_ID, outcome: "open" };
+  await tx.lead.updateMany({ where: { ...lead, status: "recall", recallDate: was }, data: { recallDate: next } });
+  await tx.lead.updateMany({ where: { ...lead, nextDue: was }, data: { nextDue: next, ...step } });
 }
 
 export async function createTask(formData: FormData) {
@@ -83,29 +113,43 @@ export async function updateTask(id: number, formData: FormData) {
 
   const before = await db.task.findFirst({
     where: { id, tenantId: TENANT_ID },
-    select: { title: true, status: true, type: true, dueDate: true,
+    select: { title: true, status: true, type: true, dueDate: true, startsAt: true, leadId: true,
               estimatedMinutes: true, description: true, companyId: true, personId: true,
               costCode: true, costAmount: true },
   });
 
+  const dueDate = dueFromForm(dueDateStr, before?.dueDate);
+  const moved = before?.dueDate != null && dueDate != null && dueDate.getTime() !== before.dueDate.getTime();
   const newStatus = (formData.get("status") as string) || "created";
   const cost = parseCostFields(formData);
 
-  await db.task.updateMany({
-    where: { id, tenantId: TENANT_ID },
-    data: {
-      title: title.trim(),
-      type: (formData.get("type") as string) || "internal",
-      category: (formData.get("category") as string) || null,
-      status: newStatus,
-      description: (formData.get("description") as string) || null,
-      dueDate: dueDateStr ? new Date(dueDateStr) : null,
-      estimatedMinutes: estStr ? parseInt(estStr, 10) : null,
-      actualMinutes: actualStr ? parseInt(actualStr, 10) : null,
-      ...cost,
-      updatedAt: new Date(),
-    },
+  const data = {
+    title: title.trim(),
+    type: (formData.get("type") as string) || "internal",
+    category: (formData.get("category") as string) || null,
+    status: newStatus,
+    description: (formData.get("description") as string) || null,
+    dueDate,
+    // A visit is where its start says: the two never part.
+    ...(moved && before.startsAt?.getTime() === before.dueDate!.getTime() ? { startsAt: dueDate } : {}),
+    estimatedMinutes: estStr ? parseInt(estStr, 10) : null,
+    actualMinutes: actualStr ? parseInt(actualStr, 10) : null,
+    ...cost,
+    updatedAt: new Date(),
+  };
+  const leadId = moved && !["done", "cancelled"].includes(newStatus) && (before.type === "call" || before.type === "meeting") ? before.leadId : null;
+  const { userId } = await getActor(TENANT_ID);
+  // Both or neither: saved without its lead, a second try would see the new date already there and leave the lead behind for good.
+  await asActor({ userId }, async (tx) => {
+    // The lead's row first, as everywhere: two saves at once must not wait for each other.
+    if (leadId != null) await tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${TENANT_ID} FOR UPDATE`;
+    await tx.task.updateMany({ where: { id, tenantId: TENANT_ID }, data });
+    if (leadId != null) await moveLeadWithTask(tx, leadId, id, before!.dueDate!, dueDate!);
   });
+  if (leadId != null) {
+    revalidatePath("/leads");
+    revalidatePath(`/leads/${leadId}`);
+  }
   // A callback's Google event follows its date and status; a failure only reports, never blocks.
   await syncCallbackEvent(TENANT_ID, id);
 
