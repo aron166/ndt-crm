@@ -9,13 +9,14 @@ import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { findHeldReplies } from "@/lib/leads/reply-check";
 
 /**
- * The open lead a call belongs to: the called person's only one, else the company's only one. With several, nobody can tell
- * which one was meant, so it stays on the company or person. So does a call from before the lead came in, and one at a
+ * The open lead a call belongs to: the called person's only one, else the company's only one. When a person was named, a
+ * colleague's lead is not theirs: only one with nobody on it will do. With several, nobody can tell which one was meant, so it
+ * stays on the company or person. So does a call from before the lead came in, and one at a
  * company whose lead is a reply nobody checked yet: a call on that lead would end its waiting without giving it a next step.
  */
 async function leadOfCall(companyId: number | null, personId: number | null, at: Date): Promise<number | null> {
   const open = { tenantId: 1, outcome: "open", convertedDealId: null, ...(companyId ? { companyId } : {}) };
-  for (const where of [personId ? { ...open, contact: { personId } } : null, companyId ? open : null]) {
+  for (const where of [personId ? { ...open, contact: { personId } } : null, companyId ? { ...open, ...(personId ? { contactId: null } : {}) } : null]) {
     if (!where) continue;
     const found = await db.lead.findMany({ where, select: { id: true, createdAt: true }, take: 2 });
     if (found.length === 0) continue;
