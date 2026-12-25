@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { asActor, stampActor } from "@/lib/leads/actor-stamp";
@@ -15,6 +16,7 @@ import {
   type OfferInput, type OfferMeta, type OfferPdfDoc, type OfferLine,
 } from "./offer";
 import { renderOfferPdf } from "./pdf";
+import { offerStatus, unsureTry, type SendTry } from "./sending";
 
 const actorOf = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgentId });
 
@@ -166,21 +168,51 @@ export function offerDocHasPlaceholders(doc: OfferPdfDoc): boolean {
   return !doc.totals.complete || issuerMissing(doc.meta.issuer).length > 0;
 }
 
+// PROPOSAL copy
+const KNOWN_TO_SERVICE = {
+  taken: "A levelezőszolgáltató ezt az ajánlatot egyszer már átvette, ezért nem küldi el újra. Kérdezd meg az ügyfelet: ha megkapta, nyomd meg az „Elküldtem” gombot.",
+  busy: "Az előző küldés még folyamatban van. Próbáld újra néhány perc múlva.",
+};
+
+/** The tries to send an offer live in the audit log: it is append-only and needs no column of its own. */
+async function logSending(tx: Prisma.TransactionClient, quoteId: number, ctx: LeadCtx, from: string, after: { status: string; to?: string; sendKey?: string; refusedTry?: number }): Promise<number> {
+  const row = await tx.auditLog.create({
+    data: {
+      tenantId: ctx.tenantId, actorAgentId: ctx.actorAgentId ?? null, action: "update", entityType: "quote", entityId: quoteId,
+      changes: { before: { status: from }, after }, occurredAt: new Date(),
+    },
+    select: { id: true },
+  });
+  return row.id;
+}
+
+async function sendTries(quoteId: number, tenantId: number): Promise<SendTry[]> {
+  const rows = await db.auditLog.findMany({ where: { tenantId, entityType: "quote", entityId: quoteId, action: "update" }, orderBy: { id: "asc" }, select: { id: true, occurredAt: true, changes: true } });
+  return rows.map((r) => {
+    const after = (r.changes as { after?: { sendKey?: string; refusedTry?: number } | null } | null)?.after;
+    return { id: r.id, at: r.occurredAt, key: after?.sendKey, refused: after?.refusedTry };
+  });
+}
+
 /**
  * The MANUAL send (Péter / Áron press it). Refuses an offer with placeholders,
  * an offer of another tenant, or a lead without an email. Marks the quote sent.
+ * `unsure`: the offer went out already, or an earlier try may have, and a repeat could be a second mail, so nothing was sent.
+ * It is the question to ask; `again` is the yes.
  */
-export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Result<{ to: string; warning?: string }>> {
+export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again?: boolean } = {}): Promise<Result<{ to: string; warning?: string }> | { error: string; unsure: string }> {
   const { tenantId } = ctx;
   const q = await db.quote.findFirst({
     where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
     select: {
-      id: true, status: true, template: true, leadId: true, companyId: true, personId: true, validUntil: true,
+      id: true, status: true, sentAt: true, updatedAt: true, template: true, leadId: true, companyId: true, personId: true, validUntil: true,
       lead: { select: { status: true, assignedToId: true, outcome: true, customFields: true, contact: { select: { email: true, person: { select: { email: true } } } } } },
     },
   });
   if (!q || !q.lead) return { error: "Ajánlat nem található" };
-  if (q.status !== "draft" && q.status !== "sent") return { error: "Ez az ajánlat már nem küldhető" };
+  const status = offerStatus(q);
+  if (status === "sending") return { error: "Az ajánlat küldése már folyamatban van" };
+  if (status !== "draft" && status !== "sent") return { error: "Ez az ajánlat már nem küldhető" };
   if (q.lead.outcome !== "open") return { error: "Lezárt leadnek nem küldünk ajánlatot" };
   if (q.validUntil && q.validUntil.getTime() < Date.now()) return { error: "Az ajánlat lejárt: készíts újat" };
   const to = leadEmail(q.lead);
@@ -188,6 +220,24 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Resu
   const doc = await loadOfferPdfDoc(quoteId, tenantId);
   if (!doc) return { error: "Ajánlat nem található" };
   if (offerDocHasPlaceholders(doc)) return { error: "Az ajánlatban még van egyeztetés alatti adat (ár vagy cégadat): így nem küldhető ki" };
+
+  // The mail service can take a mail and answer too late: we then see an error and the person taps again. The same document
+  // to the same address keeps its key until one send is confirmed (sentAt), so that second tap delivers nothing new.
+  const idempotencyKey = `offer-${quoteId}-${createHash("sha256").update(JSON.stringify([tenantId, to, q.sentAt, doc])).digest("hex").slice(0, 32)}`;
+  const unsure = unsureTry(await sendTries(quoteId, tenantId), q.sentAt, idempotencyKey);
+  if (!opts.again && (unsure || status === "sent")) {
+    // PROPOSAL copy
+    const day = (at: Date) => new Intl.DateTimeFormat("hu-HU", { timeZone: "Europe/Budapest", dateStyle: "medium", timeStyle: "short" }).format(at);
+    if (unsure) return {
+      error: "Nem küldtük el újra. Ha az ügyfél már megkapta az ajánlatot, nyomd meg az „Elküldtem” gombot.",
+      unsure: `Ezt az ajánlatot már megpróbáltuk elküldeni (${day(unsure.at)}), de nem derült ki, hogy kiment-e. Ha most újra elküldöd, az ügyfél kétszer is megkaphatja. Elküldöd újra?`,
+    };
+    // Only a page that does not know yet that the offer went out still has the button.
+    return {
+      error: "Nem küldtük el újra: ez az ajánlat már kiment.",
+      unsure: `Ez az ajánlat már kiment${q.sentAt ? ` (${day(q.sentAt)})` : ""}. Ha most újra elküldöd, az ügyfél kétszer kapja meg. Elküldöd újra?`,
+    };
+  }
 
   let pdf: Uint8Array;
   try {
@@ -198,15 +248,19 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Resu
   }
 
   // Claim the quote before sending: two concurrent clicks cannot both send.
-  const claim = await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({
-    where: { id: quoteId, tenantId, status: q.status },
-    data: { status: "sending" },
-  }));
-  if (claim.count === 0) return { error: "Az ajánlat küldése már folyamatban van" };
+  // The try is written down with the claim, so it is known even if this process dies before the answer.
+  const tryId = await asActor(actorOf(ctx), async (tx) => {
+    const claim = await tx.quote.updateMany({
+      where: { id: quoteId, tenantId, status: q.status, updatedAt: q.updatedAt },
+      data: { status: "sending" },
+    });
+    return claim.count === 0 ? null : logSending(tx, quoteId, ctx, status, { status: "sending", to, sendKey: idempotencyKey });
+  });
+  if (tryId === null) return { error: "Az ajánlat küldése már folyamatban van" };
 
   const brand = doc.meta.issuer.brand ?? doc.meta.issuer.legalName ?? "";
   const sent = await sendEmail({
-    tenantId, to,
+    tenantId, to, idempotencyKey,
     subject: `Ajánlat ${doc.quoteNumber}: ${OFFER_TEMPLATE_LABEL[doc.meta.template]} (${brand})`,
     text: [
       "Tisztelt Ügyfelünk!",
@@ -226,11 +280,15 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx): Promise<Resu
   });
   if (!sent.ok) {
     // Release the claim so the button works again.
-    await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status: q.status } }));
-    return { error: sent.error };
+    await asActor(actorOf(ctx), async (tx) => {
+      await tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status } });
+      if ("refused" in sent && sent.refused) await logSending(tx, quoteId, ctx, "sending", { status, refusedTry: tryId });
+    });
+    const known = "known" in sent ? sent.known : undefined;
+    return { error: known ? KNOWN_TO_SERVICE[known] : sent.error };
   }
   await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "sending" }, data: { status: "sent", sentAt: new Date() } }));
-  audit("quote", quoteId, "update", { status: q.status }, { status: "sent", to }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
+  audit("quote", quoteId, "update", { status }, { status: "sent", to }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
 
   // The mail is out: now the lead moves. A refused move never undoes the send.
   const moved = await moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx).catch((err: unknown) => {
@@ -311,18 +369,19 @@ export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<
   const { tenantId } = ctx;
   const q = await db.quote.findFirst({
     where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
-    select: { status: true, template: true, leadId: true, validUntil: true, lead: { select: { status: true, outcome: true, assignedToId: true } } },
+    select: { status: true, sentAt: true, updatedAt: true, template: true, leadId: true, validUntil: true, lead: { select: { status: true, outcome: true, assignedToId: true } } },
   });
   if (!q?.lead) return { error: "Ajánlat nem található" };
-  if (!["draft", "sent", "accepted"].includes(q.status)) return { error: "Ez az ajánlat már nem jelölhető elküldöttnek" };
+  const status = offerStatus(q);
+  if (!["draft", "sent", "accepted"].includes(status)) return { error: "Ez az ajánlat már nem jelölhető elküldöttnek" };
   if (q.lead.outcome !== "open") return { error: "A lead már lezárt" };
   // Out already (marked on /quotes, or mailed while the move failed): only the stage is behind.
-  if (q.status !== "draft") return moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx, false);
+  if (status !== "draft" && q.status !== "sending") return moveLeadToOfferSent(q.leadId!, q.lead, q.template, ctx, false);
   if (q.validUntil && q.validUntil.getTime() < Date.now()) return { error: "Az ajánlat lejárt: készíts újat" };
   const doc = await loadOfferPdfDoc(quoteId, tenantId);
   if (!doc) return { error: "Ajánlat nem található" };
   if (offerDocHasPlaceholders(doc)) return { error: "Hiányzik az ár vagy a cégadat: készíts új ajánlatot árral" };
-  const claim = await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: "draft" }, data: { status: "sent", sentAt: new Date() } }));
+  const claim = await asActor(actorOf(ctx), (tx) => tx.quote.updateMany({ where: { id: quoteId, tenantId, status: q.status, updatedAt: q.updatedAt }, data: { status: "sent", sentAt: new Date() } }));
   if (claim.count === 0) {
     const now = await db.quote.findFirst({ where: { id: quoteId, tenantId }, select: { status: true } });
     return now?.status === "sent" ? { success: true } : { error: "Az ajánlat időközben változott, frissítsd az oldalt" };

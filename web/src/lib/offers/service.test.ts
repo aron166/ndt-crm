@@ -20,6 +20,7 @@ vi.mock("@/lib/db", () => ({
     task: { updateMany: vi.fn(), createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     tenant: { findUnique: vi.fn() },
     quote: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
+    auditLog: { findMany: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -41,6 +42,8 @@ beforeEach(() => {
   d.quote.findMany.mockResolvedValue([] as never);
   d.quote.create.mockResolvedValue({ id: 42 } as never);
   d.quote.updateMany.mockResolvedValue({ count: 1 } as never);
+  d.auditLog.findMany.mockResolvedValue([] as never);
+  d.auditLog.create.mockResolvedValue({ id: 1 } as never);
   change.mockResolvedValue({ success: true } as never);
 });
 
@@ -189,6 +192,33 @@ describe("sendLeadOffer", () => {
       { ...q, meta: { ...q.meta, issuer: { ...q.meta.issuer, companyRegNo: null } } } as never);
     expect(await sendLeadOffer(42, ctx)).toHaveProperty("error");
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("a tap after an error carries the same key; another address or a wanted resend gets a new one", async () => {
+    const key = async (row: object, again = false) => {
+      d.quote.findFirst.mockResolvedValueOnce(row as never).mockResolvedValueOnce(docQuote({ createdAt: new Date("2026-12-01") }) as never);
+      await sendLeadOffer(42, ctx, { again });
+      return send.mock.calls.at(-1)![0].idempotencyKey;
+    };
+    send.mockResolvedValueOnce({ ok: false, error: "Nem sikerült kapcsolódni a Resendhez." } as never);
+    const first = await key({ ...sendRow("lead@x.hu"), sentAt: null });
+    expect(first).toBeTruthy();
+    send.mockResolvedValue({ ok: true } as never);
+    expect(await key({ ...sendRow("lead@x.hu"), sentAt: null })).toBe(first);
+    expect(await key({ ...sendRow("other@x.hu"), sentAt: null })).not.toBe(first);
+    expect(await key({ ...sendRow("lead@x.hu"), status: "sent", sentAt: new Date() }, true)).not.toBe(first);
+  });
+
+  it("a send that is still running cannot be started again; one that died can, and a failure gives the draft back", async () => {
+    const at = (minutes: number) => ({ ...sendRow("lead@x.hu"), status: "sending", sentAt: null, updatedAt: new Date(Date.now() - minutes * 60_000) });
+    d.quote.findFirst.mockResolvedValueOnce(at(1) as never);
+    expect(await sendLeadOffer(42, ctx)).toHaveProperty("error");
+    expect(send).not.toHaveBeenCalled();
+    d.quote.findFirst.mockResolvedValueOnce(at(11) as never).mockResolvedValueOnce(docQuote() as never);
+    send.mockResolvedValue({ ok: false, error: "x" } as never);
+    await sendLeadOffer(42, ctx);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(d.quote.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: { status: "draft" } }));
   });
 
   it("a failed send releases the claim", async () => {

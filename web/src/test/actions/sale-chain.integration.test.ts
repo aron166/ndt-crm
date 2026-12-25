@@ -180,6 +180,21 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await db.leadDocument.count({ where: { leadId: id, kind: "order", quoteId: newer.id } })).toBe(1);
   });
 
+  it("an offer whose sending died is offered again and can be marked as sent; one still being sent cannot", async () => {
+    const { id } = await make({ status: "qualified", offerType: "service" });
+    const q = await draft(id);
+    const { loadDeal } = await import("@/lib/leads/deal");
+    const facts = async () => loadDeal(1, await get(id));
+    await db.quote.update({ where: { id: q.id }, data: { status: "sending" } });
+    expect((await facts()).draft).toBeNull();
+    expect(await offers.markLeadOfferSentAction(q.id)).toHaveProperty("error");
+    await db.quote.update({ where: { id: q.id }, data: { updatedAt: new Date(Date.now() - 11 * 60_000) } });
+    expect((await facts()).draft).toMatchObject({ id: q.id });
+    expect(await offers.markLeadOfferSentAction(q.id)).toMatchObject({ success: true });
+    expect(await quote(id)).toMatchObject({ status: "sent" });
+    expect(await get(id)).toMatchObject({ status: "offer_sent" });
+  });
+
   it("an offer with a missing price cannot be marked as sent", async () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     expect(await offers.createLeadOfferAction(id, { template: "big_service", areaM2: 40 })).toMatchObject({ hasPlaceholders: true });

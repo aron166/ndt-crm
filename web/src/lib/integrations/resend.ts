@@ -79,7 +79,11 @@ export async function sendTestEmail(tenantId: number): Promise<SendEmailResult> 
 export type SendEmailResult =
   /** `warning` is set when the email went out but logging it failed (reported). */
   | { ok: true; id: string; warning?: string }
-  | { ok: false; error: string };
+  /**
+   * `refused`: the mail surely did not go out. Without it nobody knows (no answer, a server error). `known`: the service has had
+   * this idempotencyKey already, with another body ("taken") or in a request that still runs ("busy").
+   */
+  | { ok: false; error: string; refused?: true; known?: "taken" | "busy" };
 
 /**
  * Send an email via Resend and record it as an append-only Interaction
@@ -89,16 +93,16 @@ export type SendEmailResult =
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const { tenantId } = input;
   const config = await getResendConfig(tenantId);
-  if (!config) return { ok: false, error: "A Resend integráció nincs beállítva (Beállítások → Integrációk)." };
+  if (!config) return { ok: false, error: "A Resend integráció nincs beállítva (Beállítások → Integrációk).", refused: true };
 
   const to = input.to.trim();
   const subject = input.subject.trim();
-  if (!to) return { ok: false, error: "Hiányzó címzett." };
-  if (!subject) return { ok: false, error: "Hiányzó tárgy." };
+  if (!to) return { ok: false, error: "Hiányzó címzett.", refused: true };
+  if (!subject) return { ok: false, error: "Hiányzó tárgy.", refused: true };
   // Hard block, not a picker filter: every outbound path (drafts, automations,
   // intro material) ends here, so a do-not-contact address is refused even
   // when a caller queried contacts directly. (SUPPRESSION_LIST_SPEC.md #2.)
-  if (await isAddressSuppressed(tenantId, to)) return { ok: false, error: SUPPRESSED_ERROR };
+  if (await isAddressSuppressed(tenantId, to)) return { ok: false, error: SUPPRESSED_ERROR, refused: true };
 
   // Strip characters that could break the header; the address always stays the tenant's.
   // RFC 5322: a quoted display name may hold commas, parentheses and accents.
@@ -128,7 +132,9 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { ok: false, error: data?.message || `Resend hiba (${res.status}).` };
+      const known = res.status === 409 && input.idempotencyKey ? (/^concurrent/.test(data?.name ?? "") ? "busy" as const : "taken" as const) : null;
+      const refused = !known && res.status >= 400 && res.status < 500 && res.status !== 408;
+      return { ok: false, error: data?.message || `Resend hiba (${res.status}).`, ...(known ? { known } : {}), ...(refused ? { refused } : {}) };
     }
     id = data?.id ?? "";
     if (!id) return { ok: false, error: "A Resend nem adott vissza üzenetazonosítót." };
