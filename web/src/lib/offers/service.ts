@@ -6,7 +6,8 @@ import { audit } from "@/lib/audit";
 import { reportError } from "@/lib/report-error";
 import { nextQuoteNumber } from "@/lib/quotes/number";
 import { sendEmail } from "@/lib/integrations/resend";
-import { changeLeadStatus, settleOrder, type LeadCtx } from "@/lib/leads/service";
+import { entryTasks } from "@/lib/leads/lifecycle";
+import { changeLeadStatus, settleOrder, LIFECYCLE_TASK_TAG, type LeadCtx } from "@/lib/leads/service";
 import { jobOffers, jobStart } from "@/lib/leads/deal";
 import {
   buildOffer, offerConfigFromSettings, offerTotals, issuerMissing, OFFER_TYPE_BY_TEMPLATE, OFFER_TEMPLATE_LABEL, ACCEPTANCE_TEXT,
@@ -253,11 +254,34 @@ async function moveLeadToOfferSent(
     if ("error" in r) return r;
   }
   if (fresh && ["offer_sent", "demo_booked", "demo_done"].includes(from)) {
-    await asActor(actorOf(ctx), (tx) => tx.lead.updateMany({
-      where: { id: leadId, tenantId: ctx.tenantId, status: from },
-      // A revised offer starts its own follow-up; around a demo the demo's own dates stand.
-      data: { offerType, ...(from === "offer_sent" ? { nextAction: "Ajánlat utánkövetés", nextDue: new Date(Date.now() + 2 * DAY) } : {}) }, // PROPOSAL copy
-    }));
+    const own = { tenantId: ctx.tenantId, leadId };
+    const now = new Date();
+    const [owed] = entryTasks("qualified", "call_qualified", now);
+    await asActor(actorOf(ctx), async (tx) => {
+      const row = await tx.lead.findFirst({
+        where: { id: leadId, tenantId: ctx.tenantId, status: from },
+        select: { nextAction: true, assignedToId: true, companyId: true, company: { select: { name: true } }, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
+      });
+      if (!row) return;
+      const open = { ...own, status: { in: ["created", "in_progress"] } };
+      await tx.task.updateMany({ where: { ...open, title: { startsWith: owed.title } }, data: { status: "done", completedAt: now } }); // the offer that was owed
+      // A revised offer starts its own follow-up. Around a demo the demo's own dates stand, unless the lead waited for this offer.
+      const followUp = from === "offer_sent" || (from === "demo_done" && row.nextAction === owed.title);
+      await tx.lead.updateMany({
+        where: { id: leadId, tenantId: ctx.tenantId },
+        data: { offerType, ...(followUp ? { nextAction: "Ajánlat utánkövetés", nextDue: new Date(now.getTime() + 2 * DAY) } : {}) }, // PROPOSAL copy
+      });
+      if (!followUp) return;
+      await tx.task.updateMany({ where: { ...open, type: "call", setMembership: { has: LIFECYCLE_TASK_TAG } }, data: { status: "cancelled" } }); // the old offer's calls
+      const p = row.contact?.person;
+      const who = p ? `${p.lastName} ${p.firstName}`.trim() : row.company?.name ?? `Lead #${leadId}`;
+      await tx.task.createMany({
+        data: entryTasks("offer_sent", "offer_sent", now).map((t) => ({
+          ...own, companyId: row.companyId, personId: row.contact?.personId ?? null, assignedToId: row.assignedToId ?? ctx.userId,
+          title: `${t.title}: ${who}`, type: t.type, category: "revenue_generating", status: "created", dueDate: t.dueDate, setMembership: [LIFECYCLE_TASK_TAG],
+        })),
+      });
+    });
   }
   return { success: true };
 }

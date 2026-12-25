@@ -12,7 +12,7 @@ import {
   RECALL_STATUS, bookingIssue, type LeadOutcome,
 } from "./outcomes";
 import {
-  addWorkdays, CLOSED_STAGES, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
+  addWorkdays, CLOSED_STAGES, entryTasks, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
   type LeadTransition, type OfferType, type TransitionInput, type TransitionPlan,
 } from "./lifecycle";
 import {
@@ -116,17 +116,26 @@ export async function keepLeadDated(leadId: number, tenantId: number, now: Date)
   }));
 }
 
-/** A visit got its date: in a stage that waits for that visit it is the next step, and an ordered job's call to arrange it is done. */
+/** A visit got its date: it is the lead's next step in every open stage, and an ordered job's call to arrange it is done. */
 export async function visitBooked(leadId: number, tenantId: number, startsAt: Date, kind: string, now: Date = new Date()): Promise<void> {
   // PROPOSAL copy
-  const steps: [string, string][] = kind === "job"
-    ? [["ordered", "Helyszíni munka"], ["discovery_booked", "Egyeztetés"]] : [["demo_booked", "Demó"], ["discovery_booked", "Egyeztetés"]];
-  let ordered = 0;
-  for (const [status, nextAction] of steps) {
-    const { count } = await asActor(SYSTEM, (tx) => tx.lead.updateMany({ where: { id: leadId, tenantId, status, outcome: "open" }, data: { nextAction, nextDue: startsAt } }));
-    if (status === "ordered") ordered = count;
-  }
-  if (ordered > 0) await completeOpenLeadCallTasks(db, leadId, tenantId, now);
+  const visit = kind === "job" ? "Helyszíni munka" : "Demó";
+  const status = await asActor(SYSTEM, async (tx) => {
+    await lockLead(tx, tenantId, leadId);
+    const lead = await tx.lead.findFirst({ where: { id: leadId, tenantId, outcome: "open", convertedDealId: null }, select: { status: true } });
+    // A demo never is an ordered job's visit, nor a job's visit the demo somebody waits for.
+    if (!lead || (lead.status === "ordered" && kind !== "job") || (lead.status === "demo_booked" && kind === "job")) return null;
+    await tx.lead.updateMany({
+      where: { id: leadId, tenantId },
+      data: {
+        nextAction: lead.status === "discovery_booked" ? "Egyeztetés" : visit, nextDue: startsAt,
+        // A parked lead is read by its recall date; the reason goes along, or "unreachable" could close it on that day.
+        ...(lead.status === RECALL_STATUS ? { recallDate: startsAt, recallReason: "timing" } : {}),
+      },
+    });
+    return lead.status;
+  });
+  if (status === "ordered") await completeOpenLeadCallTasks(db, leadId, tenantId, now);
 }
 
 /**
@@ -143,6 +152,27 @@ async function closeHeldVisit(tx: Tx, tenantId: number, leadId: number, event: s
     .map((t) => ({ id: t.id, at: t.startsAt!.getTime() }));
   const held = heldVisit(visitTaskId === undefined ? open : open.filter((t) => t.id === visitTaskId), now.getTime());
   if (held) await tx.task.updateMany({ where: { id: held.id, tenantId }, data: { status: "done", completedAt: now } });
+}
+
+const OFFER_STAGES = ["qualified", "offer_sent", "demo_booked", "demo_done"];
+
+/**
+ * "Ajánlatot kér" where that moves no stage: an offer is owed again, so it is a task and the lead's next step, due the next
+ * workday. Before a demo the demo stays the next step.
+ */
+async function oweOffer(tx: Tx, tenantId: number, leadId: number, lead: LeadRow, who: string, ownerId: number | null, now: Date): Promise<void> {
+  const [step] = entryTasks("qualified", "call_qualified", now);
+  const open = { tenantId, leadId, status: { in: ["created", "in_progress"] }, title: { startsWith: step.title } };
+  const { count } = await tx.task.updateMany({ where: open, data: { dueDate: step.dueDate } });
+  if (count === 0) {
+    await tx.task.create({
+      data: {
+        tenantId, leadId, companyId: lead.companyId, personId: lead.contact?.personId ?? null, assignedToId: ownerId,
+        title: `${step.title}: ${who}`, type: step.type, category: "revenue_generating", status: "created", dueDate: step.dueDate, setMembership: [LIFECYCLE_TASK_TAG],
+      },
+    });
+  }
+  if (lead.status !== "demo_booked") await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: step.title, nextDue: step.dueDate } });
 }
 
 /** Tag on every task the lifecycle creates, so a later stage move can retire them. */
@@ -890,6 +920,9 @@ export async function logLeadCallOutcome(
     }
     if (lead.companyId) {
       await tx.company.updateMany({ where: { id: lead.companyId, tenantId: ctx.tenantId }, data: { lastInteractionDate: input.occurredAt ?? now } });
+    }
+    if (input.outcome === "wants_offer" && !transitionPlan && !logOnly && OFFER_STAGES.includes(lead.status ?? "")) {
+      await oweOffer(tx, ctx.tenantId, leadId, lead, who, lead.assignedToId ?? newOwner ?? ctx.userId, now);
     }
     return { interaction, task, bookingTask };
   }); } catch (e) {

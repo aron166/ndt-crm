@@ -17,6 +17,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     $executeRaw: vi.fn(),
     lead: { findFirst: vi.fn(), updateMany: vi.fn() },
+    task: { updateMany: vi.fn(), createMany: vi.fn() },
     tenant: { findUnique: vi.fn() },
     quote: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
     $transaction: vi.fn(),
