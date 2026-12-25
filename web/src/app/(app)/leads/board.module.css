@@ -2,7 +2,13 @@
 .board { display: grid; grid-auto-flow: column; grid-auto-columns: min(292px, 84vw); gap: 8px; align-items: start; overflow-x: auto; overscroll-behavior-x: contain; margin-inline: -14px; padding: 4px 14px 16px; scroll-snap-type: x proximity; scroll-padding-inline: 14px; }
 .board[data-one] { display: block; }
 .board[data-one] .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 292px), 1fr)); }
-.col { scroll-snap-align: start; min-height: 240px; padding: 0 0 12px; border-radius: 24px; transition: background var(--ui-dur-fast) ease-out; }
+.col { scroll-snap-align: start; min-height: 240px; padding: 0 0 12px; border-radius: 24px; transition: background var(--ui-dur-fast) ease-out; animation: ui-rise var(--ui-dur) var(--ui-ease-out) backwards; }
+.col:nth-child(2) { animation-delay: 35ms; }
+.col:nth-child(3) { animation-delay: 70ms; }
+.col:nth-child(4) { animation-delay: 105ms; }
+.col:nth-child(5) { animation-delay: 140ms; }
+.col:nth-child(6) { animation-delay: 175ms; }
+.col:nth-child(n + 7) { animation-delay: 210ms; }
 .col[data-hover] { background: var(--ui-hover); outline: 2px dashed var(--ui-control-border); outline-offset: -2px; }
 .colHead { --c: var(--ui-stage-paid); display: flex; align-items: baseline; gap: 8px; margin: 0 8px 10px; padding: 10px 6px 0; border-top: 4px solid var(--c); border-radius: 2px; }
 .colHead h2 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--ui-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -22,7 +28,7 @@
 
 .card { display: flex; flex-direction: column; gap: 8px; padding: 16px 14px 8px 18px; border-radius: 24px; background: var(--ui-surface); color: var(--ui-text); box-shadow: var(--ui-shadow-raised); cursor: grab; user-select: none; transition: box-shadow var(--ui-dur) var(--ui-ease-out), transform var(--ui-dur) var(--ui-ease-out); }
 .card[data-late] { box-shadow: 0 0 0 1px var(--ui-edge-late); }
-.card[data-dragging] { opacity: 0.4; cursor: grabbing; }
+.card[data-dragging] { opacity: 0.4; scale: 0.98; cursor: grabbing; }
 @media (hover: hover) { .card:hover { box-shadow: var(--ui-shadow-overlay); transform: translateY(-2px); } }
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .who { display: flex; flex-direction: column; min-width: 0; padding-block-start: 2px; }
@@ -30,6 +36,9 @@
 .name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sub { font-size: 15px; line-height: 22px; color: var(--ui-text-muted); }
 .call { flex: none; display: inline-grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; color: var(--ui-text); background: var(--ui-surface-muted); cursor: pointer; transition: background var(--ui-dur-fast) ease-out, color var(--ui-dur-fast) ease-out; }
+.call svg { transition: rotate var(--ui-dur) var(--ui-ease-out), scale var(--ui-dur) var(--ui-ease-out); }
+@media (hover: hover) { .call:hover svg { rotate: -14deg; scale: 1.1; } }
+.call:active { scale: 0.94; }
 .call:hover, .call[data-late] { color: var(--ui-on-accent); background: var(--ui-accent); }
 .flags { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 14px; font-weight: 600; }
 .flags [data-late] { color: var(--ui-danger-text); }
@@ -49,4 +58,4 @@
 .bottom > .more:nth-child(2) { margin-inline-start: auto; }
 :is(.name, .call, .phone, .more, .about summary):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 @media (pointer: coarse) { .call, .more { width: 44px; height: 44px; } .phone { min-height: 44px; display: inline-flex; align-items: center; } .card { user-select: auto; cursor: auto; } }
-@media (prefers-reduced-motion: reduce) { .card, .col, .call { transition: none; } .card:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .card:hover { transform: none; } }

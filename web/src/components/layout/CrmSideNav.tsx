@@ -61,7 +61,7 @@ export function CrmSideNav({
       footer={
         <div className="crm-foot">
           <span className="crm-nav-email">{email}</span>
-          <button type="button" className="crm-icon" onClick={toggle} aria-label={theme === "dark" ? "Switch to light" : "Switch to dark"} title={theme === "dark" ? "Light" : "Dark"}>
+          <button type="button" className="crm-icon" data-theme-switch onClick={toggle} aria-label={theme === "dark" ? "Switch to light" : "Switch to dark"} title={theme === "dark" ? "Light" : "Dark"}>
             {theme === "dark" ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}
           </button>
           <button type="button" className="crm-icon" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={18} aria-hidden /></button>

@@ -31,13 +31,11 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        // ponytail: no blur, no fade. `backdrop-filter` forces a full-viewport
-        // composite on every dialog open and the 100ms enter animation held the
-        // interaction open for its own duration — together ~32ms of the 104ms
-        // warm median on "outcome modal open" (104 -> 72, N=7). Áron's Phase 1.5
-        // constraint already says "no glass, no animations". A test pins these
-        // classes out; see docs/PERF_2026-09-08_INP.md before re-adding a fade.
-        "fixed inset-0 isolate z-50 bg-[var(--ui-scrim)]",
+        // No blur: `backdrop-filter` over the whole viewport costs a full composite on every open
+        // (docs/PERF_2026-09-08_INP.md, a test pins it out). The short fade is a transition, not a
+        // keyframe: re-measured 2026-12-25 on a production build at 4x CPU, median 104 to 112 ms
+        // without it, 96 to 120 with it.
+        "fixed inset-0 isolate z-50 bg-[var(--ui-scrim)] transition-opacity duration-[var(--ui-dur-fast)] data-starting-style:opacity-0",
         className
       )}
       {...props}
@@ -59,7 +57,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[var(--ui-radius-surface)] bg-[var(--ui-surface-overlay)] p-6 text-sm text-[var(--ui-text)] shadow-[var(--ui-shadow-overlay)] outline-none sm:max-w-[480px]",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[var(--ui-radius-surface)] bg-[var(--ui-surface-overlay)] p-6 text-sm text-[var(--ui-text)] shadow-[var(--ui-shadow-overlay)] outline-none transition-[opacity,scale] duration-[var(--ui-dur-fast)] ease-[var(--ui-ease-out)] data-starting-style:scale-[0.97] data-starting-style:opacity-0 sm:max-w-[480px]",
           className
         )}
         {...props}

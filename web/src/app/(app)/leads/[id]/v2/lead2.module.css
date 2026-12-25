@@ -62,6 +62,13 @@
 .details { background: var(--ui-surface); border-radius: var(--ui-radius-surface); box-shadow: var(--ui-shadow-raised); }
 .details > summary { cursor: pointer; min-height: 48px; padding: 0 20px; display: flex; align-items: center; font-size: 16px; font-weight: 600; color: var(--ui-text); }
 .details > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.details > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 auto; border: solid var(--ui-text-muted); border-width: 0 1.8px 1.8px 0; rotate: 45deg; transition: rotate var(--ui-dur) var(--ui-ease-out), margin var(--ui-dur) var(--ui-ease-out); }
+.details[open] > summary::after { rotate: 225deg; margin-block: 4px 0; }
+.details > summary:hover::after { border-color: var(--ui-text); }
+/* A fold opens to the height of what is in it. */
+.details { interpolate-size: allow-keywords; }
+.details::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size var(--ui-dur) var(--ui-ease-out), opacity var(--ui-dur) ease-out, content-visibility var(--ui-dur) allow-discrete; }
+.details[open]::details-content { block-size: auto; opacity: 1; }
 .detailsBody { display: flex; flex-direction: column; gap: 24px; padding: 4px 20px 20px; }
 .section { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 16px; }
 .h3 { font-size: 15px; font-weight: 600; margin: 0; color: var(--ui-text-muted); }
@@ -126,6 +133,8 @@
 /* The top of the pane is tinted: who this is, apart from what to do. */
 .page[data-panel] .panelBar, .page[data-panel] .who { background: var(--ui-surface-muted); }
 .page[data-panel] .panelBar { border: 0; }
+/* The way out stays at hand while the pane scrolls under it. */
+@media (min-width: 1024px) { .page[data-panel] .panelBar { position: sticky; top: 0; z-index: 3; background: var(--ui-glass-muted); backdrop-filter: var(--ui-glass-blur); } }
 .page[data-panel] .who { margin: -14px -20px 2px; padding: 4px 20px 12px; }
 /* The question on top belongs to the tinted head of the pane. */
 .page[data-panel] :is(section[data-question]) { margin: 0; padding: 4px 20px 20px; border-radius: 0; }

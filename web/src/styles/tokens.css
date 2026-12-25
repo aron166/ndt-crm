@@ -144,6 +144,15 @@
   --ui-on-panel: #f4f6fc;
   --ui-on-panel-muted: #cbd4e4;
 
+  /* glass: a pane over things that move under it. Thick enough that its text keeps its contrast over the dark panel too. */
+  --ui-glass: light-dark(rgb(255 255 255 / 0.8), rgb(36 50 71 / 0.8));
+  --ui-glass-muted: light-dark(rgb(231 235 246 / 0.8), rgb(42 58 80 / 0.8));
+  --ui-glass-blur: blur(16px) saturate(1.6);
+  --ui-glass-edge: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.12)), inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.05)), 0 1px 2px light-dark(rgb(58 85 126 / 0.07), rgb(0 0 0 / 0.25)), 0 10px 24px -16px light-dark(rgb(32 45 59 / 0.4), rgb(0 0 0 / 0.7));
+  --ui-panel-edge: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  --ui-warm-edge: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.14));
+  --ui-shadow-lift: 0 10px 22px -14px light-dark(rgb(32 45 59 / 0.45), rgb(0 0 0 / 0.75));
+
   /* the warm tile: what is due */
   --ui-warm-fill:
     radial-gradient(110% 120% at 0% 0%, light-dark(#c3cdee, #3a4a70) 0%, transparent 62%),
@@ -160,4 +169,9 @@
   --ui-stage-lost: light-dark(#8b93a5, #8892a6);
 
   --ui-radius-tile: 28px;
+}
+
+/* Whoever asked their system for less transparency gets solid bars. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-astryx-theme] { --ui-glass: var(--ui-surface); --ui-glass-muted: var(--ui-surface-muted); --ui-glass-blur: none; }
 }

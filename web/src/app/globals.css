@@ -10,6 +10,7 @@
 @import "@astryxdesign/core/astryx.css";
 @import "@astryxdesign/theme-neutral/theme.css";
 @import "../styles/tokens.css";
+@import "../styles/motion.css";
 
 /* Astryx type: Geist loaded by next/font, not the
    theme's render-blocking Google @import. */
@@ -476,7 +477,8 @@
   ::selection { background: var(--indigo-soft); color: var(--fg); }
 
   /* Form focus */
-  input:focus-visible, textarea:focus-visible, select:focus-visible {
+  /* data-bare: the field sits in a frame that shows the focus itself */
+  input:not([data-bare], [type="checkbox"]):focus-visible, textarea:focus-visible, select:focus-visible {
     outline: none;
     border-color: var(--indigo-line) !important;
     box-shadow: 0 0 0 3px var(--indigo-soft) !important;
@@ -498,10 +500,10 @@
 
 /* Animations */
 @keyframes fadeUp {
-  from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
-  to   { opacity: 1; transform: translateY(0);   filter: blur(0);   }
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-.mount   { animation: fadeUp 0.40s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+.mount   { animation: fadeUp var(--ui-dur) var(--ui-ease-out) backwards; }
 /* A moving page would carry the fixed lead pane with it, and the pane would jump into place. */
 .mount:has(aside[data-pane]) { animation: none; }
 .mount-1 { animation-delay: 0.05s; }

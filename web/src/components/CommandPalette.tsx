@@ -129,7 +129,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       <div
         className="w-full max-w-xl overflow-hidden mount"
         style={{
-          background: "var(--ui-surface-overlay)",
+          background: "var(--ui-glass)", backdropFilter: "var(--ui-glass-blur)",
           borderRadius: "var(--ui-radius-surface)",
           boxShadow: "var(--ui-shadow-overlay)",
         }}
@@ -139,7 +139,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         <div className="flex items-center gap-3 px-4" style={{ borderBottom: "1px solid var(--ui-border)", height: 52 }}>
           <Search style={{ width: 16, height: 16, color: "var(--ui-text-muted)", flexShrink: 0 }} />
           <input
-            ref={inputRef}
+            ref={inputRef} data-bare
             value={query}
             onChange={handleInput}
             onKeyDown={handleKeyDown}

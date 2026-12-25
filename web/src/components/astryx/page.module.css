@@ -23,10 +23,19 @@
 .moreFilters[open] > summary { background: var(--ui-surface-muted); }
 .moreFiltersBody { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding-block-start: 12px; }
 @media (max-width: 639px) { .moreFiltersBody { flex-direction: column; align-items: flex-start; } }
-.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); border-radius: var(--ui-radius-pill); max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
-.segItem { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: var(--ui-radius-pill); color: var(--ui-text-muted); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--ui-glass); box-shadow: var(--ui-glass-edge); border-radius: var(--ui-radius-pill); max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
+.segItem { position: relative; z-index: 1; transition: color var(--ui-dur-fast) ease-out; display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: var(--ui-radius-pill); color: var(--ui-text-muted); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; }
 .segItem:hover { color: var(--ui-text); }
 .segItemOn, .segItemOn:hover { background: var(--ui-surface-muted); color: var(--ui-text); font-weight: 600; }
+/* Glide: one mark that moves to the picked one. A browser without anchors paints the picked one itself. */
+@supports (anchor-name: --a) {
+  .seg { position: relative; anchor-scope: --seg; }
+  .segItemOn, .segItemOn:hover { anchor-name: --seg; background: none; box-shadow: none; }
+  .seg:has(.segItemOn)::before {
+    content: ""; position: absolute; z-index: 0; border-radius: var(--ui-radius-pill); background: var(--ui-surface-muted);
+    position-anchor: --seg; inset: anchor(top) anchor(right) anchor(bottom) anchor(left); transition: inset var(--ui-dur) var(--ui-ease-out), background-color var(--ui-dur-fast) ease-out;
+  }
+}
 .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 
 /* Calendar-like list: urgency bar | main | detail | when | action */
@@ -81,6 +90,7 @@ a.card:hover { box-shadow: var(--ui-shadow-overlay); }
 .statV { font-size: 24px; font-weight: 600; color: var(--ui-text); font-variant-numeric: tabular-nums; }
 
 /* Detail pages */
+.back svg { transition: translate var(--ui-dur-fast) var(--ui-ease-out); }
 .back { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--ui-text-muted); margin-bottom: 16px; text-decoration: none; }
 .back:hover { color: var(--ui-text); }
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }

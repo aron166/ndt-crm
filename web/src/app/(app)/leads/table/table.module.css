@@ -8,18 +8,32 @@
 
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px 4px; }
 .shows { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.show { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding-inline: 13px; border-radius: var(--ui-radius-pill); font-size: 15px; font-weight: 500; color: var(--ui-text-muted); text-decoration: none; white-space: nowrap; }
+.show { position: relative; z-index: 1; transition: color var(--ui-dur-fast) ease-out, background-color var(--ui-dur-fast) ease-out; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding-inline: 13px; border-radius: var(--ui-radius-pill); font-size: 15px; font-weight: 500; color: var(--ui-text-muted); text-decoration: none; white-space: nowrap; }
 .show:hover { color: var(--ui-text); background: var(--ui-hover); }
 .show[aria-current] { color: var(--ui-text); font-weight: 600; background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); }
 .show:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+/* Glide: one mark that moves to the picked one. A browser without anchors paints the picked one itself. */
+@supports (anchor-name: --a) {
+  .shows { position: relative; anchor-scope: --show; }
+  .show[aria-current], .show[aria-current]:hover { anchor-name: --show; background: none; box-shadow: none; }
+  .shows:has(.show[aria-current])::before {
+    content: ""; position: absolute; z-index: 0; border-radius: var(--ui-radius-pill); background: var(--ui-glass); box-shadow: var(--ui-glass-edge);
+    position-anchor: --show; inset: anchor(top) anchor(right) anchor(bottom) anchor(left); transition: inset var(--ui-dur) var(--ui-ease-out), background-color var(--ui-dur-fast) ease-out;
+  }
+}
 .n { font-size: 14px; font-weight: 500; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; }
 .filters { display: flex; flex: 1 1 420px; min-width: 0; align-items: center; gap: 6px; }
+.filters { transition: opacity var(--ui-dur-fast) ease-out; }
 .filters[data-pending] { opacity: 0.7; }
-.search { display: flex; align-items: center; gap: 10px; flex: 1 1 160px; min-width: 0; box-sizing: border-box; height: 42px; padding: 0 16px; background: var(--ui-surface); border-radius: var(--ui-radius-pill); box-shadow: var(--ui-shadow-raised); color: var(--ui-text-muted); }
+.search { display: flex; align-items: center; gap: 10px; flex: 1 1 160px; min-width: 0; box-sizing: border-box; height: 42px; padding: 0 16px; background: var(--ui-glass); border-radius: var(--ui-radius-pill); box-shadow: var(--ui-glass-edge); color: var(--ui-text-muted); transition: background-color var(--ui-dur-fast) ease-out; }
+.search svg { transition: color var(--ui-dur-fast) ease-out, scale var(--ui-dur) var(--ui-ease-out); }
+.search:focus-within { background: var(--ui-surface); }
+.search:focus-within svg { color: var(--ui-text); scale: 1.1; }
 .search:focus-within { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; color: var(--ui-text); }
 .search input::placeholder { color: var(--ui-text-muted); }
-.pick { flex: none; box-sizing: border-box; height: 42px; width: 108px; padding: 0 30px 0 16px; font: inherit; font-size: 15px; appearance: none; text-overflow: ellipsis; color: var(--ui-text); border: 0; border-radius: var(--ui-radius-pill); box-shadow: var(--ui-shadow-raised); cursor: pointer; background: linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 20px) 54% / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) calc(100% - 15px) 54% / 5px 5px no-repeat, var(--ui-surface); }
+.pick:hover { --pick: var(--ui-surface); }
+.pick { flex: none; box-sizing: border-box; height: 42px; width: 108px; padding: 0 30px 0 16px; font: inherit; font-size: 15px; appearance: none; text-overflow: ellipsis; color: var(--ui-text); border: 0; border-radius: var(--ui-radius-pill); box-shadow: var(--ui-glass-edge); cursor: pointer; background: linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 20px) 54% / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) calc(100% - 15px) 54% / 5px 5px no-repeat, var(--pick, var(--ui-glass)); }
 .pick option { background: var(--ui-surface-overlay); color: var(--ui-text); }
 .pick:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 
@@ -37,12 +51,24 @@
 .table td { padding: 8px 12px; height: 44px; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--ui-surface); transition: background var(--ui-dur-fast) ease-out; }
 .table td:first-child { border-radius: 20px 0 0 20px; }
 .table td:last-child { border-radius: 0 20px 20px 0; }
-.table tbody tr { position: relative; }
+/* Rise: rows arrive once, the first ones after each other. A filter leaves the rows that stay where they are. */
+.table tbody tr { position: relative; animation: ui-rise var(--ui-dur) var(--ui-ease-out) backwards; }
+.table tbody tr:nth-child(2) { animation-delay: 28ms; }
+.table tbody tr:nth-child(3) { animation-delay: 56ms; }
+.table tbody tr:nth-child(4) { animation-delay: 84ms; }
+.table tbody tr:nth-child(5) { animation-delay: 112ms; }
+.table tbody tr:nth-child(6) { animation-delay: 140ms; }
+.table tbody tr:nth-child(7) { animation-delay: 168ms; }
+.table tbody tr:nth-child(n + 8) { animation-delay: 190ms; }
 .table tbody tr:hover td { background: color-mix(in srgb, var(--ui-surface) 72%, var(--ui-accent-surface)); }
 .table [data-num] { text-align: right; font-variant-numeric: tabular-nums; }
 .name { font-size: 17px; font-weight: 600; letter-spacing: -0.005em; color: var(--ui-text); text-decoration: none; }
-.name::after { content: ""; position: absolute; inset: 0; border-radius: 20px; pointer-events: auto; } /* the whole row opens the lead */
+.name::after { content: ""; position: absolute; inset: 0; border-radius: 20px; pointer-events: auto; transition: box-shadow var(--ui-dur) var(--ui-ease-out); } /* the whole row opens the lead */
 .table tr[data-late] .name::after { box-shadow: inset 0 0 0 1px var(--ui-edge-late); }
+@media (hover: hover) {
+  .table tbody tr:hover .name::after { box-shadow: var(--ui-shadow-lift); }
+  .table tr[data-late]:hover .name::after { box-shadow: inset 0 0 0 1px var(--ui-edge-late), var(--ui-shadow-lift); }
+}
 .table tr[aria-selected] .name::after { box-shadow: inset 0 0 0 2px var(--ui-mark); }
 .name:focus-visible { outline: none; }
 .name:focus-visible::after { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
@@ -56,7 +82,10 @@
 .sum { display: block; font-size: 20px; line-height: 22px; font-weight: 300; letter-spacing: -0.02em; }
 .sum small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--ui-text-muted); }
 .owner { display: inline-flex; align-items: center; gap: 8px; }
-.call { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; color: var(--ui-text); border-radius: 50%; background: var(--ui-surface-muted); transition: background var(--ui-dur-fast) ease-out, color var(--ui-dur-fast) ease-out; }
+.call { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; color: var(--ui-text); border-radius: 50%; background: var(--ui-surface-muted); transition: background var(--ui-dur-fast) ease-out, color var(--ui-dur-fast) ease-out, scale var(--ui-dur-fast) var(--ui-ease-out); }
+.call svg { transition: rotate var(--ui-dur) var(--ui-ease-out), scale var(--ui-dur) var(--ui-ease-out); }
+@media (hover: hover) { .call:hover svg { rotate: -14deg; scale: 1.1; } }
+.call:active { scale: 0.94; }
 .call:hover, .call[data-late] { color: var(--ui-on-accent); background: var(--ui-accent); }
 .call[data-late]:hover { background: var(--ui-accent-hover); }
 .call:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
@@ -120,4 +149,3 @@
   .call { width: 48px; height: 48px; }
   .panel { margin-inline: -8px; }
 }
-@media (prefers-reduced-motion: reduce) { .panel { animation: none; } .table td, .call { transition: none; } }

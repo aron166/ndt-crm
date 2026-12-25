@@ -403,7 +403,7 @@ function RuleCard({
         </div>
         <div className={s.ruleActions}>
           <label className={s.toggle}>
-            <input type="checkbox" checked={rule.isActive} onChange={onToggle} disabled={pending} />
+            <input type="checkbox" data-switch checked={rule.isActive} onChange={onToggle} disabled={pending} />
             active
           </label>
           <button type="button" onClick={onEdit} disabled={pending} title="Edit" aria-label="Edit" className={`${k.btn} ${k.btnIcon}`}>
