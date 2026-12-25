@@ -55,3 +55,17 @@ it.each([
   await waitFor(() => expect(updateTask).toHaveBeenCalledTimes(1));
   expect(sent(0)).toEqual({ description: "", costQuantity: "90" });
 });
+
+it("Esc while a save runs does not close the window, so a refusal is still read", async () => {
+  const onClose = vi.fn();
+  let done!: (r: object) => void;
+  updateTask.mockReturnValueOnce(new Promise((r) => { done = r; }));
+  render(<TaskModal open onClose={onClose} initial={{ id: 5, title: "Hívd vissza" }} />);
+  const title = await screen.findByDisplayValue("Hívd vissza");
+  fireEvent.submit(title.closest("form")!);
+  await screen.findByText("Mentés...");
+  fireEvent.keyDown(title, { key: "Escape" });
+  expect(onClose).not.toHaveBeenCalled();
+  done({ error: "Cég nem található" });
+  expect(await screen.findByText("Cég nem található")).toBeTruthy();
+});

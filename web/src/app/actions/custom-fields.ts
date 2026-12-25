@@ -32,6 +32,9 @@ export async function upsertCustomField(formData: FormData) {
   const options: string[] | null = optionsRaw
     ? optionsRaw.split("\n").map((s) => s.trim()).filter(Boolean)
     : null;
+  // The ticked options are saved joined with commas: one that has a comma would come back as two.
+  const comma = type === "multi_select" ? options?.find((o) => o.includes(",")) : undefined;
+  if (comma) return { error: `Több választós mezőben az opcióban nem lehet vessző: ${comma}` }; // PROPOSAL copy
 
   if (fieldId) {
     const id = parseInt(fieldId);

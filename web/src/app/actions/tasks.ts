@@ -8,6 +8,7 @@ import { computeCostAmount, numFromDecimal } from "@/lib/tasks/costing";
 import { getActor, requireCrmUser } from "@/lib/actor";
 import { asActor } from "@/lib/leads/actor-stamp";
 import { atBudapest, budapestParts } from "@/lib/leads/lifecycle";
+import { foreignIdError } from "@/lib/foreign-ids";
 import { isDayOnly } from "@/lib/day";
 import { syncCallbackEvent, removeCallbackEvent } from "@/lib/integrations/google-calendar";
 
@@ -71,6 +72,11 @@ export async function createTask(formData: FormData) {
   const personIdStr  = formData.get("personId") as string | null;
   const parentIdStr  = formData.get("parentTaskId") as string | null;
 
+  const companyId = companyIdStr ? parseInt(companyIdStr, 10) : null;
+  const personId = personIdStr ? parseInt(personIdStr, 10) : null;
+  const refErr = await foreignIdError(TENANT_ID, { companyId, personId });
+  if (refErr) return { error: refErr };
+
   const cost = parseCostFields(formData);
 
   const task = await db.task.create({
@@ -83,8 +89,8 @@ export async function createTask(formData: FormData) {
       description: (formData.get("description") as string) || null,
       dueDate: dueDateStr ? new Date(dueDateStr) : null,
       estimatedMinutes: estStr ? parseInt(estStr, 10) : null,
-      companyId: companyIdStr ? parseInt(companyIdStr, 10) : null,
-      personId: personIdStr ? parseInt(personIdStr, 10) : null,
+      companyId,
+      personId,
       parentTaskId: parentIdStr ? parseInt(parentIdStr, 10) : null,
       ...cost,
     },
@@ -106,7 +112,7 @@ export async function updateTask(id: number, formData: FormData) {
   const denied = await requireCrmUser(TENANT_ID);
   if (denied) return { error: denied };
   const text = (key: string) => (formData.has(key) ? String(formData.get(key)).trim() || null : undefined);
-  const minutes = (key: string) => { const v = text(key); return v == null ? v : parseInt(v, 10); };
+  const int = (key: string) => { const v = text(key); return v == null ? v : parseInt(v, 10); };
   const title = text("title");
   if (title === null) return { error: "Cím kötelező" };
 
@@ -117,6 +123,9 @@ export async function updateTask(id: number, formData: FormData) {
               costCode: true, costQuantity: true, costUnit: true, costUnitRate: true, costAmount: true },
   });
   if (!before) return { error: "Feladat nem található" }; // PROPOSAL copy
+  const companyId = int("companyId"), personId = int("personId");
+  const refErr = await foreignIdError(TENANT_ID, { companyId, personId });
+  if (refErr) return { error: refErr };
 
   const dueDate = formData.has("dueDate") ? dueFromForm(formData.get("dueDate") as string, before.dueDate) : before.dueDate;
   const moved = before.dueDate != null && dueDate != null && dueDate.getTime() !== before.dueDate.getTime();
@@ -135,8 +144,10 @@ export async function updateTask(id: number, formData: FormData) {
     dueDate: formData.has("dueDate") ? dueDate : undefined,
     // A visit is where its start says: the two never part.
     startsAt: moved && before.startsAt?.getTime() === before.dueDate!.getTime() ? dueDate : undefined,
-    estimatedMinutes: minutes("estimatedMinutes"),
-    actualMinutes: minutes("actualMinutes"),
+    companyId,
+    personId,
+    estimatedMinutes: int("estimatedMinutes"),
+    actualMinutes: int("actualMinutes"),
     costCode: formData.has("costCode") ? cost.costCode : undefined,
     costUnit: formData.has("costUnit") ? cost.costUnit : undefined,
     ...(formData.has("costQuantity") || formData.has("costUnitRate")
@@ -168,8 +179,8 @@ export async function updateTask(id: number, formData: FormData) {
 
   revalidatePath("/tasks");
   revalidatePath(`/tasks/${id}`);
-  if (before.companyId) revalidatePath(`/companies/${before.companyId}`);
-  if (before.personId)  revalidatePath(`/persons/${before.personId}`);
+  for (const c of new Set([before.companyId, companyId])) if (c) revalidatePath(`/companies/${c}`);
+  for (const p of new Set([before.personId, personId])) if (p) revalidatePath(`/persons/${p}`);
   return { success: true };
 }
 

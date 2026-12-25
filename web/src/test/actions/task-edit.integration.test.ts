@@ -140,6 +140,21 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
     f.set("title", "x");
     expect(await updateTask(2_000_000_000, f)).toEqual({ error: expect.any(String) });
   });
+  it("a company and a person chosen on a task are saved, one that is deleted is refused, a task without a type keeps none", async () => {
+    const [company, gone] = await Promise.all([null, new Date()].map((deletedAt) => db.company.create({ data: { tenantId: 1, name: MARK, deletedAt } })));
+    const person = await db.person.create({ data: { tenantId: 1, firstName: "Teszt", lastName: MARK } });
+    const t = await db.task.create({ data: { tenantId: 1, title: MARK, type: null, status: "created" } });
+    await send(t.id, { companyId: String(company.id), personId: String(person.id) });
+    expect(await getTask(t.id)).toMatchObject({ companyId: company.id, personId: person.id, type: null });
+    const f = new FormData();
+    f.set("companyId", String(gone.id));
+    expect(await updateTask(t.id, f)).toEqual({ error: "Cég nem található" });
+    await send(t.id, { companyId: "" });
+    expect(await getTask(t.id)).toMatchObject({ companyId: null, personId: person.id });
+    await db.task.delete({ where: { id: t.id } });
+    await db.person.delete({ where: { id: person.id } });
+    await db.company.deleteMany({ where: { name: MARK } });
+  });
   it("when the lead cannot be saved the task is not either, so a second try moves both", async () => {
     const l = await lead();
     const t = await task(l.id);

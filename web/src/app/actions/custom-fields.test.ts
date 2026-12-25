@@ -35,3 +35,12 @@ it("labels that still give the same key, or none, get a number", async () => {
   for (const l of ["Kor", "Kór", "KOR!", "???"]) expect(await add(l)).toEqual({ success: true });
   expect(rows.map((r) => r.key)).toEqual(["kor", "kor_2", "kor_3", "field"]);
 });
+
+it("an option with a comma is refused in a multiple choice, where the saved ticks are joined with commas", async () => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ pipelineId: "9", label: "Méret", type: "multi_select", options: "kicsi\n20-50, vegyes" })) f.set(k, v);
+  expect(await upsertCustomField(f)).toEqual({ error: expect.stringContaining("20-50, vegyes") });
+  expect(rows).toEqual([]);
+  f.set("type", "single_select");
+  expect(await upsertCustomField(f)).toEqual({ success: true });
+});
