@@ -112,6 +112,10 @@ beforeEach(() => {
   });
 });
 
+const execute = db.$executeRaw as unknown as M;
+/** The contacts the run wrote down for the next one. */
+const toRead = () => JSON.parse(execute.mock.calls.at(-1)!.slice(1).find((v) => typeof v === "string" && v.startsWith("{")));
+
 describe("syncExplee", () => {
   it("new hot lead: created through ingest, owned by Péter, metadata kept, thread saved once per message", async () => {
     const { fetchImpl, calls } = fakeExplee();
@@ -214,12 +218,12 @@ describe("syncExplee", () => {
     expect(d.interaction.createMany).toHaveBeenCalled();
   });
 
-  it("a proposal that cannot be saved counts as an error, so the mark does not advance", async () => {
+  it("a proposal that cannot be saved counts as an error, and the contact is read again next time", async () => {
     stored("key", {});
     vi.mocked(proposeLost).mockRejectedValueOnce(new Error("db"));
     expect(await syncExplee(1, fakeExplee("unsubscribe").fetchImpl)).toMatchObject({ errors: 1 });
     expect(d.suppression.upsert).toHaveBeenCalled(); // the unsubscribe is recorded first
-    expect(setTenantSettings).not.toHaveBeenCalled();
+    expect(toRead()).toMatchObject({ "explee~5~p1": { campaignId: 5, personId: "p1", failed: true } });
   });
 
   it("a thread Explee no longer has (404) is skipped and does not block the mark", async () => {
@@ -238,11 +242,33 @@ describe("syncExplee", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("a failed contact keeps the last-sync time, so the next run retries it", async () => {
+  it("a failed contact is written down before the mark moves, so the next run reads it and not all the others", async () => {
     ingest.mockRejectedValueOnce(new Error("boom"));
     const res = await syncExplee(1, fakeExplee().fetchImpl);
     expect(res).toMatchObject({ errors: 1 });
+    expect(toRead()).toMatchObject({ "explee~5~p1": { campaignId: 5, personId: "p1", hot: true, seen: null, failed: true } });
+    expect(execute.mock.invocationCallOrder.at(-1)).toBeLessThan(vi.mocked(setTenantSettings).mock.invocationCallOrder[0]);
+  });
+
+  it("when it cannot be written down the mark stays, so nobody is lost", async () => {
+    ingest.mockRejectedValueOnce(new Error("boom"));
+    execute.mockRejectedValueOnce(new Error("db"));
+    await expect(syncExplee(1, fakeExplee().fetchImpl)).rejects.toThrow("db");
     expect(setTenantSettings).not.toHaveBeenCalled();
+  });
+
+  it("a hot reply read later than the others was in front of nobody, whatever the mark says", async () => {
+    stored("key", { id: 501, outcome: "lost", customFields: { explee: { personId: "p1" } } });
+    d.tenant.findUnique.mockResolvedValue({ settings: {
+      expleeLastSyncAt: "2026-12-05T00:00:00.000Z", expleeToRead: { "explee~5~p1": { campaignId: 5, personId: "p1", intent: "hot_lead", hot: true, seen: "2026-12-01T00:00:00.000Z" } },
+    } });
+    expect(await syncExplee(1, fakeExplee().fetchImpl)).toMatchObject({ updated: 1 });
+    expect(vi.mocked(callOnHotReply).mock.calls[0][5]).toMatchObject({ seenUntil: Date.parse("2026-12-01T00:00:00.000Z") });
+  });
+
+  it("every request has a time limit", async () => {
+    const never = ((_: URL, init?: RequestInit) => new Promise((_ok, no) => init?.signal?.addEventListener("abort", () => no(init.signal!.reason)))) as unknown as typeof fetch;
+    await expect(expleeClient("k", never, 10).get("/autogtm/campaigns")).rejects.toThrow(/timeout/i);
   });
 });
 

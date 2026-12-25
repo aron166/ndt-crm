@@ -6,6 +6,9 @@ import { gcalRedirectUri, isCalendarConnected, GCAL_SCOPE } from "@/lib/integrat
 
 const TENANT_ID = 1;
 
+// The Explee sync button runs in this page's time limit: the same as its cron route.
+export const maxDuration = 60;
+
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ gcal?: string }> }) {
   const { gcal } = await searchParams;
   const { userId } = await getActor(TENANT_ID);
