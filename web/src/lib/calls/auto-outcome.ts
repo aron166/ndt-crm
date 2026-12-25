@@ -1,13 +1,13 @@
-import { z } from "zod";
-import { CALL_OUTCOMES, type CallOutcomeKey } from "@/lib/leads/outcomes";
-import { answersRecordSchema } from "@/lib/leads/qualification";
+import type { CallOutcomeKey } from "@/lib/leads/outcomes";
+import type { ParsedCall } from "./auto-outcome-schema";
 
 // Auto-outcome from a call transcript — PURE module (no DB, no network).
 //
 // The parse does NOT happen here and does not happen in the CRM at all: the
 // call-outcome skill runs on the Claude subscription (same pattern as
 // content-revise) and POSTs its reading back. This module is the CRM's half of
-// that contract: validate what arrives, and decide whether it may be applied.
+// that contract: decide whether what arrives may be applied. The shape is validated by
+// ./auto-outcome-schema, apart because client screens import this file and must not load zod.
 //
 // Trust ladder (docs: 2026-09-17 framework, §3 + §6):
 //   - facts stay read-only — the transcript is stored verbatim either way;
@@ -15,9 +15,6 @@ import { answersRecordSchema } from "@/lib/leads/qualification";
 //     never auto-applied, whatever the confidence (see AUTO_APPLIABLE below);
 //   - the parse records its own confidence, stored with the interaction, so
 //     the agreement rate between parsed and corrected outcomes is measurable.
-
-// A machine parse never decides that they want an offer or accepted one: both move the sale, so a person taps them.
-const CALL_OUTCOME_KEYS = CALL_OUTCOMES.map((o) => o.key).filter((k) => k !== "wants_offer" && k !== "offer_accepted") as [CallOutcomeKey, ...CallOutcomeKey[]];
 
 /**
  * Below this, NOTHING is applied: the result lands as a "confirm outcome" task
@@ -45,24 +42,6 @@ export const AUTO_OUTCOME_THRESHOLD = 0.8;
  * no-op, and an internal callback task.
  */
 export const AUTO_APPLIABLE: readonly CallOutcomeKey[] = ["no_answer", "wrong_number", "callback_requested"];
-
-/** What the skill posts back. snake_case on the wire, like the other ingestion routes. */
-export const parsedCallSchema = z.object({
-  outcome: z.enum(CALL_OUTCOME_KEYS),
-  /** The parse's own 0..1 judgement. Required — an unscored parse is never applied. */
-  confidence: z.number().min(0).max(1),
-  /** The note that becomes Interaction.notes. Every outcome requires one (callOutcomeSchema). */
-  note: z.string().trim().min(1).max(8000),
-  /** Qualification answers the transcript happened to contain, slug → answer. */
-  answers: answersRecordSchema.optional(),
-  /** ISO datetime — only meaningful for callback_requested. */
-  callback_at: z.string().datetime().optional(),
-  /** Read for the suggestion only: these outcomes are never auto-applied. */
-  demo_with: z.enum(["aron", "peter"]).optional(),
-  booking_at: z.string().datetime().optional(),
-  lost_reason: z.string().trim().max(500).optional(),
-});
-export type ParsedCall = z.infer<typeof parsedCallSchema>;
 
 export type AutoOutcomeDecision =
   | { apply: true; reason: null }

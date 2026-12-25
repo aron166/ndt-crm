@@ -8,9 +8,10 @@ import { proposeLost, withdrawProposals } from "./proposals";
 import { getLeadStatuses, getLeadTransitions, getQualificationQuestions, getScriptVariants } from "./queries";
 import { leadStatusLabel } from "./statuses";
 import {
-  callOutcomeSchema, planCallOutcome, LEAD_OUTCOMES, LOST_REASON_MIN, LOST_REASON_MAX,
+  planCallOutcome, LEAD_OUTCOMES, LOST_REASON_MIN, LOST_REASON_MAX,
   RECALL_STATUS, bookingIssue, type LeadOutcome,
 } from "./outcomes";
+import { callOutcomeSchema } from "./outcomes-schema";
 import {
   addWorkdays, CLOSED_STAGES, isLostReason, matchLostReason, planTransition, transitionsBetween, findTransition, type LostReason,
   type LeadTransition, type OfferType, type TransitionInput, type TransitionPlan,

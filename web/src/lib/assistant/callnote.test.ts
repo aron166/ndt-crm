@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callOutcomeSchema } from "@/lib/leads/outcomes";
+import { callOutcomeSchema } from "@/lib/leads/outcomes-schema";
 import {
   CALLNOTE_OUTCOMES,
   budapestLocalToUtc,
