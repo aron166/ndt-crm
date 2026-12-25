@@ -8,6 +8,7 @@ import { withMain } from "@/lib/opportunities/main-contact";
 import { titleOf } from "@/lib/opportunities/title";
 import { factsOf, loadWork, nextVisit, openVisitsOf } from "@/lib/work/read";
 import { whoToReach } from "@/lib/work/reach";
+import { PAPER_EVENT, paperName } from "@/lib/work/papers";
 import { isFinished } from "@/lib/work/work";
 import { NextStepOf } from "@/components/next-step/NextStepOf";
 import { fullName } from "@/lib/utils";
@@ -38,7 +39,8 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
           phone, email,
           acceptedAt: work.acceptedAt, acceptedVia: work.acceptedVia, acceptedNote: work.acceptedNote, acceptedBy: work.acceptedBy?.name ?? null,
           invoiceNumber: work.invoiceNumber, cancelReason: work.cancelReason, quote: work.quote, documents: work.documents,
-          events: work.events.map((e) => ({ id: e.id, event: e.event, note: e.note, at: e.at, by: e.actorUser?.name ?? null })),
+          papers: work.events.filter((e) => e.event === PAPER_EVENT).map((e) => ({ id: e.id, name: paperName(e.note ?? ""), at: e.at })),
+          events: work.events.map((e) => ({ id: e.id, event: e.event, note: e.event === PAPER_EVENT ? paperName(e.note ?? "") : e.note, at: e.at, by: e.actorUser?.name ?? null })),
           visits: open.map((t) => ({ id: t.id, at: t.startsAt!.getTime() })),
           site: at ? [at.siteSettlement?.name, at.siteAddress].filter(Boolean).join(", ") || null : null,
         })}
