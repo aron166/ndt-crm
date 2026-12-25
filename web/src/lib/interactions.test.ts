@@ -51,9 +51,10 @@ describe("shouldLogInteractionOnComplete", () => {
 });
 
 describe("completionPromptsFor", () => {
-  it("shows the stage prompt only for a lead-linked call", () => {
+  it("asks for the call result, and nothing else, after a lead-linked call", () => {
     const call = { id: 1, leadId: 7, type: "call", companyId: 3, personId: null };
-    expect(completionPromptsFor(call)).toEqual(["stage"]);
+    expect(completionPromptsFor(call)).toEqual(["callResult"]);
+    expect(completionPromptsFor({ ...call, companyId: null })).toEqual(["callResult"]);
   });
 
   it("shows the log modal, then the stage modal, for a lead-linked email/meeting/field_visit", () => {

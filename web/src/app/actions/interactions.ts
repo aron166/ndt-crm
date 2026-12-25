@@ -7,6 +7,20 @@ import { audit } from "@/lib/audit";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 
+/**
+ * The open lead a call belongs to: the called person's only one, else the company's only one. With several, nobody can tell
+ * which one was meant, so it stays on the company or person.
+ */
+async function leadOfCall(companyId: number | null, personId: number | null): Promise<number | null> {
+  const open = { tenantId: 1, outcome: "open", convertedDealId: null, ...(companyId ? { companyId } : {}) };
+  for (const where of [personId ? { ...open, contact: { personId } } : null, companyId ? open : null]) {
+    if (!where) continue;
+    const found = await db.lead.findMany({ where, select: { id: true }, take: 2 });
+    if (found.length > 0) return found.length === 1 ? found[0].id : null;
+  }
+  return null;
+}
+
 export async function logInteraction(formData: FormData) {
   const { userId } = await getActor(1);
   if (userId == null) return { error: NOT_A_CRM_USER };
@@ -30,6 +44,7 @@ export async function logInteraction(formData: FormData) {
   const companyId = companyIdStr ? parseInt(companyIdStr, 10) : null;
   const personId = personIdStr ? parseInt(personIdStr, 10) : null;
 
+  const leadId = type === "call" ? await leadOfCall(companyId, personId) : null;
   const interaction = await db.interaction.create({
     data: {
       tenantId: 1,
@@ -40,12 +55,13 @@ export async function logInteraction(formData: FormData) {
       occurredAt: new Date(occurredAt),
       companyId,
       personId,
+      leadId,
       userId,
       campaign,
     },
   });
   await audit("interaction", interaction.id, "create", null,
-    { type, direction, companyId, personId, occurredAt });
+    { type, direction, companyId, personId, leadId, occurredAt });
   await recomputeCloseness({ tenantId: 1, companyId, personId });
 
   if (companyId) {
@@ -55,6 +71,7 @@ export async function logInteraction(formData: FormData) {
     });
     revalidatePath(`/companies/${companyId}`);
   }
+  if (leadId) revalidatePath(`/leads/${leadId}`);
   if (personId) revalidatePath(`/persons/${personId}`);
 
   return { success: true };
