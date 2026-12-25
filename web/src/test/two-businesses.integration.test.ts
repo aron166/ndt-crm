@@ -150,7 +150,7 @@ describe.skipIf(!url)("every server action, called from another business", () =>
     const mine = (await attack("member@x.test", true)).changed.map((x) => x.split(":")[0]);
     expect(owner.filter((n) => !mine.includes(n)).sort()).toEqual([
       "createLeadStatus", "createPipeline", "deleteAutomation", "deleteCompany", "deleteConversation", "deleteCustomField", "deleteDeal", "deletePerson", "deleteQuote", "deleteStage",
-      "exportCampaignCsvAction", "markExportedAction", "revokeAppApiKey", "saveSenderPhone", "toggleAutomation", "upsertCustomField", "upsertLeadStatus", "upsertStage",
+      "exportCampaignCsvAction", "markExportedAction", "removeOwnField", "revokeAppApiKey", "saveSenderPhone", "toggleAutomation", "upsertCustomField", "upsertLeadStatus", "upsertStage",
     ]); // deleteConversation and saveSenderPhone: only of someone else, their own works
     expect(mine).toEqual(expect.arrayContaining(["createLead", "logLeadCall", "updateCompany", "completeTask"]));
   });
