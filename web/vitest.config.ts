@@ -1,6 +1,8 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "path";
+
+const INTEGRATION = "**/*.integration.test.{ts,tsx}";
 
 export default defineConfig({
   plugins: [react()],
@@ -8,6 +10,18 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     globals: true,
+    projects: [
+      { extends: true, test: { name: "unit", exclude: [...configDefaults.exclude, INTEGRATION] } },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          include: [INTEGRATION],
+          setupFiles: ["./src/test/own-database.ts"],
+          globalSetup: ["./src/test/own-database.global.ts"],
+        },
+      },
+    ],
   },
   resolve: {
     alias: {
