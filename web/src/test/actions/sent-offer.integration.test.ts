@@ -57,4 +57,35 @@ describe.skipIf(!enabled)("changing an offer that went out (integration)", () =>
     expect(await quotes.deleteQuote(id)).toEqual({ success: true });
     expect(await db.quote.count({ where: { id } })).toBe(0);
   });
+
+  const same = async (id: number) => { const q = await read(id); return [q.title, Number(q.netAmount), q.items.length]; };
+
+  it.each(["expired", "rejected", "accepted"] as const)("marked %s after it went out, it stays as the customer has it", async (next) => {
+    const id = await draft();
+    expect(await quotes.setQuoteStatus(id, "sent")).toEqual({ success: true });
+    const { sentAt } = await read(id);
+    expect(await quotes.setQuoteStatus(id, next)).toEqual({ success: true });
+    expect(await quotes.updateQuote(id, input("Más", 1))).toHaveProperty("error");
+    expect(await quotes.deleteQuote(id)).toHaveProperty("error");
+    expect(await quotes.setQuoteStatus(id, "draft")).toHaveProperty("error");
+    expect(await quotes.setQuoteStatus(id, "sent")).toEqual({ success: true });
+    expect(await same(id)).toEqual(["Vizsgálat", 100_000, 1]);
+    expect(await read(id)).toMatchObject({ status: "sent", sentAt });
+  });
+  it("an offer that went out does not become a draft, one that never did still can", async () => {
+    const id = await draft();
+    await quotes.setQuoteStatus(id, "sent");
+    expect(await quotes.setQuoteStatus(id, "draft")).toHaveProperty("error");
+    expect(await read(id)).toMatchObject({ status: "sent" });
+    const other = await draft();
+    await quotes.setQuoteStatus(other, "expired");
+    expect(await quotes.setQuoteStatus(other, "draft")).toEqual({ success: true });
+    expect(await quotes.updateQuote(other, input("Új tárgy", 200_000))).toEqual({ success: true });
+  });
+  it.each(["draft", "sent", "accepted", "rejected", "expired"] as const)("while it is being sent it cannot be marked %s", async (next) => {
+    const id = await draft();
+    await db.quote.update({ where: { id }, data: { status: "sending" } });
+    expect(await quotes.setQuoteStatus(id, next)).toHaveProperty("error");
+    expect(await read(id)).toMatchObject({ status: "sending", sentAt: null, acceptedAt: null });
+  });
 });
