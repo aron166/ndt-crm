@@ -74,7 +74,13 @@ export async function createTask(formData: FormData) {
 
   const companyId = companyIdStr ? parseInt(companyIdStr, 10) : null;
   const personId = personIdStr ? parseInt(personIdStr, 10) : null;
-  const refErr = await foreignIdError(TENANT_ID, { companyId, personId });
+  const parentTaskId = parentIdStr ? parseInt(parentIdStr, 10) : null;
+  const parent = parentTaskId == null ? null
+    : await db.task.findFirst({ where: { id: parentTaskId, tenantId: TENANT_ID }, select: { companyId: true, personId: true } });
+  // A subtask takes its parent's company and person as they are, deleted since or not: the window locks them.
+  const refErr = await foreignIdError(TENANT_ID, {
+    companyId: companyId === parent?.companyId ? null : companyId, personId: personId === parent?.personId ? null : personId,
+  });
   if (refErr) return { error: refErr };
 
   const cost = parseCostFields(formData);
@@ -91,7 +97,7 @@ export async function createTask(formData: FormData) {
       estimatedMinutes: estStr ? parseInt(estStr, 10) : null,
       companyId,
       personId,
-      parentTaskId: parentIdStr ? parseInt(parentIdStr, 10) : null,
+      parentTaskId,
       ...cost,
     },
   });
