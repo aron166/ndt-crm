@@ -1,0 +1,23 @@
+/* The words in the columns of a record page. Tokens only. */
+.text { margin: 0; font-size: 14.5px; line-height: 20px; color: var(--ui-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.muted { margin: 0; padding-block: 4px 6px; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.muted a { color: var(--ui-text-link); font-weight: 600; }
+.error, .note { margin: 0; padding-block: 12px; font-size: 14.5px; line-height: 20px; }
+.error { color: var(--ui-danger-text); }
+.note { font-weight: 600; color: var(--ui-text); }
+/* A question before anything else: "Is it a lead?", "Restore it?". */
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px var(--ui-pad); border-block-end: 1px solid var(--ui-border); background: var(--ui-warning-surface); font-size: 14.5px; line-height: 20px; color: var(--ui-text); }
+.ask p { flex: 1 1 260px; margin: 0; }
+.ask blockquote { flex: 1 0 100%; order: 1; max-width: 72ch; margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--ui-border-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask[data-danger] { background: var(--ui-danger-surface); }
+.answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.answers .error { flex: 1 0 100%; padding: 0; }
+/* Right part of a band. */
+.lines { display: flex; flex-direction: column; margin: 8px 0 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.lines a { color: var(--ui-text); }
+.lines strong { font-weight: 600; color: var(--ui-text); }
+.late { font-weight: 600; color: var(--ui-danger-text); }
+.empty { margin: 6px 0 0; font-size: 20px; line-height: 28px; font-weight: 300; color: var(--ui-text-muted); }
+@container sheet (max-width: 639px) {
+  .lines { margin-block-start: 4px; }
+}

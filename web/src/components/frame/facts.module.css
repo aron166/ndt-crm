@@ -1,0 +1,7 @@
+.facts { margin: 0; }
+.row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: baseline; min-height: 28px; box-sizing: border-box; padding-block: 4px; font-size: 14.5px; line-height: 20px; }
+.row dt { color: var(--ui-text-muted); }
+.row dd { margin: 0; color: var(--ui-text); overflow-wrap: anywhere; }
+.row dd a { color: var(--ui-text-link); font-weight: 600; text-decoration: none; }
+.row dd a:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) { .row { min-height: 40px; padding-block: 10px; } .row dd a { padding-block: 12px; } }

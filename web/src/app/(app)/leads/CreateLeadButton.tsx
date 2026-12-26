@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createLead } from "@/app/actions/leads";
 import { MANUAL_LEAD_SOURCES } from "@/lib/leads/schema";
+import { Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import { useBusy } from "@/lib/use-busy";
 
@@ -20,7 +22,7 @@ export function CreateLeadButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>+ New opportunity</Button>
+      <button type="button" className="btn primary" onClick={() => setOpen(true)}><Plus aria-hidden />New opportunity</button>
       <CreateLeadDialog open={open} onClose={() => setOpen(false)} />
     </>
   );
@@ -61,23 +63,23 @@ export function CreateLeadDialog({ open, onClose }: { open: boolean; onClose: ()
 
   return (
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
-        <DialogContent className="sm:max-w-lg max-h-[85dvh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>New opportunity</DialogTitle>
           </DialogHeader>
           {dupe ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div role="status" style={{ fontSize: 14, padding: "8px 10px", background: "var(--ui-hover)", borderRadius: "var(--ui-radius-control)" }}>
+            <div className="grid gap-4">
+              <p role="status">
                 Saved. There is an earlier one with this phone number or email.
-              </div>
+              </p>
               <DialogFooter>
                 <Link href={`/leads/${dupe.duplicateOf}`} className="btn" onClick={close}>Open the earlier one</Link>
                 <Link href={`/leads/${dupe.leadId}`} className="btn primary" onClick={close}>Open the new one</Link>
               </DialogFooter>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 12 }}>
+            <form onSubmit={handleSubmit} className="grid gap-4">
+              <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
                 <FormField label="Name" required full>
                   <Input name="name" required autoFocus autoComplete="off" />
                 </FormField>
@@ -87,10 +89,10 @@ export function CreateLeadDialog({ open, onClose }: { open: boolean; onClose: ()
                 <FormField label="Email">
                   <Input name="email" type="email" inputMode="email" />
                 </FormField>
-                <p style={{ gridColumn: "1 / -1", fontSize: 14, color: "var(--ui-text-muted)", marginTop: -6 }}>
+                <p className="-mt-2 text-[var(--ui-text-muted)] sm:col-span-2">
                   A phone number or an email is needed.
                 </p>
-                <FormField label="Company (empty for a private person)">
+                <FormField label="Company" hint="Empty for a private person.">
                   <Input name="company" />
                 </FormField>
                 <FormField label="Source">
@@ -103,7 +105,7 @@ export function CreateLeadDialog({ open, onClose }: { open: boolean; onClose: ()
                 </FormField>
               </div>
 
-              {error && <div role="alert" style={{ fontSize: 14, color: "var(--ui-danger-text)", padding: "6px 10px", background: "var(--ui-danger-surface)", borderRadius: "var(--ui-radius-control)" }}>{error}</div>}
+              <FormError>{error}</FormError>
 
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={close} disabled={pending}>Cancel</Button>

@@ -87,6 +87,14 @@ describe("GET /api/leads/queue", () => {
     expect(args.orderBy).toEqual([{ nextDue: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }]);
     expect((await getQueue(get("/api/leads/queue?limit=999"))).status).toBe(400);
   });
+
+  it("names a person as it always did for the programs that read it, whatever order the screens use", async () => {
+    const lead = { id: 5, tier: null, attempts: 0, nextAction: null, nextDue: null, status: "new", subject: "Slab", serviceInterest: null, qualification: null, customFields: null, sourceApp: null, company: null, contact: null };
+    const people = (firstName: string, lastName: string) => ({ ...lead, people: [{ person: { id: 1, firstName, lastName, phone: null, email: null } }] });
+    m.lead.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([people("Márton", "Szabó"), people("-", "-")]);
+    const { items } = await (await getQueue(get("/api/leads/queue"))).json();
+    expect(items.map((x: { name: string; personName: string | null }) => [x.name, x.personName])).toEqual([["Márton Szabó", "Márton Szabó"], ["Slab", null]]);
+  });
 });
 
 describe("GET /api/leads/:id/slots", () => {

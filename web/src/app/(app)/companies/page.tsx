@@ -1,292 +1,106 @@
-import { db } from "@/lib/db";
+import type { Company } from "@prisma/client";
 import Link from "next/link";
-import { PipelineStatusBadge } from "@/components/PipelineStatusBadge";
-import { formatRelativeTime, contactFreshness } from "@/lib/utils";
-import { CompaniesSearch, IncludeFa } from "./CompaniesSearch";
-import { CompanyFilterBar, type CompanyFacets } from "./CompanyFilterBar";
-import { CompanyActiveFilters, type ActiveChip } from "./CompanyActiveFilters";
-import { CreateCompanyButton } from "@/components/CreateCompanyButton";
-import { TagFilter } from "@/components/tags/TagFilter";
-import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
 import { getSavedViews } from "@/app/actions/saved-views";
-import { COMPANY_ATTR_DEFS } from "@/lib/companies/attributes";
-import {
-  parseCompanyFilters, serializeCompanyFilters, type CompanyFilters,
-} from "@/lib/companies/filters";
-import { resolveCompanyWhere } from "@/lib/companies/resolve";
-import { MoreFilters } from "@/components/MoreFilters";
-import { PageHeader } from "@/components/astryx/PageHeader";
-import k from "@/components/astryx/page.module.css";
-import s from "./companies.module.css";
+import { CreateCompanyButton } from "@/components/CreateCompanyButton";
+import { FilterRow } from "@/components/frame/FilterRow";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Pager } from "@/components/frame/Pager";
+import { Sheet } from "@/components/frame/Sheet";
+import { Table, type Col } from "@/components/frame/Table";
+import { Mark } from "@/components/Mark";
+import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
+import { TagFilter } from "@/components/tags/TagFilter";
+import { UrlSearch } from "@/components/UrlSearch";
 import { currentTenantId } from "@/lib/access/current";
-import { nextStepIn } from "@/lib/next-steps";
-import { StepCell } from "@/components/next-step/StepCell";
+import { parseCompanyFilters, serializeCompanyFilters, type CompanyFilters } from "@/lib/companies/filters";
+import { resolveCompanyWhere } from "@/lib/companies/resolve";
+import { db } from "@/lib/db";
+import { en } from "@/lib/en";
+import { dueLabel } from "@/lib/due";
+import { formatRelativeTime } from "@/lib/utils";
+import { CompanyActiveFilters } from "./CompanyActiveFilters";
+import { CompanyFilterBar } from "./CompanyFilterBar";
+import { activeChips } from "./filter-groups";
+import { loadFacets } from "./facets";
+import { lastContacts } from "./last-contact";
+import { companySteps } from "./load-steps";
+import { stateOf } from "./states";
+import { StepBand } from "./StepBand";
+import { StepDue } from "./StepDue";
+import { planOf, stepKey, type StepKey } from "./steps";
 
-const PAGE_SIZE = 30;
+export const metadata = { title: "Companies" };
 
-const FRESHNESS_COLOR: Record<string, string> = {
-  mint:   "var(--ui-success-text)",
-  mute:   "var(--ui-text-muted)",
-  amber:  "var(--ui-warning-text)",
-  coral:  "var(--ui-danger-text)",
-};
+const PAGE_SIZE = 50;
+const address = (f: CompanyFilters, step: StepKey | null) => `/companies?${new URLSearchParams({ ...serializeCompanyFilters(f), ...(step && { step }) })}`;
 
-const PIPELINE_LABELS: Record<string, string> = {
-  "0": "KUKA", "1": "Not called", "2": "No answer",
-  "3": "Interested", "4": "Not needed", "5": "Wants it",
-  "6": "Pending", "7": "Lost", "8": "Won",
-};
-
-/** Fixed-enum facets come from config; free-value facets (industry/teaor/county)
- * are the distinct values actually present in the tenant's data. */
-async function loadFacets(): Promise<CompanyFacets> {
-  const tenantId = await currentTenantId();
-  const base = { tenantId, deletedAt: null };
-  const [industries, teaors, counties] = await Promise.all([
-    db.company.findMany({
-      where: { ...base, industryCode: { not: null } },
-      distinct: ["industryCode"],
-      select: { industryCode: true, industryEn: true },
-      orderBy: { industryCode: "asc" },
-    }),
-    // TEÁOR facets from company_attributes — the SAME source the resolver filters
-    // on — so secondary-only current TEÁOR codes are selectable, not just primaries.
-    db.companyAttribute.findMany({
-      where: { tenantId, attrType: "teaor", validTo: null },
-      distinct: ["value"],
-      select: { value: true, label: true },
-      orderBy: { value: "asc" },
-      take: 300,
-    }),
-    db.company.findMany({
-      where: { ...base, county: { not: null } },
-      distinct: ["county"],
-      select: { county: true },
-      orderBy: { county: "asc" },
-    }),
-  ]);
-
-  const opt = (type: keyof typeof COMPANY_ATTR_DEFS) =>
-    (COMPANY_ATTR_DEFS[type].options ?? []).map((o) => ({ value: o.value, label: o.label }));
-
-  return {
-    industry: industries
-      .filter((r) => r.industryCode)
-      .map((r) => ({
-        value: r.industryCode!,
-        // Lead with the readable name; keep the code as a muted hint.
-        label: r.industryEn?.trim() || r.industryCode!,
-        hint: r.industryEn?.trim() ? r.industryCode! : undefined,
-      })),
-    teaor: teaors
-      .filter((r) => r.value)
-      .map((r) => ({
-        value: r.value,
-        // Lead with the description (what the company does), code as muted hint.
-        label: r.label?.trim() || r.value,
-        hint: r.label?.trim() ? r.value : undefined,
-      })),
-    county: counties
-      .filter((r) => r.county)
-      .map((r) => ({ value: r.county!, label: r.county! })),
-    warmth: opt("warmth"),
-    accountType: opt("account_type"),
-    status: opt("status"),
-    pipelineStatus: Object.entries(PIPELINE_LABELS).map(([value, label]) => ({ value, label })),
-  };
-}
-
-/** Build the removable chip list for the active-filters row, with human labels. */
-function buildActiveChips(f: CompanyFilters, facets: CompanyFacets): ActiveChip[] {
-  const chips: ActiveChip[] = [];
-  const labelFrom = (opts: { value: string; label: string }[], v: string) =>
-    opts.find((o) => o.value === v)?.label ?? v;
-
-  if (f.search) chips.push({ param: "search", value: undefined, label: `„${f.search}”` });
-
-  const groups: [keyof CompanyFilters, string, { value: string; label: string }[]][] = [
-    ["industry", "industry", facets.industry],
-    ["teaor", "teaor", facets.teaor],
-    ["county", "county", facets.county],
-    ["warmth", "warmth", facets.warmth],
-    ["accountType", "accountType", facets.accountType],
-    ["status", "status", facets.status],
-    ["pipelineStatus", "pipeline_status", facets.pipelineStatus],
-  ];
-  for (const [fkey, param, opts] of groups) {
-    const vals = f[fkey] as string[] | undefined;
-    if (vals?.length) for (const v of vals) chips.push({ param, value: v, label: labelFrom(opts, v) });
-  }
-
-  if (f.tags?.length) for (const t of f.tags) chips.push({ param: "tag", value: t, label: `#${t}` });
-  if (f.neverContacted) chips.push({ param: "never_contacted", value: undefined, label: "never called" });
-
-  return chips;
-}
-
-export default async function CompaniesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function CompaniesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const tenantId = await currentTenantId();
   const params = await searchParams;
-  const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
-  const parsedPage = Number.parseInt(rawPage ?? "1", 10);
-  const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
-  const filters = parseCompanyFilters(params);
+  const asked = Number.parseInt([params.page].flat()[0] ?? "1", 10);
+  const page = Number.isFinite(asked) ? Math.max(1, asked) : 1;
+  const filters = parseCompanyFilters(params), step = stepKey([params.step].flat()[0]);
+  const everyone = { ...filters, neverContacted: false }, neverCalled = { ...filters, neverContacted: true };
+  const [whereAll, whereNever] = await Promise.all([everyone, neverCalled].map((f) => resolveCompanyWhere(f, tenantId)));
 
-  const where = await resolveCompanyWhere(filters, tenantId);
-
-  const [companies, total, savedViews, facets] = await Promise.all([
-    db.company.findMany({
-      where,
-      orderBy: { name: "asc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-    db.company.count({ where }),
-    getSavedViews("company"),
-    loadFacets(),
-  ]);
-
+  // ponytail: the ids of every company that fits, and the steps of all of them, so each number of the band is exactly its list. Right for thousands.
   const now = new Date();
-  const steps = await nextStepIn(tenantId, "company", companies.map((c) => c.id));
-  const totalPages = Math.ceil(total / PAGE_SIZE);
-  const activeChips = buildActiveChips(filters, facets);
-  const serialized = serializeCompanyFilters(filters);
+  const [every, neverRows, savedViews, facets] = await Promise.all([
+    db.company.findMany({ where: whereAll, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }),
+    db.company.findMany({ where: whereNever, select: { id: true } }),
+    getSavedViews("company"),
+    loadFacets(tenantId),
+  ]);
+  const never = new Set(neverRows.map((c) => c.id)), all = every.map((c) => c.id);
+  const steps = await companySteps(tenantId, all, now);
+  const plan = (only: boolean) => planOf(only ? all.filter((id) => never.has(id)) : all, steps, now, step);
+  const [ofAll, ofNever] = [plan(false), plan(true)], shown = filters.neverContacted ? ofNever : ofAll;
+  const total = shown.ids.length, ids = shown.ids.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const [rows, last] = await Promise.all([db.company.findMany({ where: { tenantId, id: { in: ids } } }), lastContacts(tenantId, ids)]);
+  const companies = ids.flatMap((id) => rows.find((c) => c.id === id) ?? []);
+  const oldest = every.find((c) => c.id === shown.oldest);
+  const chips = activeChips(filters, facets), serialized = serializeCompanyFilters(filters);
+  const filtered = step != null || Object.keys(serialized).length > 0, current = { ...serialized, ...(step && { step }) };
 
-  // Pagination link preserving every active filter param.
-  function pageHref(p: number) {
-    const sp = new URLSearchParams(serialized);
-    sp.set("page", String(p));
-    return `/companies?${sp.toString()}`;
-  }
+  const cols: Col<Company>[] = [
+    { key: "step", label: "Next step", width: 204, cell: (c) => en(steps.get(c.id)?.title) },
+    { key: "due", label: "Due", width: 124, phone: "value", cell: (c) => { const next = steps.get(c.id); return next && <StepDue step={next} now={now} />; } },
+    { key: "state", label: "State", width: 120, phone: "state", cell: (c) => { const at = stateOf(c.pipelineStatus); return at && <Mark tone={at.tone}>{at.label}</Mark>; } },
+    { key: "last", label: "Last contact", width: 112, drop: 2, cell: (c) => { const at = last.get(c.id); return at && formatRelativeTime(at); } },
+    { key: "town", label: "Town", width: 116, cell: (c) => c.city },
+    { key: "county", label: "County", width: 168, drop: 3, cell: (c) => c.county },
+    { key: "tax", label: "Tax number", width: 120, drop: 1, cell: (c) => c.vatNumber },
+  ];
+  // A column nobody on this page fills is not there.
+  const filled = cols.filter((col) => companies.some((c) => col.cell(c)));
 
   return (
-    <div className="mount">
-      {/* Active filter chips (removable) */}
-      <CompanyActiveFilters chips={activeChips} />
-
-      <PageHeader
-        tab
-        title="Companies"
-        eyebrow={
-          `${total.toLocaleString("en-GB")} ${total === 1 ? "company" : "companies"}`
-        }
-        actions={<CreateCompanyButton />}
-        filters={
-          <>
-            <CompaniesSearch search={filters.search ?? ""} />
-            <MoreFilters active={activeChips.filter((c) => c.param !== "search").length + (filters.includeFA ? 1 : 0)}>
-              <CompanyFilterBar facets={facets} />
-              <TagFilter activeTagName={filters.tags?.[0]} />
-              <SavedViewsDropdown entityType="company" basePath="/companies" currentParams={serialized} views={savedViews} />
-              <IncludeFa includeFA={filters.includeFA ?? false} />
-            </MoreFilters>
-          </>
-        }
-      />
-
-      {/* Table: columns compare, so this stays a table. Rows float on the page, no outer card. */}
-      <div className={k.tableWrap}>
-        <table className={`mount mount-1 ${k.table} ${s.listTable}`}>
-          <thead>
-            <tr>
-              {["", "Company", "Next step", "State", "Area"].map((h, i) => (
-                <th key={i}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {companies.length === 0 && (
-              <tr>
-                <td colSpan={5} className={s.emptyCell}>
-                  <div className={k.muted}>No results</div>
-                  {activeChips.length > 0 && (
-                    <div className={s.emptyAction}>
-                      <Link href="/companies" className={k.link}>Clear filter</Link>
-                    </div>
-                  )}
-                </td>
-              </tr>
-            )}
-            {companies.map((c, idx) => {
-              const initials = c.name.slice(0, 2).toUpperCase();
-              const freshness = contactFreshness(c.lastInteractionDate);
-              const relTime = formatRelativeTime(c.lastInteractionDate);
-              const isTerminal = c.pipelineStatus === "7" || c.pipelineStatus === "8" || c.pipelineStatus === "0";
-
-              return (
-                <tr
-                  key={c.id}
-                  className="tbl-row mount"
-                  style={{ animationDelay: `${Math.min(idx * 15, 300)}ms` }}
-                >
-                  {/* Avatar */}
-                  <td className={s.avatarCell}>
-                    <Link href={`/companies/${c.id}`}>
-                      <div className={s.avatarSm}>
-                        {initials}
-                      </div>
-                    </Link>
-                  </td>
-
-                  {/* Name + VAT */}
-                  <td className={s.nameCell}>
-                    <Link href={`/companies/${c.id}`} className={s.name}>
-                      {c.name}
-                    </Link>
-                    {c.vatNumber && (
-                      <div className={s.taxNo}>{c.vatNumber}</div>
-                    )}
-                  </td>
-
-                  {/* What we do next with them, and when */}
-                  <td><StepCell step={steps.get(c.id)} now={now} /></td>
-
-                  {/* Pipeline status + last contact: the actionable column */}
-                  <td className={s.nowrap}>
-                    <PipelineStatusBadge status={c.pipelineStatus} />
-                    {!isTerminal && (
-                      <span className={s.relTime} style={{ color: FRESHNESS_COLOR[freshness] }}>
-                        {relTime}
-                      </span>
-                    )}
-                  </td>
-
-                  {/* City */}
-                  <td className={s.nowrap}>
-                    {c.city ?? "-"}
-                    {c.county && (
-                      <span className={s.county} style={{ marginLeft: 6 }}>{c.county}</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className={k.pager}>
-          <span className={k.muted}>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total.toLocaleString("en-GB")}</span>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Link href={pageHref(page - 1)} className={k.btn}>
-                ← Previous
-              </Link>
-            )}
-            {page < totalPages && (
-              <Link href={pageHref(page + 1)} className={k.btn}>
-                Next →
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+    <>
+      <PageHeader at="/companies" main={<CreateCompanyButton />} />
+      <Sheet>
+        {(filtered || every.length > 0) && <StepBand
+          counts={shown.counts} current={step} href={(k) => address(filters, k)}
+          oldest={oldest ? `${oldest.name} ${dueLabel(steps.get(oldest.id)!.due, now).text}` : null}
+        />}
+        <FilterRow
+          views={[{ key: "all", label: "All", href: address(everyone, step), count: ofAll.ids.length }, { key: "never", label: "Never contacted", href: address(neverCalled, step), count: ofNever.ids.length }]}
+          current={filters.neverContacted ? "never" : "all"}
+          search={<UrlSearch label="Name, tax number, town" param="search" value={filters.search ?? ""} />}
+          active={chips.length + (filters.tags?.length ?? 0)}
+          filters={<>
+            <CompanyFilterBar facets={facets} />
+            <TagFilter activeTagName={filters.tags?.join(", ")} />
+            <SavedViewsDropdown entityType="company" basePath="/companies" currentParams={current} views={savedViews} />
+          </>}
+        />
+        <CompanyActiveFilters chips={chips} query={new URLSearchParams(current).toString()} />
+        <Table
+          label="Companies" nameLabel="Company" rows={companies} cols={filled} rowKey={(c) => c.id} name={(c) => c.name} href={(c) => `/companies/${c.id}`}
+          phone={(c) => en(steps.get(c.id)?.title) ?? c.city ?? ""}
+          empty={filtered ? <>No company matches. <Link href="/companies" className="btn-text">Clear the filters</Link></> : "No companies yet. The first one comes with a new opportunity, or press New company."}
+        />
+        <Pager page={page} size={PAGE_SIZE} total={total} href={(p) => `/companies?${new URLSearchParams({ ...current, page: String(p) })}`} />
+      </Sheet>
+    </>
   );
 }

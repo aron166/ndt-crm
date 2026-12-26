@@ -1,0 +1,5 @@
+/* Beside the list: the same page in a column 444 wide. It is a sheet of its own, so the band and the columns stand under each other. */
+.pane { container: sheet pane / inline-size; min-height: 100%; background: var(--ui-surface); }
+.bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 10px; border-block-end: 1px solid var(--ui-border); background: var(--ui-panel); }
+.actions { display: flex; align-items: center; gap: 4px; min-width: 0; margin-inline-start: auto; }
+.pane > section:first-of-type { border-radius: 0; }

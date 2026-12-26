@@ -1,0 +1,4 @@
+.add { cursor: pointer; }
+.add:focus-within { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+.add[aria-busy] { pointer-events: none; opacity: 0.6; }
+.error { margin-inline-start: 12px; font-size: 14.5px; color: var(--ui-danger-text); }

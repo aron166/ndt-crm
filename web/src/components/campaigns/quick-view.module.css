@@ -1,0 +1,23 @@
+.sheet { position: fixed; inset: 0 0 0 auto; width: min(560px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--ui-surface); color: var(--ui-text); font-size: 14.5px; line-height: 20px; }
+.sheet::backdrop { background: var(--ui-scrim); }
+.inner { display: flex; flex-direction: column; height: 100%; }
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 14px 24px; border-block-end: 1px solid var(--ui-border); }
+.head h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 24px 24px; }
+.foot { display: flex; gap: 8px; padding: 12px 24px; border-block-start: 1px solid var(--ui-border); }
+.sec { display: grid; gap: 6px; padding-block: 16px; overflow-wrap: anywhere; }
+.sec + .sec { border-block-start: 1px solid var(--ui-border); }
+.sec h3 { margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 600; }
+.missing, .warn { color: var(--ui-warning-text); }
+.warn { margin: 0; padding: 0; list-style: none; }
+.body > .warn { padding-block: 12px; border-block-end: 1px solid var(--ui-border); }
+.code { font-family: var(--ui-font-mono); font-size: 13.5px; }
+.mail { display: grid; gap: 10px; min-width: 0; }
+.mail + .mail { padding-block-start: 16px; border-block-start: 1px solid var(--ui-border); }
+.letter { margin: 0; padding: 14px 16px; border-radius: var(--ui-radius-small); background: var(--ui-surface-muted); font-family: inherit; font-size: 14.5px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.marker { padding-inline: 3px; border-radius: 4px; background: var(--ui-warning-surface); color: var(--ui-warning-text); }
+.state { color: var(--ui-text-muted); }
+.state[data-s="live"] { color: var(--ui-success-text); }
+.state[data-s="changes_requested"] { color: var(--ui-warning-text); }
+/* On a phone the views need the line; the Members view counts them there. */
+@media (max-width: 639px) { .counts { display: none; } }

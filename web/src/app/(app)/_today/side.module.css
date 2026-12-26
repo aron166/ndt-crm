@@ -1,0 +1,19 @@
+/* The short lists of the side column: names, then what is short, sums at the right edge. */
+.list { margin: 0; padding: 0; list-style: none; }
+.row { display: grid; gap: 0 10px; align-items: center; min-height: var(--side-row, 28px); margin-inline: -8px; padding-inline: 8px; border-radius: 6px; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); text-decoration: none; }
+.offer { grid-template-columns: minmax(0, 1fr) 44px 50px 84px; }
+.event { grid-template-columns: 64px minmax(0, 1fr) auto 64px; }
+.row:hover { background: var(--ui-hover); }
+.row:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.row b { font-weight: 500; color: var(--ui-text); }
+.row .sum { text-align: end; color: var(--ui-text); }
+.row .wait { display: block; height: 3px; overflow: visible; background: radial-gradient(circle, var(--ui-border-strong) 1px, transparent 1.4px) 0 50% / 6px 3px repeat-x; }
+.wait i { display: block; height: 3px; min-width: 3px; border-radius: 2px; background: var(--ui-stage-offer); transform-origin: left; animation: ui-draw 520ms var(--ui-ease-out) backwards; }
+/* Beside a narrow main column the name comes first; the sum of an old event and the drawn wait go. */
+@container sheet (min-width: 760px) and (max-width: 1080px) {
+  .offer { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .event { grid-template-columns: 64px minmax(0, 1fr) auto; }
+  .row .wait, .event .sum { display: none; }
+}
+@media (pointer: coarse) { .row { min-height: 44px; } }

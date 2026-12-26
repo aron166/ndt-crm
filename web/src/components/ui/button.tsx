@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-[var(--ui-radius-control)] border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-colors duration-[var(--ui-dur-fast)] outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-[var(--ui-danger)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-[var(--ui-radius-control)] border border-transparent bg-clip-padding text-[length:var(--ui-text-md)] font-semibold whitespace-nowrap transition-colors duration-[var(--ui-dur-fast)] select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-[var(--ui-danger)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -17,20 +17,15 @@ const buttonVariants = cva(
           "bg-transparent text-[var(--ui-text)] hover:bg-[var(--ui-hover)] aria-expanded:bg-[var(--ui-hover)]",
         destructive:
           "border-[var(--ui-danger)] bg-[var(--ui-surface)] text-[var(--ui-danger-text)] hover:bg-[var(--ui-danger-surface)]",
-        link: "text-[var(--ui-text-link)] underline underline-offset-4",
       },
       size: {
         default:
-          "h-[var(--ui-control-h)] gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3 pointer-coarse:min-h-[var(--ui-control-h-touch)]",
-        xs: "h-8 gap-1 px-3 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 pointer-coarse:min-h-[var(--ui-control-h-touch)] [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-9 gap-1 px-3 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 pointer-coarse:min-h-[var(--ui-control-h-touch)] [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-11 gap-1.5 px-5 has-data-[icon=inline-end]:pr-4 has-data-[icon=inline-start]:pl-4",
+          "h-[var(--ui-control-h)] gap-2 px-3.5 pointer-coarse:min-h-[var(--ui-control-h-touch)]",
+        sm: "h-[var(--ui-control-h-sm)] rounded-[var(--ui-radius-small)] gap-1.5 px-2.5 pointer-coarse:min-h-[var(--ui-control-h-touch)] [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "h-[var(--ui-control-h)] pointer-coarse:min-h-[var(--ui-control-h-touch)] gap-1.5 px-5",
         icon: "size-[var(--ui-control-h)] pointer-coarse:size-[var(--ui-control-h-touch)]",
         "icon-xs":
-          "size-8 in-data-[slot=button-group]:rounded-lg pointer-coarse:size-[var(--ui-control-h-touch)] [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm":
-          "size-9 in-data-[slot=button-group]:rounded-lg pointer-coarse:size-[var(--ui-control-h-touch)]",
-        "icon-lg": "size-11",
+          "size-[var(--ui-control-h-sm)] rounded-[var(--ui-radius-small)] pointer-coarse:size-[var(--ui-control-h-touch)] [&_svg:not([class*='size-'])]:size-3",
       },
     },
     defaultVariants: {

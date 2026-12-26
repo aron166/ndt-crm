@@ -1,61 +1,45 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { addSuppression } from "@/app/actions/suppressions";
-import k from "@/components/astryx/page.module.css";
-import s from "../settings.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { Field } from "@/components/frame/Field";
+import { FormEnd } from "@/components/frame/FormEnd";
+import f from "@/components/frame/form.module.css";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
-export function SuppressionForm() {
-  const ref = useRef<HTMLFormElement>(null);
+export function SuppressionForm({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
 
-  function submit(fd: FormData) {
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
     setError(null);
     start(async () => {
       const res = await addSuppression(fd);
       if ("error" in res && res.error) setError(res.error);
-      else ref.current?.reset();
+      else onClose();
     });
   }
 
   return (
-    <form ref={ref} action={submit} className={s.form}>
-      <div className={s.grid3}>
-        <div>
-          <label className={s.label} htmlFor="sup-target">Email address or domain</label>
-          <input id="sup-target" name="target" required placeholder="name@company.hu or company.hu" className={s.field} />
-        </div>
-        <div>
-          <label className={s.label} htmlFor="sup-date">Request date</label>
-          <input id="sup-date" name="requestedAt" type="date" required className={s.field} />
-        </div>
-        <div>
-          <label className={s.label} htmlFor="sup-channel">Channel</label>
-          <select id="sup-channel" name="channel" defaultValue="" className={s.field}>
-            <option value="">-</option>
+    <form onSubmit={submit} className={f.form}>
+      <div className={f.grid}>
+        <Field label="Email address or domain" wide><input name="target" required autoFocus placeholder="name@company.hu or company.hu" autoComplete="off" className="input-ds" /></Field>
+        <Field label="Asked on"><input name="requestedAt" type="date" required className="input-ds" /></Field>
+        <Field label="Channel">
+          <select name="channel" defaultValue="" className="input-ds">
+            <option value="">Not known</option>
             <option value="email">Email</option>
             <option value="phone">Phone</option>
             <option value="linkedin">LinkedIn</option>
             <option value="in_person">In person</option>
           </select>
-        </div>
+        </Field>
+        <Field label="Source"><input name="source" maxLength={200} className="input-ds" /></Field>
+        <Field label="Note"><input name="note" maxLength={1000} className="input-ds" /></Field>
       </div>
-      <div className={s.grid2}>
-        <div>
-          <label className={s.label} htmlFor="sup-source">Source</label>
-          <input id="sup-source" name="source" maxLength={200} className={s.field} />
-        </div>
-        <div>
-          <label className={s.label} htmlFor="sup-note">Note</label>
-          <input id="sup-note" name="note" maxLength={1000} className={s.field} />
-        </div>
-      </div>
-      {error && <div role="alert" className={s.alert}>{error}</div>}
-      <div className={s.footer}>
-        <button type="submit" disabled={pending} className={`${k.btn} ${k.btnPrimary}`}>Add</button>
-      </div>
+      <FormEnd result={error ? { error } : null} pending={pending} label="Add to the list" busy="Adding..."><button type="button" className="btn" onClick={onClose}>Cancel</button></FormEnd>
     </form>
   );
 }

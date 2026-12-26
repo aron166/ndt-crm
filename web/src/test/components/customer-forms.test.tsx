@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const act = vi.hoisted(() => ({ saveOwnValuesAction: vi.fn(async () => ({ success: true })), saveNextStepAction: vi.fn(), complete: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/app/actions/next-steps", () => ({ saveNextStepAction: act.saveNextStepAction }));
-vi.mock("@/components/useTaskCompletion", () => ({ useTaskCompletion: () => ({ complete: act.complete, logModal: null }) }));
+vi.mock("@/components/useTaskCompletion", () => ({ useTaskCompletion: () => ({ complete: act.complete }) }));
 vi.mock("@/app/actions/sales-setup", () => ({ saveOwnValuesAction: act.saveOwnValuesAction }));
 vi.mock("@/lib/db", () => ({ db: {} }));
 
@@ -77,7 +77,7 @@ describe("changing a next step", () => {
     show(step({ title: "First" }), step({ id: 6, title: "Second" }));
     expect(screen.getByText("Second")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Done: Second" }));
-    await waitFor(() => expect(act.complete).toHaveBeenCalledWith(expect.objectContaining({ id: 6 })));
+    await waitFor(() => expect(act.complete).toHaveBeenCalledWith(expect.objectContaining({ id: 6 }), undefined));
     expect(screen.queryByText("Done. What comes next?")).toBeNull();
   });
 });

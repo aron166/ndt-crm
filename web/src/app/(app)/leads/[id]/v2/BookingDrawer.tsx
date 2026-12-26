@@ -4,7 +4,7 @@ import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import type { Visit } from "@/lib/leads/next-move";
 import type { BookingKind } from "@/lib/booking/priority";
 import { BookingPanel } from "../booking/BookingPanel";
-import s from "./lead2.module.css";
+import s from "./booking-drawer.module.css";
 
 // The one place a time is booked. Full screen on the phone (Drawer option), a right sheet on desktop.
 export function BookingDrawer({ open, kind, leadId, workId, leadOpen, openFor, kinds, eventFor, onClose, onBooked }: {
@@ -26,7 +26,7 @@ export function BookingDrawer({ open, kind, leadId, workId, leadOpen, openFor, k
     <Drawer isOpen={open} onOpenChange={(o) => !o && onClose()} label="Book a time" width={720} experimental={{ isFullWidthOnMobile: true }}>
       <DrawerHeader title="Book a time" onOpenChange={(o) => !o && onClose()} />
       <div className={s.sheet}>
-        {open && <BookingPanel embedded key={kind} leadId={leadId} workId={workId} leadOpen={leadOpen} openFor={openFor} kinds={kinds} eventFor={eventFor} initialKind={kind} onBooked={onBooked} />}
+        {open && <BookingPanel key={kind} leadId={leadId} workId={workId} leadOpen={leadOpen} openFor={openFor} kinds={kinds} eventFor={eventFor} initialKind={kind} onBooked={onBooked} />}
       </div>
     </Drawer>
   );

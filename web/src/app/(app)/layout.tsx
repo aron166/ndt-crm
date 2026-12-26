@@ -3,12 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { sessionClaims } from "@/lib/supabase/claims";
 import { AppShell } from "@/components/layout/AppShell";
 import { db } from "@/lib/db";
-import { lateWorks } from "@/lib/work/read";
+import { lateCounts } from "@/lib/late";
 import { getActor, NOT_A_CRM_USER } from "@/lib/actor";
 import { countPendingForReviewer } from "@/lib/content/queries";
-import { SIDE_STAGES } from "@/lib/leads/lifecycle";
-import { doNotCallIds } from "@/lib/leads/do-not-call";
-import { notHeldContact } from "@/lib/leads/reply-check";
 import { currentTenantId } from "@/lib/access/current";
 import { userPermissions } from "@/lib/access/membership";
 
@@ -33,41 +30,21 @@ export default async function AppLayout({
     );
   }
 
-  // Replies waiting for a check are nobody's late call.
-  const held = await doNotCallIds(tenantId);
-  const [overdueCount, overdueLeadCount, lateWork, marketingReviewCount, permissions, business] = await Promise.all([
-    db.task.count({
-      where: {
-        tenantId,
-        status: { in: ["created", "not_started", "in_progress"] },
-        dueDate: { lt: new Date(new Date().toDateString()) },
-        parentTaskId: null,
-        workId: null, // counted with its job
-        AND: [notHeldContact(held)],
-      },
-    }),
-    db.lead.count({
-      // Same calls as the Mai hívólista queue, which opens on "my leads": open, not converted, not parked in recall.
-      where: {
-        tenantId, id: { notIn: held }, assignedToId: userId, outcome: "open", convertedDealId: null, nextDue: { lt: new Date() },
-        OR: [{ status: null }, { status: { notIn: [...SIDE_STAGES] } }],
-      },
-    }),
-    lateWorks(tenantId, userId),
+  const [late, marketingReviewCount, permissions, business, me] = await Promise.all([
+    lateCounts(tenantId),
     countPendingForReviewer(tenantId, userId),
     userPermissions(tenantId, userId),
     db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
+    db.user.findUnique({ where: { id: userId }, select: { name: true } }),
   ]);
 
   return (
     <AppShell
-      email={claims.email ?? ""}
+      person={me?.name || (claims.email ?? "")}
       business={business?.name ?? ""}
       permissions={permissions}
-      overdueCount={overdueCount}
-      overdueLeadCount={overdueLeadCount}
+      late={late}
       marketingReviewCount={marketingReviewCount}
-      overdueWorkCount={lateWork}
     >
       {children}
     </AppShell>

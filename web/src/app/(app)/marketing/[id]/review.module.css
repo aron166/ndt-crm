@@ -1,0 +1,56 @@
+/* The text as its reader gets it. */
+.body { max-width: 68ch; padding-block: 6px 12px; font-size: 16px; line-height: 26px; color: var(--ui-text); overflow-wrap: anywhere; }
+.body :is(p, ul, ol, blockquote, pre) { margin: 0 0 16px; }
+.body :is(p, li) { font-size: inherit; line-height: inherit; }
+.body :is(h2, h3, h4) { margin: 24px 0 8px; font-size: 18px; line-height: 26px; font-weight: 600; }
+.body > :first-child { margin-block-start: 0; }
+.body h4 { font-size: 16px; }
+.body :is(ul, ol) { padding-inline-start: 22px; }
+.body ul { list-style: disc; }
+.body ol { list-style: decimal; }
+.body li { margin-block-end: 6px; }
+.body blockquote { padding-inline-start: 14px; border-inline-start: 2px solid var(--ui-border-strong); }
+.body a { color: var(--ui-text-link); }
+.body hr { margin: 24px 0; border: 0; border-block-start: 1px solid var(--ui-border); }
+.body :is(code, pre) { font-family: var(--ui-font-mono); font-size: 14px; }
+.body pre { overflow-x: auto; padding: 12px 14px; border-radius: var(--ui-radius-small); background: var(--ui-surface-muted); }
+.diff { max-width: 68ch; margin: 0; padding-block: 6px 12px; font-size: 16px; line-height: 26px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-text); }
+.diff del { background: var(--ui-danger-surface); color: var(--ui-danger-text); }
+.diff ins { background: var(--ui-success-surface); color: var(--ui-success-text); text-underline-offset: 3px; }
+
+.files { display: grid; gap: 14px; max-width: 68ch; padding-block: 4px 12px; font-size: 14.5px; line-height: 20px; }
+.files figure { display: grid; justify-items: start; gap: 6px; margin: 0; color: var(--ui-text-muted); }
+.files :is(img, video) { display: block; max-width: 100%; max-height: 420px; border-radius: var(--ui-radius-small); }
+.picture { max-width: 100%; padding: 0; border: 0; border-radius: var(--ui-radius-small); background: none; cursor: zoom-in; }
+.picture:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.file { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; color: var(--ui-text-muted); overflow-wrap: anywhere; }
+.file > svg { flex: none; }
+.lightbox { box-sizing: border-box; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 24px; border: 0; background: none; cursor: zoom-out; }
+.lightbox[open] { display: grid; place-items: center; }
+.lightbox::backdrop { background: var(--ui-scrim); }
+.lightbox img { max-width: 100%; max-height: calc(100dvh - 48px); border-radius: var(--ui-radius-small); cursor: default; }
+.lightbox button { position: absolute; inset: 16px 16px auto auto; }
+
+.write { min-height: 320px; font-size: 16px; line-height: 26px; }
+.pick { cursor: pointer; }
+.pick:focus-within { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.fileName { display: flex; align-items: center; gap: 10px; }
+.fileName img { width: 40px; height: 28px; object-fit: cover; border-radius: 4px; }
+.caption { width: min(240px, 40vw); }
+
+.verdict { color: var(--ui-text-muted); }
+.verdict[data-v="approve"] { color: var(--ui-success-text); }
+.verdict[data-v="changes"], .warn { color: var(--ui-warning-text); }
+.verdict[data-v="rewrite"] { color: var(--ui-danger-text); }
+.warn { margin: 0; padding-block: 4px; font-size: 14.5px; line-height: 20px; }
+.verdicts { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+.item { display: grid; gap: 4px; padding-block: 10px; font-size: 14.5px; line-height: 20px; overflow-wrap: anywhere; }
+.item + .item { border-block-start: 1px solid var(--ui-border); }
+.item p { margin: 0; padding: 0; }
+.versions { display: grid; gap: 2px; margin: 0 -10px; padding: 0; list-style: none; }
+.version { display: grid; gap: 2px; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: var(--ui-radius-small); background: none; font: inherit; font-size: 14.5px; line-height: 20px; text-align: start; color: var(--ui-text); overflow-wrap: anywhere; cursor: pointer; }
+.version strong { font-weight: 600; }
+.version:hover { background: var(--ui-hover); }
+.version[aria-pressed="true"] { background: var(--ui-surface-muted); }
+.version:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.quiet { color: var(--ui-text-muted); }

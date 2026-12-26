@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { sendCrmEmail } from "@/app/actions/email";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 interface SendEmailModalProps {
   open: boolean;
@@ -24,8 +25,8 @@ export function SendEmailModal({
   open, onClose, companyId, personId, defaultTo, contextLabel,
 }: SendEmailModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   function handleClose() {
     setError(null);
@@ -53,7 +54,7 @@ export function SendEmailModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !isPending && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Send email</DialogTitle>
@@ -71,7 +72,7 @@ export function SendEmailModal({
             <Textarea name="text" rows={8} placeholder="Write your message..." required />
           </FormField>
 
-          {error && <p className="text-sm text-[var(--ui-danger-text)]">{error}</p>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Cancel</Button>

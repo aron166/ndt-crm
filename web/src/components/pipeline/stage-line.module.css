@@ -1,0 +1,56 @@
+/* The line measures itself: no name of a stage is ever cut, so where they do not fit beside each other they take two rows. */
+.fit { container: stages / inline-size; height: 100%; }
+.root { display: grid; grid-template-columns: repeat(var(--in-row, var(--n)), minmax(0, 1fr)); align-content: space-between; gap: 10px 0; height: 100%; margin-inline: -10px; }
+.line { grid-column: 1 / -1; display: flex; gap: 3px; height: 6px; margin: 7px 10px 0; animation: ui-draw 520ms var(--ui-ease-out) backwards; transform-origin: left; }
+.line:empty { height: 4px; margin-block-start: 8px; background: radial-gradient(circle, var(--ui-border-strong) 1.2px, transparent 1.6px) 0 50% / 7px 4px repeat-x; }
+.line i { flex: 1 1 0; min-width: 4px; border-radius: 3px; background: var(--c); transition: flex-grow 320ms var(--ui-ease-out), opacity var(--ui-dur) ease-out; }
+.line i[data-off] { opacity: 0.32; }
+
+.stage { display: grid; grid-template: "name name" 20px "count sum" 32px / auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; min-width: 0; padding: 6px 10px; border-radius: var(--ui-radius-small); color: var(--ui-text); text-decoration: none; transition: background-color var(--ui-dur-fast) ease-out; }
+.stage:hover { background: var(--ui-hover); }
+.stage[aria-current] { background: var(--ui-surface-muted); }
+.stage:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; line-height: 20px; }
+.name::before { content: ""; display: inline-block; width: 10px; height: 4px; margin-inline-end: 7px; border-radius: 2px; vertical-align: 3px; background: var(--c); }
+.count { grid-area: count; font-size: 28px; line-height: 32px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sum { grid-area: sum; font-size: 14.5px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ui-text-muted); }
+.stage[data-empty] { color: var(--ui-text-muted); }
+
+.root [data-tone="new"] { --c: var(--ui-stage-new); }
+.root [data-tone="working"] { --c: var(--ui-stage-working); }
+.root [data-tone="qualified"] { --c: var(--ui-stage-qualified); }
+.root [data-tone="offer"] { --c: var(--ui-stage-offer); }
+.root [data-tone="lost"] { --c: var(--ui-stage-lost); }
+/* A job: one colour, fuller the nearer the money is. */
+.root [data-tone="todo"] { --c: color-mix(in srgb, var(--ui-stage-accepted) 38%, transparent); }
+.root [data-tone="booked"] { --c: color-mix(in srgb, var(--ui-stage-accepted) 58%, transparent); }
+.root [data-tone="done"] { --c: color-mix(in srgb, var(--ui-stage-accepted) 78%, transparent); }
+.root [data-tone="invoiced"], .root [data-tone="accepted"] { --c: var(--ui-stage-accepted); }
+
+/* Names in little room: the colour goes over the name, not before it. */
+@container stages (max-width: 480px) {
+  .stage { grid-template-rows: auto 30px; padding-block-end: 2px; }
+  .name { line-height: 19px; }
+  .name::before { display: block; width: 14px; margin: 0 0 4px; }
+}
+@container stages (max-width: 440px) {
+  .root { margin-inline: -8px; }
+  .line { margin-inline: 8px; }
+  .stage { padding-inline: 8px; gap: 0 6px; }
+  .count { font-size: 24px; }
+  .sum { font-size: 14px; }
+}
+@container stages (max-width: 520px) { .root[data-n="6"] { --in-row: 3; } }
+@container stages (max-width: 420px) { .root[data-n="5"] { --in-row: 3; } }
+@container stages (max-width: 319px) {
+  .root:is([data-n="4"], [data-n="5"], [data-n="6"]) { --in-row: 2; gap: 4px 0; }
+  .root[data-n="4"] .stage { grid-template: "name count sum" 26px / auto auto minmax(0, 1fr); padding-block: 2px; }
+  .root[data-n="4"] .name::before { display: inline-block; width: 8px; margin: 0 6px 0 0; }
+  .root[data-n="4"] .count { font-size: 20px; line-height: 26px; }
+}
+@container sheet (max-width: 639px) {
+  .fit, .root { height: auto; }
+  .root { gap: 6px 0; }
+  .line { margin-block-start: 0; }
+  .name { font-size: 14px; }
+}

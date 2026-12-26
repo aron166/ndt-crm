@@ -1,0 +1,6 @@
+.search { display: none; }
+@media (max-width: 1023px) {
+  .search { display: grid; place-items: center; width: var(--ui-control-h-touch); height: var(--ui-control-h-touch); padding: 0; border: 0; border-radius: var(--ui-radius-control); background: none; color: var(--ui-text); cursor: pointer; }
+  .search:hover { background: var(--ui-hover); }
+  .search:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+}

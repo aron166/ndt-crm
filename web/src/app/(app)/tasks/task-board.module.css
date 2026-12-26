@@ -1,0 +1,30 @@
+/* A quiet ground, one coloured line and a name over each column, white cards: the look of the sales board. */
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(264px, 82vw), 1fr); gap: 16px; align-items: stretch; box-sizing: border-box; min-width: 0; padding: 16px var(--ui-pad) 20px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--ui-pad); background: var(--ui-page); }
+/* Down to the foot of the sheet, however few cards there are. */
+div.board:last-child { flex: 1 0 auto; border-radius: 0 0 var(--ui-radius-surface) var(--ui-radius-surface); }
+.col { min-width: 0; min-height: 240px; scroll-snap-align: start; border-radius: var(--ui-radius-small); transition: background-color var(--ui-dur-fast) ease-out; }
+.col[data-hover] { background: var(--ui-hover); outline: 2px dashed var(--ui-control-border); outline-offset: 4px; }
+.colHead { box-sizing: content-box; --c: var(--ui-stage-new); display: flex; align-items: center; gap: 8px; min-height: 32px; margin-block-end: 8px; padding-block-start: 7px; background: linear-gradient(var(--c), var(--c)) 0 0 / 100% 3px no-repeat; font-size: 14.5px; line-height: 20px; font-variant-numeric: tabular-nums; color: var(--ui-text-muted); }
+.colHead h2 { margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 600; color: var(--ui-text); }
+.colHead[data-kind="working"] { --c: var(--ui-stage-working); }
+.colHead[data-kind="accepted"] { --c: var(--ui-stage-accepted); }
+.colHead[data-kind="lost"] { --c: var(--ui-stage-lost); }
+@media (pointer: coarse) { .colHead { min-height: var(--ui-control-h-touch); } }
+.time { margin-inline-start: auto; }
+.add:not(.time + .add) { margin-inline-start: auto; }
+.cards { display: flex; flex-direction: column; gap: 8px; }
+
+.card { padding: 11px 14px 12px; border-radius: 12px; background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); font-size: 14.5px; line-height: 20px; color: var(--ui-text); cursor: grab; user-select: none; transition: box-shadow var(--ui-dur-fast) ease-out; }
+.card[data-dragging] { opacity: 0.4; cursor: grabbing; }
+@media (hover: hover) { .card:hover { box-shadow: 0 0 0 1px var(--ui-border-strong); } }
+.card p { margin: 2px 0 0; }
+.card a { color: inherit; text-decoration: none; }
+.card a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.card a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+.name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.card[data-over] .name { font-weight: 500; color: var(--ui-text-muted); }
+.who, .quiet { color: var(--ui-text-muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--ui-text-muted); }
+.late { font-weight: 600; color: var(--ui-danger-text); }
+.card [role="alert"] { margin-block-start: 8px; }
+@media (pointer: coarse) { .card { user-select: auto; cursor: auto; } }

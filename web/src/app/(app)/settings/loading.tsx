@@ -1,4 +1,5 @@
-import { DetailPageSkeleton } from "@/components/PageSkeleton";
+import { FormSkeleton } from "@/components/frame/FormSkeleton";
+
 export default function Loading() {
-  return <DetailPageSkeleton />;
+  return <FormSkeleton at="/settings" />;
 }

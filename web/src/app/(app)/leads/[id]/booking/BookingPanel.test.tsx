@@ -30,6 +30,18 @@ describe("BookingPanel", () => {
     await waitFor(() => expect(api.postBooking).toHaveBeenCalledWith(expect.objectContaining({ kind: "single_machine_demo", event: "demo_booked" })));
   });
 
+  it("keeps the site, the address and the chosen time when the booking cannot be saved", async () => {
+    api.postBooking.mockResolvedValue({ ok: false, status: 0, error: "No connection to the server." });
+    render(<BookingPanel leadId={5} leadOpen />);
+    const button = await screen.findByRole("button", { name: /^Book (?!a time)/ });
+    const name = button.textContent;
+    fireEvent.change(screen.getByLabelText(/^Address/), { target: { value: "Teszt utca 1." } });
+    fireEvent.click(button);
+    expect((await screen.findByRole("alert")).textContent).toBe("No connection to the server.");
+    expect((screen.getByLabelText(/^Address/) as HTMLInputElement).value).toBe("Teszt utca 1.");
+    expect(screen.getByRole("button", { name: /^Book (?!a time)/ }).textContent).toBe(name);
+  });
+
   it("says the old visit was missed once its time passes, also while the panel stays open", async () => {
     render(<BookingPanel leadId={5} leadOpen openFor={() => ({ old: { id: 3, at: Date.parse("2027-01-10T08:05:00Z") }, keep: [] })} />);
     expect(await screen.findByText(/replaces the current one/)).toBeTruthy();

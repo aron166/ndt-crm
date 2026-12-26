@@ -2,19 +2,21 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const act = vi.hoisted(() => ({ getLeadStagePrompt: vi.fn(), logLeadCall: vi.fn(), completeTask: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/tasks" }));
 vi.mock("@/app/actions/leads", () => ({ getLeadStagePrompt: act.getLeadStagePrompt, logLeadCall: act.logLeadCall }));
 vi.mock("@/app/actions/tasks", () => ({ completeTask: act.completeTask }));
 vi.mock("@/app/actions/calls", () => ({ correctCallOutcome: vi.fn() }));
 vi.mock("@/app/actions/interactions", () => ({ logInteraction: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db: {} }));
 
+import { AfterDone } from "@/components/AfterDone";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
 
-function Tick({ type = "call", leadId = 7, title = "Visszahívás: Kiss Anna" }: { type?: string; leadId?: number; title?: string }) {
-  const { complete, logModal } = useTaskCompletion();
-  return <><button onClick={() => complete({ id: 5, title, type, companyId: 3, personId: null, leadId })}>kész</button>{logModal}</>;
+function Button({ type = "call", leadId = 7, title = "Visszahívás: Kiss Anna" }: { type?: string; leadId?: number; title?: string }) {
+  const { complete } = useTaskCompletion();
+  return <button onClick={() => complete({ id: 5, title, type, companyId: 3, personId: null, leadId })}>kész</button>;
 }
+const Tick = (p: Parameters<typeof Button>[0]) => <AfterDone><Button {...p} /></AfterDone>;
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -3,10 +3,10 @@
 // (?m=<id> opens one directly, e.g. from the launch-tab check).
 
 import { useState } from "react";
-import k from "@/components/astryx/page.module.css";
-import { en } from "@/lib/en";
+import { Table, type Col } from "@/components/frame/Table";
 import { memberStateLabel } from "@/lib/campaigns/labels";
 import { SEGMENTS, type SegmentKey } from "@/lib/campaigns/email-preview";
+import { en } from "@/lib/en";
 import { MemberQuickView } from "@/components/campaigns/MemberQuickView";
 import s from "../campaigns.module.css";
 
@@ -15,31 +15,19 @@ export interface MemberRowView {
   segment: SegmentKey | null; state: string; stepPosition: number;
 }
 
+const COLS: Col<MemberRowView>[] = [
+  { key: "segment", label: "Segment", width: 230, drop: 2, cell: (r) => <span title={r.segment ? en(SEGMENTS[r.segment]) ?? undefined : undefined}>{[r.segment, r.lane].filter(Boolean).join(", ")}</span> },
+  { key: "tier", label: "Tier", width: 70, drop: 1, cell: (r) => r.tier ?? "" },
+  { key: "step", label: "Step", width: 70, num: true, drop: 3, cell: (r) => r.stepPosition },
+  { key: "state", label: "Status", width: 190, phone: "state", cell: (r) => <span className={s.cap}>{memberStateLabel(r.state)}</span> },
+];
+
 export function MemberList({ slug, rows, openId }: { slug: string; rows: MemberRowView[]; openId?: number | null }) {
   const [open, setOpen] = useState<number | null>(openId ?? null);
   return (
-    <section className={k.section} aria-label="Members">
-      <h2 className={k.groupTitle}>Members ({rows.length})</h2>
-      {rows.length === 0 ? <p className={k.muted}>No members yet. Load a list below.</p> : (
-        <div className={k.tableWrap}>
-          <table className={k.table}>
-            <thead><tr><th>Company</th><th>Segment</th><th>Town</th><th>Tier</th><th>Status</th><th>Step</th></tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td><button type="button" className={s.rowBtn} onClick={() => setOpen(r.id)} aria-haspopup="dialog">{r.company}</button></td>
-                  <td title={r.segment ? en(SEGMENTS[r.segment]) : undefined}>{r.segment ?? <span className={k.muted}>unknown</span>}{r.lane ? <span className={k.muted}> · {r.lane}</span> : null}</td>
-                  <td>{r.city ?? <span className={k.muted}>-</span>}</td>
-                  <td>{r.tier ?? <span className={k.muted}>-</span>}</td>
-                  <td>{memberStateLabel(r.state)}</td>
-                  <td className={k.num}>{r.stepPosition}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <>
+      <Table label="Members" rows={rows} cols={COLS} rowKey={(r) => r.id} nameLabel="Company" name={(r) => r.company} about={(r) => r.city} open={(r) => setOpen(r.id)} empty="No members yet. Load a list below." />
       <MemberQuickView slug={slug} memberId={open} onClose={() => setOpen(null)} />
-    </section>
+    </>
   );
 }

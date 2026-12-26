@@ -118,9 +118,11 @@ describe("buildScalarCompanyWhere", () => {
     expect(where).toEqual({});
   });
 
-  it("neverContacted filters to null last interaction", () => {
-    const where = buildScalarCompanyWhere({ neverContacted: true, includeFA: true });
-    expect(where).toEqual({ AND: [{ lastInteractionDate: null }] });
+  it("neverContacted: no stored date, and no call or mail with the company, on its opportunities or with their main person", () => {
+    const where = JSON.stringify(buildScalarCompanyWhere({ neverContacted: true, includeFA: true }));
+    expect(where).toContain('"lastInteractionDate":null');
+    expect(where).toContain('"interactions":{"none":{}}');
+    expect(where).toContain('"leads":{"none"');
   });
 
   it("does NOT add a tag clause (tags are resolved by the async resolver)", () => {

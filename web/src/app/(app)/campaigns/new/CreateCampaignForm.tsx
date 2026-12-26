@@ -4,12 +4,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import k from "@/components/astryx/page.module.css";
+import { Field } from "@/components/frame/Field";
+import { FormEnd } from "@/components/frame/FormEnd";
+import { Section } from "@/components/frame/Section";
+import f from "@/components/frame/form.module.css";
 import { CREATE_KINDS, defaultSteps, isContentOnly } from "@/lib/campaigns/labels";
 import type { CampaignKind } from "@/lib/campaigns/rules";
 import { createCampaignAction } from "@/app/actions/campaign-hub";
 import { StepsEditor } from "../StepsEditor";
-import s from "../campaigns.module.css";
 
 export function CreateCampaignForm({ users }: { users: { id: number; name: string }[] }) {
   const router = useRouter();
@@ -50,49 +52,38 @@ export function CreateCampaignForm({ users }: { users: { id: number; name: strin
   }
 
   return (
-    <form className={s.form} onSubmit={submit}>
-      <fieldset className={s.kinds}>
-        <legend className={k.strong} style={{ marginBottom: 8 }}>Type</legend>
-        {CREATE_KINDS.map((o) => (
-          <label key={o.kind} className={s.kind} data-on={kind === o.kind}>
-            <input type="radio" name="kind" value={o.kind} checked={kind === o.kind} onChange={() => pick(o.kind)} />
-            <b>{o.label}</b>
-            <small>{o.hint}</small>
-          </label>
-        ))}
-      </fieldset>
-      <label className={s.field}>
-        <span>Name</span>
-        <input className={s.input} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
-      </label>
-      <label className={s.field}>
-        <span>Goal and offer</span>
-        <textarea className={s.input} value={offer} onChange={(e) => setOffer(e.target.value)} maxLength={2000} />
-      </label>
-      <label className={s.field}>
-        <span>Audience</span>
-        <textarea className={s.input} value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={2000} />
-      </label>
-      <label className={s.field}>
-        <span>Owner</span>
-        <select className={s.input} value={owner} onChange={(e) => setOwner(e.target.value ? Number(e.target.value) : "")}>
-          <option value="">{isContentOnly(kind) ? "Not set" : "Not set (Péter calls)"}</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select>
-      </label>
-      <div className={s.field}>
-        <span>Steps</span>
-        {isContentOnly(kind) ? (
-          <p className={k.muted}>For now this type is content only: items on the Marketing page and hand entered numbers. No members, no launch.</p>
-        ) : (
-          <StepsEditor kind={kind} steps={steps} onChange={setSteps} />
-        )}
-      </div>
-      {error && <p className={s.err} role="alert">{error}</p>}
-      <div>
-        <button type="submit" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || !name.trim()}>Save draft</button>
-      </div>
-      <p className={k.muted}>Draft. Nothing is sent until Áron launches it.</p>
+    <form onSubmit={submit}>
+      <Section title="Type">
+        <div role="radiogroup" aria-label="Type">
+          {CREATE_KINDS.map((o) => (
+            <label key={o.kind} className={f.check}>
+              <input type="radio" name="kind" value={o.kind} checked={kind === o.kind} onChange={() => pick(o.kind)} />
+              <span>{o.label}<small>{o.hint}</small></span>
+            </label>
+          ))}
+        </div>
+      </Section>
+      <Section title="Brief">
+        <div className={f.form}>
+          <Field label="Name"><input className="input-ds" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} autoComplete="off" /></Field>
+          <Field label="Goal and offer"><textarea className="input-ds" value={offer} onChange={(e) => setOffer(e.target.value)} maxLength={2000} /></Field>
+          <Field label="Audience"><textarea className="input-ds" value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={2000} /></Field>
+          <Field label="Owner">
+            <select className="input-ds" value={owner} onChange={(e) => setOwner(e.target.value ? Number(e.target.value) : "")}>
+              <option value="">{isContentOnly(kind) ? "Not set" : "Not set (Péter calls)"}</option>
+              {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          </Field>
+        </div>
+      </Section>
+      <Section title="Steps">
+        {isContentOnly(kind)
+          ? <p className={f.hint}>This type is content only: items on the Marketing page and numbers entered by hand. No members, no launch.</p>
+          : <StepsEditor kind={kind} steps={steps} onChange={setSteps} />}
+        <div className={f.form}>
+          <FormEnd result={error ? { error } : null} pending={busy} disabled={!name.trim()} label="Save draft"><span className={f.muted}>Nothing is sent until Áron launches it.</span></FormEnd>
+        </div>
+      </Section>
     </form>
   );
 }

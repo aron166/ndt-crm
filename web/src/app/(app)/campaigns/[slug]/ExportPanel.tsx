@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { exportCampaignCsvAction, markExportedAction } from "@/app/actions/campaign-hub";
 import { useCan } from "@/components/access/Access";
-import k from "@/components/astryx/page.module.css";
+import { SectionHead } from "@/components/frame/SectionHead";
+import f from "@/components/frame/form.module.css";
 
 export function ExportPanel({ slug, queued }: { slug: string; queued: number }) {
   const router = useRouter();
@@ -40,17 +41,19 @@ export function ExportPanel({ slug, queued }: { slug: string; queued: number }) 
     router.refresh();
   });
 
-  if (!canExport) return <p className={k.muted}>Your role cannot download lists. Ask an admin.</p>;
+  if (!canExport) return <p className={f.hint}>Your role cannot download lists. Ask an admin.</p>;
   return (
-    <section aria-label="Export">
-      <h2>Export to a cold mail tool</h2>
-      <p className={k.muted}>Only members still ready go into the file. Once marked, the CRM sends them nothing and the cold mail tool takes over.</p>
-      <button type="button" className={k.btn} onClick={download} disabled={busy}>Download CSV</button>
-      {ids && ids.length > 0 && (
-        <button type="button" className={k.btn} onClick={mark} disabled={busy}>{`Mark as exported (${ids.length})`}</button>
-      )}
-      {info && <p>{info}</p>}
-      {error && <p className={k.error} role="alert">{error}</p>}
-    </section>
+    <div role="group" aria-label="Export">
+      <SectionHead title="Export to a cold mail tool" level={3} />
+      <p className={f.hint}>Only members still ready go into the file. Once marked, the CRM sends them nothing and the cold mail tool takes over.</p>
+      <div className={f.form}>
+        <div className={f.actions}>
+          <button type="button" className="btn" onClick={download} disabled={busy}>Download CSV</button>
+          {ids && ids.length > 0 && <button type="button" className="btn" onClick={mark} disabled={busy}>{`Mark as exported (${ids.length})`}</button>}
+        </div>
+        {info && <p className={f.ok}>{info}</p>}
+        {error && <p className={f.error} role="alert">{error}</p>}
+      </div>
+    </div>
   );
 }

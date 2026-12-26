@@ -1,0 +1,26 @@
+.band { --veil: color-mix(in srgb, var(--ui-panel) 18%, transparent); border-radius: var(--ui-radius-surface) var(--ui-radius-surface) 0 0; background: var(--ui-panel-scene); }
+/* The warm corner is lighter than the rest of the panel: on a band the muted ink is a step nearer to the full one. */
+.band > .in { --ui-text-muted: color-mix(in srgb, var(--ui-on-panel) 30%, var(--ui-on-panel-muted)); }
+.in { display: grid; grid-template-columns: var(--cols); }
+.part { min-width: 0; box-sizing: border-box; padding: 16px var(--ui-pad) 18px; }
+.part[data-tight] { padding: 0; }
+.part + .part { border-inline-start: 1px solid var(--ui-border); }
+.part[data-wide] { grid-column: 1 / -1; border-inline-start: 0; border-block-start: 1px solid var(--ui-border); }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 20px; }
+.title { margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 600; }
+.note { font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+
+@container sheet (max-width: 759px) {
+  /* Three parts: the first over the whole width, the other two side by side. */
+  .in:has(> .part:not([data-wide]) ~ .part:not([data-wide]) ~ .part:not([data-wide])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .in:has(> .part:not([data-wide]) ~ .part:not([data-wide]) ~ .part:not([data-wide])) > .part:first-child { grid-column: 1 / -1; }
+  .in:has(> .part:not([data-wide]) ~ .part:not([data-wide]) ~ .part:not([data-wide])) > .part:nth-child(2) { border-inline-start: 0; }
+  .in:has(> .part:not([data-wide]) ~ .part:not([data-wide]) ~ .part:not([data-wide])) > .part:not(:first-child, [data-wide]) { border-block-start: 1px solid var(--ui-border); }
+}
+@container sheet (max-width: 639px) {
+  /* A narrow band has its text in the warm corner: a veil of the panel over it. */
+  .band { background: linear-gradient(var(--veil), var(--veil)), var(--ui-panel-scene); }
+  .in.in.in { display: block; }
+  .in.in.in > .part + .part { border-inline-start: 0; border-block-start: 1px solid var(--ui-border); }
+  .part[data-phone="off"] { display: none; }
+}

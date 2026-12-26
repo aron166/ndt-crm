@@ -1,0 +1,8 @@
+.root { padding: 2px var(--ui-pad) 16px; }
+.list { max-width: 720px; margin: 0; padding: 0; list-style: none; }
+.list li + li { border-block-start: 1px solid var(--ui-border); }
+.row { display: grid; grid-template-columns: 280px minmax(0, 1fr); align-items: center; align-content: center; gap: 0 16px; min-height: 40px; margin-inline: -8px; padding-inline: 8px; border-radius: var(--ui-radius-small); font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); text-decoration: none; }
+.row b { font-weight: 600; color: var(--ui-text); }
+.row:hover { background: var(--ui-hover); }
+.row:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+@container sheet (max-width: 639px) { .row { grid-template-columns: minmax(0, 1fr); gap: 2px; min-height: 64px; } }

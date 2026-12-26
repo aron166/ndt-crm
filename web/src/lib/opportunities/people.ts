@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { asActor } from "@/lib/leads/actor-stamp";
-import { familyFirst, fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { canBeMain, cleanRoles, PERSON_ROLE_LABEL, type PersonRole } from "./roles";
 
 // The people on the customer's side of one opportunity. One of them is the main contact: the opportunity is theirs at the
@@ -13,7 +13,7 @@ interface Ctx { tenantId: number; userId: number | null }
 type Result = { success: true } | { error: string };
 
 const PERSON = { id: true, firstName: true, lastName: true, email: true, phone: true } as const;
-const nameOf = (p: { firstName: string; lastName: string; email?: string | null }) => familyFirst(p) ? fullName(p.firstName, p.lastName) : p.email || "No name";
+const nameOf = (p: { firstName: string; lastName: string; email?: string | null }) => familyFirst(p) || p.email || "No name";
 
 export interface PersonOn { personId: number; name: string; title: string | null; phone: string | null; email: string | null; roles: PersonRole[]; isMain: boolean }
 

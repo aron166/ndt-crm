@@ -1,0 +1,2 @@
+.bone { display: block; max-width: 100%; border-radius: 4px; background: var(--ui-surface-muted); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.45; } }

@@ -272,7 +272,8 @@ describe.skipIf(!enabled)("a job (integration)", () => {
 
   it("what is due today is on the list of its owner, and a job is never deleted with its sale", async () => {
     const { leadId, workId } = await ordered();
-    const mine = async () => (await read.dueWorks(1, userId, new Date())).map((w) => w.id);
+    const { loadDashboard } = await import("@/app/(app)/_today/load");
+    const mine = async () => { const { needs } = await loadDashboard(1, userId, new Date(), false, "mine"); return [...needs.booked, ...needs.also].flatMap((r) => (r.key.startsWith("w") ? Number(r.key.slice(1)) : [])); };
     expect(await mine()).not.toContain(workId);
     await step(workId, { do: "date", due: new Date() });
     expect(await mine()).toContain(workId);

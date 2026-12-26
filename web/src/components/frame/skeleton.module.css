@@ -1,0 +1,7 @@
+.band { composes: band from "./band.module.css"; }
+.listBand { height: var(--h); }
+.tools { display: flex; align-items: center; gap: 24px; height: 52px; box-sizing: border-box; padding-inline: var(--ui-pad); border-block-end: 1px solid var(--ui-border); }
+.head { height: 34px; }
+.row { display: flex; align-items: center; gap: 7%; height: 40px; margin-inline: var(--ui-pad); border-block-start: 1px solid var(--ui-border); }
+.lines { display: grid; gap: 22px; padding-block: 14px; }
+@container sheet (max-width: 639px) { .row { height: 64px; } .tools { height: 104px; } .listBand { height: var(--h-phone); } }

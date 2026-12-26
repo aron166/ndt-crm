@@ -9,7 +9,7 @@ import { getActor, requireCrmUser } from "@/lib/actor";
 import { asActor } from "@/lib/leads/actor-stamp";
 import { atBudapest, budapestParts } from "@/lib/leads/lifecycle";
 import { foreignIdError } from "@/lib/foreign-ids";
-import { isDayOnly } from "@/lib/day";
+import { budapestDay, isDayOnly } from "@/lib/day";
 import { syncCallbackEvent, removeCallbackEvent } from "@/lib/integrations/google-calendar";
 import { currentTenantId } from "@/lib/access/current";
 
@@ -38,7 +38,7 @@ function dueFromForm(day: string | null, before: Date | null | undefined): Date 
   if (!day) return null;
   const typed = new Date(day);
   if (!before || isDayOnly(before)) return typed;
-  if (before.toISOString().slice(0, 10) === day) return before; // what the form showed
+  if (budapestDay(before) === budapestDay(typed)) return before; // what the form showed
   const { h, min } = budapestParts(before);
   return atBudapest(typed.getUTCFullYear(), typed.getUTCMonth() + 1, typed.getUTCDate(), h, min);
 }

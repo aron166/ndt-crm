@@ -1,18 +1,6 @@
-/* Quotes and invoices: small additions to the Astryx page kit. Astryx tokens only. */
-.tab { border: 0; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
-.tab[aria-pressed="false"] { background: transparent; }
-.tab:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
-.input { box-sizing: border-box; width: 100%; height: 40px; padding: 0 10px; font: inherit; font-size: 14px; background: var(--ui-surface); color: var(--ui-text); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); }
-.input:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
+.quiet { color: var(--ui-text-muted); }
+.late { font-weight: 600; color: var(--ui-danger-text); }
+.do { display: flex; justify-content: flex-end; }
+/* An old offer, line by line. */
 .numCell { text-align: right; font-variant-numeric: tabular-nums; }
-.list { margin: 0; padding: 0; list-style: none; max-width: 880px; }
-.row { display: flex; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--ui-border); color: inherit; text-decoration: none; }
-.row:hover .company { text-decoration: underline; }
-.row:focus-visible { outline: 2px solid var(--ui-mark); outline-offset: 2px; }
-.main { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.company { font-size: 17px; line-height: 1.3; font-weight: 650; color: var(--ui-text); }
-.what { font-size: 16px; color: var(--ui-text); }
-.side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
-.amount { font-size: 17px; font-weight: 650; white-space: nowrap; }
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--ui-radius-control); }
+.badge { font-size: 13.5px; font-weight: 600; padding: 2px 8px; border-radius: var(--ui-radius-small); }

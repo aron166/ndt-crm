@@ -1,0 +1,7 @@
+.switch { display: inline-flex; flex: none; box-sizing: border-box; height: var(--ui-control-h-sm); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-small); overflow: hidden; }
+.item { display: grid; place-items: center; width: 34px; color: var(--ui-text-muted); transition: background-color var(--ui-dur-fast) ease-out; }
+.item svg { width: 16px; height: 16px; }
+.item:hover { background: var(--ui-hover); color: var(--ui-text); }
+.item[aria-current="page"] { background: var(--ui-surface-muted); color: var(--ui-text); }
+.item:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+@media (pointer: coarse) { .switch { height: var(--ui-control-h-touch); } .item { width: var(--ui-control-h-touch); } }

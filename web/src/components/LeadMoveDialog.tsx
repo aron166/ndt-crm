@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/FormError";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { moveLead, type MoveLeadDetails } from "@/app/actions/leads";
@@ -11,7 +12,7 @@ import {
 } from "@/lib/leads/lifecycle";
 
 import { en } from "@/lib/en";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 /** Stage-move dialog: collects the optional details, the server decides if the move is allowed. */
 export function LeadMoveDialog({
@@ -33,7 +34,7 @@ export function LeadMoveDialog({
   const [note, setNote] = useState("");
   const reopening = from === "lost";
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useBusy();
+  const [pending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   function submit() {
     if (reopening && !note.trim()) { setError("Say why it opens again"); return; }
@@ -103,7 +104,7 @@ export function LeadMoveDialog({
             </>
           )}
         </div>
-        {error && <p role="alert" className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
+        <FormError>{error}</FormError>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
           <Button type="button" onClick={submit} disabled={pending}>

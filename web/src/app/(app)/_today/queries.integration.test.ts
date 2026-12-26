@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wholeDay } from "@/lib/day";
 
 /**
  * What only a real database can show: a task whose set_membership is NULL is not lost, another tenant's
@@ -21,6 +22,7 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
 
   async function clean() {
     await db.task.deleteMany({ where: { title: { startsWith: MARK } } });
+    await db.work.deleteMany({ where: { title: MARK } });
     await db.lead.deleteMany({ where: { subject: { startsWith: MARK } } });
     await db.invoice.deleteMany({ where: { companyName: { startsWith: MARK } } });
     await db.contact.deleteMany({ where: { company: { name: { startsWith: MARK } } } });
@@ -68,7 +70,7 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
   const newLead = (assignedToId: number | null, subject: string, nextDue: Date | null) =>
     db.lead.create({ data: { tenantId: 1, assignedToId, subject: `${MARK} ${subject}`, status: "new", nextDue } });
 
-  it("a user with no open lead sees everyone's leads but never a colleague's tasks", async () => {
+  it("a user with no open lead sees everyone's day; asked for their own, never what is a colleague's", async () => {
     await wipe();
     const other = await db.user.create({ data: { tenantId: 1, name: MARK, email: `2-${EMAIL}`, passwordHash: "x" } });
     const l = await newLead(other.id, "másé", yesterday);
@@ -76,13 +78,18 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     const theirs = await db.task.create({ data: { ...base, assignedToId: other.id, title: `${MARK} kolléga`, type: "email" } });
     const theirCall = await db.task.create({ data: { ...base, assignedToId: other.id, title: `${MARK} kolléga hívása`, type: "call" } });
     const free = await db.task.create({ data: { ...base, assignedToId: null, title: `${MARK} gazdátlan`, type: "email" } });
-    const r = await getToday(userId, now);
-    expect(r.everyone).toBe(true);
-    expect(r.leads.map((x) => x.id)).toContain(l.id);
-    const seen = [...r.tasks.map((t) => t.id), ...r.callbacks.map((c) => c.taskId)];
-    expect(seen).toContain(free.id);
-    expect(seen).not.toContain(theirs.id);
-    expect(seen).not.toContain(theirCall.id);
+    const seen = async (who?: "mine" | "all") => { const r = await getToday(userId, now, false, who); return { everyone: r.everyone, leads: r.leads.map((x) => x.id), tasks: [...r.tasks.map((t) => t.id), ...r.callbacks.map((c) => c.taskId)] }; };
+    for (const r of [await seen(), await seen("all")]) {
+      expect(r.everyone).toBe(true);
+      expect(r.leads).toContain(l.id);
+      expect(r.tasks).toEqual(expect.arrayContaining([free.id, theirs.id, theirCall.id]));
+    }
+    const mine = await seen("mine");
+    expect(mine.everyone).toBe(false);
+    expect(mine.leads).not.toContain(l.id);
+    expect(mine.tasks).toContain(free.id);
+    expect(mine.tasks).not.toContain(theirs.id);
+    expect(mine.tasks).not.toContain(theirCall.id);
     await wipe();
     await db.user.delete({ where: { id: other.id } });
   });
@@ -123,6 +130,56 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     await wipe();
   });
 
+  it("the dashboard: my day or everyone's, jobs and the coming days too, and always the pipeline of the sales list", async () => {
+    await wipe();
+    const { loadDashboard } = await import("./load");
+    const { loadLeadRows } = await import("../leads/table/load");
+    const { inScope, parseQuery, perKind } = await import("../leads/table/rows");
+    const other = await db.user.create({ data: { tenantId: 1, name: MARK, email: `5-${EMAIL}`, passwordHash: "x" } });
+    const in2 = new Date(now.getTime() + 2 * 24 * 3_600_000);
+    const own = await newLead(userId, "enyém", yesterday), theirs = await newLead(other.id, "másé", yesterday), soon = await newLead(userId, "holnaputáni", in2), theirSoon = await newLead(other.id, "másé holnapután", in2);
+    await db.lead.update({ where: { id: own.id }, data: { estimatedValue: 180_000 } });
+    const job = (assignedToId: number, leadId: number) => db.work.create({ data: { tenantId: 1, leadId, title: MARK, kind: "service", netAmount: 5, acceptedAt: yesterday, acceptedVia: "before", nextDue: yesterday, assignedToId } });
+    const [myJob, theirJob] = [await job(userId, own.id), await job(other.id, theirs.id)];
+    await db.task.create({ data: { tenantId: tenant2, title: `${MARK} idegen`, dueDate: new Date(now.getTime() + 24 * 3_600_000), status: "created" } });
+
+    const view = async (who?: "mine" | "all") => {
+      const d = await loadDashboard(1, userId, now, false, who), rows = [...(d.needs.next ? [d.needs.next] : []), ...d.needs.calls, ...d.needs.old, ...d.needs.booked, ...d.needs.also], coming = d.coming.flatMap((x) => [...x.booked, ...x.rest]);
+      expect(d.total).toBe(rows.length + d.checkTotal + d.cut.leads + d.cut.calls + d.cut.tasks);
+      expect(coming.map((x) => x.name).join()).not.toContain("idegen");
+      return { d, hrefs: rows.map((r) => r.href.split("?")[0]), coming: coming.map((x) => x.leadId) };
+    };
+    const mine = await view(), all = await view("all");
+    expect([mine.d.who, all.d.who]).toEqual(["mine", "all"]);
+    expect(mine.hrefs).toEqual(expect.arrayContaining([`/leads/${own.id}`, `/work/${myJob.id}`]));
+    for (const href of [`/leads/${theirs.id}`, `/work/${theirJob.id}`]) { expect(mine.hrefs).not.toContain(href); expect(all.hrefs).toContain(href); }
+    expect(all.hrefs).toEqual(expect.arrayContaining(mine.hrefs));
+    expect([mine.coming.includes(soon.id), mine.coming.includes(theirSoon.id), all.coming.includes(theirSoon.id)]).toEqual([true, false, true]);
+
+    const list = inScope((await loadLeadRows(1)).rows, parseQuery({}), now), kinds = perKind(list);
+    for (const { d } of [mine, all]) {
+      expect(d.pipeline.count).toBe(list.length);
+      expect(d.pipeline.stages.map((x) => [x.kind, x.count, x.value])).toEqual((["new", "working", "qualified", "offer"] as const).map((k) => [k, kinds[k].count, kinds[k].value]));
+    }
+    await db.work.deleteMany({ where: { title: MARK } });
+  });
+
+  it("past a thousand opportunities the oldest open one still counts, and the page does not ask the database a hundred times", async () => {
+    await wipe();
+    const { loadDashboard } = await import("./load"), { Client } = await import("pg");
+    const before = (await loadDashboard(1, userId, now, false, "mine")).pipeline;
+    await db.lead.create({ data: { tenantId: 1, assignedToId: userId, subject: `${MARK} a legrégebbi`, status: "new", nextDue: null, estimatedValue: 700_000 } });
+    await db.lead.createMany({ data: Array.from({ length: 1001 }, (_, i) => ({ tenantId: 1, assignedToId: userId, subject: `${MARK} ${i}`, status: "new" })) });
+    const query = Client.prototype.query;
+    let asked = 0;
+    Client.prototype.query = function (this: unknown, ...args: unknown[]) { asked++; return Reflect.apply(query, this, args); } as typeof query;
+    const after = (await loadDashboard(1, userId, now, false, "mine").finally(() => { Client.prototype.query = query; })).pipeline;
+    expect([after.count - before.count, after.sum - before.sum]).toEqual([1002, 700_000]);
+    expect(asked).toBeGreaterThan(5);
+    expect(asked).toBeLessThan(65); // in the app ten less: there one answer about the replies to check serves the whole page
+    await wipe();
+  }, 30_000);
+
   it("a parked lead is due on its recall date, not on the day it was parked", async () => {
     await wipe();
     await newLead(userId, "enyém", yesterday);
@@ -136,7 +193,7 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     expect(ids).toEqual(expect.arrayContaining([due.id, plain.id]));
     expect(ids).not.toContain(later.id);
     expect(r.moreLeads).toBe(0);
-    expect(r.leads.find((x) => x.id === due.id)!.nextDue).toEqual(yesterday); // the row says how late the recall is
+    expect(r.leads.find((x) => x.id === due.id)!.nextDue).toEqual(wholeDay(yesterday)); // the row says how late the recall is; nobody agreed its hour
     // A call somebody booked still shows, through its task.
     const task = await db.task.create({ data: { tenantId: 1, assignedToId: userId, leadId: later.id, title: `${MARK} visszahívás`, type: "call", dueDate: midday, status: "created", setMembership: ["callback"] } });
     expect((await getToday(userId, now)).callbacks.map((c) => c.taskId)).toContain(task.id);

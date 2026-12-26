@@ -155,11 +155,15 @@ export interface WeeklyReport {
   suppression: { added: number; draftsCancelled: number };
   topCompanies: { companyId: number; name: string; touches: number; lastTouchAt: Date }[];
   revenue: Revenue;
+  /** When each win of the window was won. */
+  wonAt: Date[];
 }
 
 const sum = (rows: { count: number }[]) => rows.reduce((a, r) => a + r.count, 0);
 
 export interface RawRevenue extends Omit<RevenueRow, "converted" | "won"> { outcome: string; convertedAt: Date | null; closedAt: Date | null }
+
+const inside = (d: Date | null, from: Date, to: Date) => d != null && d.getTime() >= from.getTime() && d.getTime() < to.getTime();
 
 /**
  * Flags scoped to [from, to): converted = converted_at inside, won = outcome won AND closed_at inside.
@@ -167,9 +171,8 @@ export interface RawRevenue extends Omit<RevenueRow, "converted" | "won"> { outc
  * do not change when the report is re-run later. Rows that are neither are dropped.
  */
 export function windowRevenueRows(raw: readonly RawRevenue[], { from, to }: ReportWindow): RevenueRow[] {
-  const inside = (d: Date | null) => d != null && d.getTime() >= from.getTime() && d.getTime() < to.getTime();
   return raw.flatMap(({ outcome, convertedAt, closedAt, ...r }) => {
-    const converted = inside(convertedAt), won = outcome === "won" && inside(closedAt);
+    const converted = inside(convertedAt, from, to), won = outcome === "won" && inside(closedAt, from, to);
     return converted || won ? [{ ...r, converted, won }] : [];
   });
 }
@@ -291,5 +294,6 @@ export async function getWeeklyReport(tenantId: number, { from, to }: ReportWind
     suppression: suppressionRows[0] ?? { added: 0, draftsCancelled: 0 },
     topCompanies: companies,
     revenue: revenueBreakdown(windowRevenueRows(revenueRows, { from, to })),
+    wonAt: revenueRows.flatMap((r) => (r.outcome === "won" && inside(r.closedAt, from, to) ? [r.closedAt!] : [])),
   };
 }

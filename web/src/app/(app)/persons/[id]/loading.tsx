@@ -1,4 +1,6 @@
-import { DetailPageSkeleton } from "@/components/PageSkeleton";
+import { MainOff } from "@/components/frame/MainOff";
+import { RecordSkeleton } from "@/components/frame/RecordSkeleton";
+
 export default function Loading() {
-  return <DetailPageSkeleton />;
+  return <RecordSkeleton at="/persons" band={186} bandPhone={251} main={<MainOff>New opportunity</MainOff>} />;
 }

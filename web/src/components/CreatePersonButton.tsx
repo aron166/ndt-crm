@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
 import { CreatePersonModal } from "@/components/CreatePersonModal";
 
 export function CreatePersonButton() {
@@ -9,7 +9,7 @@ export function CreatePersonButton() {
   return (
     <>
       <CreatePersonModal open={open} onClose={() => setOpen(false)} />
-      <Button type="button" onClick={() => setOpen(true)}>+ New person</Button>
+      <button type="button" className="btn primary" onClick={() => setOpen(true)}><Plus aria-hidden />New person</button>
     </>
   );
 }

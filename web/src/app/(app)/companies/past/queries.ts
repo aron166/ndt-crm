@@ -13,7 +13,7 @@ export async function getPastCustomers(now: Date) {
   const [invoices, paid] = await Promise.all([
     db.invoice.findMany({
       where: { tenantId, companyId: { not: null } },
-      select: { companyId: true, netAmount: true, year: true, invoiceNumber: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
+      select: { companyId: true, netAmount: true, currency: true, year: true, invoiceNumber: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
     }),
     // What was sold, done and paid in the CRM itself.
     db.work.findMany({
@@ -23,7 +23,7 @@ export async function getPastCustomers(now: Date) {
   ]);
   const net = (r: { netAmount: unknown }) => (r.netAmount == null ? null : Number(r.netAmount));
   const byId = invoiceStats([
-    ...invoices.map((i) => ({ companyId: i.companyId!, net: net(i), year: i.year })),
+    ...invoices.map((i) => ({ companyId: i.companyId!, net: net(i), year: i.year, foreign: i.currency !== "HUF" })),
     ...paidSales(paid.map((w) => ({ companyId: w.companyId!, net: net(w), paidAt: w.paidAt!, invoiceNumber: w.invoiceNumber })), invoices.map((i) => i.invoiceNumber)),
   ]);
   // The latest word counts: no transcript waiting to be read, no row a later one corrected.

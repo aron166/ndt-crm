@@ -3,12 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveOwnValuesAction } from "@/app/actions/sales-setup";
-import { Button } from "@/components/ui/button";
+import { Fact } from "@/components/frame/Fact";
+import { Facts } from "@/components/frame/Facts";
+import { Section } from "@/components/frame/Section";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/input";
 import { cleanValue, showValue, TEXT_MAX, type FieldOn, type OwnField, type OwnValues } from "@/lib/own-fields";
 import { useBusy } from "@/lib/use-busy";
-import s from "./own-fields.module.css";
+import { InPage } from "@/components/customer/InPage";
+import s from "@/components/customer/form.module.css";
 
 /** The fields this business added for itself. Nothing at all while it has none. */
 export function OwnFields({ on, id, fields, values, locked }: { on: FieldOn; id: number; fields: OwnField[]; values: OwnValues; locked?: boolean }) {
@@ -35,30 +38,27 @@ export function OwnFields({ on, id, fields, values, locked }: { on: FieldOn; id:
     });
   }
 
-  if (!editing) return (
-    <div className={s.box}>
-      <dl className={s.list}>
-        {fields.map((f) => (
-          <div key={f.key} className={s.row}>
-            <dt>{f.label}</dt>
-            <dd className={values[f.key] ? undefined : s.empty}>{values[f.key] ? showValue(f, values[f.key]) : f.beforeOffer ? "Needed before an offer" : "-"}</dd>
-          </div>
-        ))}
-      </dl>
-      {!locked && <div><Button type="button" variant="outline" onClick={() => setEditing(true)}>{Object.keys(values).length ? "Change" : "Fill in"}</Button></div>}
-    </div>
-  );
+  const close = () => { setEditing(false); setError(null); };
+  const known = Object.keys(values).length > 0;
   return (
-    <form onSubmit={save} className={s.box}>
-      <div className={s.fields}>
-        {fields.map((f, i) => <FormField key={f.key} label={f.beforeOffer ? `${f.label} (before an offer)` : f.label}><Field f={f} value={values[f.key] ?? ""} autoFocus={i === 0} /></FormField>)}
-      </div>
-      {error && <p role="alert" className={s.error}>{error}</p>}
-      <div className={s.actions}>
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={() => { setEditing(false); setError(null); }}>Cancel</Button>
-      </div>
-    </form>
+    <Section title="Your fields" action={!locked && !editing && <button type="button" className="btn-text" onClick={() => setEditing(true)}>{known ? "Change" : "Fill in"}</button>}>
+      {editing ? (
+        <InPage label="Your fields" busy={pending} onClose={close}>
+          <form onSubmit={save} className={s.form}>
+            {fields.map((f, i) => <FormField key={f.key} label={f.beforeOffer ? `${f.label} (before an offer)` : f.label}><Field f={f} value={values[f.key] ?? ""} autoFocus={i === 0} /></FormField>)}
+            {error && <p role="alert" className={s.error}>{error}</p>}
+            <div className={s.end}>
+              <button type="submit" className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+              <button type="button" className="btn" data-close disabled={pending} onClick={close}>Cancel</button>
+            </div>
+          </form>
+        </InPage>
+      ) : (
+        <Facts>
+          {fields.map((f) => <Fact key={f.key} label={f.label}>{values[f.key] ? showValue(f, values[f.key]) : <span className={s.empty}>{f.beforeOffer ? "Needed before an offer" : "Not known"}</span>}</Fact>)}
+        </Facts>
+      )}
+    </Section>
   );
 }
 

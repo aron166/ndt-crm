@@ -1,0 +1,9 @@
+.cols.cols.cols { flex: 1 0 auto; } /* the line between them reaches the bottom of the sheet */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 36.7cqi, var(--side)); }
+.main, .side { min-width: 0; padding: 2px var(--ui-pad) 16px; }
+.side { border-inline-start: 1px solid var(--ui-border); }
+@container sheet (max-width: 759px) {
+  .cols.cols.cols { flex: none; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .side { border-inline-start: 0; border-block-start: 1px solid var(--ui-border); }
+}

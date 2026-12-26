@@ -1,0 +1,2 @@
+.root { position: relative; display: inline-flex; }
+.said { position: absolute; inset-block-start: calc(100% + 6px); inset-inline-end: 0; z-index: 30; width: max-content; max-width: min(320px, calc(100vw - 32px)); border-radius: var(--ui-radius-small); background: var(--ui-surface-overlay); box-shadow: var(--ui-shadow-overlay); font-size: 14.5px; line-height: 20px; }

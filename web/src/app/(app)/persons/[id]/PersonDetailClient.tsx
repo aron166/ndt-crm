@@ -2,40 +2,46 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, Mail, MoreHorizontal, Phone } from "lucide-react";
+import { MailPlus } from "lucide-react";
 import { personLeftCompany } from "@/app/actions/contacts";
 import { deletePerson, restorePerson, updatePerson } from "@/app/actions/persons";
-import { useCan } from "@/components/access/Access";
 import { AuditLogEntries } from "@/components/AuditLogTab";
 import { ContextTasksTab } from "@/components/ContextTasksTab";
+import { Changes } from "@/components/customer/Changes";
+import { CustomerBand, type OpenDeals } from "@/components/customer/CustomerBand";
+import { CustomerBar } from "@/components/customer/CustomerBar";
+import { CustomerMenu } from "@/components/customer/CustomerMenu";
 import { EditDetails, type DetailField } from "@/components/customer/EditDetails";
-import { History, type HistoryItem } from "@/components/customer/History";
-import c from "@/components/customer/customer.module.css";
+import { Gone } from "@/components/customer/Gone";
+import { historyOf, type HistoryItem } from "@/components/customer/history";
+import { LogField } from "@/components/customer/LogField";
+import t from "@/components/customer/record.module.css";
+import { PersonRows } from "@/components/customer/PersonRows";
+import { Timeline } from "@/components/customer/Timeline";
+import { useCustomer } from "@/components/customer/useCustomer";
 import { DossierTab } from "@/components/DossierTab";
+import { Columns } from "@/components/frame/Columns";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Section } from "@/components/frame/Section";
+import { Sheet } from "@/components/frame/Sheet";
 import { LeaveCompanyModal } from "@/components/LeaveCompanyModal";
 import { LogInteractionModal } from "@/components/LogInteractionModal";
 import { SendEmailModal } from "@/components/SendEmailModal";
 import { TagInput } from "@/components/tags/TagInput";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { employerState } from "@/lib/persons/employer";
-import { telHref } from "@/lib/phone";
-import { useBusy } from "@/lib/use-busy";
-import { formatDate, formatDateTime, fullName } from "@/lib/utils";
-import { Fold } from "../../leads/[id]/v2/Fold";
-import s from "../../leads/[id]/v2/lead2.module.css";
+import { firstPhone } from "@/lib/phone";
+import { familyFirst, formatDate } from "@/lib/utils";
+import type { CustomerMoney } from "@/lib/work/customer-money";
+import { Conversations, type Conversation } from "./Conversations";
 import { SetEmployerModal } from "./SetEmployerModal";
 
 interface Contact {
   id: number; companyId: number; role: string | null; startedAt: string | Date | null; endedAt: string | Date | null;
   company: { id: number; name: string; city: string | null };
 }
-interface Conversation { id: number; channel: string; summary: string | null; startedAt: string | Date; agent: { name: string } | null; messages: { id: number; role: string; content: string }[] }
 
 const DETAILS = [
-  { key: "firstName", label: "First name" },
-  { key: "lastName", label: "Last name" },
+  { key: "firstName", label: "First name", onPage: true },
+  { key: "lastName", label: "Last name", onPage: true },
   { key: "phone", label: "Phone", type: "tel" },
   { key: "email", label: "Email", type: "email" },
   { key: "linkedinUrl", label: "LinkedIn", type: "url" },
@@ -47,129 +53,71 @@ export interface PersonData extends Record<Key, string | null> {
   id: number; deletedAt?: string | Date | null; enrichment?: unknown; closenessScore?: number | null; enrichmentUpdatedAt?: string | Date | null;
 }
 
-export function PersonDetailClient({ person, contacts, interactions, tasks, conversations, initialTags, auditEntries, next, children }: {
+const since = (x: Contact) => [x.role, x.endedAt ? `${x.startedAt ? `${formatDate(x.startedAt)} to` : "until"} ${formatDate(x.endedAt)}` : x.startedAt && `since ${formatDate(x.startedAt)}`].filter(Boolean).join(", ");
+
+/** One person, wherever they work: their sales, what was said, and where they worked. */
+export function PersonDetailClient({ person, contacts, interactions, tasks, conversations, initialTags, auditEntries, startAt, next, open, money, main, children }: {
   person: PersonData; contacts: Contact[]; interactions: HistoryItem[]; tasks: Parameters<typeof ContextTasksTab>[0]["tasks"]; conversations: Conversation[];
   initialTags: { id: number; name: string; color: string }[]; auditEntries: Parameters<typeof AuditLogEntries>[0]["entries"];
-  next?: React.ReactNode; /** Their opportunities and jobs. */ children?: React.ReactNode;
+  /** The field the details open with: sent here to fill it in. */
+  startAt?: Key;
+  next?: React.ReactNode; open: OpenDeals; money: CustomerMoney | null;
+  /** The main button: a new opportunity. */
+  main?: React.ReactNode;
+  /** Their opportunities and jobs. */
+  children?: React.ReactNode;
 }) {
-  const router = useRouter();
-  const canDelete = useCan("records.delete");
-  const [logging, setLogging] = useState(false);
-  const [mailing, setMailing] = useState(false);
-  const [moving, setMoving] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
-  const name = fullName(person.firstName, person.lastName);
   const job = contacts.find((x) => !x.endedAt) ?? null, before = contacts.filter((x) => x !== job);
-  const gone = person.deletedAt != null;
-
-  function run(work: () => Promise<{ error?: string } | void | undefined>, then: () => void) {
-    setError(null);
-    start(async () => {
-      try {
-        const res = await work();
-        if (res?.error) { setError(res.error); return; }
-        then();
-      } catch { setError("Could not save. Try again."); }
-    });
-  }
-  const remove = () => confirm(`Delete ${name}? They disappear from every list. You can restore them from their own page.`) && run(() => deletePerson(person.id), () => router.push("/persons"));
+  const x = useCustomer({ personId: person.id, companyId: job?.companyId });
+  const edit = useState<Key | boolean>(startAt ?? false);
+  const [modal, setModal] = useState<"log" | "mail" | "move" | "leave" | null>(null);
+  const name = familyFirst(person) ?? "No name", phone = firstPhone(person.phone), gone = person.deletedAt != null;
+  const close = () => { setModal(null); x.refresh(); }, startLog = () => setModal("log"), mail = () => setModal("mail");
+  const remove = () => confirm(`Delete ${name}? They disappear from every list. You can restore them from their own page.`) && x.run(() => deletePerson(person.id), () => x.go("/persons"));
 
   return (
-    <div className={s.page}>
-      <Link href="/persons" className={s.back}><ArrowLeft size={14} aria-hidden />Back to people</Link>
-      {gone && (
-        <div className={c.gone}>
-          <span>This person is deleted: they show in no list, and nothing can be saved on them until you restore them.</span>
-          <Button type="button" disabled={pending} onClick={() => run(() => restorePerson(person.id), () => router.refresh())}>Restore</Button>
-        </div>
-      )}
-
-      <section className={s.top} aria-label="The person and the next step">
-        <div className={s.who}>
-          {!gone && canDelete && (
-            <div className={s.chips}>
-              <span className={s.menu}>
-                <DropdownMenu>
-                  <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Person actions"><MoreHorizontal size={18} /></DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
-                    <DropdownMenuItem disabled={pending} onClick={remove}>Delete the person</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </span>
-            </div>
-          )}
-          <h1 className={s.name}>{name}</h1>
-          <p className={s.sub}>{job ? <>{job.role ? `${job.role}, ` : ""}<Link href={`/companies/${job.companyId}`}>{job.company.name}</Link></> : employerState(contacts).kind === "unknown" ? "We do not know where they work now" : "Private person"}</p>
-          {(person.phone || person.email) && (
-            <div className={s.reach}>
-              {telHref(person.phone) && <a href={telHref(person.phone)!} className={s.phone}><Phone size={16} aria-hidden />{person.phone}</a>}
-              {person.email && <a href={`mailto:${person.email}`}><Mail size={16} aria-hidden />{person.email}</a>}
-            </div>
-          )}
-          {person.notes && <p className={`${s.asked} ${s.clamp3}`}>{person.notes}</p>}
-        </div>
-        {error && <p className={s.error} role="alert">{error}</p>}
-        {!gone && (
-          <div className={s.quiet}>
-            <button type="button" className={s.move} onClick={() => setLogging(true)}>Log a call or a visit</button>
-            <button type="button" className={s.move} onClick={() => setMailing(true)}>Write an email</button>
-          </div>
-        )}
-        {next}
-      </section>
-
-      <div className={s.side}>
-        <div className={c.cards}>{children}</div>
-        <Fold title="History" count={interactions.length} open><History items={interactions} /></Fold>
-        <Fold title="Where they work" count={0} open={before.length > 0}>
-          {contacts.length === 0 && <p className={s.muted}>No company yet.</p>}
-          {contacts.length > 0 && (
-            <ul className={c.people}>
-              {[...(job ? [job] : []), ...before].map((x) => (
-                <li key={x.id}>
-                  <span className={c.person}>
-                    <Link href={`/companies/${x.companyId}`}>{x.company.name}</Link>
-                    <span>{[x.role, x.endedAt ? `${x.startedAt ? `${formatDate(x.startedAt)} to` : "until"} ${formatDate(x.endedAt)}` : x.startedAt ? `since ${formatDate(x.startedAt)}` : "now"].filter(Boolean).join(", ")}</span>
-                  </span>
-                  {x === job && !gone && <button type="button" className={s.linkBtn} onClick={() => setLeaving(true)}>Left the company</button>}
-                </li>
-              ))}
-            </ul>
-          )}
-          {!gone && <div className={c.actions}><Button type="button" variant="outline" onClick={() => setMoving(true)}>{job ? "Works somewhere else now" : "+ Company"}</Button></div>}
-        </Fold>
-        <Fold title="Tasks" count={tasks.filter((t) => t.status !== "done" && t.status !== "cancelled").length}>
+    <>
+      <PageHeader at="/persons" named record={name} quiet={!gone && <CustomerMenu label="Person actions" remove="Delete the person" pending={x.pending} onDelete={remove} />} main={main} />
+      <Sheet>
+        {gone && <Gone pending={x.pending} onRestore={() => x.run(() => restorePerson(person.id))}>This person is deleted: they show in no list, and nothing can be saved on them until you restore them.</Gone>}
+        <CustomerBand label="The person and the next step" name={name} next={next} phone={phone} email={person.email} open={open} money={money} onLog={gone ? undefined : startLog} onMail={gone ? undefined : mail}
+          sub={job && <><Link href={`/companies/${job.companyId}`}>{job.company.name}</Link>{job.company.city && `, ${job.company.city}`}</>}
+          addEmail={!gone && <button type="button" className="btn" onClick={() => edit[1]("email")}><MailPlus aria-hidden />Add email</button>} />
+        <Columns label="About the person" side={(
+          <>
+            <Section title="Company" action={!gone && <button type="button" className="btn-text" onClick={() => setModal("move")}>{job ? "Works somewhere else now" : "Add"}</button>}>
+              {contacts.length === 0 ? <p className={t.muted}>None.</p> : (
+                <PersonRows rows={[...(job ? [job] : []), ...before].map((c) => ({
+                  key: c.id, href: `/companies/${c.companyId}`, name: c.company.name, note: since(c),
+                  actions: c === job && !gone && <button type="button" className="btn-text" onClick={() => setModal("leave")}>Left the company</button>,
+                }))} />
+              )}
+            </Section>
+            <EditDetails fields={DETAILS.map((f) => (f.key === "phone" && phone === person.phone?.trim() ? { ...f, onPage: true } : f)) as DetailField<Key>[]} edit={edit} values={Object.fromEntries(DETAILS.map((f) => [f.key, person[f.key] ?? ""])) as Record<Key, string>} locked={gone}
+              // A save that changes nothing says the number shown is right (updatePerson).
+              onSave={(v) => updatePerson(person.id, Object.keys(v).length > 0 ? v : { phone: person.phone ?? "", onlyConfirm: true })} />
+            <Section title="Tags"><TagInput taggableType="person" taggableId={person.id} initialTags={initialTags} /></Section>
+          </>
+        )}>
+          {x.error && <p className={t.error} role="alert">{x.error}</p>}
+          {children}
+          <Section title="History" count={interactions.length || null}>
+            {!gone && <LogField value={x.note} onChange={x.setNote} onNote={x.addNote} pending={x.pending} />}
+            <Timeline items={historyOf(interactions)} />
+          </Section>
           <ContextTasksTab tasks={tasks} personId={person.id} personName={name} companyId={job?.companyId} companyName={job?.company.name} />
-        </Fold>
-        <Fold title="Details" count={0}>
-          <EditDetails fields={[...DETAILS] as DetailField<Key>[]} values={Object.fromEntries(DETAILS.map((f) => [f.key, person[f.key] ?? ""])) as Record<Key, string>} locked={gone} 
-            // A save that changes nothing says the number shown is right (updatePerson).
-            onSave={(v) => updatePerson(person.id, Object.keys(v).length > 0 ? v : { phone: person.phone ?? "", onlyConfirm: true })} />
-          <div className={s.section}><h3 className={s.h3}>Tags</h3><TagInput taggableType="person" taggableId={person.id} initialTags={initialTags} /></div>
-        </Fold>
-        {(person.enrichment != null || person.closenessScore != null) && (
-          <Fold title="Research" count={0}><DossierTab enrichment={person.enrichment} closenessScore={person.closenessScore ?? null} enrichmentUpdatedAt={person.enrichmentUpdatedAt ?? null} emptyText="No dossier yet." /></Fold>
-        )}
-        {conversations.length > 0 && (
-          <Fold title="Conversations with an assistant" count={conversations.length}>
-            {conversations.map((v) => (
-              <details key={v.id} className={c.before}>
-                <summary>{[v.summary ?? v.channel, v.agent?.name, formatDateTime(v.startedAt)].filter(Boolean).join(", ")}</summary>
-                {v.messages.map((m) => <p key={m.id} className={s.tlBody}><strong>{m.role === "user" ? name : v.agent?.name ?? "Assistant"}: </strong>{m.content}</p>)}
-              </details>
-            ))}
-          </Fold>
-        )}
-        <Fold title="Changes" count={0}><div className={c.scroll}><AuditLogEntries entries={auditEntries} /></div></Fold>
-      </div>
+          {(person.enrichment != null || person.closenessScore != null) && <DossierTab enrichment={person.enrichment} closenessScore={person.closenessScore ?? null} enrichmentUpdatedAt={person.enrichmentUpdatedAt ?? null} />}
+          {conversations.length > 0 && <Conversations rows={conversations} name={name} />}
+          <Changes entries={auditEntries} />
+        </Columns>
+      </Sheet>
+      {!gone && <CustomerBar phone={phone} onLog={startLog} onMail={person.email ? mail : undefined} />}
 
-      {logging && <LogInteractionModal open onClose={() => { setLogging(false); router.refresh(); }} personId={person.id} companyId={job?.companyId} personName={name} companyName={job?.company.name} />}
-      <SendEmailModal open={mailing} onClose={() => { setMailing(false); router.refresh(); }} personId={person.id} companyId={job?.companyId} defaultTo={person.email ?? undefined} contextLabel={name} />
-      <SetEmployerModal open={moving} onClose={() => setMoving(false)} personId={person.id} currentCompanyName={job?.company.name} />
-      {leaving && job && <LeaveCompanyModal open personName={name} companyName={job.company.name} onClose={() => setLeaving(false)}
-        onConfirm={(at) => { setLeaving(false); run(() => personLeftCompany(job.id, job.companyId, person.id, at), () => router.refresh()); }} />}
-    </div>
+      {modal === "log" && <LogInteractionModal open defaultNotes={x.note} onSaved={() => x.setNote("")} onClose={close} personId={person.id} companyId={job?.companyId} personName={name} companyName={job?.company.name} />}
+      <SendEmailModal open={modal === "mail"} onClose={close} personId={person.id} companyId={job?.companyId} defaultTo={person.email ?? undefined} contextLabel={name} />
+      <SetEmployerModal open={modal === "move"} onClose={() => setModal(null)} personId={person.id} currentCompanyName={job?.company.name} />
+      {modal === "leave" && job && <LeaveCompanyModal open personName={name} companyName={job.company.name} onClose={() => setModal(null)}
+        onConfirm={(at) => { setModal(null); x.run(() => personLeftCompany(job.id, job.companyId, person.id, at)); }} />}
+    </>
   );
 }

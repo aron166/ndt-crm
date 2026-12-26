@@ -1,0 +1,16 @@
+.number { font-variant-numeric: tabular-nums; }
+.quiet { color: var(--ui-text-muted); }
+.do { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+/* The outcome is asked by itself after a call. For a call made elsewhere it waits here, quiet until the row is meant. */
+.outcome svg { display: none; }
+@media (hover: hover) {
+  .outcome { opacity: 0; transition: opacity var(--ui-dur-fast) ease-out; }
+  tr:is(:hover, :focus-within) .outcome, .outcome[aria-expanded="true"] { opacity: 1; }
+}
+.results { display: flex; flex-wrap: wrap; gap: 8px; animation: ui-rise var(--ui-dur-fast) var(--ui-ease-out); }
+@container table (max-width: 640px) {
+  .outcome.outcome { width: 44px; padding: 0; opacity: 1; }
+  .outcome svg { display: block; }
+  .outcome span { display: none; }
+  .results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

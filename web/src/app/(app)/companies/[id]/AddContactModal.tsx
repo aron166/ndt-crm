@@ -9,8 +9,9 @@ import { Input } from "@/components/ui/input";
 import { EntitySearch } from "@/components/EntitySearch";
 import { addContact, createPersonAndLink } from "@/app/actions/contacts";
 import { useRouter } from "next/navigation";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 interface AddContactModalProps {
   open: boolean;
@@ -21,8 +22,8 @@ interface AddContactModalProps {
 export function AddContactModal({ open, onClose, companyId }: AddContactModalProps) {
   const router = useRouter();
   const [mode, setMode] = useState<"find" | "create">("find");
-  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
   const [person, setPerson] = useState<{ id: number; label: string; sub?: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -41,6 +42,7 @@ export function AddContactModal({ open, onClose, companyId }: AddContactModalPro
     const data = new FormData(form);
     data.set("companyId", String(companyId));
 
+    setError(null);
     startTransition(async () => {
       if (mode === "find") {
         if (!person) { setError("Select a person"); return; }
@@ -57,7 +59,7 @@ export function AddContactModal({ open, onClose, companyId }: AddContactModalPro
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !isPending && handleClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add contact</DialogTitle>
@@ -123,7 +125,7 @@ export function AddContactModal({ open, onClose, companyId }: AddContactModalPro
             <Input name="role" placeholder="e.g. Engineer, Manager..." />
           </FormField>
 
-          {error && <p style={{ color: "var(--ui-danger-text)" }} className="text-sm">{error}</p>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>

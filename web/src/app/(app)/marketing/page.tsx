@@ -1,119 +1,71 @@
 import Link from "next/link";
 import { LayoutGrid, List } from "lucide-react";
-import { getActor } from "@/lib/actor";
-import { getInbox, getFilterOptions } from "@/lib/content/queries";
-import { UI } from "@/lib/content/labels";
-import { MarketingHeader } from "./MarketingTabs";
-import k from "@/components/astryx/page.module.css";
-import s from "./marketing.module.css";
-import { InboxClient } from "./InboxClient";
-import { BoardClient } from "./BoardClient";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
+import { Empty } from "@/components/frame/Empty";
+import { FilterRow } from "@/components/frame/FilterRow";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
+import { Switch } from "@/components/frame/Switch";
+import f from "@/components/frame/form.module.css";
 import { currentTenantId } from "@/lib/access/current";
+import { getActor } from "@/lib/actor";
+import { UI } from "@/lib/content/labels";
+import { getFilterOptions, getInbox } from "@/lib/content/queries";
+import { contentHref, shownRows } from "@/lib/content/views";
+import { ContentBoard } from "./ContentBoard";
+import { ContentFilters } from "./ContentFilters";
+import { ContentList } from "./ContentList";
+import { Pages } from "./Pages";
+import { ReviewerSettings } from "./ReviewerSettings";
 
+export const metadata = { title: "Marketing" };
 export const dynamic = "force-dynamic";
 
-interface SearchParams {
-  category?: string;
-  campaign?: string;
-  format?: string;
-  status?: string;
-  view?: string;
-  mine?: string;
-  page?: string;
-}
+type Search = { category?: string; campaign?: string; format?: string; status?: string; view?: string; mine?: string; page?: string };
 
-export default async function MarketingPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
+export default async function MarketingPage({ searchParams }: { searchParams: Promise<Search> }) {
   const tenantId = await currentTenantId();
-  const params = await searchParams;
+  const sp = await searchParams;
   const { userId } = await getActor(tenantId);
+  if (userId == null) return <><PageHeader at="/marketing" /><Sheet><p className={f.note}>{UI.notReviewer}</p></Sheet></>;
 
-  if (userId == null) {
-    return (
-      <div className="mount">
-        <MarketingHeader active="inbox" title="Anyagok" />
-        <div className={`${k.empty} ${s.emptyC}`}>{UI.notReviewer}</div>
-      </div>
-    );
-  }
-
-  const pageNum = Number(params.page);
-  const page = Number.isInteger(pageNum) && pageNum > 0 ? pageNum : 1;
-
-  const filter = {
-    category: params.category,
-    campaignId: params.campaign ? Number(params.campaign) : undefined,
-    format: params.format,
-    status: params.status,
-    page,
-  };
-  const view = params.view === "list" ? "list" : "board";
-  const onlyMine = params.mine !== "0";
-
-  const [sections, filterOptions] = await Promise.all([
-    getInbox(tenantId, userId, filter),
+  const asked = Number(sp.page);
+  const [sections, options] = await Promise.all([
+    getInbox(tenantId, userId, {
+      category: sp.category, campaignId: sp.campaign ? Number(sp.campaign) : undefined, format: sp.format, status: sp.status,
+      page: Number.isInteger(asked) && asked > 0 ? asked : 1,
+    }),
     getFilterOptions(tenantId),
   ]);
-
-  // Preserve the existing filters when flipping view/onlyMine.
-  function hrefWith(overrides: Record<string, string>) {
-    const qs = new URLSearchParams();
-    if (params.category) qs.set("category", params.category);
-    if (params.campaign) qs.set("campaign", params.campaign);
-    if (params.format) qs.set("format", params.format);
-    if (params.status) qs.set("status", params.status);
-    qs.set("view", view);
-    qs.set("mine", onlyMine ? "1" : "0");
-    for (const [k, v] of Object.entries(overrides)) qs.set(k, v);
-    return `/marketing?${qs.toString()}`;
-  }
-
+  const list = sp.view === "list";
+  // Someone who does not review sees everything first, not an empty list.
+  const mine = sp.mine ? sp.mine !== "0" : sections.isReviewer;
+  const forMe = shownRows(sections, true), all = shownRows(sections, false), rows = mine ? forMe : all;
+  const href = (next: Record<string, string>) => contentHref("/marketing", { ...sp }, next);
+  const on = [sp.category, sp.campaign, sp.format, sp.status].filter(Boolean).length;
+  const nothing = all.length === 0 && on === 0 && sections.page === 1 && !sections.hasMore, noReviewers = sections.reviewers.length === 0;
+  const count = (n: number) => (sections.page > 1 || sections.hasMore ? undefined : n); // a part of the items is no count
   return (
-    <div className="mount">
+    <>
       <RefreshOnFocus />
-      <MarketingHeader
-        active="inbox"
-        title="Anyagok"
-        filters={
-          <>
-            <nav className={k.seg} aria-label="View">
-              <Link
-                href={hrefWith({ view: "board" })}
-                aria-current={view === "board" ? "page" : undefined}
-                className={`${k.segItem} ${view === "board" ? k.segItemOn : ""}`}
-              >
-                <LayoutGrid style={{ width: 14, height: 14, marginRight: 6 }} />
-                {UI.boardView}
-              </Link>
-              <Link
-                href={hrefWith({ view: "list" })}
-                aria-current={view === "list" ? "page" : undefined}
-                className={`${k.segItem} ${view === "list" ? k.segItemOn : ""}`}
-              >
-                <List style={{ width: 14, height: 14, marginRight: 6 }} />
-                {UI.listView}
-              </Link>
-            </nav>
-            <Link
-              href={hrefWith({ mine: onlyMine ? "0" : "1" })}
-              aria-current={onlyMine ? "true" : undefined}
-              className={`${k.btn} ${onlyMine ? s.toggleOn : ""}`}
-            >
-              {UI.onlyMine}
-            </Link>
-          </>
-        }
-      />
-
-      {view === "board" ? (
-        <BoardClient sections={sections} filterOptions={filterOptions} onlyMine={onlyMine} />
-      ) : (
-        <InboxClient sections={sections} filterOptions={filterOptions} onlyMine={onlyMine} />
-      )}
-    </div>
+      <PageHeader at="/marketing" quiet={!noReviewers && <ReviewerSettings />} />
+      <Sheet>
+        {nothing ? (noReviewers
+          ? <Empty action={<ReviewerSettings label="Set reviewers" />}>{UI.noReviewers}</Empty>
+          : <Empty action={<Link href="/campaigns" className="btn">Open campaigns</Link>}>No content yet. It comes in with a campaign.</Empty>) : <>
+        <FilterRow label="Whose" current={mine ? "mine" : "all"}
+          views={[{ key: "mine", label: "For me", href: href({ mine: "1" }), count: count(forMe.length) }, { key: "all", label: "All", href: href({ mine: "0" }), count: count(all.length) }]}
+          active={on} filters={<ContentFilters {...options} status />}
+          end={<Switch label="Layout" current={list ? "list" : "board"} items={[
+            { key: "board", label: UI.boardView, href: href({ view: "board" }), icon: <LayoutGrid aria-hidden /> },
+            { key: "list", label: UI.listView, href: href({ view: "list" }), icon: <List aria-hidden /> },
+          ]} />} />
+        {noReviewers ? <Empty action={<ReviewerSettings label="Set reviewers" />}>{UI.noReviewers}</Empty>
+          : sections.reviewers.length < 2 && <p className={f.note}>One reviewer is set, so content that needs two cannot go live.</p>}
+        {list ? <ContentList rows={rows} grouped={!mine} empty={mine ? UI.nothingForYou : "No content here."} /> : <ContentBoard rows={rows} />}
+        <Pages page={sections.page} hasMore={sections.hasMore} href={(n) => href({ page: String(n) })} />
+        </>}
+      </Sheet>
+    </>
   );
 }

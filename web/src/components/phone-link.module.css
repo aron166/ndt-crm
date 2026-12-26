@@ -1,0 +1,10 @@
+.link { display: inline-flex; align-items: center; gap: 8px; height: var(--ui-control-h-sm); margin-inline: -8px; padding-inline: 8px; border-radius: var(--ui-radius-small); font-variant-numeric: tabular-nums; color: inherit; text-decoration: none; }
+.link svg { display: none; }
+.link:hover { background: var(--ui-surface-muted); }
+.link:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.text { white-space: nowrap; }
+@container table (max-width: 640px) {
+  .link { justify-content: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); }
+  .link svg { display: block; width: 18px; height: 18px; color: var(--ui-text); }
+  .text { display: none; }
+}

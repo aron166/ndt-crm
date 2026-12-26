@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
 
 interface FormFieldProps {
-  /** Field label (Hungarian). A `*` is appended when `required`. */
+  /** A `*` is appended when `required`. */
   label: string;
   /** Marks the field required in the label. Set `required` on the input too. */
   required?: boolean;
@@ -15,12 +15,7 @@ interface FormFieldProps {
   children: ReactNode;
 }
 
-/**
- * The one label+control wrapper for every dialog and form (Phase 1.5).
- * Before this, 5 modals used `.field-group`/`.field-label` and ~11 hand-rolled
- * their own labels with ad-hoc inline styles. Layout stays the caller's job —
- * this owns the label, the hint and the error only.
- */
+/** The label of a control, its hint and its error, in every dialog and form. The layout stays with the caller. */
 export function FormField({ label, required, hint, error, full, children }: FormFieldProps) {
   // The label names its control: a tap on it lands in the field, and a screen reader says it.
   const own = useId();
@@ -31,9 +26,9 @@ export function FormField({ label, required, hint, error, full, children }: Form
       <label className="field-label" htmlFor={id}>{label}{required ? " *" : ""}</label>
       {control && !control.props.id ? cloneElement(control, { id }) : children}
       {error ? (
-        <p style={{ fontSize: 14, color: "var(--ui-danger-text)", marginTop: 4 }}>{error}</p>
+        <p className="text-[var(--ui-danger-text)]">{error}</p>
       ) : hint ? (
-        <p style={{ fontSize: 14, color: "var(--ui-text-muted)", marginTop: 4 }}>{hint}</p>
+        <p className="text-[var(--ui-text-muted)]">{hint}</p>
       ) : null}
     </div>
   );

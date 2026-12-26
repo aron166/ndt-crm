@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { openLead } from "@/lib/leads/open-lead";
 import { LIFECYCLE_TASK_TAG } from "@/lib/leads/service";
 import { reportError } from "@/lib/report-error";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { writeMain } from "./people";
 
 const id = z.number().int().positive();
@@ -38,7 +38,7 @@ export async function openOpportunity(ctx: { tenantId: number; userId: number },
   ]);
   if (parsed.data.companyId != null && !company) return { error: "Company not found" };
   if (parsed.data.personId != null && !person) return { error: "Person not found" };
-  const who = company?.name ?? fullName(person!.firstName, person!.lastName);
+  const who = company?.name ?? familyFirst(person) ?? "No name";
   const status = "contacting";
 
   const lead = await db.$transaction(async (tx) => {

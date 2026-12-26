@@ -1,0 +1,84 @@
+/* Money by month. One axis, thin columns; paid is solid, overdue rust, what is not due yet only an outline. */
+.legend { display: flex; gap: 14px; font-size: 13.5px; white-space: nowrap; }
+.legend[data-under] { display: none; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i, .tip i { flex: none; width: 9px; height: 9px; box-sizing: border-box; border-radius: 2px; }
+:is(.legend, .bars, .tip) i[data-s="paid"] { background: var(--ui-text); }
+:is(.legend, .bars, .tip) i[data-s="overdue"] { background: var(--ui-danger); }
+:is(.legend, .bars, .tip) i[data-s="coming"] { box-shadow: inset 0 0 0 1.25px var(--ui-text-muted); }
+
+.brief { display: none; }
+.body { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; margin-block-start: 12px; }
+.figures { display: flex; flex-direction: column; justify-content: center; gap: 10px; margin: 0 0 0 -8px; padding: 0; list-style: none; }
+.figures :is(a, .none) { display: block; padding: 4px 8px; border-radius: var(--ui-radius-small); color: inherit; text-decoration: none; }
+.figures a:hover { background: var(--ui-hover); }
+.figures a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.figures span { display: block; font-size: 13.5px; line-height: 18px; color: var(--ui-text-muted); }
+.figures strong { display: block; font-size: 18px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.figures small { display: block; font-size: 13.5px; line-height: 16px; color: var(--ui-text-muted); }
+.figures .none { padding: 4px 8px; }
+.figures .none strong { color: var(--ui-text-muted); }
+.figures [data-late] :is(span, strong, small) { color: var(--ui-danger-text); }
+
+/* One month is told, not drawn. */
+.body[data-words] { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.body[data-words] .figures { flex-direction: row; justify-content: flex-start; gap: 24px; }
+.words { order: -1; margin: 0; font-size: 20px; line-height: 28px; font-weight: 400; letter-spacing: -0.01em; text-wrap: balance; }
+
+.chart { min-width: 0; padding-block: 18px 24px; }
+.plot { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: var(--plot); margin-inline-start: 40px; --plot: clamp(122px, 122px + (100vh - 900px) * 0.25, 172px); }
+.tick { position: absolute; inset-inline: 0; height: 0; border-block-end: 1px solid var(--ui-border); pointer-events: none; }
+.tick b { position: absolute; inset-inline-end: calc(100% + 8px); translate: 0 -50%; font-size: 13.5px; line-height: 16px; font-weight: 400; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; }
+.col { position: relative; display: flex; align-items: flex-end; justify-content: center; border-radius: 4px; }
+.col:hover { background: linear-gradient(var(--ui-hover), var(--ui-hover)); }
+.col:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.bars { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; height: 100%; transform-origin: bottom; animation: grow 520ms var(--ui-ease-out) backwards; }
+.bars i { position: relative; flex: 0 1 18px; box-sizing: border-box; min-height: 2px; border-start-start-radius: 4px; border-start-end-radius: 4px; }
+.bars i:not(:only-child) { flex-basis: 12px; }
+.chart[data-few] .bars i { flex-basis: 24px; }
+.bars b { position: absolute; inset: auto auto calc(100% + 3px) 50%; translate: -50% 0; font-size: 13.5px; font-style: normal; line-height: 16px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px var(--ui-panel), 0 0 3px var(--ui-panel), 0 0 5px var(--ui-panel); }
+.bars i:not(:only-child) b { inset-inline: auto 0; translate: none; } /* clear of the column beside it */
+.month { position: absolute; inset-block-start: calc(100% + 6px); font-size: 13.5px; line-height: 18px; color: var(--ui-text-muted); }
+.col[data-now] .month { font-weight: 600; color: var(--ui-text); }
+@keyframes grow { from { transform: scaleY(0); } }
+
+.tip { position: absolute; inset-block-end: calc(100% + 22px); z-index: 2; display: none; min-width: 176px; padding: 10px 12px; border-radius: var(--ui-radius-control); background: var(--ui-surface-overlay); box-shadow: var(--ui-shadow-overlay); font-size: 13.5px; line-height: 20px; pointer-events: none; white-space: nowrap; }
+.tip strong { display: block; font-weight: 600; }
+.tip span { display: flex; align-items: center; gap: 8px; color: var(--ui-text-muted); }
+.tip b { margin-inline-start: auto; padding-inline-start: 16px; font-weight: 500; color: var(--ui-text); font-variant-numeric: tabular-nums; }
+.col:is(:hover, :focus) .tip { display: block; }
+.col[data-side="start"] .tip { inset-inline-start: 0; }
+.col[data-side="end"] .tip { inset-inline-end: 0; }
+.outside { margin: 2px 0 0; font-size: 13.5px; line-height: 18px; color: var(--ui-text-muted); }
+
+/* Too narrow for both: the three sums stand over the chart. */
+@container sheet (max-width: 1120px) {
+  .body { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .figures { flex-direction: row; justify-content: flex-start; gap: 8px; }
+  .figures li { flex: 1 1 0; }
+  .plot { --plot: 104px; }
+}
+/* Side by side the sums of small months would touch: this month and the best one keep theirs, the rest say it on the axis. */
+@container sheet (max-width: 1439px) { .chart:not([data-few]) b[data-minor] { display: none; } }
+/* A phone: the sums on one line, the months a small strip behind them. */
+@container sheet (max-width: 639px) {
+  .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .brief { display: inline; }
+  .legend:not([data-under]), .outside { display: none; }
+  .body { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 -6px; }
+  .body[data-words] { display: grid; gap: 6px; margin-block-start: 6px; }
+  .words { font-size: 16px; line-height: 22px; }
+  .figures { flex: 1 1 auto; gap: 4px; }
+  .figures li { flex: 0 1 auto; }
+  .chart, .chart[data-few] { flex: 0 1 116px; padding: 4px 0 20px; }
+  .plot { --plot: 34px; margin: 0; pointer-events: none; }
+  .tick:not(:first-child), .tick b, .bars b, .month span { display: none; }
+  .bars i, .chart[data-few] .bars i, .bars i:not(:only-child) { flex-basis: 8px; border-start-start-radius: 2px; border-start-end-radius: 2px; }
+  .month { inset-block-start: calc(100% + 3px); }
+}
+/* Then the legend does not fit beside the title either. */
+@container sheet (min-width: 640px) and (max-width: 1080px) {
+  .legend:not([data-under]) { display: none; }
+  .legend[data-under] { display: flex; justify-content: center; margin-block-start: 2px; color: var(--ui-text-muted); }
+}
+@container sheet (max-width: 860px) { .legend { gap: 10px; } }

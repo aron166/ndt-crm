@@ -21,6 +21,9 @@ interface EntitySearchProps {
   id?: string;
 }
 
+/** At the foot of a dialog the list would open out of sight. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" });
+
 export function EntitySearch({
   endpoint,
   placeholder,
@@ -78,9 +81,9 @@ export function EntitySearch({
 
   if (value) {
     return (
-      <div className="flex items-center gap-2 px-3 py-1.5 border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-sm text-[var(--ui-text)]" style={{ borderRadius: "var(--ui-radius-control)" }}>
+      <div className="flex min-h-[var(--ui-control-h)] items-center gap-2 rounded-[var(--ui-radius-control)] border border-[var(--ui-control-border)] bg-[var(--ui-surface)] pr-0.5 pl-3 text-[length:var(--ui-text-md)] text-[var(--ui-text)] pointer-coarse:min-h-[var(--ui-control-h-touch)] pointer-coarse:text-base">
         <span className="flex-1 truncate">{value.label}</span>
-        {value.sub && <span className="text-xs text-[var(--ui-text-muted)] shrink-0">{value.sub}</span>}
+        {value.sub && <span className="shrink-0 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]">{value.sub}</span>}
         {!disabled && (
           <Button type="button" variant="ghost" size="icon-xs" onClick={handleClear} aria-label="Clear">
             <X className="size-3.5" />
@@ -101,30 +104,24 @@ export function EntitySearch({
         disabled={disabled}
       />
       {loading && (
-        <span className="absolute right-2 top-2.5 text-xs text-[var(--ui-text-muted)]">...</span>
+        <span className="absolute top-1/2 right-3 -translate-y-1/2 text-[var(--ui-text-muted)]" role="status" aria-label="Searching">…</span>
       )}
-      {open && options.length > 0 && (
-        <ul style={{ position: "absolute", zIndex: 50, marginTop: 4, width: "100%", borderRadius: "var(--ui-radius-surface)", background: "var(--ui-surface-overlay)", boxShadow: "var(--ui-shadow-overlay)", maxHeight: 200, overflowY: "auto", listStyle: "none", padding: 0, margin: "4px 0 0" }}>
+      {open && (options.length > 0 || (!loading && query.length > 1)) && (
+        <ul ref={intoView} className="absolute z-50 mt-1 max-h-[220px] w-full list-none overflow-y-auto rounded-[var(--ui-radius-popup)] bg-[var(--ui-surface-overlay)] p-1 shadow-[var(--ui-shadow-overlay)]">
+          {options.length === 0 && <li className="px-2.5 py-2 text-[var(--ui-text-muted)]">No results</li>}
           {options.map((opt) => (
             <li key={opt.id}>
               <button
-                type="button"
-                style={{ width: "100%", textAlign: "left", padding: "7px 12px", fontSize: 14, color: "var(--ui-text-muted)", background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 8, transition: "background .1s" }}
-                onMouseOver={(e) => (e.currentTarget.style.background = "var(--ui-hover)")}
-                onMouseOut={(e) => (e.currentTarget.style.background = "none")}
+                type="button" title={opt.label}
+                className="flex min-h-[var(--ui-control-h)] w-full cursor-pointer items-center gap-2 rounded-[var(--ui-radius-small)] px-2.5 text-left text-[length:var(--ui-text-md)] hover:bg-[var(--ui-hover)] focus-visible:bg-[var(--ui-hover)] focus-visible:outline-none pointer-coarse:min-h-[var(--ui-control-h-touch)] pointer-coarse:text-base"
                 onClick={() => handleSelect(opt)}
               >
-                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{opt.label}</span>
-                {opt.sub && <span style={{ fontSize: 12, color: "var(--ui-text-muted)", flexShrink: 0, maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{opt.sub}</span>}
+                <span className="flex-1 truncate">{opt.label}</span>
+                {opt.sub && <span className="max-w-[45%] shrink-0 truncate text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]">{opt.sub}</span>}
               </button>
             </li>
           ))}
         </ul>
-      )}
-      {open && !loading && options.length === 0 && query.length > 1 && (
-        <div style={{ position: "absolute", zIndex: 50, marginTop: 4, width: "100%", borderRadius: "var(--ui-radius-surface)", background: "var(--ui-surface-overlay)", boxShadow: "var(--ui-shadow-overlay)", padding: "8px 12px", fontSize: 14, color: "var(--ui-text-muted)" }}>
-          No results
-        </div>
       )}
     </div>
   );

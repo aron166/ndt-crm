@@ -21,7 +21,7 @@ export function SignOffForm({ workId, leadId, signed }: { workId: number; leadId
   const [error, setError] = useState<string | null>(null);
   const [saved, setDone] = useState<{ id: number; number: string } | null>(null);
   const done = saved ?? signed ?? null;
-  const [pending, startTransition] = useBusy();
+  const [pending, startTransition] = useBusy(() => setError("Nem sikerült menteni. Kérjük, próbálja újra.")); // PROPOSAL copy
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const last = useRef({ x: 0, y: 0 });
@@ -37,9 +37,10 @@ export function SignOffForm({ workId, leadId, signed }: { workId: number; leadId
     if (!c) return;
     let first = true;
     const size = () => {
-      const dpr = window.devicePixelRatio || 1;
-      c.width = c.clientWidth * dpr;
-      c.height = c.clientHeight * dpr;
+      const dpr = window.devicePixelRatio || 1, w = Math.floor(c.clientWidth * dpr), h = Math.floor(c.clientHeight * dpr);
+      if (!first && c.width === w && c.height === h) return; // told again, but nothing changed: the signature stays
+      c.width = w;
+      c.height = h;
       const ctx = c.getContext("2d")!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#000"; // design-allow: signature canvas must be black on white for the stored PNG
@@ -106,7 +107,7 @@ export function SignOffForm({ workId, leadId, signed }: { workId: number; leadId
 
   if (done) {
     return (
-      <div className="card" style={{ padding: 20, fontSize: 20 }}>
+      <div style={{ fontSize: 20 }}>
         {/* PROPOSAL copy */}
         <p style={{ fontWeight: 600, margin: "0 0 16px" }}>Kész: {done.number}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
@@ -118,7 +119,7 @@ export function SignOffForm({ workId, leadId, signed }: { workId: number; leadId
   }
 
   return (
-    <form onSubmit={submit} className="card" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 20 }}>
+    <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div>
         {/* PROPOSAL copy */}
         <label htmlFor="so-name" style={label}>Aláíró neve</label>

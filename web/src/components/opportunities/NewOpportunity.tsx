@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Plus } from "lucide-react";
 import { openOpportunityAction } from "@/app/actions/opportunities";
 import { EntitySearch } from "@/components/EntitySearch";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,7 @@ export function NewOpportunity({ company, person, people = [], companies = [] }:
 
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>+ Opportunity</Button>
+      <button type="button" className="btn primary" onClick={() => setOpen(true)}><Plus aria-hidden /><span>New opportunity</span></button>
       <Dialog open={open} onOpenChange={(o) => !o && !pending && close()}>
         <DialogContent className="sm:max-w-lg max-h-[85dvh] overflow-y-auto">
           <DialogHeader><DialogTitle>New opportunity with {(company ?? person)!.name}</DialogTitle></DialogHeader>

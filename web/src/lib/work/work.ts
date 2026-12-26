@@ -1,6 +1,7 @@
 // A job (V2 step 3): what was agreed, how far it is and what has to happen next. It starts when a person confirms the yes to an
 // offer, and ends when it is done and paid. PURE, no database. Nobody moves a job by hand: where it stands follows from its dates.
-import { budapestDay } from "@/lib/day";
+import { budapestDay, isDayOnly, wholeDay } from "@/lib/day";
+import { dueLabel } from "@/lib/due";
 import type { OfferTemplate } from "@/lib/offers/offer";
 
 export const WORK_KINDS = ["demo", "service", "rental", "purchase"] as const;
@@ -52,8 +53,8 @@ export function placeOf(w: WorkFacts): Place {
   return w.startedAt || w.visitAt ? "booked" : "todo";
 }
 
-/** What is said beside the name of a job. The money is told only when it says more than the place does. */
-export function placeLabel(w: WorkFacts): string {
+/** How a job stands, in the words other programs read (digest-jobs.ts). The money is told only when it says more than the place does. */
+export function placeName(w: WorkFacts): string {
   const place = placeOf(w);
   if (place === "booked" && w.startedAt) return w.kind === "rental" ? "Out with the customer" : "In progress";
   if (place === "done" && isFree(w)) return "Done, free";
@@ -61,9 +62,28 @@ export function placeLabel(w: WorkFacts): string {
   return PLACE_LABEL[place] + (early || "");
 }
 
-/** When somebody has to do something: a booked visit at its hour, whatever was planned before it was booked, else a whole day. */
-export const dueOf = (w: WorkFacts): Date | null =>
-  isFinished(w) ? null : !w.doneAt && !w.startedAt && w.visitAt ? w.visitAt : w.nextDue && new Date(budapestDay(w.nextDue) * 86_400_000);
+/** What is said beside the name of a job on screen: once it is done, what has to happen with its money. */
+export function placeLabel(w: WorkFacts): string {
+  const place = placeOf(w);
+  return place === "invoiced" ? "To collect" : place === "done" && !isFree(w) ? "To invoice" : placeName(w);
+}
+
+/** To collect: a bill counts from the day it goes out until it is paid, also while the work is still to be done. */
+export const isOwed = (w: Pick<WorkFacts, "net" | "invoicedAt" | "paidAt">): boolean => w.invoicedAt != null && w.paidAt == null && w.net !== 0;
+export const isOverdue = (w: Pick<WorkFacts, "net" | "invoicedAt" | "paidAt" | "paymentDue">, now: Date): boolean =>
+  isOwed(w) && w.paymentDue != null && budapestDay(w.paymentDue) < budapestDay(now);
+
+/** The day of the work itself: a booked visit at its hour, whatever was planned before it was booked, else a whole day. */
+export const ownDue = (w: WorkFacts): Date | null => (isFinished(w) ? null : !w.doneAt && !w.startedAt && w.visitAt ? w.visitAt : w.nextDue && wholeDay(w.nextDue));
+/** The payment day of a late bill, when the work itself waits for a later one. */
+function lateBill(w: WorkFacts, now: Date): Date | null {
+  if (isFinished(w) || !isOverdue(w, now)) return null;
+  const pay = wholeDay(w.paymentDue!), own = ownDue(w);
+  return own && own <= pay ? null : pay;
+}
+
+/** When somebody has to do something: the day of the work, or that of a bill that is late already. */
+export const dueOf = (w: WorkFacts, now: Date = new Date()): Date | null => lateBill(w, now) ?? ownDue(w);
 
 /** The day after a step that names none: the payment day of an invoice, what stood before, else the next workday. */
 export function dueAfter(w: WorkFacts, nextWorkday: Date): Date | null {
@@ -78,7 +98,8 @@ export interface WorkMoves { main: WorkMove | null; quiet: WorkMove[]; more: Wor
 
 const DONE: Record<WorkKind, string> = { demo: "Demo held", service: "Done without a signature", rental: "Equipment returned", purchase: "Machine delivered" };
 const INVOICE: WorkMove = { key: "invoice", label: "Invoice sent" };
-const PAID: WorkMove = { key: "paid", label: "Paid" };
+/** What is done, not how it stands: "Paid" is also the last stage. */
+const PAID: WorkMove = { key: "paid", label: "Mark paid" };
 
 /** The last thing that was marked, so one wrong tap can be taken back. Null: nothing to take back. */
 export function lastStep(w: WorkFacts): "cancelled" | "paid" | "invoiced" | "done" | "started" | null {
@@ -124,13 +145,22 @@ export function workMoves(w: WorkFacts): WorkMoves {
   return { main, quiet, more: more.filter((m) => m.key !== main.key && !quiet.some((q) => q.key === m.key)) };
 }
 
-/** The next step in words, for the lists. */
-export function stepOf(w: WorkFacts): string | null {
+const CHECK_PAYMENT = "Check the payment";
+/** The step of the work itself, whatever bill is late. */
+export function ownStep(w: WorkFacts): string | null {
   if (isFinished(w)) return null;
-  if (w.doneAt) return w.invoicedAt ? "Check the payment" : "Send the invoice";
+  if (w.doneAt) return w.invoicedAt ? CHECK_PAYMENT : "Send the invoice";
   if (w.kind === "rental" && w.startedAt) return "The equipment comes back";
   if (w.visitAt) return w.kind === "demo" ? "Demo" : w.kind === "service" ? "On site" : w.kind === "rental" ? "Handover" : "Delivery";
   return w.kind === "rental" ? "Hand over the equipment" : w.kind === "purchase" ? "Deliver the machine" : "Book a time";
+}
+
+/** The next step in words, for the lists. Behind a late bill the work is still said when it has an hour or is due by today, so a booked visit never drops out. */
+export function stepOf(w: WorkFacts, now: Date = new Date()): string | null {
+  const step = ownStep(w), own = ownDue(w);
+  if (!step || !lateBill(w, now)) return step;
+  const both = own && step !== CHECK_PAYMENT && (!isDayOnly(own) || budapestDay(own) <= budapestDay(now));
+  return both ? `${CHECK_PAYMENT}, ${step.charAt(0).toLowerCase()}${step.slice(1)} ${dueLabel(own, now).text}` : CHECK_PAYMENT;
 }
 
 /** Did the visit take place already, as far as the calendar knows? Only its own day or an earlier one can be marked as held. */

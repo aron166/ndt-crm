@@ -17,6 +17,9 @@ export default defineConfig({
         test: {
           name: "integration",
           include: [INTEGRATION],
+          // They load whole pages and wait for a real database; on CI's two cores the first test of a file took over 5 s.
+          testTimeout: 20_000,
+          hookTimeout: 30_000,
           setupFiles: ["./src/test/own-database.ts"],
           globalSetup: ["./src/test/own-database.global.ts"],
         },

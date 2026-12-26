@@ -1,60 +1,52 @@
 import Link from "next/link";
-import { PageHeader, Seg } from "@/components/astryx/PageHeader";
-import k from "@/components/astryx/page.module.css";
-import s from "../../_today/today.module.css";
+import { FilterRow } from "@/components/frame/FilterRow";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Pager } from "@/components/frame/Pager";
+import { Sheet } from "@/components/frame/Sheet";
+import { UrlSearch } from "@/components/UrlSearch";
+import { CreateLeadButton } from "../../leads/CreateLeadButton";
+import { PastBand } from "./PastBand";
 import { PastCallList } from "./PastCallList";
-import { groupToShow, PAST_GROUPS } from "./past";
+import { calledThisYear, groupToShow, PAST_GROUPS, searchPast } from "./past";
 import { getPastCustomers } from "./queries";
 
-const PAGE_SIZE = 30;
+export const metadata = { title: "Past customers" };
 
-/** Régi ügyfelek: companies we have already invoiced, the warmest call list there is. All copy is PROPOSAL. */
-export default async function PastCustomersPage({ searchParams }: { searchParams: Promise<{ page?: string; group?: string }> }) {
+const PAGE_SIZE = 50;
+const ALL = { key: "all", label: "All" } as const;
+
+/** Companies we have already invoiced, the warmest call list there is. */
+export default async function PastCustomersPage({ searchParams }: { searchParams: Promise<{ page?: string; group?: string; q?: string; called?: string }> }) {
   const params = await searchParams;
-  const all = await getPastCustomers(new Date());
-  const group = groupToShow(all, params.group);
-  const inGroup = all.filter((r) => r.group === group.key);
+  const now = new Date();
+  const q = [params.q].flat()[0]?.trim() ?? "";
+  const all = await getPastCustomers(now);
+  // "Not called this year" is asked over all groups, so its number is what the list then shows.
+  const everyone = searchPast(all, q), waiting = everyone.filter((r) => !calledThisYear(r.lastCall, now));
+  const uncalled = params.called === "no", found = uncalled ? waiting : everyone;
+  const group = params.group === ALL.key ? ALL : groupToShow(found, params.group);
+  const inGroup = group === ALL ? found : found.filter((r) => r.group === group.key);
   const pages = Math.max(1, Math.ceil(inGroup.length / PAGE_SIZE));
   const asked = Number.parseInt(params.page ?? "1", 10);
   const page = Number.isFinite(asked) ? Math.min(Math.max(1, asked), pages) : 1;
-  const rows = inGroup.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const newest = all.reduce((y, r) => Math.max(y, r.lastYear ?? 0), 0);
-  const withPhone = inGroup.filter((r) => r.phone).length;
-  const href = (key: string, p = 1) => `/companies/past?group=${key}${p > 1 ? `&page=${p}` : ""}`;
+  const href = (key: string, p = 1, no = uncalled) => `/companies/past?${new URLSearchParams({ group: key, ...(no ? { called: "no" } : {}), ...(q ? { q } : {}), ...(p > 1 ? { page: String(p) } : {}) })}`;
 
   return (
-    <div className={`mount ${s.page}`}>
-      <PageHeader
-        tab
-        title="Past customers"
-        help={inGroup.length > 0 ? `${inGroup.length} ${inGroup.length === 1 ? "company" : "companies"} we have invoiced. ${withPhone} of them ${withPhone === 1 ? "has" : "have"} a phone number.` : undefined}
-        filters={
-          <Seg
-            label="Customer group" current={group.key}
-            items={PAST_GROUPS.map((g) => ({ key: g.key, label: `${g.label} · ${all.filter((r) => r.group === g.key).length}`, href: href(g.key) }))}
-          />
-        }
-      />
-      {newest > 0 && (
-        <p className={s.note}>
-          Year of the latest invoice in the CRM: {newest}. Names and phone numbers may have changed since.
-        </p>
-      )}
-      {rows.length === 0 ? (
-        <div className={s.empty}>
-          <span>{all.length === 0 ? "Nobody has paid yet. A company comes here after its first paid job." : "No past customers in this group."}</span>
-          <Link href="/companies" className={s.link}>All companies</Link>
-        </div>
-      ) : (
-        <PastCallList rows={rows} />
-      )}
-      {pages > 1 && (
-        <nav className={k.pager} aria-label="Pages">
-          {page > 1 ? <Link href={href(group.key, page - 1)} className={s.link}>Previous</Link> : <span />}
-          <span className={s.muted}>{page}. page of {pages}</span>
-          {page < pages ? <Link href={href(group.key, page + 1)} className={s.link}>Next</Link> : <span />}
-        </nav>
-      )}
-    </div>
+    <>
+      <PageHeader at="/companies/past" main={<CreateLeadButton />} />
+      <Sheet>
+        {all.length > 0 && <PastBand waiting={waiting} all={everyone.length} on={uncalled} href={href(ALL.key, 1, !uncalled)} />}
+        {all.length > 0 && <FilterRow
+          label="Customer group" current={group.key} search={<UrlSearch label="Company, person, town" value={q} />}
+          views={[ALL, ...PAST_GROUPS].map((g) => ({ key: g.key, label: g.label, href: href(g.key), count: g === ALL ? found.length : found.filter((r) => r.group === g.key).length }))}
+        />}
+        <PastCallList
+          rows={inGroup.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)} now={now}
+          empty={all.length === 0 ? <>Nobody has paid yet. A company comes here after its first paid job. <Link href="/work" className="btn-text">Open the jobs</Link></>
+            : q ? <>Nobody matches. <Link href="/companies/past" className="btn-text">Clear the search</Link></> : uncalled && waiting.length === 0 ? <>Everyone has been called this year. <Link href="/companies/past" className="btn-text">Show all</Link></> : "Nobody in this group."}
+        />
+        <Pager page={page} size={PAGE_SIZE} total={inGroup.length} href={(p) => href(group.key, p)} />
+      </Sheet>
+    </>
   );
 }

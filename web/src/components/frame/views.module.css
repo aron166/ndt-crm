@@ -1,0 +1,8 @@
+.views { display: flex; flex: 0 1 auto; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.view { display: inline-flex; flex: none; align-items: center; gap: 5px; height: var(--ui-control-h-sm); padding-inline: 10px; border-radius: var(--ui-radius-small); font-size: 14.5px; line-height: 20px; white-space: nowrap; color: var(--ui-text-muted); text-decoration: none; transition: color var(--ui-dur-fast) ease-out, background-color var(--ui-dur-fast) ease-out; }
+button.view { border: 0; background: none; font-family: inherit; cursor: pointer; } /* the same words over a table that is already here */
+.view:hover { background: var(--ui-hover); color: var(--ui-text); }
+.view:is([aria-current="page"], [aria-pressed="true"]) { background: var(--ui-surface-muted); font-weight: 600; color: var(--ui-text); }
+.view:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.n { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ui-text-muted); }
+@media (pointer: coarse) { .view { height: var(--ui-control-h-touch); } }

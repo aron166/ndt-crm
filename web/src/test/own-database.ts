@@ -31,4 +31,7 @@ if (source && ["localhost", "127.0.0.1"].includes(new URL(source).hostname)) {
   }
   url.pathname = `/${name}`;
   for (const n of NAMES) process.env[n] = url.href;
+  // Also where the app's own client looks: a file that loads it at the top would else work in the database that is copied, and hold it
+  // open, so that the next copy fails ("is being accessed by other users", CI 2026-12-26).
+  process.env.DATABASE_URL = process.env.DIRECT_URL = url.href;
 }

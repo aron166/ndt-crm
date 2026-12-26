@@ -1,0 +1,13 @@
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 52px; box-sizing: border-box; padding: 9px var(--ui-pad); border-block-end: 1px solid var(--ui-border); }
+.tools { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.open { display: none; }
+@container sheet (max-width: 639px) {
+  .row { padding-block: 8px; }
+  .row > nav { flex: 1 0 calc(100% + 2 * var(--ui-pad)); margin-inline: calc(-1 * var(--ui-pad)); padding-inline: var(--ui-pad); box-sizing: border-box; } /* the views move sideways up to the edge of the screen */
+  .tools { flex: 1 0 100%; justify-content: flex-start; }
+  .open { display: inline-flex; }
+  .open[data-active] { border-color: var(--ui-mark); }
+  .filters { display: none; order: 1; flex: 1 0 100%; }
+  .filters[data-open] { display: flex; }
+}

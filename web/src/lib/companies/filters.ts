@@ -118,6 +118,13 @@ export const NOT_FA: Prisma.CompanyWhereInput = {
   ],
 };
 
+const CALLED = { interactions: { some: {} } };
+/** No call and no mail, by what Sales calls "Last contact": with the company, on one of its opportunities, or with the person those are with. */
+const NEVER_CONTACTED: Prisma.CompanyWhereInput = {
+  lastInteractionDate: null, interactions: { none: {} },
+  leads: { none: { OR: [CALLED, { contact: { person: CALLED } }, { people: { some: { isMain: true, person: CALLED } } }] } },
+};
+
 export function buildScalarCompanyWhere(f: CompanyFilters): Prisma.CompanyWhereInput {
   const and: Prisma.CompanyWhereInput[] = [];
 
@@ -144,7 +151,7 @@ export function buildScalarCompanyWhere(f: CompanyFilters): Prisma.CompanyWhereI
     });
   }
 
-  if (f.neverContacted) and.push({ lastInteractionDate: null });
+  if (f.neverContacted) and.push(NEVER_CONTACTED);
   // Keyed on the canonical status (#122). An explicit status=fa facet shows them too.
   if (!f.includeFA && !f.status?.includes("fa")) and.push(NOT_FA);
 

@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ArrowLeft, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import type { QuoteDTO } from "@/app/actions/quotes";
 import { quoteFigures } from "@/lib/quotes/document";
 import { quoteStatusMeta } from "@/lib/quotes/status";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import q from "../quotes.module.css";
 import { formatDate, formatHUF } from "@/lib/utils";
@@ -16,6 +17,8 @@ export function OldQuote({ quote }: { quote: QuoteDTO }) {
   const money = (n: number) => (quote.currency === "HUF" ? formatHUF(n) : `${n.toLocaleString("en-GB")} ${quote.currency}`);
   const customer = quote.companyId != null ? `/companies/${quote.companyId}` : quote.personId != null ? `/persons/${quote.personId}` : null;
   const facts: [string, React.ReactNode][] = [
+    ["Customer", customer ? <Link key="c" href={customer} className={k.link}>{quote.companyName}</Link> : quote.companyName],
+    ["State", <span key="s" className={q.badge} style={{ color: status.color, background: status.bg }}>{status.label}</span>],
     ["Subject", en(quote.title)],
     ...(quote.companyId != null && quote.personName ? [["Contact", quote.personName] as [string, React.ReactNode]] : []),
     ["Made", formatDate(quote.createdAt)],
@@ -30,14 +33,11 @@ export function OldQuote({ quote }: { quote: QuoteDTO }) {
     [`VAT (${f.vatRate}%)`, f.vat],
   ];
   return (
-    <div className="max-w-4xl">
-      <Link href="/quotes" className={k.back}><ArrowLeft className="size-3.5" /> Back to offers</Link>
-      <PageHeader
-        title={<><span className={q.mono}>{quote.quoteNumber}</span>{" "}<span className={q.badge} style={{ color: status.color, background: status.bg }}>{status.label}</span></>}
-        eyebrow={customer ? <Link href={customer} className={k.link}>{quote.companyName}</Link> : quote.companyName}
-        help="An old offer, to read. New offers are made on an opportunity."
-        actions={<a href={`/quotes/${quote.id}/pdf`} target="_blank" rel="noopener noreferrer" className={k.btn}><FileText className="size-3.5" /> PDF</a>}
-      />
+    <>
+      <PageHeader at="/quotes" record={quote.quoteNumber}
+        quiet={<a href={`/quotes/${quote.id}/pdf`} target="_blank" rel="noopener noreferrer" className="btn"><FileText aria-hidden /> PDF</a>} />
+      <Sheet pad narrow>
+      <p className={k.muted}>An old offer, to read. New offers are made on an opportunity.</p>
 
       <section className={k.section}>
         <div>{facts.map(([label, value]) => <div key={label} className={k.kv}><span>{label}</span><span>{value}</span></div>)}</div>
@@ -75,6 +75,7 @@ export function OldQuote({ quote }: { quote: QuoteDTO }) {
           <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{quote.notes}</p>
         </section>
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }

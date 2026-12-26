@@ -1,6 +1,5 @@
 "use client";
 
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import type { BundleHintDto, PlacementDto, SlotReason } from "./booking-api";
 import { fmtBand, fmtDate, fmtDuration, fmtTime, fmtWeekdayTime, REASON_LABEL, stopLabel, warnSentences } from "./booking-view";
@@ -47,7 +46,7 @@ export function SlotCard({ slot, rank, selected, onSelect, baseName, machineName
           {selected && <span className={css.muted}>(selected)</span>}
         </span>
         <span className={css.row}>
-          {slot.reason && <Badge variant="info" label={REASON_LABEL[slot.reason]} />}
+          {slot.reason && <span className={css.reason}>{REASON_LABEL[slot.reason]}</span>}
           <span className={css.muted}>+{Math.round(slot.addedDriveMinutes)} min driving</span>
           {machineName && <span className={css.muted}>{machineName}</span>}
         </span>

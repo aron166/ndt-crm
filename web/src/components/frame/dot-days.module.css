@@ -1,0 +1,14 @@
+.days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 100%; margin: 0; padding: 0; list-style: none; }
+.days li { min-width: 0; }
+.day { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; height: 100%; box-sizing: border-box; min-height: 98px; padding-block: 4px 6px; border-radius: var(--ui-radius-small); font-size: 13.5px; line-height: 18px; white-space: nowrap; color: var(--ui-text); text-decoration: none; }
+a.day:hover { background: var(--ui-hover); }
+.day[aria-current] { background: var(--ui-surface-muted); font-weight: 600; }
+.day:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.dots { display: flex; flex-direction: column; align-items: center; gap: 3px; animation: ui-rise 320ms var(--ui-ease-out) backwards; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.dots i[data-none] { width: 3px; height: 3px; opacity: 0.45; }
+.dots b { font-size: 13.5px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.day[data-late] { font-weight: 600; } /* the word keeps the ink of the page, the dots are rust: on the warm corner of the band rust letters are too weak */
+.day[data-late] i { background: var(--ui-danger); }
+/* Ten names do not fit a phone in equal columns: there each takes what it needs. */
+@container sheet (max-width: 639px) { .days { grid-auto-columns: auto; } }

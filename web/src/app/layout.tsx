@@ -28,7 +28,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Helm CRM",
+  // A page gives only its own name: "Companies", or the name of the customer.
+  title: { default: "Helm CRM", template: "%s: Helm CRM" },
   description: "Helm CRM: customers, offers and work in one place",
 };
 

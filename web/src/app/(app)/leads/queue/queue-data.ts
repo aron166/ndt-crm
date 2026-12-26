@@ -6,7 +6,7 @@ import { SIDE_STAGES } from "@/lib/leads/lifecycle";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { answersFrom } from "@/lib/leads/qualification";
 import { leadPhone } from "@/lib/leads/lead-phone";
-import { fullName } from "@/lib/utils";
+import { familyFirst, fullName } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
@@ -83,14 +83,18 @@ export const QUEUE_SELECT = {
   },
 } satisfies Prisma.LeadSelect;
 
-export function toQueueRow(lead: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELECT }>): QueueRow {
+type Named = { firstName: string; lastName: string };
+const givenFirst = (p: Named) => fullName(p.firstName, p.lastName);
+
+export function toQueueRow(lead: Prisma.LeadGetPayload<{ select: typeof QUEUE_SELECT }>, nameOf: (p: Named) => string | null = familyFirst): QueueRow {
   const l = withMain(lead);
   const cf = (l.customFields ?? {}) as Record<string, unknown>;
   const p = l.contact?.person;
-  const personName = p ? fullName(p.firstName, p.lastName) : (cf.contact_name as string | undefined) || null;
+  const personName = p ? nameOf(p) : (cf.contact_name as string | undefined) || null;
   return {
     id: l.id,
-    name: l.company?.name || (personName && personName !== "-" ? personName : null) || l.subject || "Névtelen lead",     personName: personName && personName !== "-" ? personName : null,
+    name: l.company?.name || (personName && personName !== "-" ? personName : null) || l.subject || "Névtelen lead",
+    personName: personName && personName !== "-" ? personName : null,
     role: l.contact?.role ?? null,
     town: answersFrom(l.qualification).location || l.company?.city || null,
     phone: leadPhone(l),
@@ -98,7 +102,7 @@ export function toQueueRow(lead: Prisma.LeadGetPayload<{ select: typeof QUEUE_SE
   };
 }
 
-/** Also served as GET /api/leads/queue (app key), which passes the key's tenant and wants only who to call (`callsOnly`). */
+/** Served as GET /api/leads/queue (app key), so a person keeps the order it always had there. It passes the key's tenant and wants only who to call (`callsOnly`). */
 export async function getQueueRows(assignedToId: number | null, tenantId: number, limit = QUEUE_LIMIT, callsOnly = false, stage?: Prisma.LeadWhereInput): Promise<QueueRow[]> {
   const held = await doNotCallIds(tenantId);
   const leads = await db.lead.findMany({
@@ -107,5 +111,5 @@ export async function getQueueRows(assignedToId: number | null, tenantId: number
     orderBy: [{ nextDue: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     take: limit,
   });
-  return leads.map((l) => (held.includes(l.id) ? { ...toQueueRow(l), held: true } : toQueueRow(l)));
+  return leads.map((l) => ({ ...toQueueRow(l, givenFirst), ...(held.includes(l.id) ? { held: true as const } : {}) }));
 }

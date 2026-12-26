@@ -1,41 +1,45 @@
-import k from "@/components/astryx/page.module.css";
-import o from "@/components/opportunities/opportunities.module.css";
+import type { Metadata } from "next";
+import Link from "next/link";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
-import { Board } from "@/components/pipeline/Board";
-import b from "@/components/pipeline/pipeline.module.css";
-import { JobList } from "@/components/work/Jobs";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Pager } from "@/components/frame/Pager";
+import { Sheet } from "@/components/frame/Sheet";
+import { AddressFilters } from "@/components/pipeline/AddressFilters";
+import { JobBand } from "@/components/work/JobBand";
+import { JobTable } from "@/components/work/JobTable";
+import { JOB_SHOWS, jobsHref, parseJobs, type JobShow } from "@/components/work/list";
 import { currentTenantId } from "@/lib/access/current";
-import { works, type WorkRow } from "@/lib/work/read";
-import { PLACES, PLACE_LABEL, type Place } from "@/lib/work/work";
+import { loadJobs, PAGE_SIZE } from "./load";
 
-/** Every job on one line, from the yes to the money. A station filters the list, a second tap clears it. */
+export const metadata: Metadata = { title: "Work" };
+
+const SHOW_LABEL: Record<JobShow, string> = { open: "Open", finished: "Finished", all: "All" };
+
+/** Every job, from the yes to the money. A stage or a day of the band filters the list, a second tap clears it. */
 export default async function WorkPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const tenantId = await currentTenantId();
-  const { place: asked } = await searchParams;
-  const now = new Date();
-  const all = await works(tenantId, {}, now);
-  const place = PLACES.find((p) => p === asked) ?? null;
-  // Done for free asks for nothing more: it stands with the finished ones.
-  const at = (w: WorkRow): Place => (w.finished && w.place !== "cancelled" ? "paid" : w.place);
-  const stages = PLACES.map((p) => {
-    const here = all.filter((w) => at(w) === p);
-    return { key: p, label: PLACE_LABEL[p], count: here.length, value: here.reduce((n, w) => n + (w.net ?? 0), 0), tone: "accepted" as const, href: p === place ? "/work" : `/work?place=${p}` };
-  });
-  const toCome = all.filter((w) => !w.finished), priced = toCome.filter((w) => w.net).length;
-  const open = all.filter((w) => !w.finished && (!place || at(w) === place)), over = all.filter((w) => w.finished && (!place || at(w) === place));
+  const raw = await searchParams, query = parseJobs(raw), now = new Date(), asked = Number.parseInt(raw.page ?? "1", 10);
+  const list = await loadJobs(tenantId, query, Number.isFinite(asked) ? Math.max(1, asked) : 1, now);
+  const address = (page: number) => { const to = jobsHref(query); return page > 1 ? `${to}${to.includes("?") ? "&" : "?"}page=${page}` : to; };
 
   return (
-    <div className={`mount ${b.root}`} data-canvas>
+    <>
       <RefreshOnFocus />
-      <h1 className="sr-only">Jobs</h1>
-      <Board label="Open jobs" value={toCome.reduce((n, w) => n + (w.net ?? 0), 0)} note={`${toCome.length} ${toCome.length === 1 ? "job" : "jobs"}, ${priced} with a price`} stages={stages} current={place} />
-      {all.length === 0 ? <p className={k.empty}>No jobs yet. The first one is made when you press “Accepted” on an opportunity.</p> : (
-        <section className={o.card} aria-label="Jobs">
-          {open.length > 0 ? <JobList rows={open} now={now} /> : place !== "paid" && <p className={o.sub}>{place ? "No job stands here." : "No open jobs."}</p>}
-          {over.length > 0 && (place === "paid" ? <JobList rows={over} now={now} /> : <details className={o.before}><summary>Finished: {over.length}</summary><JobList rows={over} now={now} /></details>)}
-          {place === "paid" && over.length === 0 && <p className={o.sub}>No job stands here.</p>}
-        </section>
-      )}
-    </div>
+      <PageHeader at="/work" />
+      <Sheet>
+        <JobBand rows={list.open} query={query} now={now} />
+        <AddressFilters
+          path="/work" params={Object.fromEntries(new URL(jobsHref(query), "http://x").searchParams)} current={query.show} search="Customer, job"
+          views={JOB_SHOWS.map((k) => ({ key: k, label: SHOW_LABEL[k], count: list.counts[k], href: jobsHref(query, { show: k, place: null, day: null }) }))}
+          picks={[{ key: "owner", label: "Owner", value: query.owner ?? "", options: [...list.owners, { value: "none", label: "No owner" }] }]}
+        />
+        <JobTable rows={list.rows} now={now} over={query.show === "finished"} empty={
+          !list.any ? "No jobs yet. The first one is made when you press “Accepted” on an opportunity."
+          : jobsHref(query) === "/work" ? "No open jobs."
+          : <>No job matches. <Link href="/work" className="btn-text">Clear the filters</Link></>
+        } />
+        <Pager page={list.page} size={PAGE_SIZE} total={list.total} href={address} />
+      </Sheet>
+    </>
   );
 }

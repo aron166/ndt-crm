@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 /** Date, time, note. Saves a booked call; a soft warning if the calendar step failed. */
 export function ScheduleCallDialog({ leadId, open, onOpenChange, onSaved }: {
@@ -18,7 +18,7 @@ export function ScheduleCallDialog({ leadId, open, onOpenChange, onSaved }: {
   const [time, setTime] = useState("10:00");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useBusy();
+  const [pending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   function save() {
     setError(null);
@@ -34,9 +34,9 @@ export function ScheduleCallDialog({ leadId, open, onOpenChange, onSaved }: {
   return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Schedule a call</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Next step</DialogTitle></DialogHeader>
           <div className="flex flex-col gap-3">
-            <FormField label="Day" required><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
+            <FormField label="Day of the call" required><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
             <FormField label="Time" required><Input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></FormField>
             <FormField label="Note"><Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} /></FormField>
             {error && <p role="alert" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}

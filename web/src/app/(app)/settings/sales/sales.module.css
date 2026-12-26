@@ -1,13 +1,11 @@
-/* Rules and fields. Tokens only. */
-.form { display: flex; flex-direction: column; gap: 14px; }
-.form button { min-height: 44px; }
-.rule { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 16px; color: var(--ui-text); }
-.rule .num { width: 72px; text-align: center; }
-.rule .days { width: 160px; }
-.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; color: var(--ui-text); cursor: pointer; }
-.check input { width: 20px; height: 20px; flex: none; accent-color: var(--ui-mark); }
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.list { list-style: none; margin: 0; padding: 0; }
-.item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 0; border-bottom: 1px solid var(--ui-border); }
-.itemMain { display: flex; flex-direction: column; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-.end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* Each rule is a line: the sentence, its number on one edge, its unit. */
+.rules { display: grid; margin-block-end: 8px; }
+.rule { display: grid; grid-template-columns: minmax(0, 1fr) 112px 104px; align-items: center; gap: 12px; min-height: 52px; font-size: 14.5px; line-height: 20px; color: var(--ui-text); }
+.rule + .rule { border-block-start: 1px solid var(--ui-border); }
+.rule > :last-child { color: var(--ui-text-muted); }
+.end { padding-block: 4px 8px; }
+.end:empty { display: none; }
+/* The two groups are one form: the hairline of a section stands between them all the same. */
+.form { display: block; }
+.form > section + section, .form + section { border-block-start: 1px solid var(--ui-border); }
+@media (max-width: 639px) { .rule { grid-template-columns: minmax(0, 1fr) 84px 72px; min-height: 60px; } }

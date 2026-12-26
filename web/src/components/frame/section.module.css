@@ -1,0 +1,8 @@
+.head { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: 14.5px; line-height: 20px; }
+.title { margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 600; color: var(--ui-text); }
+.title:has(+ .count) { flex: none; }
+.count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ui-text-muted); }
+.end { flex: none; margin-inline-start: auto; }
+.section { min-width: 0; padding-block: 6px 12px; }
+.section:not([hidden]) + .section { border-block-start: 1px solid var(--ui-border); }
+@media (pointer: coarse) { .head { min-height: 44px; } }

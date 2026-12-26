@@ -5,6 +5,7 @@ import {
   CALL_OUTCOME_EVENT, CALL_OUTCOME_LOST_REASON, MAX_ATTEMPTS, addWorkdays, cadenceTask, findTransition,
   type LeadTransition, type LifecycleLead, type TransitionInput,
 } from "./lifecycle";
+import { isLate } from "@/lib/due";
 import { en } from "@/lib/en";
 
 // Lead call-outcome logging — PURE module (no DB), shared by the UI modal, the
@@ -228,11 +229,11 @@ export function planCallOutcome(
   return plan;
 }
 
-/** Callback-due badge tone for a due date: overdue → red, due within 24h → soft, else null. */
+/** Callback-due badge tone for a due date: overdue → red (a day without an hour from the day after), due within 24h → soft, else null. */
 export function callbackTone(due: Date | string | null | undefined, now: Date = new Date()): "overdue" | "soon" | null {
   if (!due) return null;
   const ms = new Date(due).getTime() - now.getTime();
-  if (ms < 0) return "overdue";
+  if (isLate(new Date(due), now)) return "overdue";
   if (ms <= 24 * 3_600_000) return "soon";
   return null;
 }

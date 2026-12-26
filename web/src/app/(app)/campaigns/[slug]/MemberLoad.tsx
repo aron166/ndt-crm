@@ -5,10 +5,15 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import k from "@/components/astryx/page.module.css";
+import { Fact } from "@/components/frame/Fact";
+import { Facts } from "@/components/frame/Facts";
+import { Field } from "@/components/frame/Field";
+import { Section } from "@/components/frame/Section";
+import f from "@/components/frame/form.module.css";
 import { uiBatchId } from "@/lib/campaigns/labels";
 import { loadMembersAction, undoBatchAction } from "@/app/actions/campaign-hub";
 import s from "../campaigns.module.css";
+import { Said, type SaidMessage } from "../Said";
 
 type Summary = {
   total: number; add: number; refresh: number; skip: number; newCompanies: number; newPersons: number;
@@ -18,12 +23,12 @@ type Summary = {
 /** The five counts Áron asked for, from a dry-run summary. */
 export function loadCounts(sm: Summary) {
   return [
-    { k: "New members", v: sm.add },
-    { k: "Updated (now has contact details)", v: sm.refresh },
-    { k: "Already a lead (skipped)", v: sm.skipped.open_lead ?? 0 },
-    { k: "Suppressed (skipped)", v: sm.skipped.suppressed ?? 0 },
-    { k: "Duplicate (skipped)", v: (sm.skipped.duplicate_in_payload ?? 0) + (sm.skipped.already_member ?? 0) },
-    { k: "Unknown CRM ID (skipped)", v: sm.skipped.unknown_company_id ?? 0 },
+    { k: "New", v: sm.add },
+    { k: "Updated", v: sm.refresh },
+    { k: "Skipped, has an open sale", v: sm.skipped.open_lead ?? 0 },
+    { k: "Skipped, suppressed", v: sm.skipped.suppressed ?? 0 },
+    { k: "Skipped, duplicate", v: (sm.skipped.duplicate_in_payload ?? 0) + (sm.skipped.already_member ?? 0) },
+    { k: "Skipped, unknown ID", v: sm.skipped.unknown_company_id ?? 0 },
     { k: "No email (needs one)", v: sm.needsEmail },
     { k: "No contact details", v: sm.needsContact },
   ];
@@ -47,7 +52,7 @@ export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug
   const batch = typedBatch ?? (inBrowser ? firstBatch : "");
   const [dry, setDry] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<SaidMessage>(null);
   const [undo, setUndo] = useState<{ batch: string; summary: { members: number; remove: number; keptTouched: number; softDeleteCompanies: number; softDeletePersons: number } } | null>(null);
 
   async function onFile(f: File | undefined) {
@@ -103,73 +108,45 @@ export function MemberLoad({ slug, status, canOperate, closed, batches }: { slug
   }
 
   return (
-    <section className={k.section} aria-label="Load members">
-      <h2 className={k.groupTitle}>Load members</h2>
-      {closed ? <p className={k.muted}>Members cannot be added to a closed campaign.</p> : (
-        <>
-          <p className={k.muted}>A prepared file (JSON: list builder rows or member rows). Dry run first: nothing is written. An admin or manager can load.</p>
-          <div className={k.filters}>
-            <label className={s.field}>
-              <span>File</span>
-              <input type="file" accept=".json,application/json" onChange={(e) => onFile(e.target.files?.[0])} />
-            </label>
-            <label className={s.field}>
-              <span>Load ID</span>
-              <input className={s.input} value={batch} onChange={(e) => { setBatch(e.target.value); setDry(null); }} pattern="[A-Za-z0-9_-]{1,64}" maxLength={64} />
-            </label>
-          </div>
-          {fileName && <p className={k.muted}>{fileName}</p>}
-          <div className={k.actions}>
-            <button type="button" className={`${k.btn} ${dry ? "" : k.btnPrimary}`} disabled={!fileText || !batch || busy} onClick={() => run(true)}>Dry run</button>
-            {dry && (
-              <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || !canOperate || dry.add + dry.refresh === 0} onClick={() => run(false)}>
-                Load ({dry.add + dry.refresh})
-              </button>
-            )}
-          </div>
-          {dry && !canOperate && <p className={k.muted}>Loading needs the admin or manager role.</p>}
-          {dry && live && <p className={k.muted}>The campaign is running: after a load it goes back to draft, and the daily list is empty until Áron approves again.</p>}
-          {dry && (
-            <div className={s.counts} aria-label="Dry run result">
-              {loadCounts(dry).map((c) => (
-                <div key={c.k} className={k.stat}><span className={k.statK}>{c.k}</span><span className={k.statV}>{c.v}</span></div>
-              ))}
+    <Section title="Load members">
+      <div className={f.form}>
+        {closed ? <p className={f.hint}>Members cannot be added to a closed campaign.</p> : (
+          <>
+            <div className={f.grid}>
+              <Field label="File" hint="JSON from the list builder"><input type="file" accept=".json,application/json" onChange={(e) => onFile(e.target.files?.[0])} /></Field>
+              <Field label="Load ID"><input className="input-ds" value={batch} onChange={(e) => { setBatch(e.target.value); setDry(null); }} pattern="[A-Za-z0-9_-]{1,64}" maxLength={64} /></Field>
             </div>
-          )}
-        </>
-      )}
-      {msg && <p className={msg.ok ? s.ok : s.err} role="status">{msg.text}</p>}
-
+            <div className={f.actions}>
+              <button type="button" className={dry ? "btn" : "btn primary"} disabled={!fileText || !batch || busy} onClick={() => run(true)}>Dry run</button>
+              {dry && <button type="button" className="btn primary" disabled={busy || !canOperate || dry.add + dry.refresh === 0} onClick={() => run(false)}>Load ({dry.add + dry.refresh})</button>}
+              <span className={f.muted}>{fileName || "A dry run writes nothing."}</span>
+            </div>
+            {dry && !canOperate && <p className={f.hint}>Loading needs the admin or manager role.</p>}
+            {dry && live && <p className={s.warn}>The campaign is running: after a load it goes back to draft, and the daily list is empty until Áron approves again.</p>}
+            {dry && <div role="group" aria-label="Dry run result" className={s.dry}><Facts>{loadCounts(dry).map((c) => <Fact key={c.k} label={c.k}>{c.v}</Fact>)}</Facts></div>}
+          </>
+        )}
+        <Said msg={msg} />
+      </div>
       {batches.length > 0 && (
-        <div className={k.tableWrap}>
-          <table className={k.table}>
-            <thead><tr><th>Load</th><th>Members</th><th>Touched</th><th /></tr></thead>
-            <tbody>
-              {batches.map((b) => (
-                <tr key={b.batch}>
-                  <td className={s.code}>{b.batch}</td>
-                  <td className={k.num}>{b.members}</td>
-                  <td className={k.num}>{b.touched}</td>
-                  <td>
-                    {b.touched === 0 && canOperate
-                      ? <button type="button" className={k.btn} disabled={busy} onClick={() => startUndo(b.batch, true)}>Undo</button>
-                      : <span className={k.muted}>{b.touched > 0 ? "already touched" : ""}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className={f.lines} aria-label="Loads">
+          {batches.map((b) => (
+            <li key={b.batch} className={f.line}>
+              <span>{b.batch} <span className={f.muted}>{b.members} {b.members === 1 ? "member" : "members"}{b.touched > 0 ? `, ${b.touched} already touched` : ""}</span></span>
+              {b.touched === 0 && canOperate && <button type="button" className="btn-text" disabled={busy} onClick={() => startUndo(b.batch, true)}>Undo</button>}
+            </li>
+          ))}
+        </ul>
       )}
       {undo && (
-        <div className={s.confirm} role="group" aria-label="Confirm undo">
-          <p>{undo.batch}: members removed {undo.summary.remove}. Archived, as this load created them: companies {undo.summary.softDeleteCompanies}, people {undo.summary.softDeletePersons}. Touched members kept: {undo.summary.keptTouched}.{live ? " The campaign goes back to draft." : ""}</p>
-          <div className={k.actions}>
-            <button type="button" className={k.btn} disabled={busy} onClick={() => startUndo(undo.batch, false)}>Confirm undo</button>
-            <button type="button" className={k.btn} disabled={busy} onClick={() => setUndo(null)}>Cancel</button>
+        <div className={f.form} role="group" aria-label="Confirm undo">
+          <p className={f.text}>{undo.batch}: members removed {undo.summary.remove}. Archived, as this load created them: companies {undo.summary.softDeleteCompanies}, people {undo.summary.softDeletePersons}. Touched members kept: {undo.summary.keptTouched}.{live ? " The campaign goes back to draft." : ""}</p>
+          <div className={f.actions}>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => startUndo(undo.batch, false)}>Confirm undo</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setUndo(null)}>Cancel</button>
           </div>
         </div>
       )}
-    </section>
+    </Section>
   );
 }

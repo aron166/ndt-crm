@@ -6,10 +6,10 @@
 @keyframes ui-draw { from { transform: scaleX(0); } }
 
 /* Press */
-:is(.btn, .crm-search, .crm-new, .crm-icon, .astryx-button, [data-slot="button"]) {
+:is(.btn, .astryx-button, [data-slot="button"]) {
   transition: background-color var(--ui-dur-fast) ease-out, color var(--ui-dur-fast) ease-out, border-color var(--ui-dur-fast) ease-out, box-shadow var(--ui-dur-fast) ease-out, scale var(--ui-dur-fast) var(--ui-ease-out);
 }
-:is(.btn, .crm-search, .crm-new, .crm-icon, .astryx-button, [data-slot="button"]):active:not(:disabled) { scale: 0.97; }
+:is(.btn, .astryx-button, [data-slot="button"]):active:not(:disabled) { scale: 0.97; }
 
 /* Tick boxes: the tick draws itself in. With data-switch the same box is a switch, for things that are on or off right now. */
 input[type="checkbox"] {
@@ -32,25 +32,9 @@ input[type="checkbox"][data-switch]::before { width: 19px; height: 19px; border-
 input[type="checkbox"][data-switch]:checked { background: var(--ui-accent); }
 input[type="checkbox"][data-switch]:checked::before { translate: 16px 0; scale: 1; background: var(--ui-on-accent); }
 
-/* The menu */
-.astryx-side-nav-item { transition: background-color var(--ui-dur-fast) ease-out; }
-.astryx-side-nav-item svg { transition: translate var(--ui-dur-fast) var(--ui-ease-out); }
 @media (hover: hover) {
-  .astryx-side-nav-item:hover svg { translate: 2px 0; }
-  .crm-icon svg { transition: rotate var(--ui-dur) var(--ui-ease-out); }
-  .crm-icon[data-theme-switch]:hover svg { rotate: 24deg; }
-}
-.astryx-side-nav-item[aria-current="page"] { box-shadow: var(--ui-panel-edge); }
-@media (min-width: 1024px) { .astryx-side-nav { box-shadow: var(--ui-panel-edge); } }
-
-/* Glide: the lit mark moves to the room you picked. */
-@supports (anchor-name: --a) {
-  .astryx-side-nav :has(> .astryx-side-nav-item) { position: relative; isolation: isolate; anchor-scope: --room; }
-  .astryx-side-nav .astryx-side-nav-item[aria-current="page"], .astryx-side-nav .astryx-side-nav-item[aria-current="page"]:hover { anchor-name: --room; background: none; box-shadow: none; }
-  .astryx-side-nav :has(> .astryx-side-nav-item[aria-current="page"])::before {
-    content: ""; position: absolute; z-index: -1; border-radius: var(--ui-radius-pill); background: var(--ui-panel-raised); box-shadow: var(--ui-panel-edge);
-    position-anchor: --room; inset: anchor(top) anchor(right) anchor(bottom) anchor(left); transition: inset var(--ui-dur) var(--ui-ease-out);
-  }
+  [data-theme-switch] svg { transition: rotate var(--ui-dur) var(--ui-ease-out); }
+  [data-theme-switch]:hover svg { rotate: 24deg; }
 }
 
 /* Light and dark: the new one opens like an iris from the button (AstryxProviders). */

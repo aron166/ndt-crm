@@ -1,0 +1,7 @@
+.move { min-width: 0; }
+.word { overflow: hidden; text-overflow: ellipsis; }
+.hint { overflow: hidden; max-width: 220px; text-overflow: ellipsis; font-weight: 400; opacity: 0.8; }
+/* Where there is no room it is in the menu, and the main one says its word only. */
+@media (max-width: 1199px) { .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 1023px) { .quiet { display: none; } }
+@container pane (max-width: 9999px) { .quiet { display: none; } .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

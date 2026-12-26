@@ -80,6 +80,21 @@ describe.skipIf(!enabled)("a call logged on a company or person (integration)", 
     await lead();
     expect(await log({ companyId }, "note")).toBeNull();
   });
+  it("a note written on an opportunity stays with it, and only an opportunity of this business takes one", async () => {
+    const a = await lead();
+    await lead();
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ type: "note", notes: "Tervek jönnek", occurredAt: new Date().toISOString(), companyId, leadId: a.id })) f.set(k, String(v));
+    expect(await logInteraction(f)).toEqual({ success: true });
+    expect((await db.interaction.findMany({ where: mine })).map((i) => [i.type, i.leadId])).toEqual([["note", a.id]]);
+    const elsewhere = (await db.tenant.create({ data: { name: MARK, slug: `it-note-${Date.now()}` } })).id;
+    const theirs = await db.lead.create({ data: { tenantId: elsewhere, subject: MARK, status: "new" } });
+    f.set("leadId", String(theirs.id));
+    expect(await logInteraction(f)).toEqual({ error: "Opportunity not found" });
+    await db.lead.delete({ where: { id: theirs.id } });
+    await db.tenant.delete({ where: { id: elsewhere } });
+    expect(await db.interaction.count({ where: mine })).toBe(1);
+  });
   it("a reply nobody checked keeps waiting, and a call from before the lead came in is not the lead's", async () => {
     const { findHeldReplies } = await import("@/lib/leads/reply-check");
     const reply = await lead({ status: "new", sourceApp: "explee" });

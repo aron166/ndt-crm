@@ -53,7 +53,7 @@ describe("revenueBreakdown", () => {
   const row = (o: Partial<RevenueRow>): RevenueRow => ({ converted: false, won: false, value: null, currency: null, channel: null, source: null, campaign: null, segment: null, ...o });
 
   it("zero rows (production has zero deals): all zeros, no breakdown rows", () => {
-    expect(revenueBreakdown([])).toEqual({ total: { leads: 0, converted: 0, convertedValue: 0, won: 0, wonValue: 0, otherCurrency: 0 }, bySegment: [], byChannel: [], bySource: [], byCampaign: [] });
+    expect(revenueBreakdown([])).toEqual({ total: { leads: 0, converted: 0, convertedValue: 0, won: 0, wonValue: 0, otherCurrency: 0 }, bySegment: [], byChannel: [], bySource: [], byOrigin: [], byCampaign: [] });
   });
   it("leads that never converted add nothing but their count", () => {
     const r = revenueBreakdown([row({ channel: "landing" }), row({ channel: "landing" })]);
@@ -70,6 +70,7 @@ describe("revenueBreakdown", () => {
     expect(r.total).toMatchObject({ leads: 4, converted: 3, convertedValue: 750000, won: 2, wonValue: 500000 });
     expect(r.byChannel.find((x) => x.key === "cold_email")).toMatchObject({ converted: 2, convertedValue: 650000, won: 1, wonValue: 400000 });
     expect(r.bySource.map((x) => x.key)).toEqual(["web", null]);
+    expect(revenueBreakdown([row({ won: true, channel: "landing", source: "web" }), row({ won: true, source: "web" }), row({ won: true })]).byOrigin.map((x) => x.key)).toEqual(["landing", "web", null]);
     expect(r.byCampaign.map((x) => x.key)).toEqual(["bp", null]);
     // raw launch-list segments map to the mailed keys A..G; an unmappable one stays unknown (null)
     expect(r.bySegment.find((x) => x.key === "A")).toMatchObject({ converted: 2, wonValue: 400000 });

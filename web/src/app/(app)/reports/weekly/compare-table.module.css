@@ -1,0 +1,24 @@
+.table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14.5px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.table :is(th, td) { height: 36px; box-sizing: border-box; padding: 0 0 0 12px; text-align: end; font-weight: 400; color: var(--ui-text-muted); }
+.table th:first-child { padding: 7px 0; text-align: start; }
+.table thead th { width: 132px; font-size: 13.5px; font-weight: 500; }
+.table thead th:first-child { width: auto; }
+.group h2 { margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 600; color: var(--ui-text); }
+.table tbody + tbody .group > th { padding-block-start: 23px; }
+.row { border-block-start: 1px solid var(--ui-border); }
+.table .row > th { color: var(--ui-text); }
+.once { display: none; }
+.about { white-space: nowrap; color: var(--ui-text-muted); }
+.table .now { font-weight: 600; color: var(--ui-text); }
+.table .now[data-none] { font-weight: 400; color: var(--ui-text-muted); }
+@container sheet (max-width: 1000px) { .table thead th { width: 106px; } .table thead th:first-child { width: auto; } }
+@container sheet (max-width: 639px) {
+  .table :is(th, td) { padding-inline-start: 8px; }
+  .table thead th { vertical-align: bottom; }
+  .table thead th:nth-child(n + 2) { width: 66px; }
+  .table thead th:nth-child(2) { width: 74px; }
+  .table thead th:last-child { width: 80px; }
+  .table td { white-space: nowrap; }
+  .unit { display: none; }
+  .once { display: inline; }
+}

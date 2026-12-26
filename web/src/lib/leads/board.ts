@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 
 // Server-side per-lead extras for the board card + lead_idle: days since last
 // contact and the next open callback. One groupBy per dimension (lead / company
@@ -6,13 +7,9 @@ import { db } from "@/lib/db";
 
 export interface LeadRef { id: number; companyId: number | null; personId: number | null; createdAt: Date }
 
-/** The open-call-task predicate: a call task that is still owed (not done/cancelled). The one copy of it. */
-function openCallTaskWhere(tenantId: number) {
-  return { tenantId, type: "call", status: { in: ["created", "in_progress"] as string[] } };
-}
-
 export interface LeadExtras {
   lastContactAt: Date | null;
+  /** The next call the customer agreed to. A call that a rule planned is not one. */
   callbackDueAt: Date | null;
 }
 
@@ -32,7 +29,7 @@ export async function getLeadExtras(tenantId: number, leads: LeadRef[]): Promise
       ? db.interaction.groupBy({ by: ["personId"], where: { tenantId, personId: { in: personIds } }, _max: { occurredAt: true } })
       : [],
     db.task.findMany({
-      where: { ...openCallTaskWhere(tenantId), leadId: { in: leadIds }, dueDate: { not: null } },
+      where: { tenantId, type: "call", status: { in: ["created", "not_started", "in_progress"] }, setMembership: { has: CALLBACK_TAG }, leadId: { in: leadIds }, dueDate: { not: null } },
       select: { leadId: true, dueDate: true },
       orderBy: { dueDate: "asc" },
     }),

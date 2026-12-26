@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getLeadStagePrompt } from "@/app/actions/leads";
 import { CallOutcomeModal } from "@/app/(app)/leads/CallOutcomeModal";
+import { QuestionFailed } from "./QuestionFailed";
+import { useStagePrompt } from "./useStagePrompt";
 
 /**
  * A lead's call task was ticked off: ask how the call went, in the same "Call result" window as on the board. The result
@@ -11,19 +11,7 @@ import { CallOutcomeModal } from "@/app/(app)/leads/CallOutcomeModal";
  */
 export function LeadCallPromptModal({ taskId, onClose }: { taskId: number; onClose: () => void }) {
   const router = useRouter();
-  const [lead, setLead] = useState<Awaited<ReturnType<typeof getLeadStagePrompt>>>(null);
-
-  useEffect(() => {
-    let alive = true;
-    getLeadStagePrompt(taskId).then((p) => {
-      if (!alive) return;
-      // A closed or missing lead has nothing to ask about.
-      if (p === null) onClose();
-      else setLead(p);
-    });
-    return () => { alive = false; };
-  }, [taskId, onClose]);
-
-  if (!lead) return null;
+  const { prompt: lead, failed, loading, again } = useStagePrompt(taskId, onClose);
+  if (!lead) return failed ? <QuestionFailed loading={loading} onAgain={again} onClose={onClose} /> : null;
   return <CallOutcomeModal open onClose={onClose} leadId={lead.leadId} stage={lead.currentStatus} title={lead.title} onLogged={() => router.refresh()} />;
 }

@@ -1,0 +1,23 @@
+/* The board: a quiet ground, one coloured line and a name over each column, white cards. The same look as the board of Sales; the ground goes down to the end of the sheet. */
+div.board.board { display: grid; flex: 1 0 auto; grid-auto-flow: column; grid-auto-columns: minmax(min(208px, 82vw), 1fr); gap: 16px; align-items: stretch; box-sizing: border-box; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; padding: 16px var(--ui-pad) 20px; scroll-snap-type: x proximity; scroll-padding-inline: var(--ui-pad); border-radius: 0 0 var(--ui-radius-surface) var(--ui-radius-surface); background: var(--ui-page); }
+.col { min-width: 0; min-height: 200px; scroll-snap-align: start; border-radius: var(--ui-radius-small); transition: background-color var(--ui-dur-fast) ease-out; }
+.col[data-hover] { background: var(--ui-hover); outline: 2px dashed var(--ui-control-border); outline-offset: 4px; }
+.colHead { --c: var(--ui-stage-new); display: flex; align-items: center; box-sizing: border-box; gap: 8px; min-height: 40px; margin-block-end: 6px; padding-block-start: 3px; background: linear-gradient(var(--c), var(--c)) 0 0 / 100% 3px no-repeat; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.colHead h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; line-height: 20px; font-weight: 600; color: var(--ui-text); }
+.colHead button { margin-inline-start: auto; }
+.colHead[data-kind="in_review"] { --c: var(--ui-stage-working); }
+.colHead[data-kind="changes"] { --c: var(--ui-stage-offer); }
+.colHead[data-kind="ai_working"] { --c: var(--ui-stage-qualified); }
+.colHead[data-kind="live"] { --c: var(--ui-stage-accepted); }
+.cards { display: flex; flex-direction: column; gap: 8px; }
+.none { margin: 0; font-size: 14px; color: var(--ui-text-muted); }
+
+.card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; padding: 12px 14px; border-radius: 12px; background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); font-size: 14px; line-height: 20px; color: var(--ui-text-muted); cursor: grab; user-select: none; transition: box-shadow var(--ui-dur-fast) ease-out; }
+.card[data-dragging] { opacity: 0.4; cursor: grabbing; }
+@media (hover: hover) { .card:hover { box-shadow: 0 0 0 1px var(--ui-border-strong); } }
+.card input { margin: 0; }
+.card > :not(input) { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.name { font-size: 14.5px; font-weight: 600; color: var(--ui-text); text-decoration: none; }
+.name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.name:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+@media (pointer: coarse) { .colHead { min-height: 48px; } .card { user-select: auto; cursor: auto; } }

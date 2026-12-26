@@ -4,11 +4,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateCampaignAction } from "@/app/actions/campaign-hub";
-import k from "@/components/astryx/page.module.css";
-import { en } from "@/lib/en";
-import { RESEND_PROSPECT_REFUSAL, ROUTE_LABELS, SEND_ROUTES, type SendRoute } from "@/lib/campaigns/send-route";
+import { Field } from "@/components/frame/Field";
+import f from "@/components/frame/form.module.css";
+import { ROUTE_LABELS, SEND_ROUTES, type SendRoute } from "@/lib/campaigns/send-route";
 import s from "../campaigns.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export function RoutePicker({ slug, route, prospectEmail, mailbox, status }: {
   slug: string; route: SendRoute; prospectEmail: boolean; status: string;
@@ -16,7 +16,7 @@ export function RoutePicker({ slug, route, prospectEmail, mailbox, status }: {
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
   function pick(v: string) {
     setError(null);
     start(async () => {
@@ -26,22 +26,21 @@ export function RoutePicker({ slug, route, prospectEmail, mailbox, status }: {
     });
   }
   return (
-    <div>
-      <label className={s.field}>
-        <span>Send route</span>
-        <select className={s.input} value={route} onChange={(e) => pick(e.target.value)} disabled={pending} style={{ maxWidth: 320 }}>
+    <>
+      <Field label="Send route">
+        <select className="input-ds" value={route} onChange={(e) => pick(e.target.value)} disabled={pending}>
           {SEND_ROUTES.map((r) => <option key={r} value={r}>{ROUTE_LABELS[r]}</option>)}
         </select>
-      </label>
+      </Field>
       {route === "resend" && (prospectEmail
-        ? <p className={s.flag}>{en(RESEND_PROSPECT_REFUSAL)}</p>
-        : <p className={k.muted}>System mail route: for leads and customers, not for cold outreach.</p>)}
+        ? <p className={`${s.warn} ${f.wide}`}>Not for cold outreach. Pick the mailbox or an export.</p>
+        : <p className={`${f.hint} ${f.wide}`}>System mail route: for leads and customers, not for cold outreach.</p>)}
       {route === "mailbox" && (mailbox.on
-        ? <p className={k.muted}>Emails go from the {mailbox.user} mailbox, at most {mailbox.dailyCap} a day, 1 to 3 minutes apart, plain text only.</p>
-        : <p className={s.flag}>The mailbox is not set up (CAMPAIGN_SMTP_HOST, CAMPAIGN_SMTP_USER, CAMPAIGN_SMTP_PASS): nothing would be sent this way now.</p>)}
-      {route === "export" && <p className={k.muted}>The CRM does not send this campaign: download the CSV and the cold mail tool takes it from there.</p>}
-      {status !== "draft" && <p className={k.muted}>After changing the route the campaign needs approval again.</p>}
-      {error && <p className={k.error} role="alert">{error}</p>}
-    </div>
+        ? <p className={`${f.hint} ${f.wide}`}>Emails go from the {mailbox.user} mailbox, at most {mailbox.dailyCap} a day, 1 to 3 minutes apart, plain text only.</p>
+        : <p className={`${s.warn} ${f.wide}`}>The mailbox is not set up (CAMPAIGN_SMTP_HOST, CAMPAIGN_SMTP_USER, CAMPAIGN_SMTP_PASS): nothing would be sent this way now.</p>)}
+      {route === "export" && <p className={`${f.hint} ${f.wide}`}>The CRM does not send this campaign: download the CSV and the cold mail tool takes it from there.</p>}
+      {status !== "draft" && <p className={`${f.hint} ${f.wide}`}>After changing the route the campaign needs approval again.</p>}
+      {error && <p className={`${f.error} ${f.wide}`} role="alert">{error}</p>}
+    </>
   );
 }

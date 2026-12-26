@@ -1,0 +1,3 @@
+/* A table inside a column: it brings the padding of the sheet itself, so its first word, its last and its lines stand on those of the section. */
+.table > div { margin-inline: calc(-1 * var(--ui-pad)); }
+.muted { color: var(--ui-text-muted); }

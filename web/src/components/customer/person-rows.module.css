@@ -1,0 +1,11 @@
+.list { list-style: none; margin: 0; padding: 0; font-size: 14.5px; line-height: 20px; }
+.list li { display: flex; flex-direction: column; align-items: flex-start; padding-block: 4px 8px; color: var(--ui-text-muted); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 28px; }
+.top > button { margin-inline-end: -8px; }
+.list span, .list a { overflow-wrap: anywhere; }
+.list a { font-weight: 600; color: var(--ui-text-link); text-decoration: none; }
+.list .name { color: var(--ui-text); }
+.list a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.list a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+.do { display: flex; flex-wrap: wrap; gap: 0 16px; }
+@media (pointer: coarse) { .list a { padding-block: 12px; } }

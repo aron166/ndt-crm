@@ -1,0 +1,13 @@
+/* One line of a band: 32 high, so the name under it stands at the same place on every record. */
+.line { display: flex; align-items: center; gap: 4px 16px; min-height: 32px; font-size: 14.5px; line-height: 20px; }
+.words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-width: 0; margin: 0; }
+.words strong { font-weight: 600; }
+.rel { font-weight: 600; }
+.what { min-width: 0; overflow-wrap: anywhere; }
+.more { color: var(--ui-text-muted); }
+.buttons { display: flex; flex: none; gap: 8px; }
+@media (max-width: 639px) {
+  .line { flex-wrap: wrap; gap: 10px; margin-block-end: 12px; }
+  .buttons { flex: 1 0 100%; }
+  .buttons > * { flex: 1 1 0; }
+}

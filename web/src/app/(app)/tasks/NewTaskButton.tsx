@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { TaskModal } from "./TaskModal";
-import k from "@/components/astryx/page.module.css";
 
 export function NewTaskButton() {
   const router = useRouter();
@@ -12,8 +11,8 @@ export function NewTaskButton() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`${k.btn} ${k.btnPrimary}`}>
-        <Plus className="size-4" />
+      <button type="button" onClick={() => setOpen(true)} className="btn primary">
+        <Plus aria-hidden />
         New task
       </button>
       <TaskModal

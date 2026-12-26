@@ -1,0 +1,6 @@
+.rows { margin: 0; font-size: 14.5px; line-height: 20px; }
+.rows > div { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 1fr); gap: 0 24px; padding-block: 4px; }
+.rows dt { color: var(--ui-text-muted); overflow-wrap: anywhere; }
+.rows dd { margin: 0; color: var(--ui-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rows dd span { margin-inline-start: 8px; color: var(--ui-text-muted); }
+@container sheet (max-width: 639px) { .rows > div { grid-template-columns: minmax(0, 1fr); padding-block: 6px; } }

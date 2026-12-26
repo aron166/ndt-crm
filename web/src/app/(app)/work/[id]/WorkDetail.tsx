@@ -1,221 +1,105 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, Mail, MapPin, MoreHorizontal, Phone } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { WorkTrack } from "@/components/sale-line/SaleLine";
-import { workStepAction, type WorkStep } from "@/app/actions/work";
+import { Banknote, CalendarCheck, CalendarClock, Check, FileText, NotebookText, Receipt, Signature, Undo2, X, type LucideIcon } from "lucide-react";
+import { CallLink } from "@/components/customer/CallLink";
+import { InPage } from "@/components/customer/InPage";
+import { LogField } from "@/components/customer/LogField";
+import { Papers } from "@/components/customer/Papers";
+import { PhoneBar } from "@/components/customer/PhoneBar";
+import bar from "@/components/customer/phone-bar.module.css";
+import t from "@/components/customer/record.module.css";
+import { Timeline } from "@/components/customer/Timeline";
+import { Columns } from "@/components/frame/Columns";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Section } from "@/components/frame/Section";
+import { Sheet } from "@/components/frame/Sheet";
 import type { BookingKind } from "@/lib/booking/priority";
 import { DOCUMENT_TITLE, type DocumentKind } from "@/lib/documents/document";
 import { en } from "@/lib/en";
-import { visitLabel } from "@/lib/leads/next-move";
 import { money } from "@/lib/money";
 import { telHref } from "@/lib/phone";
-import { useBusy } from "@/lib/use-busy";
-import { formatDate, formatDateTime, fullName } from "@/lib/utils";
-import { ACCEPTED_VIA_LABEL, dueOf, EVENT_LABEL, isFinished, isFree, placeLabel, placeOf, stepOf, visitIsDue, whatIs, workMoves, type AcceptedVia, type WorkFacts, type WorkMove } from "@/lib/work/work";
-import { NextStepStrip } from "../../leads/[id]/detail/NextStepStrip";
+import { shortDate } from "@/lib/short-date";
+import { familyFirst } from "@/lib/utils";
+import { EVENT_LABEL, isFinished, workMoves, type WorkFacts } from "@/lib/work/work";
 import { BookingDrawer } from "../../leads/[id]/v2/BookingDrawer";
-import { Fold } from "../../leads/[id]/v2/Fold";
-import s from "../../leads/[id]/v2/lead2.module.css";
 import { AddPaper } from "./AddPaper";
-import { StepForm, type Asks } from "./StepForm";
+import { StepForm, STEP_TITLE } from "./StepForm";
+import { useWork } from "./useWork";
+import type { WorkView } from "./work-types";
+import { WorkBand } from "./WorkBand";
+import { WorkMenu } from "./WorkMenu";
+import { WorkRail } from "./WorkRail";
 
-type When = string | Date;
-export interface WorkView {
-  id: number; title: string; leadId: number; leadTitle: string | null; leadOpen: boolean;
-  company: { id: number; name: string; city: string | null } | null;
-  person: { id: number; firstName: string; lastName: string } | null;
-  ownerId: number | null; phone: string | null; email: string | null;
-  acceptedAt: When; acceptedVia: string; acceptedNote: string | null; acceptedBy: string | null;
-  invoiceNumber: string | null; cancelReason: string | null;
-  quote: { id: number; quoteNumber: string } | null;
-  documents: { id: number; kind: string; number: string; createdAt: When }[];
-  /** Signed papers as a photo or a PDF. */
-  papers: { id: number; name: string; at: When }[];
-  events: { id: number; event: string; note: string | null; at: When; by: string | null }[];
-  visits: { id: number; at: number }[];
-  site: string | null;
-}
-
-/** These ask one thing first; every other step is one tap. */
-const ASKS: Partial<Record<WorkMove["key"], Asks>> = { start: "start", invoice: "invoice", cancel: "cancel", date: "date", note: "note" };
 const BOOKING: Record<WorkFacts["kind"], { kind: BookingKind; kinds: BookingKind[] }> = {
   demo: { kind: "single_machine_demo", kinds: ["single_machine_demo", "multi_unit_demo"] },
   service: { kind: "job", kinds: ["job"] }, rental: { kind: "job", kinds: ["job"] }, purchase: { kind: "job", kinds: ["job"] },
 };
-const EVENTS_SHOWN = 8;
+const ICON: Record<string, LucideIcon> = { booked: CalendarCheck, date: CalendarClock, signed: Signature, invoiced: Receipt, paid: Banknote, note: NotebookText, paper: FileText, cancelled: X, undone: Undo2 };
 
 /** One job: whose, how far, one main button. The sale it came from is a link away and has none of this. */
-export function WorkDetail({ work, facts, users, next, paymentDays }: { /** Days to pay, as this business set it. */ paymentDays: number; work: WorkView; facts: WorkFacts; users: { id: number; name: string }[]; /** The job is over: what we do next with this customer. */ next?: React.ReactNode }) {
-  const router = useRouter();
-  const [asking, setAsking] = useState<Asks | null>(null);
-  const [booking, setBooking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
-  const [pending, run] = useBusy();
-
-  const person = work.person ? fullName(work.person.firstName, work.person.lastName) : null;
-  const moves = workMoves(facts);
-  const due = dueOf(facts);
-  const tel = telHref(work.phone);
+export function WorkDetail({ work, facts, users, next, paymentDays }: {
+  work: WorkView; facts: WorkFacts; users: { id: number; name: string }[];
+  /** Days to pay, as this business set it. */
+  paymentDays: number;
+  /** The job is over: what we do next with this customer. */
+  next?: React.ReactNode;
+}) {
+  const x = useWork(work.id, facts), moves = workMoves(facts), now = new Date(), day = (d: string | Date) => shortDate(new Date(d), now);
+  const all = [...moves.quiet, ...moves.more], { main } = moves;
   // The demo is over and its sale is still open: what comes next is there.
   const backToSale = facts.kind === "demo" && work.leadOpen && (facts.doneAt != null || facts.cancelledAt != null);
-
-  function step(what: WorkStep) {
-    setError(null);
-    run(async () => {
-      try {
-        const res = await workStepAction(work.id, what);
-        if ("error" in res) { setError(res.error); return; }
-        setAsking(null);
-        router.refresh();
-      } catch {
-        setError("Could not save. Try again.");
-      }
-    });
-  }
-
-  function go(m: WorkMove) {
-    setError(null);
-    if (ASKS[m.key]) return setAsking(ASKS[m.key]!);
-    if (m.key === "book") return setBooking(true);
-    if (m.key === "sign") return router.push(`/work/${work.id}/signoff`);
-    // A visit that is still ahead cannot have been held: most likely the wrong button.
-    if (m.key === "done" && facts.visitAt && !visitIsDue(facts.visitAt, new Date()) && !confirm(`The booked time is still ahead (${visitLabel({ id: 0, at: facts.visitAt.getTime() })}). Mark it as done and cancel that time?`)) return;
-    if (m.key === "done" || m.key === "paid" || m.key === "undo") step({ do: m.key });
-  }
-
-  const price = facts.net == null ? "No price" : isFree(facts) ? "Free" : `${money(facts.net)} net`;
-  const payment = facts.paidAt ? `paid ${formatDate(facts.paidAt)}` : facts.paymentDue && `due ${formatDate(facts.paymentDue)}`;
-  const events = all ? work.events : work.events.slice(0, EVENTS_SHOWN);
-
+  // Another time for what is booked, else another day for what is planned.
+  const change = all.find((m) => m.key === "book" && facts.visitAt) ?? all.find((m) => m.key === "date");
+  const canCall = telHref(work.phone) != null;
+  const name = work.company?.name ?? familyFirst(work.person) ?? work.title;
+  /** The step of the job; `first`: the dark one. */
+  const stepButton = (first: boolean) => main && <button type="button" className={first ? "btn primary" : "btn"} disabled={x.pending} onClick={() => x.go(main)}>{main.key === "paid" && <Check aria-hidden />}<span>{main.label}</span></button>;
+  const ask = (first: boolean) => <Link href={`/leads/${work.leadId}`} className={first ? "btn primary" : "btn"}><span>Ask what they decided</span></Link>;
+  const nextButton = backToSale ? ask : stepButton;
   return (
-    <div className={s.page}>
-      <Link href="/work" className={s.back}><ArrowLeft size={14} aria-hidden />Back to jobs</Link>
-
-      <section className={s.top} aria-label="The job and the next step">
-        <div className={s.who}>
-          <div className={s.chips}>
-            <WorkTrack place={placeOf(facts)} label={placeLabel(facts)} />
-            <span className={s.menu}>
-              <DropdownMenu>
-                <DropdownMenuTrigger className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Job actions"><MoreHorizontal size={18} /></DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
-                  {moves.more.map((m) => <DropdownMenuItem key={m.key} disabled={pending} onClick={() => go(m)}>{m.label}</DropdownMenuItem>)}
-                  <DropdownMenuItem onClick={() => setAsking("note")}>Add a note</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push(`/leads/${work.leadId}`)}>Open the opportunity</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </span>
-          </div>
-          <h1 className={s.name}>{work.company ? <Link href={`/companies/${work.company.id}`}>{work.company.name}</Link> : work.person ? <Link href={`/persons/${work.person.id}`}>{person}</Link> : work.title}</h1>
-          <p className={s.sub}>{whatIs(work.title, facts.kind)}{work.company && work.person && <>, <Link href={`/persons/${work.person.id}`}>{person}</Link></>}</p>
-          {(tel || work.email) && (
-            <div className={s.reach}>
-              {tel && <a href={tel} className={s.phone}><Phone size={16} aria-hidden />{work.phone}</a>}
-              {work.email && <a href={`mailto:${work.email}`}><Mail size={16} aria-hidden />{work.email}</a>}
-            </div>
+    <>
+      <PageHeader at="/work" named record={name} quiet={<><WorkMenu moves={all} leadId={work.leadId} pending={x.pending} onGo={x.go} />{backToSale && !x.asking && stepButton(false)}</>} main={!x.asking && (backToSale || main) ? <span className={bar.elsewhere}>{nextButton(true)}</span> : undefined} />
+      <Sheet>
+        <WorkBand work={work} facts={facts} next={next} onChange={change && (() => x.go(change))} />
+        <Columns label="About the job" side={<WorkRail work={work} facts={facts} users={users} pending={x.pending} onOwner={(userId) => x.step({ do: "owner", userId })} />}>
+          {x.error && <p className={t.error} role="alert">{x.error}</p>}
+          {x.asking && (
+            <InPage key={x.asking} label={STEP_TITLE[x.asking]} busy={x.pending} onClose={x.back}>
+              <Section title={STEP_TITLE[x.asking]}>
+                <StepForm asks={x.asking} bill={[facts.net != null && `${money(facts.net)} net`, name].filter(Boolean).join(", ")} due={facts.nextDue} paymentDays={paymentDays} pending={x.pending} onSave={x.step} onCancel={x.back} />
+              </Section>
+            </InPage>
           )}
-        </div>
-        <div className={s.facts}>
-          <div className={s.fact}><span>Price</span><span>{price}</span></div>
-          {facts.visitAt && !facts.doneAt && <div className={s.fact}><span>Booked for</span><span>{visitLabel({ id: 0, at: facts.visitAt.getTime() })}</span></div>}
-          {work.site && !facts.doneAt && <div className={s.fact}><span>Site</span><span><MapPin size={14} aria-hidden style={{ display: "inline", verticalAlign: "-2px" }} /> {work.site}</span></div>}
-          {facts.doneAt && <div className={s.fact}><span>Done</span><span>{formatDate(facts.doneAt)}</span></div>}
-          {facts.invoicedAt && <div className={s.fact}><span>Invoice</span><span>{work.invoiceNumber ?? "Sent"}{payment && <>, <span style={{ whiteSpace: "nowrap" }}>{payment}</span></>}</span></div>}
-          {work.cancelReason && <div className={s.fact}><span>Cancelled because</span><span>{work.cancelReason}</span></div>}
-        </div>
-        {error && <p className={s.error} role="alert">{error}</p>}
-        {asking ? <StepForm key={asking} asks={asking} due={due} paymentDays={paymentDays} pending={pending} onSave={step} onCancel={() => { setError(null); setAsking(null); }} /> : (
-          <>
-            {!isFinished(facts) && <NextStepStrip status={placeOf(facts)} nextAction={stepOf(facts)} nextDue={due} attempts={0} />}
-            {backToSale && <Link href={`/leads/${work.leadId}`} className={`${s.move} ${s.moveMain}`}>Ask what they decided</Link>}
-            {moves.main ? (
-              <div className={s.moves}>
-                <button type="button" className={`${s.move} ${backToSale ? "" : s.moveMain}`} disabled={pending} onClick={() => go(moves.main!)}>{moves.main.label}</button>
-                {moves.quiet.length > 0 && <div className={s.quiet}>{moves.quiet.map((m) => <button key={m.key} type="button" className={s.move} disabled={pending} onClick={() => go(m)}>{m.label}</button>)}</div>}
-              </div>
-            ) : !backToSale && <p className={s.last}>{facts.cancelledAt ? "Cancelled, nothing left to do." : "Finished, nothing left to do."}</p>}
-          </>
-        )}
-        {next}
-      </section>
-
-      <div className={s.side}>
-        <Fold title="What was agreed" count={0} open>
-          <div className={s.facts}>
-            <div className={s.fact}><span>Accepted</span><span>{formatDate(work.acceptedAt)}</span></div>
-            <div className={s.fact}><span>How they said yes</span><span>{ACCEPTED_VIA_LABEL[work.acceptedVia as AcceptedVia | "before"] ?? work.acceptedVia}</span></div>
-            {work.acceptedBy && <div className={s.fact}><span>Confirmed by</span><span>{work.acceptedBy}</span></div>}
-          </div>
-          {work.acceptedNote && <p className={s.asked}>{work.acceptedNote}</p>}
-          <Link href={`/leads/${work.leadId}`} className={s.link}>{work.leadTitle ? `The opportunity: ${work.leadTitle}` : "Open the opportunity"}</Link>
-        </Fold>
-        <Fold title="Papers" count={work.documents.length + work.papers.length + (work.quote ? 1 : 0)} open>
-          {work.documents.length + work.papers.length === 0 && !work.quote ? <p className={s.muted}>No papers yet.</p> : (
-            <ul className={s.papers}>
-              {work.quote && <Paper href={`/leads/${work.leadId}/offers/${work.quote.id}/pdf`} title="Offer" facts={work.quote.quoteNumber} />}
-              {work.documents.map((d) => <Paper key={d.id} href={`/leads/${work.leadId}/documents/${d.id}/pdf`} title={en(DOCUMENT_TITLE[d.kind as DocumentKind] ?? d.kind)} facts={`${d.number} · ${formatDateTime(d.createdAt)}`} />)}
-              {work.papers.map((p) => <Paper key={`p${p.id}`} href={`/work/${work.id}/papers/${p.id}`} open="Open" title={p.name} facts={formatDateTime(p.at)} />)}
-            </ul>
-          )}
-          {work.acceptedVia === "signed" && work.papers.length === 0 && <p className={s.muted}>They signed a paper. Add a photo or a scan of it here.</p>}
-          <AddPaper workId={work.id} />
-        </Fold>
-        <Fold title="History" count={work.events.length} open>
-          <ul className={s.papers}>
-            {events.map((e) => (
-              <li key={e.id} className={s.paper}>
-                <span className={s.paperMain}>
-                  <strong>{EVENT_LABEL[e.event] ?? e.event}</strong>
-                  {e.note && <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{e.note}</span>}
-                  <span className={s.last}>{[e.by, formatDateTime(e.at)].filter(Boolean).join(" · ")}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!all && work.events.length > EVENTS_SHOWN && <button type="button" className={`${s.linkBtn} ${s.more}`} onClick={() => setAll(true)}>Earlier ({work.events.length - EVENTS_SHOWN})</button>}
-        </Fold>
-        <Fold title="Owner" count={0}>
-          <label className={s.field}>
-            Who does this job
-            <select className={s.select} value={work.ownerId ?? ""} disabled={pending} onChange={(e) => e.target.value && step({ do: "owner", userId: Number(e.target.value) })}>
-              {work.ownerId == null && <option value="">none</option>}
-              {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          </label>
-        </Fold>
-      </div>
-
+          <Section title="Papers" count={work.documents.length + work.papers.length + (work.quote ? 1 : 0) || null} action={<AddPaper workId={work.id} />}>
+            {work.acceptedVia === "signed" && work.papers.length === 0 && <p className={t.muted}>They signed a paper. Add a photo or a scan of it.</p>}
+            <Papers rows={[
+              ...(work.quote ? [{ key: "q", href: `/leads/${work.leadId}/offers/${work.quote.id}/pdf`, title: "Offer", number: work.quote.quoteNumber }] : []),
+              ...work.documents.map((d) => ({ key: `d${d.id}`, href: `/leads/${work.leadId}/documents/${d.id}/pdf`, title: en(DOCUMENT_TITLE[d.kind as DocumentKind] ?? d.kind), number: d.number, date: day(d.createdAt) })),
+              ...work.papers.map((p) => ({ key: `p${p.id}`, href: `/work/${work.id}/papers/${p.id}`, title: p.name, date: day(p.at), open: "Open" })),
+            ]} />
+          </Section>
+          <Section title="History" count={work.events.length}>
+            <LogField value={x.note} onChange={x.setNote} onNote={() => x.step({ do: "note", note: x.note })} pending={x.pending} />
+            <Timeline items={work.events.map((e) => ({ id: String(e.id), icon: ICON[e.event] ?? Check, title: EVENT_LABEL[e.event] ?? e.event, by: e.by, at: e.at, body: e.event === "accepted" && e.note === work.acceptedNote ? null : e.note }))} />
+          </Section>
+        </Columns>
+      </Sheet>
+      {!x.asking && (backToSale || main || canCall) && (
+        <PhoneBar>
+          {canCall && <CallLink phone={work.phone!} />}
+          {nextButton(!canCall)}
+        </PhoneBar>
+      )}
       <BookingDrawer
-        open={booking}
-        kind={BOOKING[facts.kind].kind}
-        kinds={BOOKING[facts.kind].kinds}
-        leadId={work.leadId}
-        workId={work.id}
-        leadOpen={!isFinished(facts) && !facts.doneAt}
-        openFor={(_kind, now) => {
+        open={x.booking} kind={BOOKING[facts.kind].kind} kinds={BOOKING[facts.kind].kinds} leadId={work.leadId} workId={work.id} leadOpen={!isFinished(facts) && !facts.doneAt}
+        openFor={(_kind, at) => {
           // The one it can move: the next one ahead, else the one whose time passed.
-          const old = work.visits.filter((v) => v.at > now).sort((a, b) => a.at - b.at)[0] ?? work.visits.at(-1) ?? null;
-          return { old, keep: work.visits.filter((v) => v !== old && v.at > now).map((v) => v.id) };
+          const old = work.visits.filter((v) => v.at > at).sort((a, b) => a.at - b.at)[0] ?? work.visits.at(-1) ?? null;
+          return { old, keep: work.visits.filter((v) => v !== old && v.at > at).map((v) => v.id) };
         }}
-        eventFor={() => undefined}
-        onClose={() => setBooking(false)}
-        onBooked={() => setBooking(false)}
+        eventFor={() => undefined} onClose={() => x.setBooking(false)} onBooked={() => x.setBooking(false)}
       />
-    </div>
-  );
-}
-
-function Paper({ href, title, facts, open = "PDF" }: { href: string; title: string; facts: string; open?: string }) {
-  return (
-    <li className={s.paper}>
-      <span className={s.paperMain}><strong style={{ overflowWrap: "anywhere" }}>{title}</strong><span className={s.last}>{facts}</span></span>
-      <a href={href} target="_blank" rel="noreferrer" className={s.link} aria-label={`${open}: ${title}`}>{open}</a>
-    </li>
+    </>
   );
 }

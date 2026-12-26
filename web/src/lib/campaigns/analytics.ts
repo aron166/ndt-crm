@@ -74,10 +74,10 @@ export interface RevenueRow {
 }
 export interface RevenueCell { leads: number; converted: number; convertedValue: number; won: number; wonValue: number; otherCurrency: number }
 export interface RevenueKeyed extends RevenueCell { key: string | null }
-export interface Revenue { total: RevenueCell; bySegment: RevenueKeyed[]; byChannel: RevenueKeyed[]; bySource: RevenueKeyed[]; byCampaign: RevenueKeyed[] }
+export interface Revenue { total: RevenueCell; bySegment: RevenueKeyed[]; byChannel: RevenueKeyed[]; bySource: RevenueKeyed[]; /** The channel, or the source where no channel is known. */ byOrigin: RevenueKeyed[]; byCampaign: RevenueKeyed[] }
 
 const emptyCell = (): RevenueCell => ({ leads: 0, converted: 0, convertedValue: 0, won: 0, wonValue: 0, otherCurrency: 0 });
-export const emptyRevenue = (): Revenue => ({ total: emptyCell(), bySegment: [], byChannel: [], bySource: [], byCampaign: [] });
+export const emptyRevenue = (): Revenue => ({ total: emptyCell(), bySegment: [], byChannel: [], bySource: [], byOrigin: [], byCampaign: [] });
 
 /**
  * Pure. Converted = the lead became a job that is not a demo (a deal, on an old lead); won = the lead's outcome is won. Value is the deal's value.
@@ -110,6 +110,7 @@ export function revenueBreakdown(rows: readonly RevenueRow[]): Revenue {
     bySegment: by((r) => segmentOf({ segment: r.segment })),
     byChannel: by((r) => r.channel),
     bySource: by((r) => r.source),
+    byOrigin: by((r) => r.channel ?? r.source),
     byCampaign: by((r) => r.campaign),
   };
 }

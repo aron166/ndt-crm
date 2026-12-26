@@ -1,0 +1,13 @@
+.rows { margin: 0; font-size: 14.5px; line-height: 20px; }
+.row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.row dt { color: var(--ui-text-muted); }
+.row dd { margin: 0; color: var(--ui-text); }
+.row p { margin: 0; padding-block: 2px; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 28px; }
+.line > :global(.btn-text) { min-height: 28px; }
+.edit { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 4px 8px; }
+.edit > :global(.input-ds) { flex: 1 1 140px; width: auto; max-width: 220px; }
+.empty { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: baseline; font-size: 14.5px; line-height: 20px; }
+.empty > span { color: var(--ui-text-muted); }
+.muted { color: var(--ui-text-muted); }
+@media (pointer: coarse) { .line > :global(.btn-text) { min-height: 44px; } }

@@ -1,4 +1,5 @@
-import { AnalyticsSkeleton } from "@/components/PageSkeleton";
+import { FormSkeleton } from "@/components/frame/FormSkeleton";
+
 export default function Loading() {
-  return <AnalyticsSkeleton />;
+  return <FormSkeleton at="/patchnotes" />;
 }

@@ -137,7 +137,6 @@
   --scroll-thumb-hover: oklch(0.40 0.014 255 / 0.8);
   /* Text laid ON a filled accent (avatars, primary buttons). */
   --fg-on-accent: oklch(0.10 0 0 / 0.7);
-  --date-icon-filter: invert(1) opacity(0.4);
 
   /* Shadows */
   --shadow-card:  0 1px 0 0 oklch(0.30 0.014 255 / 0.4) inset, 0 12px 32px -20px rgba(0,0,0,0.8);
@@ -244,7 +243,6 @@
   --scroll-thumb:       oklch(0.60 0.014 255 / 0.45);
   --scroll-thumb-hover: oklch(0.50 0.014 255 / 0.65);
   --fg-on-accent: oklch(1 0 0 / 0.95);
-  --date-icon-filter: opacity(0.55);
 
   --primary-foreground: oklch(1 0 0);
 
@@ -464,8 +462,6 @@
   body {
     background: var(--ui-atmosphere) var(--ui-ground);
     color: var(--fg);
-    height: 100vh;
-    overflow: hidden;
   }
 
   /* Scrollbars */
@@ -479,13 +475,17 @@
   /* Form focus */
   /* data-bare: the field sits in a frame that shows the focus itself */
   input:not([data-bare], [type="checkbox"]):focus-visible, textarea:focus-visible, select:focus-visible {
-    outline: none;
-    border-color: var(--indigo-line) !important;
-    box-shadow: 0 0 0 3px var(--indigo-soft) !important;
+    outline: 2px solid var(--ui-focus); outline-offset: -1px;
   }
 
   input[type="checkbox"] { accent-color: var(--indigo); }
-  input[type="date"]::-webkit-calendar-picker-indicator { filter: var(--date-icon-filter); }
+  /* The browser paints an empty radio grey on a dark sheet: ours is a ring, and a dot when it is chosen. */
+  input[type="radio"] {
+    appearance: none; flex: none; box-sizing: border-box; width: 16px; height: 16px; margin: 0;
+    border: 1px solid var(--ui-control-border); border-radius: 50%; background: transparent;
+  }
+  input[type="radio"]:checked { border-color: var(--ui-mark); background: radial-gradient(closest-side, var(--ui-mark) calc(55% - 0.5px), transparent calc(55% + 0.5px)); }
+  input[type="radio"]:disabled { opacity: 0.5; }
 }
 
 /* ── Utilities ───────────────────────────────────────────────── */
@@ -505,76 +505,14 @@
 .mount   { animation: fadeUp var(--ui-dur) var(--ui-ease-out) backwards; }
 /* A moving page would carry the fixed lead pane with it, and the pane would jump into place. */
 .mount:has(aside[data-pane]) { animation: none; }
-.mount-1 { animation-delay: 0.05s; }
-.mount-4 { animation-delay: 0.20s; }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50%       { opacity: 0.4; }
 }
 
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
-
-@keyframes sigpulse {
-  0%, 100% { opacity: 0.35; }
-  50%       { opacity: 1;    }
-}
-
-@keyframes pulseDot {
-  0%, 100% { opacity: 1;   transform: scale(1);    }
-  50%       { opacity: 0.5; transform: scale(0.75); }
-}
-
-@keyframes slideInRight {
-  from { transform: translateX(100%); opacity: 0; }
-  to   { transform: translateX(0);    opacity: 1; }
-}
-
-@keyframes drawIn {
-  from { stroke-dashoffset: var(--dashlen, 1000); }
-  to   { stroke-dashoffset: 0; }
-}
-.spark-path {
-  stroke-dasharray: var(--dashlen, 1000);
-  stroke-dashoffset: var(--dashlen, 1000);
-  animation: drawIn 1.6s cubic-bezier(.2,.7,.2,1) forwards;
-}
-
-/* ── Table / list row hover (server-component safe CSS-only approach) ── */
-.tbl-row { transition: background 0.10s; }
-.tbl-row:hover { background: var(--ui-hover) !important; cursor: pointer; }
-.tbl-row:hover .tbl-link { color: var(--indigo); }
-
-.tbl-link { color: var(--fg); font-weight: 500; }
-.tbl-link:hover { color: var(--indigo); }
-
-.tbl-link-muted { color: var(--fg-soft); }
-.tbl-link-muted:hover { color: var(--indigo); }
-
-.tbl-link-faint { color: var(--fg-mute); }
-.tbl-link-faint:hover { color: var(--indigo); }
-
-/* Action button row hover */
-.action-btn { padding: 4px; border-radius: 4px; color: var(--fg-faint); cursor: pointer; transition: background 0.12s, color 0.12s; }
-.action-btn:hover { background: var(--bg-hover); color: var(--fg); }
-.action-btn-danger:hover { background: var(--coral-soft); color: var(--coral); }
-
-/* Complete circle button */
-.complete-btn {
-  width: 18px; height: 18px; border-radius: 50%;
-  border: 1.5px solid var(--ui-border-strong);
-  background: transparent; cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-.complete-btn:hover { border-color: var(--ui-success); background: var(--ui-success-surface); }
-
 /* ── Mockup CSS variable aliases ──────────────────────────── */
 :root {
-  --topbar-h: 60px; /* Topbar height */
-  --statusbar-h: 26px; /* StatusBar height; 0 on phones where it is hidden */
   --bg-0: var(--bg-page);
   --bg-1: var(--bg-panel);
   --bg-2: var(--bg-raised);
@@ -590,16 +528,16 @@
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  box-sizing: border-box; min-height: var(--ui-control-h); padding: 0 16px;
-  font-size: var(--ui-text-md); font-weight: 600;
+  box-sizing: border-box; min-height: var(--ui-control-h); padding: 0 14px;
+  font-family: inherit; font-size: var(--ui-text-md); font-weight: 600;
   border-radius: var(--ui-radius-control);
   border: 1px solid var(--ui-border-strong);
   background: var(--ui-surface);
   color: var(--ui-text);
-  transition: background var(--ui-dur-fast) var(--ui-ease-out);
-  white-space: nowrap;
+  line-height: 20px; text-decoration: none; white-space: nowrap;
   cursor: pointer;
 }
+.btn svg { flex: none; width: 16px; height: 16px; }
 .btn:hover { background: var(--ui-hover); }
 .btn:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .btn:disabled { cursor: not-allowed; opacity: 0.5; }
@@ -607,25 +545,18 @@
 .btn.primary:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--ui-text); }
 .btn.ghost:hover { background: var(--ui-hover); }
-.btn.sm { min-height: 36px; padding: 0 12px; font-size: var(--ui-text-sm); }
-@media (pointer: coarse) { .btn, .btn.sm { min-height: var(--ui-control-h-touch); } }
-
-.panel {
-  background: var(--ui-surface);
-  border-radius: var(--ui-radius-surface);
-  position: relative;
-  box-shadow: var(--ui-shadow-raised);
-}
-.panel-pad { padding: 20px; }
-.panel-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--ui-border);
-}
-.panel-title {
-  font-size: var(--ui-text-lg); font-weight: 600;
-  color: var(--ui-text);
-  display: flex; align-items: center; gap: 8px;
+.btn.sm { min-height: var(--ui-control-h-sm); padding: 0 10px; border-radius: var(--ui-radius-small); }
+/* A square for one icon; name it with aria-label. */
+.btn.icon { width: var(--ui-control-h); padding: 0; }
+.btn.icon.sm { width: var(--ui-control-h-sm); }
+/* An action that reads as a link: the one at the end of a section head, "Edit" beside a value. */
+.btn-text { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ui-control-h-sm); padding: 0; border: 0; background: none; font: inherit; font-size: var(--ui-text-md); font-weight: 600; white-space: nowrap; color: var(--ui-text-link); text-decoration: none; cursor: pointer; }
+.btn-text:hover { text-decoration: underline; text-underline-offset: 3px; }
+.btn-text:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+.btn-text:disabled { cursor: not-allowed; opacity: 0.5; }
+@media (pointer: coarse) {
+  .btn, .btn.sm, .btn-text { min-height: var(--ui-control-h-touch); }
+  .btn.icon, .btn.icon.sm { width: var(--ui-control-h-touch); }
 }
 
 /* Form controls (FormField wrapper + legacy input classes) */
@@ -636,77 +567,22 @@
   background: var(--ui-surface); color: var(--ui-text);
   border: 1px solid var(--ui-control-border); border-radius: var(--ui-radius-control);
 }
-@media (pointer: coarse) { .input-ds { font-size: 16px; } }
+@media (pointer: coarse) { .input-ds { min-height: var(--ui-control-h-touch); font-size: 16px; } }
 .input-ds::placeholder { color: var(--ui-text-muted); }
-.input-ds:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 0; }
 .input-ds[aria-invalid="true"] { border-color: var(--ui-danger); }
 textarea.input-ds { padding-block: 8px; min-height: 80px; }
-
-/* ── Kanban columns (deals + leads boards; mirrors the tasks board) ── */
-.kcol {
-  display: flex; flex-direction: column;
-  background: var(--ui-surface-muted);
-  box-shadow: inset 0 0 0 1px var(--ui-border);
-  border-radius: var(--ui-radius-surface);
-  min-height: 200px;
-  max-height: calc(100vh - 215px);
-}
-.kcol-head {
-  display: flex; align-items: center; gap: 8px;
-  flex-shrink: 0;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--ui-border);
-}
-.kcol-dot {
-  width: 8px; height: 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-.kcol-title {
-  font-size: 15px; font-weight: 600;
-  color: var(--ui-text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.kcol-count {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 13px;
-  background: var(--bg-raised);
-  color: var(--fg-mute);
-  padding: 1px 7px;
-  border-radius: 5px;
-}
-.kcol-body {
-  flex: 1; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 12px;
+/* The same thin mark as on a <Pick>: a select has no room for an icon of its own, so two strokes make it. */
+select.input-ds {
+  --mark: transparent calc(50% - 0.95px), var(--ui-text-muted) calc(50% - 0.45px) calc(50% + 0.45px), transparent calc(50% + 0.95px);
+  appearance: none; padding-right: 32px; text-overflow: ellipsis;
+  background: linear-gradient(45deg, var(--mark)) calc(100% - 17px) 50% / 5px 5px no-repeat, linear-gradient(-45deg, var(--mark)) calc(100% - 13px) 50% / 5px 5px no-repeat, var(--ui-surface);
 }
 
-/* Kanban board: fixed-width columns that scroll horizontally instead of
-   squeezing every stage into the viewport (Áron, 2026-09-04 — the 8-stage lead
-   board was unreadable at minmax(220px,1fr)). Shared by leads/deals/tasks. */
-.kboard {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: min(320px, 85vw);
-  gap: 12px;
-  align-items: start;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  padding-bottom: 8px;
-}
-/* Small inline controls on the boards and pills: 44px on touch. */
-@media (pointer: coarse) { .touch44 { min-height: 44px; } }
-.kcol.mount { animation: kcol-in 0.32s cubic-bezier(0.32, 0.72, 0, 1) both; }
-@keyframes kcol-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: none; }
-}
 
 .badge-ds {
   display: inline-flex; align-items: center; gap: 6px;
   min-height: 22px; padding: 0 10px;
-  font-size: 12px; font-weight: 600;
+  font-size: var(--ui-text-sm); font-weight: 500;
   border-radius: var(--ui-radius-pill);
   border: 1px solid transparent;
   white-space: nowrap;
@@ -719,227 +595,27 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
 }
 /* Áron 2026-11-10: status is a quiet neutral chip; colour only where it means something (error, warning, success),
    and then only on the small dot. Variant names stay so callers do not change. */
-.badge-ds, .badge-ds.indigo, .badge-ds.sky, .badge-ds.violet, .badge-ds.slate,
-.badge-ds.amber, .badge-ds.mint, .badge-ds.coral { color: var(--ui-text); background: var(--ui-surface-muted); border-color: transparent; }
+.badge-ds, .badge-ds.sky, .badge-ds.slate, .badge-ds.amber, .badge-ds.mint, .badge-ds.coral { color: var(--ui-text); background: var(--ui-surface-muted); border-color: transparent; }
 .badge-ds.slate { color: var(--ui-text-muted); }
 .badge-ds.amber { --badge-dot: var(--ui-warning); }
 .badge-ds.mint  { --badge-dot: var(--ui-success); }
 .badge-ds.coral { --badge-dot: var(--ui-danger); }
-
-.kpi {
-  padding: 14px;
-  background: var(--bg-0);
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  position: relative;
-  overflow: hidden;
-  transition: border-color 0.2s;
-}
-.kpi:hover { border-color: var(--line); }
-.kpi::after {
-  content: '';
-  position: absolute; left: 0; top: 0; bottom: 0;
-  width: 2px;
-  background: var(--accent, var(--indigo));
-  box-shadow: 0 0 10px var(--accent, var(--indigo));
-}
-.kpi .k-label {
-  font-size: 10px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: 0.1em;
-  color: var(--fg-mute);
-}
-.kpi .k-value {
-  font-family: var(--ui-font); font-variant-numeric: tabular-nums;
-  font-size: 22px; font-weight: 500;
-  letter-spacing: -0.02em;
-  margin-top: 4px;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
-}
-
-.detail-header {
-  background:
-    radial-gradient(600px 200px at 10% 0%, var(--indigo-soft), transparent 60%),
-    radial-gradient(500px 200px at 90% 0%, var(--amber-soft), transparent 60%),
-    linear-gradient(180deg, var(--bg-1), var(--bg-0));
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-md);
-  padding: 24px;
-  position: relative;
-  overflow: hidden;
-}
-.detail-header::before {
-  content: '';
-  position: absolute; inset: 0;
-  background-image: linear-gradient(0deg, transparent 95%, var(--row-hover) 100%);
-  background-size: 100% 4px;
-  pointer-events: none;
-}
-
-.signal-meter { display: flex; align-items: end; gap: 3px; height: 32px; }
-.signal-meter i { width: 5px; border-radius: 1px; background: var(--bg-3); transition: background 0.3s; }
-.signal-meter i.on { background: var(--accent, var(--mint)); box-shadow: 0 0 6px var(--accent, var(--mint)); }
-.signal-meter i:nth-child(1) { height: 25%; }
-.signal-meter i:nth-child(2) { height: 40%; }
-.signal-meter i:nth-child(3) { height: 55%; }
-.signal-meter i:nth-child(4) { height: 70%; }
-.signal-meter i:nth-child(5) { height: 85%; }
-.signal-meter i:nth-child(6) { height: 100%; }
-
-.tl { position: relative; padding-left: 20px; }
-.tl::before {
-  content: '';
-  position: absolute; left: 5px; top: 6px; bottom: 6px;
-  width: 1px;
-  background: linear-gradient(180deg, var(--indigo-line), var(--line-soft) 30%, var(--line-soft));
-}
-.tl-item { position: relative; padding-bottom: 18px; }
-.tl-item:last-child { padding-bottom: 0; }
-.tl-dot {
-  position: absolute; left: -19px; top: 4px;
-  width: 11px; height: 11px;
-  border-radius: 999px;
-  background: var(--bg-1);
-  border: 2px solid var(--accent, var(--indigo));
-  box-shadow: 0 0 8px var(--accent, var(--indigo));
-}
-.tl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.tl-head .who { font-size: 12px; color: var(--fg); font-weight: 500; }
-.tl-head .when { font-size: 11px; color: var(--fg-faint); font-family: var(--ui-font); font-variant-numeric: tabular-nums; flex-shrink: 0; }
-.tl-body { font-size: 12px; color: var(--fg-soft); margin-top: 4px; line-height: 1.5; }
-
-.tabs-ds { display: flex; gap: 2px; border-bottom: 1px solid var(--line-soft); }
-.tab-ds {
-  height: 36px; padding: 0 14px;
-  display: inline-flex; align-items: center; gap: 8px;
-  font-size: 13px; color: var(--fg-mute);
-  position: relative; cursor: pointer;
-  transition: color 0.15s;
-  background: none; border: none;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-}
-.tab-ds:hover { color: var(--fg); }
-.tab-ds.active { color: var(--fg); font-weight: 500; border-bottom-color: var(--indigo); box-shadow: 0 0 10px var(--indigo-glow); }
-.tab-ds .tcount {
-  font-family: var(--ui-font); font-variant-numeric: tabular-nums; font-size: 10px;
-  background: var(--bg-2); padding: 1px 6px;
-  border-radius: 4px; color: var(--fg-mute);
-}
-
-.divider { height: 1px; background: var(--line-soft); margin: 16px 0; }
-.field-label { font-size: 13px; color: var(--ui-text-muted); font-weight: 600; margin-bottom: 4px; }
-.field-value { font-size: var(--ui-text-md); color: var(--ui-text); }
-.field-value.mono { font-family: var(--ui-font-mono); font-size: 13px; }
-
-.split-grid { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: start; }
-
-.h-section { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--fg-mute); }
-
-.row-link { color: var(--fg); cursor: pointer; }
-.row-link:hover { color: var(--indigo-fg); }
-
-.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
-.page-title { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; margin: 0; display: flex; align-items: center; gap: 12px; color: var(--fg); }
-.page-sub { font-size: 13px; color: var(--fg-mute); margin-top: 4px; }
-.page-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-
-.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-.tbl th {
-  text-align: left; font-size: 10px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: 0.1em;
-  color: var(--fg-faint); padding: 10px 16px;
-  border-bottom: 1px solid var(--line-soft);
-  background: var(--bg-thead);
-  position: sticky; top: 0; z-index: 1;
-}
-.tbl td { padding: 12px 16px; border-bottom: 1px solid var(--line-soft); color: var(--fg-soft); vertical-align: middle; }
-.tbl tr { transition: background 0.12s; }
-.tbl tbody tr:hover { background: var(--row-hover); cursor: pointer; }
-.tbl td.name { color: var(--fg); font-weight: 500; }
-.tbl td .sub { font-size: 11px; color: var(--fg-mute); margin-top: 2px; }
-.tbl td.num { font-family: var(--ui-font); font-variant-numeric: tabular-nums; }
-
-/* KPI grid — was missing, caused stacked layout on analytics page */
-.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.field-label { font-size: var(--ui-text-sm); line-height: 18px; color: var(--ui-text-muted); font-weight: 600; margin-bottom: 2px; }
 
 } /* end @layer components */
 
-@media (max-width: 767px) { :root { --statusbar-h: 0px; } }
 
-/* The phone menu bar (BottomNav): anything fixed to the bottom of the screen sits on top of it. */
+/* The phone menu bar (BottomBar): anything fixed to the bottom of the screen sits on top of it. */
 /* --bottom-nav-h already holds the notch space, so --safe-bottom is 0 where the bar is. */
 :root { --bottom-nav-bar: 0px; --bottom-nav-h: 0px; --safe-bottom: env(safe-area-inset-bottom, 0px); }
 @media (max-width: 1023px) {
-  :root { --bottom-nav-bar: 66px; --bottom-nav-h: calc(66px + env(safe-area-inset-bottom, 0px)); --safe-bottom: 0px; }
+  :root { --bottom-nav-bar: 64px; --bottom-nav-h: calc(64px + env(safe-area-inset-bottom, 0px)); --safe-bottom: 0px; }
 }
+/* The bar a record page fixes above it on a phone (customer/PhoneBar): messages stand over both. */
+:root { --page-bar: 0px; }
+@media (max-width: 639px) { :root:has(:is(#main, aside[data-pane]) > [role="group"]) { --page-bar: 69px; } }
 
-/* ndt-crm "moved": the next-step strip text slides in once on a stage change. */
-@keyframes strip-moved {
-  from { transform: translateX(16px); opacity: 0; }
-  to   { transform: translateX(0);    opacity: 1; }
-}
-.strip-moved { animation: strip-moved 200ms ease-out both; }
-@media (prefers-reduced-motion: reduce) {
-  .strip-moved { animation: none; }
-}
-
-/* ── Shell ───────────────────────────────────────────────────── */
-/* Overflow guard (Áron's prod report 2026-11-10): the page never scrolls sideways; a wide screen scrolls in its column. */
-html, body { overflow-x: hidden; }
-.astryx-app-shell { overflow: hidden; }
-.astryx-app-shell, .astryx-app-shell-main { background: transparent !important; }
-[data-astryx-theme] .astryx-app-shell { background: var(--ui-atmosphere) var(--ui-ground) !important; }
-.astryx-app-shell :has(> .astryx-side-nav) { border-color: transparent; background: transparent; }
-.astryx-layout-content { min-width: 0; overflow-x: auto; }
-
-/* The menu: one dark rounded panel, dark in both themes, so it sets its own ink for everything the kit draws in it. */
-.astryx-side-nav {
-  --color-text-primary: var(--ui-on-panel); --color-text-secondary: var(--ui-on-panel-muted); --color-text-accent: var(--ui-on-panel);
-  --color-icon-primary: var(--ui-on-panel); --color-icon-secondary: var(--ui-on-panel-muted); --color-icon-accent: var(--ui-on-panel);
-  --color-overlay-hover: var(--ui-panel-hover); --color-accent-muted: var(--ui-panel-raised); --color-border: var(--ui-panel-line);
-  --color-background-muted: var(--ui-panel-raised); --color-background-card: var(--ui-panel-raised);
-  --ui-focus: var(--ui-on-panel);
-  background: var(--ui-panel-fill) !important; color: var(--ui-on-panel);
-}
-/* Until the page is live the server cannot know it is a phone: never show the desktop menu there. */
-@media (max-width: 1023px) { .astryx-layout-panel:has(> .astryx-side-nav) { display: none; } }
-/* On a phone the same panel is a low bar across the top. */
-.astryx-app-shell-header { border: 0 !important; background: var(--ui-panel-fill) !important; }
-.astryx-app-shell-header .astryx-side-nav { background: none !important; }
-.astryx-app-shell-header button { color: var(--ui-on-panel) !important; }
-.astryx-app-shell-header .crm-brand { padding: 4px 0; }
-.astryx-app-shell-header .crm-brand svg { width: 34px; height: 34px; padding: 7px; border-radius: 12px; }
-.astryx-app-shell-header .crm-brand span span { display: none; }
-@media (min-width: 1024px) { .astryx-side-nav { height: calc(100% - 20px) !important; margin: 10px 0 10px 10px; border-radius: var(--ui-radius-tile); overflow: hidden; } }
-.astryx-side-nav-item { min-height: 46px; padding-inline: 14px !important; border-radius: var(--ui-radius-pill) !important; font-size: 16px; font-weight: 500; }
-.astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; }
-.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background: var(--ui-panel-raised); }
-.crm-brand { display: flex; align-items: center; gap: 12px; padding: 8px 6px 14px; color: var(--ui-on-panel); text-decoration: none; }
-.crm-brand svg { flex: none; width: 40px; height: 40px; padding: 8px; box-sizing: border-box; border-radius: 14px; background: var(--ui-on-panel); color: var(--ui-panel); }
-.crm-brand b { display: block; font-size: 18px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
-.crm-brand span span { font-size: 14px; color: var(--ui-on-panel-muted); }
-.crm-nav-top { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
-.crm-search, .crm-new { display: inline-flex; align-items: center; min-height: 42px; border: 0; border-radius: var(--ui-radius-pill); font: inherit; font-size: 15px; cursor: pointer; transition: background var(--ui-dur-fast) ease-out; }
-.crm-search { gap: 10px; padding: 0 14px; text-align: left; color: var(--ui-on-panel-muted); background: var(--ui-panel-hover); box-shadow: inset 0 0 0 1px var(--ui-panel-line); }
-.crm-search span { flex: 1; }
-.crm-search kbd { font: inherit; font-size: 13px; }
-.crm-new-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.crm-new { justify-content: center; gap: 6px; font-weight: 600; color: var(--ui-on-panel); background: var(--ui-panel-raised); }
-.crm-search:hover, .crm-new:hover { background: var(--ui-panel-line); }
-.crm-foot { display: flex; align-items: center; gap: 4px; padding: 8px 0 4px; }
-.crm-nav-email { flex: 1; min-width: 0; padding-inline-start: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--ui-on-panel-muted); }
-.crm-icon { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--ui-radius-pill); background: none; color: var(--ui-on-panel-muted); cursor: pointer; }
-.crm-icon:hover { background: var(--ui-panel-raised); color: var(--ui-on-panel); }
-:is(.crm-search, .crm-new, .crm-icon, .crm-brand):focus-visible { outline: 2px solid var(--ui-on-panel); outline-offset: 2px; }
-
-/* A page is one sheet on the atmosphere. A page that brings its own sheets (data-canvas) lies on the atmosphere itself. */
-.crm-page { min-height: 100%; background: var(--ui-page); padding-inline: max(16px, calc((100% - 1480px) / 2)); }
-.crm-page:has([data-canvas]) { background: none; }
-.crm-page > :first-child:not(nav) { padding-block-start: 24px; } /* a page without room tabs */
-@media (min-width: 1024px) {
-  .crm-page { min-height: calc(100dvh - 20px); margin: 10px; padding-inline: max(28px, calc((100% - 1480px) / 2)); border-radius: var(--ui-radius-tile); }
-  .crm-page:not(:has([data-canvas])) { padding-block-start: 4px; }
-  .crm-page:has([data-canvas]) { padding-inline: max(14px, calc((100% - 1480px) / 2)); }
-  .crm-page:has(aside[data-pane]) { margin-inline-end: 470px; }
-}
+/* ── Page ────────────────────────────────────────────────────── */
+/* The window scrolls down and never sideways (Áron's prod report 2026-11-10); the frame itself is components/layout/shell.module.css. */
+html { overflow-x: hidden; }
+body { overflow-x: clip; background-attachment: fixed; }

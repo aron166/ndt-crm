@@ -1,0 +1,5 @@
+/* A select inside a property row: its words stand where the other values stand. */
+.pick { display: flex; margin: -6px 0 -6px -10px; }
+.pick select { font-weight: 400; }
+.pick select:not(:hover) { --pick: transparent; }
+@media (pointer: coarse) { .pick { margin-block: -12px; } }

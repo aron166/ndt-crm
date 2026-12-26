@@ -1,0 +1,5 @@
+.state { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ui-text-muted); }
+.state[data-s="running"]::before { background: var(--ui-success); box-shadow: none; }
+.state[data-s="paused"]::before { background: var(--ui-warning); box-shadow: none; }
+.state[data-s="stopped"]::before { background: var(--ui-danger); box-shadow: none; }

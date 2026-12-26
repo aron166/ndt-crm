@@ -1,0 +1,9 @@
+.plus { display: none; }
+@media (max-width: 639px) {
+  .word.word { display: none; }
+  .plus { display: contents; }
+  /* The plus of the menu in the clothes of a main button. */
+  .plus > button:first-child:first-child { width: var(--ui-control-h-touch); height: var(--ui-control-h-touch); border-radius: var(--ui-radius-control); background: var(--ui-accent); color: var(--ui-on-accent); }
+  .plus > button:first-child:first-child:focus-visible { outline-color: var(--ui-focus); outline-offset: 2px; }
+  @supports not (anchor-name: --a) { .plus > [popover] { inset: var(--ui-head-h) 8px auto auto; } }
+}

@@ -1,39 +1,47 @@
 import {
-  CalendarDays, HardHat, Megaphone, PhoneCall, ScrollText, Settings, TrendingUp, Upload, Wallet, type LucideIcon,
+  ChartColumn, Gauge, HardHat, ListChecks, Megaphone, ScrollText, Settings, TrendingUp, Upload, Wallet, type LucideIcon,
 } from "lucide-react";
 
-export interface NavItem { href: string; label: string; icon: LucideIcon; also?: string[] }
-export interface RoomTab { href: string; label: string; also?: string[] }
+/** One list of a room: its address, and its name as a tab in the header. */
+export interface RoomTab { href: string; label: string }
 export interface Room { key: string; label: string; icon: LucideIcon; tabs: RoomTab[] }
 
-/** The places of the business, in the order money moves. Every page keeps its own address and its own name, as a tab. */
+const one = (key: string, label: string, icon: LucideIcon, href: string): Room => ({ key, label, icon, tabs: [{ href, label }] });
+
+/** The places of the business, in the order of a day. */
 export const ROOMS: Room[] = [
-  { key: "today", label: "Today", icon: PhoneCall, tabs: [
-    { href: "/", label: "Calls" },
-    { href: "/tasks", label: "Tasks" },
-  ] },
+  one("dashboard", "Dashboard", Gauge, "/"),
   { key: "sales", label: "Sales", icon: TrendingUp, tabs: [
     { href: "/leads", label: "Pipeline" },
     { href: "/quotes", label: "Offers" },
     { href: "/companies", label: "Companies" },
     { href: "/persons", label: "People" },
-    { href: "/companies/past", label: "Past clients" },
+    { href: "/companies/past", label: "Past customers" },
   ] },
-  { key: "work", label: "Work", icon: HardHat, tabs: [
-    { href: "/work", label: "Jobs" },
-  ] },
-  { key: "finance", label: "Finance", icon: Wallet, tabs: [
-    { href: "/invoices", label: "Invoices" },
-  ] },
+  one("tasks", "Tasks", ListChecks, "/tasks"),
+  one("work", "Work", HardHat, "/work"),
+  one("finance", "Finance", Wallet, "/invoices"),
 ];
 
-/** Not part of a sales day: under More. */
-export const MORE: NavItem[] = [
-  { href: "/marketing", label: "Marketing", icon: Megaphone, also: ["/campaigns"] },
-  { href: "/reports/weekly", label: "Report", icon: CalendarDays },
-  { href: "/import", label: "Import", icon: Upload },
-  { href: "/patchnotes", label: "What's new", icon: ScrollText },
-  { href: "/settings", label: "Settings", icon: Settings },
+/** The rest of the menu, under the line: not part of a sales day. */
+export const MORE: Room[] = [
+  { key: "marketing", label: "Marketing", icon: Megaphone, tabs: [
+    { href: "/marketing", label: "Content" },
+    { href: "/marketing/live", label: "Live" },
+    { href: "/campaigns", label: "Campaigns" },
+    { href: "/marketing/decisions", label: "Decisions" },
+  ] },
+  one("report", "Report", ChartColumn, "/reports/weekly"),
+  one("import", "Import", Upload, "/import"),
+  one("news", "What's new", ScrollText, "/patchnotes"),
+  { key: "settings", label: "Settings", icon: Settings, tabs: [
+    { href: "/settings/sales", label: "Rules and fields" },
+    { href: "/settings/profile", label: "Sender" },
+    { href: "/settings/issuer", label: "Issuer" },
+    { href: "/settings?tab=integrations", label: "Integrations" },
+    { href: "/settings?tab=apikeys", label: "API keys" },
+    { href: "/settings/suppressions", label: "Suppression list" },
+  ] },
 ];
 
 export function isActive(pathname: string, href: string) {
@@ -41,14 +49,21 @@ export function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export const isOn = (pathname: string, item: { href: string; also?: string[] }) =>
-  [item.href, ...(item.also ?? [])].some((h) => isActive(pathname, h));
+export interface Place { room: Room; tab: RoomTab }
 
-/** Where a page belongs. The longest address wins: /companies/past is not "Companies". */
-export function placeOf(pathname: string): { room: Room; tab: RoomTab } | null {
-  let best: { room: Room; tab: RoomTab } | null = null;
-  for (const room of ROOMS) for (const tab of room.tabs) {
-    if (isActive(pathname, tab.href) && (!best || tab.href.length > best.tab.href.length)) best = { room, tab };
-  }
-  return best;
+/** Where a page belongs. The longest address wins: /companies/past is not "Companies". A tab that is a filter of its page
+ *  (/settings?tab=apikeys) is met by its whole address; the bare page belongs to the first of them. */
+export function placeOf(address: string): Place | null {
+  const all = [...ROOMS, ...MORE].flatMap((room) => room.tabs.map((tab): Place => ({ room, tab })));
+  const best = all.filter((p) => isActive(address, p.tab.href)).sort((a, b) => b.tab.href.length - a.tab.href.length)[0];
+  if (best) return best;
+  return address.includes("?") ? placeOf(address.split("?")[0]) : all.find((p) => p.tab.href.startsWith(`${address}?`)) ?? null;
 }
+
+/** What the first part of a breadcrumb says: the list a record came from. The first list of a room goes by the name of the room. */
+export const listName = ({ room, tab }: Place) => (tab === room.tabs[0] ? room.label : tab.label);
+
+/** How many things are late, by the address of the list they are on. */
+export type Late = Record<string, number>;
+
+export const lateIn = (room: Room, late: Late) => room.tabs.reduce((sum, t) => sum + (late[t.href] ?? 0), 0);

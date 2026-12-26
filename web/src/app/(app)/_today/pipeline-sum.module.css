@@ -1,0 +1,19 @@
+.sum { margin-block-start: 2px; }
+.line { display: flex; gap: 3px; height: 4px; margin-block: 12px 10px; border-radius: 2px; background: none; }
+.line:empty { background: radial-gradient(circle, var(--ui-border-strong) 1.2px, transparent 1.6px) 0 50% / 7px 4px repeat-x; }
+.line i { flex: 1 1 0; min-width: 6px; border-radius: 2px; background: var(--c); transform-origin: left; animation: ui-draw 520ms var(--ui-ease-out) backwards; }
+.stages { margin: 0 -8px -8px; padding: 0; list-style: none; }
+.stages a { display: flex; align-items: center; gap: 8px; min-height: clamp(27px, 27px + (100vh - 900px) * 0.06, 38px); padding-inline: 8px; border-radius: var(--ui-radius-small); font-size: 14.5px; line-height: 20px; color: var(--ui-text); text-decoration: none; }
+.stages a:hover { background: var(--ui-hover); }
+.stages a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.stages i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.stages a[data-none] { color: var(--ui-text-muted); }
+.n { color: var(--ui-text-muted); font-variant-numeric: tabular-nums; }
+.stages b { margin-inline-start: auto; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(.line, .stages) [data-kind="new"] { --c: var(--ui-stage-new); }
+:is(.line, .stages) [data-kind="working"] { --c: var(--ui-stage-working); }
+:is(.line, .stages) [data-kind="qualified"] { --c: var(--ui-stage-qualified); }
+:is(.line, .stages) [data-kind="offer"] { --c: var(--ui-stage-offer); }
+@media (pointer: coarse) { .stages a { min-height: 44px; } }
+/* A phone: the sum and its line. The stages stand on top of Sales. */
+@container sheet (max-width: 639px) { .line { margin-block: 8px 0; } .stages { display: none; } }
