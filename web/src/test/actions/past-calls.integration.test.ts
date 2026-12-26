@@ -142,6 +142,8 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
     const row = async () => (await getPastCustomers(new Date())).find((r) => r.id === companyId);
     expect(await row()).toBeUndefined();
     const at = new Date("2026-03-02T10:00:00Z");
+    await db.work.update({ where: { id: job.id }, data: { invoicedAt: at, invoiceNumber: "IT-HIVAS-1", paidAt: at } }); // paid in advance
+    expect(await row()).toBeUndefined();
     await db.work.update({ where: { id: job.id }, data: { doneAt: at, invoicedAt: at, invoiceNumber: "IT-HIVAS-1", paidAt: at, nextDue: null } });
     expect(await row()).toMatchObject({ invoices: 1, lastYear: 2026 });
     await db.invoice.create({ data: { tenantId: 1, companyId, companyName: MARK, netAmount: 480_000, year: 2026, invoiceNumber: "IT-HIVAS-1" } });
