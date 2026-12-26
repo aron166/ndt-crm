@@ -41,7 +41,7 @@ export function Sending({ stats, steps }: { stats: CampaignStats | null; steps: 
           <Fact label="Won">{stats.won}</Fact>
         </Facts>
       </Section>
-      <Section title="New sales by tier">
+      <Section title="New opportunities by tier">
         <Facts>{TIERS.map((t) => <Fact key={t} label={t === "none" ? "No tier" : `Tier ${t}`}>{stats.leadsByTier[t] ?? 0}</Fact>)}</Facts>
         <p className={f.hint}>Goal: one in tier A or B, {stats.targets.tierAB ? "met" : "not yet"}.</p>
       </Section>

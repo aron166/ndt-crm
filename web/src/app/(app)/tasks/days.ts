@@ -46,12 +46,12 @@ export function readDue(asked: string | undefined, now: Date): Bucket | "week" |
 }
 export const isIn = (at: Bucket, wanted: Bucket | "week" | null): boolean => wanted === null || (wanted === "week" ? !["late", "later", "none"].includes(at) : at === wanted);
 
-/** "tomorrow 09:00", "2 days late", "09:00, late". An hour of today nobody agreed is not late yet. Null: it has no date. */
+/** "tomorrow 09:00", "2 days late", "09:00, late". An hour nobody agreed is not said, and not late on its day. Null: it has no date. */
 export function whenDue(t: TaskWhen, now: Date): { text: string; late: boolean } | null {
   const { at, agreed } = whenOfTask(t);
   if (!at) return null;
-  const { text } = dueLabel(at, now);
-  return isLate(at, now, !agreed) ? { text: text.replace(/^today /, ""), late: true } : { text: text.replace(", late", ""), late: false };
+  const { text, late } = dueLabel(at, now, !agreed);
+  return { text: late ? text.replace(/^today /, "") : text, late };
 }
 
 /** The day as a date field holds it: the one in Budapest, also for an hour just after midnight. */

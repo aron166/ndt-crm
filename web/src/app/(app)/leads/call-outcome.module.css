@@ -4,5 +4,4 @@
 .clash { padding: 10px 12px; border-radius: var(--ui-radius-control); background: var(--ui-warning-surface); font-size: 14.5px; line-height: 21px; color: var(--ui-warning-text); }
 .clash p { margin: 0; }
 .clash .clashHead { margin-block-end: 6px; font-weight: 600; }
-.error { margin: 0; font-size: 14.5px; color: var(--ui-danger-text); }
 .book { margin: 0; }

@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { createLeadStatus, reorderLeadStatuses, seedDefaultLeadStatuses } from "@/app/actions/leads";
 import { Section } from "@/components/frame/Section";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { hasScript, StageRow, type LeadStatus } from "./StageRow";
 import { Swatches } from "./Swatches";
 import m from "./setup.module.css";
@@ -21,7 +22,8 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
   const [adding, setAdding] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newColor, setNewColor] = useState<string>(DEFAULT_DATA_COLOR);
-  const [isPending, startTransition] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   // Render-phase sync when the server sends a fresh order/list.
   if (prevStatuses !== statuses) {
@@ -41,9 +43,13 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
     setItems(next);
     setDragIndex(null); setOverIndex(null);
     const orderedIds = next.map((s) => s.id);
+    setError(null);
     startTransition(async () => {
-      const res = await reorderLeadStatuses(orderedIds);
-      if (res?.error) setItems(prev);
+      let saved = false;
+      try {
+        const res = await reorderLeadStatuses(orderedIds);
+        if (res?.error) setError(res.error); else saved = true;
+      } finally { if (!saved) setItems(prev); }
       router.refresh();
     });
   }
@@ -53,9 +59,20 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
     const data = new FormData();
     data.set("label", newLabel.trim());
     data.set("color", newColor);
+    setError(null);
     startTransition(async () => {
-      await createLeadStatus(data);
+      const res = await createLeadStatus(data);
+      if (res?.error) { setError(res.error); return; }
       setNewLabel(""); setNewColor(DEFAULT_DATA_COLOR); setAdding(false);
+      router.refresh();
+    });
+  }
+
+  function handleSeed() {
+    setError(null);
+    startTransition(async () => {
+      const res = await seedDefaultLeadStatuses();
+      if (res?.error) { setError(res.error); return; }
       router.refresh();
     });
   }
@@ -63,9 +80,10 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
   if (items.length === 0) {
     return (
       <Section title="Stages" count="none yet">
-        <button type="button" className="btn primary" disabled={isPending} onClick={() => startTransition(async () => { await seedDefaultLeadStatuses(); router.refresh(); })}>
+        <button type="button" className="btn primary" disabled={isPending} onClick={handleSeed}>
           Create default stages
         </button>
+        <FormError>{error}</FormError>
       </Section>
     );
   }
@@ -81,15 +99,17 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
           <StageRow status={status} dragHandle={{ draggable: true, onDragStart: () => setDragIndex(i), onDragEnd: () => { setDragIndex(null); setOverIndex(null); } }} />
         </div>
       ))}
+      {!adding && <FormError>{error}</FormError>}
       {adding ? (
         <div className={m.form}>
           <FormField label="Stage name">
             <input className="input-ds" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="e.g. Offer being discussed" autoFocus onKeyDown={(e) => e.key === "Enter" && handleAdd()} />
           </FormField>
           <Swatches value={newColor} onChange={setNewColor} />
+          <FormError>{error}</FormError>
           <div className={m.actions}>
             <button type="button" className="btn primary" onClick={handleAdd} disabled={isPending || !newLabel.trim()}>Add</button>
-            <button type="button" className="btn ghost" onClick={() => { setAdding(false); setNewLabel(""); }}>Cancel</button>
+            <button type="button" className="btn ghost" onClick={() => { setAdding(false); setNewLabel(""); setError(null); }}>Cancel</button>
           </div>
         </div>
       ) : (

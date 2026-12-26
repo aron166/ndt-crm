@@ -36,7 +36,6 @@
 .foot { display: grid; gap: 14px; padding-block: 20px 8px; }
 .hint { margin: 0; font-size: 14px; line-height: 20px; color: var(--ui-text-muted); }
 .warn { margin: 0; font-size: 14px; line-height: 20px; color: var(--ui-warning-text); }
-.error { margin: 0; font-size: 14.5px; color: var(--ui-danger-text); }
 .scripts { display: block; margin-block: 10px 12px; font-size: 14px; line-height: 21px; }
 
 .tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 -10px 8px; }

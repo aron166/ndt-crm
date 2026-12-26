@@ -15,7 +15,7 @@ import { createTask, updateTask } from "@/app/actions/tasks";
 import { onlyChanged } from "@/lib/form-changes";
 import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { cn } from "@/lib/utils";
 import { dateValue } from "./days";
 
@@ -73,8 +73,8 @@ export function TaskModal({ open, onClose, initial }: TaskModalProps) {
 function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> & { onSaving: (saving: boolean) => void }) {
   const isEdit = !!initial?.id;
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   const [type, setType] = useState(initial?.type ?? "internal");
   const [status, setStatus] = useState(initial?.status ?? "created");

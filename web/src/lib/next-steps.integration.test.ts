@@ -72,6 +72,16 @@ describe.skipIf(!enabled)("next steps (integration)", () => {
     expect(await due()).toEqual(new Date(day(2)));
     await db.task.update({ where: { id: task.id }, data: { setMembership: ["callback"] } });
     expect(await due()).toEqual(at);
+    // The same for the step of an opportunity; a paused one waits for the day it is taken up again.
+    const hour = new Date(day(1)); hour.setUTCHours(9);
+    const lead = await db.lead.create({ data: { tenantId, companyId: other, subject: "IT", status: "contacting", nextAction: "Call", nextDue: hour } });
+    expect(await due()).toEqual(new Date(day(1)));
+    const agreed = await db.task.create({ data: { tenantId, companyId: other, leadId: lead.id, title: "Call", type: "call", status: "created", dueDate: hour, setMembership: ["callback"] } });
+    expect(await due()).toEqual(hour);
+    await db.task.update({ where: { id: agreed.id }, data: { status: "done" } });
+    expect(await due()).toEqual(new Date(day(1)));
+    await db.lead.update({ where: { id: lead.id }, data: { status: "recall", recallDate: new Date(day(5)) } });
+    expect(await due()).toEqual(at);
   });
 
   it("is changed in place, and not once it is done", async () => {

@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { moveTask } from "@/app/actions/tasks";
+import { useRowSave } from "@/components/useRowSave";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
-import { useBusy } from "@/lib/use-busy";
 import { TaskCard } from "./TaskCard";
 import { TaskModal } from "./TaskModal";
 import { completable, type TaskRow } from "./task-row";
@@ -34,8 +34,7 @@ export function TasksKanban({ tasks: fromServer, totals, deleted, now }: {
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<Column | null>(null);
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [, run] = useBusy();
+  const { save, said } = useRowSave();
   const { promptLog, logModal } = useTaskCompletion();
 
   const put = (id: number, status: string) => setTasks((was) => was.map((t) => (t.id === id ? { ...t, status } : t)));
@@ -44,21 +43,19 @@ export function TasksKanban({ tasks: fromServer, totals, deleted, now }: {
     setDragging(null); setOver(null);
     if (!task || columnOf(task) === to) return;
     put(task.id, to);
-    setError(null);
-    run(async () => {
+    save(task.id, async () => {
       const res = await moveTask(task.id, to);
-      if (res && "error" in res) { put(task.id, task.status); setError(res.error ?? null); return; }
+      if (res?.error) return res;
       router.refresh();
       // A call or a mail that was just done can be written down on the customer.
       if (to === "done") promptLog(completable(task));
-    });
+    }, () => put(task.id, task.status));
   }
 
   return (
     <>
       <TaskModal open={adding} onClose={() => { setAdding(false); router.refresh(); }} />
       {logModal}
-      {error && <p role="alert" className={s.error}>{error}</p>}
       <div className={s.board}>
         {COLUMNS.filter((c) => deleted || c.key !== "cancelled").map((c) => {
           const at = (all: TaskRow[]) => all.filter((t) => columnOf(t) === c.key), cards = at(tasks), total = totals[c.key] + cards.length - at(fromServer).length;
@@ -73,7 +70,7 @@ export function TasksKanban({ tasks: fromServer, totals, deleted, now }: {
                 {c.key === "created" && <button type="button" className={`btn sm icon ghost ${s.add}`} aria-label="Add task" title="Add task" onClick={() => setAdding(true)}><Plus aria-hidden /></button>}
               </header>
               <div className={s.cards}>
-                {cards.map((t) => <TaskCard key={t.id} task={t} now={now} dragging={dragging === t.id} onDragStart={() => setDragging(t.id)} onDragEnd={() => { setDragging(null); setOver(null); }} />)}
+                {cards.map((t) => <TaskCard key={t.id} task={t} now={now} said={said(t.id)} dragging={dragging === t.id} onDragStart={() => setDragging(t.id)} onDragEnd={() => { setDragging(null); setOver(null); }} />)}
               </div>
             </section>
           );

@@ -1,7 +1,6 @@
 import { db } from "@/lib/db";
 import { en } from "@/lib/en";
 import type { Prisma } from "@prisma/client";
-import { budapestDay } from "@/lib/day";
 import { MAIN_PERSON } from "@/lib/opportunities/main-contact";
 import { familyFirst } from "@/lib/utils";
 import { dueOf, isFinished, placeLabel, placeOf, stepOf, type Place, type WorkFacts, type WorkKind } from "./work";
@@ -82,12 +81,6 @@ export const FINISHED_WORK = { nextDue: null } satisfies Prisma.WorkWhereInput;
 /** Companies we have a running job for: customers now, so no campaign treats them as strangers. */
 export const companiesAtWork = async (tenantId: number): Promise<Set<number>> =>
   new Set((await db.work.findMany({ where: { tenantId, companyId: { not: null }, ...OPEN_WORK }, select: { companyId: true } })).map((w) => w.companyId!));
-
-/** The open jobs somebody has to do something about by the end of today, for this person: their own and nobody's. */
-export async function dueWorks(tenantId: number, userId: number | null, now: Date): Promise<WorkRow[]> {
-  const rows = await works(tenantId, { ...OPEN_WORK, OR: [...(userId != null ? [{ assignedToId: userId }] : []), { assignedToId: null }] }, now);
-  return rows.filter((w) => w.due && budapestDay(w.due) <= budapestDay(now));
-}
 
 export type WorkDetailRow = NonNullable<Awaited<ReturnType<typeof loadWork>>>;
 export async function loadWork(tenantId: number, id: number) {

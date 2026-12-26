@@ -43,6 +43,7 @@
 .flags { display: flex; flex-wrap: wrap; gap: 0 12px; margin-block-end: 6px; font-weight: 500; }
 .card .flags { margin-block-end: 6px; }
 .facts { padding-inline-end: 6px; font-size: 13.5px; line-height: 19px; color: var(--ui-text-muted); }
+.card [role="alert"] { margin-block-start: 8px; }
 .owner::before { content: ", "; }
 :is(.name, .phone, .about summary):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
 @media (pointer: coarse) { .phone { display: inline-flex; align-items: center; min-height: 44px; } .name { padding-block-start: 12px; } .card { user-select: auto; cursor: auto; } }

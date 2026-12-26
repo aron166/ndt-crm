@@ -1,5 +1,5 @@
 /* A column a day. The lines between them go down to the end of the sheet, however short the days are. */
-.week { display: grid; flex: 1 0 auto; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 4px 0 0; padding: 0; list-style: none; }
+.week { display: grid; flex: 1 0 auto; grid-template-columns: var(--days); margin: 4px 0 0; padding: 0; list-style: none; }
 .day { min-width: 0; padding: 0 10px 8px; }
 .day:first-child { padding-inline-start: 0; }
 .day:last-child { padding-inline-end: 0; }
@@ -8,16 +8,14 @@
 .head b { font-weight: 600; color: var(--ui-text); }
 .day[data-free] .head b { font-weight: 450; color: inherit; }
 .free { margin: 0; font-size: 14px; line-height: 20px; color: var(--ui-text-muted); }
-.item { display: block; margin-inline: -6px; padding: 5px 6px; border-radius: 6px; font-size: 14px; line-height: 18px; color: var(--ui-text-muted); text-decoration: none; }
+.item { display: block; margin-inline: -6px; padding: 3px 6px; border-radius: 6px; font-size: 14px; line-height: 18px; color: var(--ui-text-muted); text-decoration: none; }
 .item:hover, .rest summary:hover { background: var(--ui-hover); }
 .item:focus-visible, .rest summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
-.item > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; text-wrap: balance; overflow-wrap: anywhere; }
 .item b { font-weight: 600; color: var(--ui-text); }
 .item time { margin-inline-end: 6px; color: var(--ui-text); font-variant-numeric: tabular-nums; }
-.rest summary { margin-inline: -6px; padding: 5px 6px; border-radius: 6px; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--ui-text-link); cursor: pointer; list-style: none; }
+.rest summary { margin-inline: -6px; padding: 3px 6px; border-radius: 6px; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--ui-text-link); cursor: pointer; list-style: none; }
 .rest summary::-webkit-details-marker { display: none; }
-/* A tall window has room for the whole words. */
-@media (min-height: 1000px) { .item > * { text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } }
 
 /* No room for seven columns: a day is a row, its date in front. */
 @container sheet (max-width: 1020px) {

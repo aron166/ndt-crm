@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Check } from "lucide-react";
 import { archiveContent, restoreContent, submitContentReview } from "@/app/actions/content";
 import { Columns } from "@/components/frame/Columns";
@@ -22,6 +22,9 @@ import { Review } from "./Review";
 import { useRun } from "./use-run";
 import { Versions } from "./Versions";
 
+/** Nothing outside this page writes a draft: there is nothing to listen to. */
+const noChange = () => () => {};
+
 /** One piece of content: the text to read, and beside it the review, the questions and the versions. */
 export function ReviewClient({ data, userId, signedUrls, outreachCampaigns, sendBack }: {
   data: ReviewPageData; userId: number | null; signedUrls: Record<string, string>; outreachCampaigns: string[];
@@ -33,8 +36,8 @@ export function ReviewClient({ data, userId, signedUrls, outreachCampaigns, send
   /** The version picked from the list; null: the newest, or the editor while something is being written. */
   const [viewedId, setViewedId] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(false);
-  useEffect(() => { setDraft(readDraft(item.id) !== null); }, [item.id, editing]);
+  // In the storage of this tab, so not known on the server; read again with every render, like the one the editor ends with.
+  const draft = useSyncExternalStore(noChange, () => readDraft(item.id) !== null, () => false);
   const current = versions.find((v) => v.id === item.currentVersionId) ?? null;
   const viewed = versions.find((v) => v.id === viewedId) ?? current ?? versions[0] ?? null;
   const live = versions.find((v) => v.id === item.liveVersionId) ?? null;

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { EntitySearch } from "@/components/EntitySearch";
 import { addContact, createPersonAndLink } from "@/app/actions/contacts";
 import { useRouter } from "next/navigation";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
@@ -58,7 +59,7 @@ export function AddContactModal({ open, onClose, companyId }: AddContactModalPro
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !isPending && handleClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add contact</DialogTitle>
@@ -124,7 +125,7 @@ export function AddContactModal({ open, onClose, companyId }: AddContactModalPro
             <Input name="role" placeholder="e.g. Engineer, Manager..." />
           </FormField>
 
-          {error && <p role="alert" style={{ color: "var(--ui-danger-text)" }} className="text-sm">{error}</p>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>

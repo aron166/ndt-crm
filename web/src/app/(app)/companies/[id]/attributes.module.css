@@ -10,5 +10,4 @@
 .empty { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: baseline; font-size: 14.5px; line-height: 20px; }
 .empty > span { color: var(--ui-text-muted); }
 .muted { color: var(--ui-text-muted); }
-.error { color: var(--ui-danger-text); }
 @media (pointer: coarse) { .line > :global(.btn-text) { min-height: 44px; } }

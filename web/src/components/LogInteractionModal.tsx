@@ -19,8 +19,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { logInteraction } from "@/app/actions/interactions";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 const TYPES = [
   { value: "call",       label: "Phone call" },
@@ -68,8 +69,8 @@ export function LogInteractionModal({
   onSaved,
 }: LogInteractionModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
   const [type, setType] = useState(defaultType ?? "call");
   const [direction, setDirection] = useState("outbound");
 
@@ -91,6 +92,7 @@ export function LogInteractionModal({
     if (companyId) data.set("companyId", String(companyId));
     if (personId) data.set("personId", String(personId));
 
+    setError(null);
     startTransition(async () => {
       const result = await logInteraction(data);
       if (result?.error) {
@@ -107,7 +109,7 @@ export function LogInteractionModal({
     : companyName;
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !isPending && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Log interaction</DialogTitle>
@@ -186,7 +188,7 @@ export function LogInteractionModal({
             <Input name="campaign" placeholder="e.g. BirdsView Q3" />
           </FormField>
 
-          {error && <p className="text-sm text-[var(--ui-danger-text)]">{error}</p>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button

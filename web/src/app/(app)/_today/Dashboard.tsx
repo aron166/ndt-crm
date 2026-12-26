@@ -23,7 +23,7 @@ import s from "./dashboard.module.css";
 
 /** From a 1440 window up the pipeline is as wide as the side column: one line runs down through both. */
 const BAND_COLS = "clamp(310px, 30cqi, 360px) minmax(0, 1fr) clamp(256px, 47cqi - 164px, 400px)";
-const OFFERS_SHOWN = 6, OFFERS = "/quotes?status=sent", LATELY_BESIDE = 5;
+const OFFERS_SHOWN = 6, OFFERS = "/quotes?status=sent";
 const SIDE = 400;
 const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", weekday: "long", day: "numeric", month: "long" });
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -59,7 +59,7 @@ export function Dashboard({ d, all }: { d: DashboardData; all?: string }) {
                   {d.waiting.length > OFFERS_SHOWN && <Link href={OFFERS} className="btn-text">{d.waiting.length - OFFERS_SHOWN} more</Link>}
                 </Section>
               )}
-              {d.lately.length > 0 && <Section title="Lately" count={<span className={s.net}>net</span>}><Lately events={week ? d.lately : d.lately.slice(0, LATELY_BESIDE)} now={d.now} /></Section>}
+              {d.lately.length > 0 && <Section title="Lately" count={<span className={s.net}>net</span>}><Lately events={d.lately} now={d.now} /></Section>}
             </>
           }>
             <div className={s.main}>

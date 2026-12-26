@@ -43,6 +43,7 @@ button.link { max-width: 100%; padding: 0; border: 0; background: none; font: in
 .row:is(:hover, :focus-within) > td[data-hover] > * { opacity: 1; }
 @media (hover: none) { .row > td[data-hover] > * { opacity: 1; } }
 .table .under > td { padding: 0 9px 12px; overflow: visible; white-space: normal; }
+.table .under [role="alert"] { width: fit-content; }
 
 /* The least urgent columns go before the name gets less than 200 px. */
 @container table (max-width: 1299px) { .table [data-drop="wide"] { display: none; } }

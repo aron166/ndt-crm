@@ -67,7 +67,7 @@ export function personNameOf(lead: Lead): string | null {
 }
 
 /** One opportunity on the board: who, what is next and when, what it is worth. The rest is one quiet line or in the menu. */
-export function LeadCard({ lead, onDragStart, onDragEnd, onDelete, onCall, onMove, dragging }: {
+export function LeadCard({ lead, onDragStart, onDragEnd, onDelete, onCall, onMove, dragging, said }: {
   lead: Lead;
   onDragStart: (id: number) => void;
   onDragEnd: () => void;
@@ -75,6 +75,8 @@ export function LeadCard({ lead, onDragStart, onDragEnd, onDelete, onCall, onMov
   onCall: (id: number) => void;
   onMove: (id: number, stage: string) => void;
   dragging: boolean;
+  /** Why it was not deleted. */
+  said?: React.ReactNode;
 }) {
   const router = useRouter();
   const canDelete = useCan("records.delete");
@@ -137,6 +139,7 @@ export function LeadCard({ lead, onDragStart, onDragEnd, onDelete, onCall, onMov
         </p>
       )}
       <p className={s.facts}>{facts}<span className={s.owner}>{lead.owner ?? "No owner"}</span></p>
+      {said}
     </article>
   );
 }

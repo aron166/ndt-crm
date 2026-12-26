@@ -1,5 +1,7 @@
 .cell { --mark: 7px; --mark-here: 12px; --mark-h: 3px; --mark-more: 1px; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cell > * { flex: none; }
+/* As wide with every mark small (paid) as with a current one: the words start in one line. */
+.cell > :not(.word) { min-width: calc(4 * var(--mark) + var(--mark-here) + 12px); }
 .cell > .word { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .cell[data-quiet] { color: var(--ui-text-muted); }
-@container table (max-width: 640px) { .cell { --mark: 6px; --mark-here: 11px; flex-direction: row-reverse; gap: 7px; } }
+@container table (max-width: 640px) { .cell { --mark: 6px; --mark-here: 11px; flex-direction: row-reverse; gap: 7px; } .cell > :not(.word) { min-width: 0; } }

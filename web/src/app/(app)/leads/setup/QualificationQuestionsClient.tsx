@@ -7,6 +7,7 @@ import { ArrowUp, ArrowDown, Plus, Trash2 } from "lucide-react";
 import { saveQualificationQuestions } from "@/app/actions/leads";
 import { en } from "@/lib/en";
 import { Section } from "@/components/frame/Section";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import m from "./setup.module.css";
 import {
@@ -18,7 +19,7 @@ import {
   type QualificationQuestion,
   type QuestionSet,
 } from "@/lib/leads/qualification";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 const TYPE_LABELS: Record<string, string> = {
   choice: "choice",
@@ -50,7 +51,7 @@ export function QualificationQuestionsClient({
   /** The one question whose form is open. */
   const [openAt, setOpenAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useBusy();
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   function patch(i: number, p: Partial<QualificationQuestion>) {
     setItems((prev) => prev.map((q, idx) => (idx === i ? { ...q, ...p } : q)));
@@ -177,7 +178,7 @@ export function QualificationQuestionsClient({
         <FormField label="Product leaflet link" hint="Sent when the landing form asks for the leaflet. While it is empty, the mail shows a placeholder.">
           <input className="input-ds" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
         </FormField>
-        {error && <p className={m.error} role="alert">{error}</p>}
+        <FormError>{error}</FormError>
         <div className={m.actions}><button type="button" className="btn primary" onClick={handleSave} disabled={isPending}>{isPending ? "Saving…" : "Save questions"}</button></div>
       </div>
       </SettingsFields>

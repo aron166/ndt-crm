@@ -60,7 +60,7 @@ describe("a bill that went out before the work is done", () => {
 
 describe("one main button", () => {
   it.each<[Partial<WorkFacts>, string | null]>([
-    [{}, "Book a time"], [{ visitAt: at(8) }, "Done, get signature"], [DONE, "Invoice sent"], [INVOICED, "Paid"], [PAID, null],
+    [{}, "Book a time"], [{ visitAt: at(8) }, "Done, get signature"], [DONE, "Invoice sent"], [INVOICED, "Mark paid"], [PAID, null],
     [{ kind: "demo", visitAt: at(8) }, "Demo held"], [{ kind: "rental" }, "Equipment handed over"], [{ kind: "rental", startedAt: at(6) }, "Equipment returned"],
     [{ kind: "purchase" }, "Machine delivered"], [{ kind: "demo", net: 0, ...DONE }, null], [{ cancelledAt: at(6) }, null],
   ])("%o: %s", (o, label) => expect(labels(o)[0]).toBe(label));

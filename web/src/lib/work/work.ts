@@ -94,7 +94,8 @@ export interface WorkMoves { main: WorkMove | null; quiet: WorkMove[]; more: Wor
 
 const DONE: Record<WorkKind, string> = { demo: "Demo held", service: "Done without a signature", rental: "Equipment returned", purchase: "Machine delivered" };
 const INVOICE: WorkMove = { key: "invoice", label: "Invoice sent" };
-const PAID: WorkMove = { key: "paid", label: "Paid" };
+/** What is done, not how it stands: "Paid" is also the last stage. */
+const PAID: WorkMove = { key: "paid", label: "Mark paid" };
 
 /** The last thing that was marked, so one wrong tap can be taken back. Null: nothing to take back. */
 export function lastStep(w: WorkFacts): "cancelled" | "paid" | "invoiced" | "done" | "started" | null {

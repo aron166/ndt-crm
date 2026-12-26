@@ -8,7 +8,7 @@ import { isPayment, stepType, withoutName, type TodayTask } from "./needs";
 import type { OpenLead } from "./open-leads";
 
 export function leadItem(r: OpenLead): ComingItem[] {
-  const at = r.pausedUntil ?? r.nextDue;
+  const at = r.nextDue;
   if (!at) return [];
   const type = stepType(r.nextAction);
   return [{ key: `l${r.id}`, leadId: r.id, at, booked: type === "visit" && !isDayOnly(at), type, name: en(r.name), what: r.nextAction && en(r.nextAction), href: `/leads/${r.id}?from=ma`, amount: r.value }];

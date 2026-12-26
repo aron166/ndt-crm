@@ -7,10 +7,10 @@ import { deleteTask, reopenTask } from "@/app/actions/tasks";
 import { SectionHead } from "@/components/frame/SectionHead";
 import { Table, type Col } from "@/components/frame/Table";
 import { QuietLink } from "@/components/QuietLink";
+import { useRowSave } from "@/components/useRowSave";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
 import { whenOfTask } from "@/lib/due";
 import { shortDate } from "@/lib/short-date";
-import { useBusy } from "@/lib/use-busy";
 import { familyFirst } from "@/lib/utils";
 import { buckets, bucketOf, whenDue } from "./days";
 import { isOver, TYPE_LABEL } from "./labels";
@@ -27,14 +27,14 @@ export function TaskGroups({ tasks, now: at, totals }: { tasks: TaskRow[]; now?:
   const [edit, setEdit] = useState<TaskRow | null>(null);
   const [open, setOpen] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
-  const [, run] = useBusy();
+  const { save, said } = useRowSave();
   const { complete, logModal } = useTaskCompletion();
 
   const mark = (id: number, on: boolean) => setTicked((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next; });
-  const refreshAfter = (work: () => Promise<unknown>) => run(async () => { await work(); router.refresh(); });
-  const finish = (t: TaskRow) => run(async () => { mark(t.id, true); const r = await complete(completable(t)); if (r) mark(t.id, false); });
-  const reopen = (t: TaskRow) => { mark(t.id, false); refreshAfter(() => reopenTask(t.id)); };
-  const remove = (t: TaskRow) => { if (confirm("Delete this task?")) refreshAfter(() => deleteTask(t.id)); };
+  const refreshAfter = (id: number, work: () => Promise<{ error?: string } | void>) => save(id, async () => { const res = await work(); if (!res?.error) router.refresh(); return res; });
+  const finish = (t: TaskRow) => { mark(t.id, true); save(t.id, () => complete(completable(t)), () => mark(t.id, false)); };
+  const reopen = (t: TaskRow) => { mark(t.id, false); refreshAfter(t.id, () => reopenTask(t.id)); };
+  const remove = (t: TaskRow) => { if (confirm("Delete this task?")) refreshAfter(t.id, () => deleteTask(t.id)); };
 
   const people = (t: TaskRow) => [t.company?.name, familyFirst(t.person)].filter(Boolean).join(", ");
   function when(t: TaskRow) {
@@ -82,6 +82,7 @@ export function TaskGroups({ tasks, now: at, totals }: { tasks: TaskRow[]; now?:
             <Table
               label={g.title} nameLabel="Task" head={false} rows={g.rows} cols={cols} rowKey={(t) => t.id} name={wordsOf} about={about} href={(t) => `/tasks/${t.id}`} phone={(t) => people(t) || about(t) || TYPE_LABEL[t.type ?? ""] || ""}
               lead={(t) => { const over = isOver(t.status); return <Tick done={over || ticked.has(t.id)} disabled={!over && ticked.has(t.id)} title={wordsOf(t)} onClick={() => (over ? reopen(t) : finish(t))} />; }}
+              under={(t) => said(t.id)}
             />
           </section>
         ))}

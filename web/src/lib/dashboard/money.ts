@@ -25,14 +25,10 @@ const ym = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest", year:
 const long = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
 const monthOf = (d: Date) => ym.format(d).slice(0, 7);
 
-/** The jobs concerned: the one itself, the list of its place, or every job when they stand at different ones. */
-function hrefOf(jobs: MoneyJob[]): string {
-  if (jobs.length === 1) return `/work/${jobs[0].id}`;
-  const places = new Set(jobs.map((j) => j.place));
-  return places.size === 1 ? `/work?place=${[...places][0]}` : "/work";
-}
-const figure = (jobs: MoneyJob[]): Figure =>
-  ({ sum: jobs.reduce((n, j) => n + (j.net ?? 0), 0), count: jobs.length, unpriced: jobs.filter((j) => j.net == null).length, href: hrefOf(jobs) });
+/** The jobs concerned: the one itself, or the stage of the list on /work where all of them stand. An unpaid bill stands under "To collect" there, whatever the work still needs (stageOf). */
+const hrefOf = (jobs: MoneyJob[], stage: "invoiced" | "done"): string => (jobs.length === 1 ? `/work/${jobs[0].id}` : jobs.length > 1 ? `/work?place=${stage}` : "/work");
+const figure = (jobs: MoneyJob[], stage: "invoiced" | "done"): Figure =>
+  ({ sum: jobs.reduce((n, j) => n + (j.net ?? 0), 0), count: jobs.length, unpriced: jobs.filter((j) => j.net == null).length, href: hrefOf(jobs, stage) });
 
 export function moneyOf(jobs: MoneyJob[], now: Date): Money {
   const [y, m] = monthOf(now).split("-").map(Number);
@@ -56,8 +52,8 @@ export function moneyOf(jobs: MoneyJob[], now: Date): Money {
   // Months before the first money say nothing.
   const first = months.findIndex((x) => x.paid + x.overdue + x.coming > 0), start = Math.min(first < 0 ? months.length : first, months.length - FEWEST);
   return {
-    months: months.slice(start), undated, later, toCollect: figure(unpaid), overdue: figure(unpaid.filter(isOverdue)),
-    toInvoice: figure(live.filter((j) => j.place === "done" && j.net !== 0)),
+    months: months.slice(start), undated, later, toCollect: figure(unpaid, "invoiced"), overdue: figure(unpaid.filter(isOverdue), "invoiced"),
+    toInvoice: figure(live.filter((j) => j.place === "done" && j.net !== 0), "done"),
   };
 }
 

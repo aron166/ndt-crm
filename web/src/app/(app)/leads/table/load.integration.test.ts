@@ -74,9 +74,14 @@ describe.skipIf(!enabled)("rows of the sales table (integration)", () => {
     await db.quote.create({ data: { tenantId: own, companyId, leadId: priced.id, title: "IT", quoteNumber: `IT-${Date.now()}`, status: "sent", netAmount: 480000, sentAt: due } });
     const booked = await db.lead.create({ data: { tenantId: own, subject: "IT", status: "discovery_booked", estimatedValue: 95000 } });
     const { rows } = await loadLeadRows(own, "open");
-    const cards = await loadCards(own, rows, DEFAULT_LEAD_STATUSES, DEFAULT_TRANSITIONS, now);
+    const cardsNow = async () => loadCards(own, (await loadLeadRows(own, "open")).rows, DEFAULT_LEAD_STATUSES, DEFAULT_TRANSITIONS, now), cards = await cardsNow();
     expect(cards.map((c) => [c.id, c.kind, c.word, c.value])).toEqual([[booked.id, "working", "Meeting booked", 95000], [priced.id, "offer", "Calling", 480000]]);
-    expect(cards[1]).toMatchObject({ nextAction: "Hívás", nextDue: due.toISOString(), held: false });
+    expect(cards[1]).toMatchObject({ nextAction: "Hívás", nextDue: rows[1].nextDue!.toISOString(), callbackDueAt: null, held: false });
+    expect(rows[1].nextDue).toEqual(new Date("2026-12-20")); // nobody agreed the hour, also not with a call that a rule planned
+    const call = await db.task.create({ data: { tenantId: own, companyId, leadId: priced.id, title: "Hívás", type: "call", status: "created", dueDate: due, setMembership: ["w2_lifecycle"] } });
+    expect((await cardsNow())[1]).toMatchObject({ nextDue: new Date("2026-12-20").toISOString(), callbackDueAt: null });
+    await db.task.update({ where: { id: call.id }, data: { setMembership: ["callback"] } });
+    expect((await cardsNow())[1]).toMatchObject({ nextDue: due.toISOString(), callbackDueAt: due.toISOString() });
     expect(await loadCards(tenantId, rows, DEFAULT_LEAD_STATUSES, DEFAULT_TRANSITIONS, now)).toEqual([]); // another business sees none of them
   });
 });

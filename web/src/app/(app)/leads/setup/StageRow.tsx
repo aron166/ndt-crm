@@ -4,11 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { GripVertical, Trash2 } from "lucide-react";
 import { deleteLeadStatus, upsertLeadStatus } from "@/app/actions/leads";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import { en } from "@/lib/en";
 import { isPlaceholderText } from "@/lib/leads/placeholder";
 import { STAGE_DESCRIPTION_MAX, STAGE_DESCRIPTION_PLACEHOLDER } from "@/lib/leads/statuses";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { Swatches } from "./Swatches";
 import m from "./setup.module.css";
 
@@ -36,7 +37,8 @@ export function StageRow({ status, dragHandle }: { status: LeadStatus; dragHandl
   const [isInitial, setIsInitial] = useState(status.isInitial);
   const [isTerminal, setIsTerminal] = useState(status.isTerminal);
   const [isCommitment, setIsCommitment] = useState(status.isCommitment);
-  const [isPending, startTransition] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   function save() {
     const data = new FormData();
@@ -47,20 +49,27 @@ export function StageRow({ status, dragHandle }: { status: LeadStatus; dragHandl
     data.set("isInitial", String(isInitial));
     data.set("isTerminal", String(isTerminal));
     data.set("isCommitment", String(isCommitment));
-    startTransition(async () => { await upsertLeadStatus(data); setEditing(false); router.refresh(); });
+    setError(null);
+    startTransition(async () => {
+      const res = await upsertLeadStatus(data);
+      if (res?.error) { setError(res.error); return; }
+      setEditing(false);
+      router.refresh();
+    });
   }
 
   function handleDelete() {
     if (!confirm(`Delete the stage “${en(status.label)}”? Its opportunities move to the first column.`)) return;
+    setError(null);
     startTransition(async () => {
       const res = await deleteLeadStatus(status.id);
-      if (res?.error) alert(res.error);
+      if (res?.error) setError(res.error);
       router.refresh();
     });
   }
 
   const words = [status.isInitial && "first", status.isCommitment && "order", status.isTerminal && "closed", hasScript(status) && "script"].filter(Boolean).join(", ");
-  return (
+  return (<>
     <div className={m.item}>
       <span {...dragHandle} title="Drag to reorder" className={m.grip}><GripVertical size={14} aria-hidden /></span>
       {/* A summary, not a button: someone who may only read opens it too. */}
@@ -92,11 +101,12 @@ export function StageRow({ status, dragHandle }: { status: LeadStatus; dragHandl
           </div>
           <div className={m.actions}>
             <button type="button" className="btn primary" onClick={save} disabled={isPending}>{isPending ? "Saving..." : "Save"}</button>
-            <button type="button" className="btn ghost" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="button" className="btn ghost" onClick={() => { setEditing(false); setError(null); }}>Cancel</button>
           </div>
         </div>}
       </details>
       <button type="button" aria-label={`Delete: ${en(status.label)}`} title="Delete" onClick={handleDelete} className={`btn sm icon ghost ${m.quiet}`}><Trash2 aria-hidden /></button>
     </div>
-  );
+    <FormError>{error}</FormError>
+  </>);
 }

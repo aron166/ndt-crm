@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Check } from "lucide-react";
+import { FormError } from "@/components/ui/FormError";
 import { Drop } from "@/components/Drop";
 import { createSavedView, deleteSavedView } from "@/app/actions/saved-views";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import s from "./drop.module.css";
 
 interface SavedView {
@@ -40,8 +41,8 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [isPending, startTransition] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   const activeView = views.find((v) => isActiveView(v, currentParams));
   const hasFilters = Object.values(currentParams).some(Boolean);
@@ -50,24 +51,27 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
 
   function handleSave(close: () => void) {
     if (!name.trim()) return;
+    setError(null);
     startTransition(async () => {
-      await createSavedView(entityType, name, currentParams);
+      const res = await createSavedView(entityType, name, currentParams);
+      if ("error" in res) { setError(res.error); return; }
       setName("");
       close();
     });
   }
 
   function handleDelete(id: number) {
+    setError(null);
     startTransition(async () => {
       // A view used as a campaign's outreach target list refuses to delete.
       // Swallowing that would look like the delete worked and leave the view
       // on screen with no reason given.
       const res = await deleteSavedView(id);
-      if (res?.error) setDeleteError(res.error);
+      if (res?.error) setError(res.error);
     });
   }
 
-  const reset = () => { setSaving(false); setDeleteError(null); };
+  const reset = () => { setSaving(false); setError(null); };
 
   return (
     <Drop label={activeView ? activeView.name : "Views"} on={!!activeView} width={248} onClose={reset}>
@@ -89,7 +93,6 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
               })}
             </div>
           )}
-          {deleteError && <p className={s.error} role="alert">{deleteError}</p>}
           {hasFilters && !saving && (
             <div className={s.list}>
               <button type="button" className={s.item} onClick={() => setSaving(true)}><Plus size={16} aria-hidden /><span className={s.itemText}>Save this view</span></button>
@@ -105,6 +108,7 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
               <button type="button" className="btn primary" onClick={() => handleSave(close)} disabled={!name.trim() || isPending}>Save</button>
             </div>
           )}
+          <FormError>{error}</FormError>
           {!hasFilters && views.length === 0 && <p className={s.hint}>Filter the list first, then save it as a view.</p>}
         </>
       )}

@@ -26,5 +26,5 @@ div.board:last-child { flex: 1 0 auto; border-radius: 0 0 var(--ui-radius-surfac
 .who, .quiet { color: var(--ui-text-muted); }
 .facts { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--ui-text-muted); }
 .late { font-weight: 600; color: var(--ui-danger-text); }
-.error { margin: 0; padding: 8px var(--ui-pad); border-block-end: 1px solid var(--ui-border); font-size: 14.5px; color: var(--ui-danger-text); }
+.card [role="alert"] { margin-block-start: 8px; }
 @media (pointer: coarse) { .card { user-select: auto; cursor: auto; } }

@@ -1,8 +1,7 @@
 import { budapestDay } from "@/lib/day";
-import { isLate } from "@/lib/due";
+import { isLate, isLongOverdue } from "@/lib/due";
 import { ALL_KINDS, isClosed, isKind, type Kind } from "@/lib/leads/kinds";
 import { dayOf, isDayKey, type DayKey } from "@/components/pipeline/week";
-import { isLongOverdue } from "../../_today/today";
 import { isTier, type LeadTier } from "@/lib/leads/tier";
 
 // PURE: what the working table shows, in which order. The address is the only state, so a view can be saved or sent.
@@ -31,6 +30,7 @@ export interface LeadRow {
   saidNo: boolean;
   wants: string | null;
   nextAction: string | null;
+  /** When it falls (stepDues): the day it is taken up again when it is paused, with an hour only when that was agreed. */
   nextDue: Date | null;
   source: string;
   campaign: string | null;

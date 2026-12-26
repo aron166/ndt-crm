@@ -1,5 +1,7 @@
 // Pure rules of what is due: what a row says and which list a thing belongs to.
-import { budapestDay, isDayOnly, isLate, type QueueRow } from "../leads/queue/queue-data";
+import { isDayOnly } from "@/lib/day";
+import { isLate, isLongOverdue } from "@/lib/due";
+import type { QueueRow } from "../leads/queue/queue-data";
 
 export { dueLabel } from "@/lib/due";
 
@@ -29,10 +31,6 @@ export function askedText(l: {
   return null;
 }
 
-const LONG_DAYS = 7;
-/** Late for more than a week: it stands after this week's calls, so an old backlog never buries them. */
-export const isLongOverdue = (due: Date | null, now: Date): boolean => due != null && budapestDay(now) - budapestDay(due) > LONG_DAYS;
-
 /** Late ones first, then what is ahead today, then the old backlog; in each the one that waits longest on top, as in Sales. */
 const byDue = (now: Date) => (a: TodayLead | TodayCallback, b: TodayLead | TodayCallback): number => {
   const place = (c: TodayLead | TodayCallback) => (isLongOverdue(dueOf(c), now) ? 2 : isLateCall(c, now) ? 0 : 1);
@@ -56,21 +54,23 @@ export function dueFirst<T extends { due: Date }>(marks: T[], midnight: Date, no
 
 /**
  * One person = one row. A lead whose call is booked for later today sits under the calls, not among the due
- * leads; a booked call already missed is simply an overdue lead; any other call task of a lead that is on the
- * page is that row's button. Every remaining call task keeps its own row, so nothing due can vanish.
+ * leads, unless its own step is late already: then both stand here, two things to do. A booked call already missed
+ * is simply an overdue lead; any other call task of a lead that is on the page is that row's button. Every
+ * remaining call task keeps its own row, so nothing due can vanish.
  */
 export function buildToday(
   input: { leads: TodayLead[]; callbacks: TodayCallback[] }, now: Date,
 ): { leads: TodayLead[]; callbacks: TodayCallback[] } {
   const order = byDue(now);
-  const upcoming = new Set(input.callbacks.filter((c) => c.booked && !isLate(c.due, now)).map((c) => c.leadId));
-  const leads = input.leads.filter((l) => !upcoming.has(l.id)).sort(order);
-  const listed = new Set<number>(leads.map((l) => l.id));
+  const isAhead = (c: TodayCallback) => c.booked && !isLate(c.due, now);
+  const upcoming = new Set(input.callbacks.filter(isAhead).map((c) => c.leadId));
+  const leads = input.leads.filter((l) => !upcoming.has(l.id) || isLateCall(l, now)).sort(order);
+  const listed = new Set<number>(leads.map((l) => l.id)), called = new Set<number>();
   const callbacks: TodayCallback[] = [];
   for (const c of [...input.callbacks].sort((a, b) => Number(b.booked) - Number(a.booked) || order(a, b))) {
     if (c.leadId != null) {
-      if (listed.has(c.leadId)) continue;
-      listed.add(c.leadId);
+      if (called.has(c.leadId) || (listed.has(c.leadId) && !isAhead(c))) continue;
+      called.add(c.leadId);
     }
     callbacks.push(c);
   }

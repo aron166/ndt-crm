@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getLeadExtras } from "@/lib/leads/board";
 import { openChecks } from "@/lib/leads/do-not-call";
 import { contradicts, PAUSED } from "@/lib/leads/kinds";
+import { stepDues } from "@/lib/leads/step-due";
 import { withMain } from "@/lib/opportunities/main-contact";
 import { lostReasonLabel, OFFER_TYPE_LABEL, offerTypeOf } from "@/lib/leads/lifecycle";
 import { QUEUE_SELECT, toQueueRow } from "../queue/queue-data";
@@ -35,11 +36,11 @@ export async function loadLeadRows(tenantId: number, which: "open" | "closed" | 
     orderBy: { id: "desc" },
   })).map(withMain);
   const ids = leads.map((l) => l.id);
-  const [checks, extras, calls, standing] = await Promise.all([
+  const [checks, extras, calls, standing, dueOf] = await Promise.all([
     openChecks(tenantId),
     getLeadExtras(tenantId, leads.map((l) => ({ id: l.id, companyId: l.companyId, personId: l.contact?.personId ?? null, createdAt: l.createdAt }))),
     db.interaction.groupBy({ by: ["leadId"], where: { tenantId, leadId: { in: ids }, type: "call", supersededBy: { none: {} } }, _count: { _all: true } }),
-    standings(tenantId, leads),
+    standings(tenantId, leads), stepDues(tenantId),
   ]);
   const callsOf = new Map(calls.map((c) => [c.leadId, c._count._all]));
   const rows = leads.map((l): LeadRow => {
@@ -54,7 +55,7 @@ export async function loadLeadRows(tenantId: number, which: "open" | "closed" | 
       pausedUntil: l.status === PAUSED && l.outcome === "open" ? l.recallDate : null, title: nameless ? null : title,
       conflict: contradicts(l), held: check != null && check.proposalId == null, saidNo: check?.proposalId != null,
       wants: l.offerType || l.intent ? OFFER_TYPE_LABEL[offerTypeOf(l)] : null,
-      nextAction: check ? null : l.nextAction, nextDue: check ? null : l.nextDue,
+      nextAction: check ? null : l.nextAction, nextDue: check ? null : dueOf(l),
       source: sourceLabel(l.source, l.channel), campaign: l.campaign,
       value: offer ?? (l.estimatedValue != null ? Number(l.estimatedValue) : null), offered: offer != null,
       ownerId: l.assignedToId, owner: l.assignedTo?.name ?? null,

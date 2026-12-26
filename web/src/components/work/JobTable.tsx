@@ -20,7 +20,7 @@ function When({ w, now }: { w: WorkRow; now: Date }) {
 export function JobTable({ rows, now, over, empty }: { rows: WorkRow[]; now: Date; /** Only finished ones: they have an end, no next step. */ over?: boolean; empty: ReactNode }) {
   const cols: Col<WorkRow>[] = [
     { key: "stage", label: "Stage", width: over ? 160 : 164, phone: "state", cell: (w) => <StageCell marks={<WorkMarks place={w.place} />} quiet={w.place === "cancelled"}><span title={w.label}>{stageWord(w)}</span></StageCell> },
-    ...(over ? [] : [{ key: "next", label: "Next step", width: 168, cell: (w: WorkRow) => w.step && <span title={w.step}>{w.step}</span> }]),
+    ...(over ? [] : [{ key: "next", label: "Next step", width: 200, cell: (w: WorkRow) => w.step && <span title={w.step}>{w.step}</span> }]),
     { key: "due", label: over ? "Finished" : "Due", width: 104, cell: (w) => <When w={w} now={now} /> },
     { key: "owner", label: "Owner", width: 84, drop: 2, cell: (w) => (w.owner ? <span className={s.muted}>{w.owner}</span> : "No owner") },
     { key: "value", label: "Net, Ft", width: 92, num: true, phone: "value", cell: (w) => (w.net == null ? <span className={s.muted}>no price</span> : w.net === 0 ? "free" : Math.round(w.net).toLocaleString("en-GB")) },

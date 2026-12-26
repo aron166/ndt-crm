@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/company-attributes";
 import { formatDate } from "@/lib/utils";
 import { InPage } from "@/components/customer/InPage";
+import { FormError } from "@/components/ui/FormError";
 import { groupOf, type CompanyData } from "./profile";
 import s from "./attributes.module.css";
 import { NOT_SAVED, useBusy } from "@/lib/use-busy";
@@ -140,7 +141,7 @@ function AttrSection({ company, type, attributes, fresh, onCancel }: { company: 
             </form>
           </InPage>
         )}
-        {error && <p className={s.error} role="alert">{error}</p>}
+        <FormError>{error}</FormError>
         {showHistory && history.map((h) => <p key={h.id} className={s.muted}>{sayGroup(type, h)}, {formatDate(h.validFrom)} to {h.validTo ? formatDate(h.validTo) : "now"}</p>)}
       </dd>
     </div>

@@ -1,10 +1,10 @@
 // PURE: the one list "what needs you", in groups. What is due and in which order the calls are made is decided in today.ts.
 import { isDayOnly, wholeDay } from "@/lib/day";
-import { dueLabel, isLate } from "@/lib/due";
+import { dueLabel, isLongOverdue } from "@/lib/due";
 import { en } from "@/lib/en";
 import type { WorkRow } from "@/lib/work/read";
 import { whatIs } from "@/lib/work/work";
-import { callOrder, isLongOverdue, type TodayCallback, type TodayLead } from "./today";
+import { callOrder, type TodayCallback, type TodayLead } from "./today";
 
 export interface TodayTask {
   id: number; title: string; type: string | null; due: Date; startsAt: Date | null; context: string | null; href: string;
@@ -34,11 +34,11 @@ export function withoutName(title: string, ...names: (string | null)[]): string 
   return name ? title.slice(0, -name.length - 2) : title;
 }
 
-/** In a list of one day "today" before an hour says nothing. `agreed`: false = the hour is only our own wish, so it is not late before the next day. */
+/** In a list of one day "today" before an hour says nothing. `agreed`: false = the hour is only our own wish, so it is not said, and not late before the next day. */
 export function whenOf(due: Date | null, now: Date, agreed = true): { when: string; late: boolean } {
   if (!due) return { when: "", late: false };
-  const late = isLate(due, now, !agreed), when = dueLabel(due, now).text.replace(/^today (?=\d)/, "");
-  return { when: late ? when : when.replace(", late", ""), late };
+  const { text, late } = dueLabel(due, now, !agreed);
+  return { when: text.replace(/^today (?=\d)/, ""), late };
 }
 
 /** A late bill is the step of a job that is not done yet, too: "Check the payment, book a time tomorrow". */
@@ -49,7 +49,7 @@ const byTime = (a: Need, b: Need) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?
 
 export function needsOf(t: { leads: TodayLead[]; callbacks: TodayCallback[]; jobs: WorkRow[]; tasks: TodayTask[] }, amounts: Map<number, number | null>, now: Date): Needs {
   const calls: NextUp[] = [], booked: Need[] = [], also: Need[] = [];
-  const steps = new Map<number, string>();
+  const steps = new Map<number, { what: string; at: number | undefined }>();
   for (const c of callOrder(t.leads, t.callbacks, now)) {
     if ("taskId" in c) {
       const row = { key: `c${c.taskId}`, href: c.href, name: en(c.lead.name), what: en(withoutName(c.title, c.lead.name, c.lead.personName)), amount: (c.leadId != null && amounts.get(c.leadId)) || null, at: c.due, ...whenOf(c.due, now, c.booked), lead: c.lead };
@@ -59,7 +59,7 @@ export function needsOf(t: { leads: TodayLead[]; callbacks: TodayCallback[]; job
     const type = stepType(c.nextAction);
     const row = { key: `l${c.id}`, href: `/leads/${c.id}?from=ma`, name: en(c.name), what: c.nextAction && en(c.nextAction), amount: amounts.get(c.id) ?? null, at: c.nextDue, ...whenOf(c.nextDue, now), lead: c };
     if (type === "call") { calls.push({ ...row, verb: { do: "call", phone: c.phone } }); continue; }
-    steps.set(c.id, c.nextAction!.trim());
+    steps.set(c.id, { what: c.nextAction!.trim(), at: c.nextDue?.getTime() });
     const ahead = type === "visit" && c.nextDue && !row.late && !isDayOnly(c.nextDue);
     (ahead ? booked : also).push({ ...row, verb: { do: "open", label: "Open" } });
   }
@@ -73,8 +73,9 @@ export function needsOf(t: { leads: TodayLead[]; callbacks: TodayCallback[]; job
     (w.due && !isDayOnly(w.due) && !row.late ? booked : also).push({ ...row, verb: { do: "open", label: jobVerb(w.step) } });
   }
   for (const k of t.tasks) {
-    // The step of the opportunity stands here already; its own task would be the same line again.
-    if (k.leadId != null && steps.has(k.leadId) && `${k.title}: `.startsWith(`${steps.get(k.leadId)}: `)) continue;
+    // The step of the opportunity stands here already; its own task, or the visit it waits for, would be the same line again.
+    const step = k.leadId != null ? steps.get(k.leadId) : undefined;
+    if (step && (`${k.title}: `.startsWith(`${step.what}: `) || (k.type === "meeting" && k.startsAt?.getTime() === step.at))) continue;
     const at = k.type === "meeting" && k.startsAt ? k.startsAt : k.due, hour = at === k.startsAt;
     const row = { key: `t${k.id}`, href: k.href, name: k.context ? en(k.context) : en(k.title), what: k.context && en(withoutName(k.title, k.context)), amount: null, at, ...(hour ? whenOf(at, now) : whenOf(wholeDay(at), now)) };
     // A step of a customer is done on their page, which asks for the one after it.

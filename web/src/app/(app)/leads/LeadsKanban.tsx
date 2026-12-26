@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { deleteLead } from "@/app/actions/leads";
 import { DeleteCardDialog, type DeleteCascade } from "@/components/DeleteCardDialog";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
+import { useRowSave } from "@/components/useRowSave";
 import { en } from "@/lib/en";
 import { writeCallNote } from "@/lib/leads/call-note";
 import type { Kind } from "@/lib/leads/kinds";
 import type { ScriptVariant } from "@/lib/leads/scripts";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import { moneyShort } from "@/lib/money";
-import { useBusy } from "@/lib/use-busy";
 import { CallOutcomeModal } from "./CallOutcomeModal";
 import { LeadCard, personNameOf, type Lead } from "./LeadCard";
 import { StageChoice } from "./StageChoice";
@@ -42,7 +42,7 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
   const [moving, setMoving] = useState<{ id: number; target: string } | null>(null);
   /** Dropped on a column with more than one stage in it: which one. */
   const [choosing, setChoosing] = useState<{ id: number; kind: Kind } | null>(null);
-  const [, startTransition] = useBusy();
+  const { save, said } = useRowSave();
 
   const lead = (id: number | null) => (id == null ? null : leads.find((l) => l.id === id) ?? null);
   /** The stages of a column a card may go to. In its own column there is nothing to drop. */
@@ -65,10 +65,11 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
     const { id } = pendingDelete;
     setPendingDelete(null);
     setGone((ids) => [...ids, id]);
-    startTransition(async () => {
-      try { await deleteLead(id, cascade); } catch (e) { setGone((ids) => ids.filter((x) => x !== id)); throw e; } // it is still there: the card comes back
-      router.refresh();
-    });
+    save(id, async () => {
+      const res = await deleteLead(id, cascade);
+      if (!res?.error) router.refresh();
+      return res;
+    }, () => setGone((ids) => ids.filter((x) => x !== id))); // it is still there: the card comes back
   }
 
   const pendingPersonName = pendingDelete ? personNameOf(pendingDelete) ?? "" : "";
@@ -147,6 +148,7 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
                   onCall={setCallingId}
                   onMove={(id, target) => setMoving({ id, target })}
                   dragging={draggingId === l.id}
+                  said={said(l.id)}
                 />
               ))}
               {col.count === 0 && <p className={s.none}>None</p>}

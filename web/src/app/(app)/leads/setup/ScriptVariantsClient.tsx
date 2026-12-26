@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { saveScriptVariants } from "@/app/actions/leads";
 import { en } from "@/lib/en";
 import { displayScriptLabel, isPlaceholderText } from "@/lib/leads/placeholder";
+import { FormError } from "@/components/ui/FormError";
 import { Section } from "@/components/frame/Section";
 import m from "./setup.module.css";
 import { formatScriptBlocks, type ScriptVariant } from "@/lib/leads/scripts";
 import { CALL_OUTCOMES } from "@/lib/leads/outcomes";
 import type { ScriptStatRow } from "@/lib/leads/script-stats";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export function ScriptVariantsClient({
   variants,
@@ -22,7 +23,7 @@ export function ScriptVariantsClient({
   const router = useRouter();
   const [text, setText] = useState(formatScriptBlocks(variants));
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useBusy();
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   function handleSave() {
     setError(null);
@@ -42,7 +43,7 @@ export function ScriptVariantsClient({
         <p className={m.hint} id="script-format">First line of a block: id|name. Under it the text. A line with <code>---</code> between two blocks, at most 5.</p>
         {variants.some((v) => isPlaceholderText(v.body) || isPlaceholderText(v.label)) && <p className={m.warn}>There are placeholders among them: the real text is still missing.</p>}
         <textarea rows={12} aria-label="Call scripts" aria-describedby="script-format" value={text} onChange={(e) => setText(e.target.value)} className={`input-ds font-mono-ndt ${m.scripts}`} />
-        {error && <p className={m.error} role="alert">{error}</p>}
+        <FormError>{error}</FormError>
         <div className={m.actions}><button type="button" className="btn primary" onClick={handleSave} disabled={isPending}>{isPending ? "Saving…" : "Save scripts"}</button></div>
       </Section>
       <Section title="Script results" count="last 90 days">

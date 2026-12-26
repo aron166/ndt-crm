@@ -44,9 +44,14 @@ describe("needsOf", () => {
     const only = needsOf({ leads: old, callbacks: [], jobs: [], tasks: [] }, new Map(), now);
     expect([only.next?.key, keys(only.calls), keys(only.old)]).toEqual(["l1", [], ["l2"]]);
   });
-  it("a call nobody agreed an hour for is not late on its own day, and still says the hour", () => {
+  it("a call nobody agreed an hour for is not late on its own day, and no hour is said", () => {
     const at = "2026-11-10T09:00:00Z", m = needsOf({ leads: [], callbacks: [call(5, at, false), call(6, at, true), call(7, "2026-11-09T09:00:00Z", false)], jobs: [], tasks: [] }, new Map(), now);
-    expect([m.next!, ...m.calls].map((r) => [r.key, r.when, r.late])).toEqual([["c7", "1 day late", true], ["c6", "10:00, late", true], ["c5", "10:00", false]]);
+    expect([m.next!, ...m.calls].map((r) => [r.key, r.when, r.late])).toEqual([["c7", "1 day late", true], ["c6", "10:00, late", true], ["c5", "today", false]]);
+  });
+  it("a visit is one line, whatever its task is called", () => {
+    const at = "2026-11-10T08:00:00Z", visit = (id: number, startsAt: string) => task(id, startsAt, { type: "meeting", startsAt: new Date(startsAt), leadId: 1, title: "Munka: Minta 1", context: "Minta 1" });
+    const m = needsOf({ leads: [lead(1, at, "Helyszíni munka")], callbacks: [], jobs: [], tasks: [visit(2, at), visit(3, "2026-11-10T13:00:00Z")] }, new Map(), now);
+    expect([keys(m.also), keys(m.booked)]).toEqual([["l1"], ["t3"]]);
   });
   it("the bill of a job that is not done yet is a payment to check", () => {
     const m = needsOf({ leads: [], callbacks: [], jobs: [job(8, "2026-11-06T00:00:00Z", "Check the payment, book a time tomorrow")], tasks: [] }, new Map(), now);

@@ -6,8 +6,12 @@ import { budapestDay } from "@/lib/day";
 
 export interface LatelyEvent { key: string; word: string; name: string; amount: number | null; href: string; days: number }
 
-/** So many are told; the shorter column of a full day shows five. */
+/** So many are told. */
+const SHOWN = 5;
+/** So many new enquiries are read for it: some fold into the line of an offer or a job. */
 export const LATELY = 8;
+/** What came later in a sale, first. */
+const LATEST = ["Paid", "Accepted", "Offer", "Enquiry"];
 /** Days. */
 export const WITHIN = 30;
 
@@ -16,7 +20,7 @@ export const offerHref = (o: Pick<WaitingOffer, "id" | "leadId">) => (o.leadId !
 
 export function latelyOf(leads: { id: number; name: string; created: Date }[], jobs: WorkRow[], offers: WaitingOffer[], now: Date): LatelyEvent[] {
   const ago = (d: Date) => budapestDay(now) - budapestDay(d);
-  return [
+  const events = [
     ...jobs.flatMap((w): LatelyEvent[] => {
       const base = { name: w.customer, amount: w.net || null, href: `/work/${w.id}` };
       return [
@@ -26,7 +30,10 @@ export function latelyOf(leads: { id: number; name: string; created: Date }[], j
     }),
     ...offers.map((o) => ({ key: `o${o.id}`, word: "Offer", name: o.name, amount: o.sum, href: offerHref(o), days: o.days })),
     ...leads.map((l) => ({ key: `l${l.id}`, word: "Enquiry", name: en(l.name), amount: null, href: `/leads/${l.id}`, days: ago(l.created) })),
-  ].filter((e) => e.days >= 0 && e.days <= WITHIN).sort((a, b) => a.days - b.days).slice(0, LATELY); // stable: money first within a day
+  ].filter((e) => e.days >= 0 && e.days <= WITHIN).sort((a, b) => a.days - b.days || LATEST.indexOf(a.word) - LATEST.indexOf(b.word));
+  // One line for a customer and a day: the last thing that happened then.
+  const seen = new Set<string>();
+  return events.filter((e) => { const once = `${e.days} ${e.name}`; return !seen.has(once) && seen.add(once); }).slice(0, SHOWN);
 }
 
 const date = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short" });

@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { disconnectMyCalendar } from "@/app/actions/callbacks";
 import f from "@/components/frame/form.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { FormError } from "@/components/ui/FormError";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { CopyLine } from "./CopyLine";
 import s from "./settings.module.css";
 
@@ -18,7 +20,9 @@ const RESULT: Record<string, { ok: boolean; text: string }> = {
 
 /** What only the calendar needs: the answer Google sent back, the person's own connection, and the guide. */
 export function CalendarSetup({ calendar, connected }: { calendar: CalendarState; connected: boolean }) {
-  const [pending, start] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
+  const disconnect = () => { setError(null); start(async () => { const res = await disconnectMyCalendar(); if ("error" in res) setError(res.error ?? null); }); };
   const result = calendar.result ? RESULT[calendar.result] ?? { ok: false, text: "Connection failed." } : null;
   return (
     <>
@@ -26,10 +30,11 @@ export function CalendarSetup({ calendar, connected }: { calendar: CalendarState
       {connected && (
         <div className={f.actions}>
           {calendar.userConnected
-            ? <button type="button" className="btn" disabled={pending} onClick={() => start(async () => { await disconnectMyCalendar(); })}>Disconnect my calendar</button>
+            ? <button type="button" className="btn" disabled={pending} onClick={disconnect}>Disconnect my calendar</button>
             : <a className="btn primary" href="/api/google-calendar/connect">Connect calendar</a>}
         </div>
       )}
+      <FormError>{error}</FormError>
       <details className={s.guide}>
         <summary>Setup guide, once, in Google Cloud</summary>
         <ol>

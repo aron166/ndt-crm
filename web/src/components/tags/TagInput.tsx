@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { FormError } from "@/components/ui/FormError";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_STAGE_COLORS as PRESET_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
@@ -25,7 +26,16 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useBusy();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const asked = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  /** Shuts the list, also one that is still on its way: it would open over what a failed save says. */
+  function shut() {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    asked.current++;
+    setSuggestions([]);
+    setOpen(false);
+  }
 
   /** One change: what it says is on the page at once, and `undo` takes it back when it was not saved. */
   function save(work: () => Promise<{ error?: string }>, undo: () => void) {
@@ -37,8 +47,10 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
   }
 
   async function fetchSuggestions(q: string) {
+    const mine = ++asked.current;
     // Without the list a tag can still be typed and made.
     const data: Tag[] = await fetch(`/api/search/tags?q=${encodeURIComponent(q)}`).then((r) => r.json()).catch(() => []);
+    if (mine !== asked.current) return;
     // filter out already-applied tags
     setSuggestions(data.filter((t) => !tags.some((ex) => ex.id === t.id)));
     setOpen(true);
@@ -48,15 +60,14 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
     const q = e.target.value;
     setQuery(q);
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (!q.trim()) { setSuggestions([]); setOpen(false); return; }
+    if (!q.trim()) { shut(); return; }
     timerRef.current = setTimeout(() => fetchSuggestions(q), 150);
   }
 
   function applyTag(tag: Tag) {
     if (tags.some((t) => t.id === tag.id)) return;
     setQuery("");
-    setSuggestions([]);
-    setOpen(false);
+    shut();
     setTags((prev) => [...prev, tag]);
     save(() => addTag(taggableType, taggableId, tag.name, tag.color), () => setTags((prev) => prev.filter((t) => t.id !== tag.id)));
   }
@@ -65,8 +76,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
     const name = query.trim();
     if (!name) return;
     setQuery("");
-    setSuggestions([]);
-    setOpen(false);
+    shut();
     save(async () => {
       const res = await addTag(taggableType, taggableId, name, pendingColor);
       if (res.tag) setTags((prev) => [...prev, res.tag]);
@@ -82,7 +92,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter") { e.preventDefault(); createAndApply(); }
-    if (e.key === "Escape") { setOpen(false); }
+    if (e.key === "Escape") shut();
   }
 
   const exactMatch = suggestions.some((s) => s.name.toLowerCase() === query.trim().toLowerCase());
@@ -161,7 +171,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
           </div>
         )}
       </div>
-      {error && <p role="alert" className="text-[var(--ui-danger-text)]">{error}</p>}
+      <FormError>{error}</FormError>
     </div>
   );
 }

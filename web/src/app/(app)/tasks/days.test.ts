@@ -42,8 +42,9 @@ describe("the day of a task", () => {
   });
 });
 
-it("an hour of today that has passed is only an hour, a day that has passed is late", () => {
-  expect(whenDue(d("2026-12-26T07:00:00Z"), now)).toEqual({ text: "today 08:00", late: false });
+it("an hour nobody agreed is not said, a day that has passed is late", () => {
+  expect(whenDue(d("2026-12-26T07:00:00Z"), now)).toEqual({ text: "today", late: false });
+  expect(whenDue(d("2026-12-27T07:00:00Z"), now)).toEqual({ text: "tomorrow", late: false });
   expect(whenDue(d("2026-12-24T07:00:00Z"), now)).toEqual({ text: "2 days late", late: true });
 });
 

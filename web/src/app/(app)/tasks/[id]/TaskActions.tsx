@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Pencil, RotateCcw } from "lucide-react";
 import { reopenTask } from "@/app/actions/tasks";
+import { HeaderSave } from "@/components/frame/HeaderSave";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { TaskModal } from "../TaskModal";
 import { completable, editable, type TaskRow } from "../task-row";
 
@@ -24,8 +25,17 @@ export function EditTask({ task }: { task: TaskRow }) {
 /** Done, or Reopen once it is done. */
 export function FinishTask({ task }: { task: TaskRow }) {
   const router = useRouter();
-  const [busy, run] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, run] = useBusy(() => setError(NOT_SAVED));
   const { complete, logModal } = useTaskCompletion();
-  if (task.status === "done") return <button type="button" className="btn primary" disabled={busy} onClick={() => run(async () => { await reopenTask(task.id); router.refresh(); })}><RotateCcw aria-hidden />Reopen</button>;
-  return <><button type="button" className="btn primary" disabled={busy} onClick={() => run(async () => { await complete(completable(task)); })}><Check aria-hidden />Done</button>{logModal}</>;
+  const save = (work: () => Promise<{ error?: string } | void>) => { setError(null); run(async () => { const res = await work(); if (res?.error) setError(res.error); }); };
+  const reopen = async () => { const res = await reopenTask(task.id); if (!res?.error) router.refresh(); return res; };
+  return (
+    <HeaderSave error={error}>
+      {task.status === "done"
+        ? <button type="button" className="btn primary" disabled={busy} onClick={() => save(reopen)}><RotateCcw aria-hidden />Reopen</button>
+        : <button type="button" className="btn primary" disabled={busy} onClick={() => save(() => complete(completable(task)))}><Check aria-hidden />Done</button>}
+      {logModal}
+    </HeaderSave>
+  );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedText, buildToday, callOrder, dueFirst, dueLabel, isLongOverdue, type TodayLead } from "./today";
+import { askedText, buildToday, callOrder, dueFirst, dueLabel, type TodayLead } from "./today";
 
 // 2026-11-10 12:00 Budapest = 11:00Z
 const now = new Date("2026-11-10T11:00:00Z");
@@ -48,6 +48,11 @@ describe("buildToday", () => {
   it("a lifecycle call due later today does not move the lead out of the due leads", () => {
     const r = buildToday({ leads: [lead(1, "2026-11-10T14:00:00Z")], callbacks: [callback(21, 1, "2026-11-10T14:00:00Z", false)] }, now);
     expect(r).toMatchObject({ leads: [{ id: 1 }], callbacks: [] });
+  });
+
+  it("a late step does not hide behind a call booked for later today: both stand there", () => {
+    const r = buildToday({ leads: [lead(1, "2026-11-09T00:00:00Z")], callbacks: [callback(21, 1, "2026-11-09T09:00:00Z", false), callback(22, 1, "2026-11-10T14:00:00Z")] }, now);
+    expect([r.leads.map((l) => l.id), r.callbacks.map((c) => c.taskId)]).toEqual([[1], [22]]);
   });
 
   it("a call booked for today without an hour is still ahead, not missed", () => {
@@ -112,5 +117,4 @@ describe("dueFirst", () => {
     const r = dueFirst([mark(1, "2026-10-01T09:00:00Z"), mark(2, "2026-11-09T09:00:00Z"), mark(3, "2026-11-10T00:00:00Z"), mark(4, "2026-11-01T09:00:00Z"), mark(5, "2026-11-04T09:00:00Z")], midnight, now);
     expect([r.today.map((m) => m.id), r.late.map((m) => m.id)]).toEqual([[3], [5, 2, 4, 1]]);
   });
-  it.each([["2026-11-03T00:00:00Z", false], ["2026-11-02T22:59:00Z", true], ["2026-11-10T00:00:00Z", false]])("%s is late for more than a week: %s", (iso, long) => expect(isLongOverdue(new Date(iso), now)).toBe(long));
 });

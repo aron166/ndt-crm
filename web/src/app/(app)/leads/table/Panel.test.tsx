@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import Link from "next/link";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -7,7 +8,7 @@ import { Panel } from "./Panel";
 
 const page = (lead: number | null) => (
   <main>
-    <table><tbody><tr><td><a href="/leads?q=a%26b&lead=7">Minta Kft.</a></td></tr></tbody></table>
+    <table><tbody><tr><td><Link href="/leads?q=a%26b&lead=7">Minta Kft.</Link></td></tr></tbody></table>
     <Panel lead={lead} row={`/leads?q=a%26b&lead=${lead}`} close="/leads?q=a%26b">{lead && <><button>Inside</button><input aria-label="Note" /></>}</Panel>
   </main>
 );

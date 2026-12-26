@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { jobsIn, parseJobs } from "@/components/work/list";
+import type { WorkRow } from "@/lib/work/read";
 import { axisOf, inWords, moneyOf, type MoneyJob } from "./money";
 
 const now = new Date("2026-12-26T10:00:00Z");
@@ -53,8 +55,14 @@ describe("money by month", () => {
     expect(m.toInvoice).toMatchObject({ sum: 390, count: 2, unpriced: 1, href: "/work?place=done" });
     expect(m.toCollect.count).toBe(0);
   });
-  it("invoiced before it was done: leads to all jobs, they stand at two places", () => {
-    expect(moneyOf([job({}), job({ place: "booked" })], now).toCollect.href).toBe("/work");
+  it("invoiced before it was done: the link leads where Work lists every unpaid bill", () => {
+    const jobs = [job({}), job({ place: "booked" }), job({ place: "todo" })], { toCollect } = moneyOf(jobs, now);
+    expect(toCollect.href).toBe("/work?place=invoiced");
+    const query = parseJobs(Object.fromEntries(new URL(toCollect.href, "http://x").searchParams));
+    const rows = jobs.map((j) => ({ ...j, finished: false, title: "Slab", kind: "service", label: "", customer: "Minta Kft." }) as unknown as WorkRow);
+    expect(jobsIn(rows, query, now)).toHaveLength(toCollect.count);
+    expect(moneyOf(jobs.slice(1), now).toCollect.href).toBe("/work?place=invoiced"); // none of them is done
+    expect(moneyOf([], now).toCollect.href).toBe("/work");
   });
 });
 

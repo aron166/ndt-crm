@@ -12,11 +12,12 @@ import { logLeadCall } from "@/app/actions/leads";
 import { correctCallOutcome } from "@/app/actions/calls";
 import type { BookingConflictInfo } from "@/lib/leads/service";
 import { outcomesFor, CALL_TYPES, type CallOutcomeKey, isLostCallOutcome, LOST_REASON_MAX, TECHNOLOGY_WORD_MAX } from "@/lib/leads/outcomes";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import { en } from "@/lib/en";
 import { localInputToIso } from "./[id]/booking/booking-view";
 import type { ScriptVariant } from "@/lib/leads/scripts";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import m from "./call-outcome.module.css";
 
 // "Call result" — the core lead interaction. Validation (note required,
@@ -61,7 +62,7 @@ export function CallOutcomeModal({
   const [technologyWord, setTechnologyWord] = useState("");
   const [callType, setCallType] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useBusy();
+  const [pending, startTransition] = useBusy(() => setError(NOT_SAVED));
   const [savedConflicts, setSavedConflicts] = useState<BookingConflictInfo[] | null>(null);
   // A/B: deterministic per-lead assignment (leadId % length), not random or
   // "always A" — every variant needs data, and a re-render must not switch
@@ -198,7 +199,7 @@ export function CallOutcomeModal({
               placeholder="What was said? What is the next step?" />
           </FormField>
 
-          {error && <p className={m.error} role="alert">{error}</p>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleClose} disabled={pending}>Cancel</Button>

@@ -1,5 +1,6 @@
 // PURE: when a step falls, whether it is late, and how to say it. No database, so client components can use it too.
-import { budapestDay, isDayOnly } from "@/lib/day";
+import { budapestDay, isDayOnly, wholeDay } from "@/lib/day";
+import { PAUSED } from "@/lib/leads/kinds";
 
 /**
  * The one rule for late, on every screen: an hour somebody agreed (a call back, a meeting) is late once it has passed, everything
@@ -17,6 +18,20 @@ export function whenOfTask(t: TaskWhen): { at: Date | null; agreed: boolean } {
   if (t.type === "meeting" && t.startsAt) return { at: t.startsAt, agreed: true };
   return { at: t.dueDate, agreed: t.type === "call" && (t.setMembership?.includes(AGREED_TAG) ?? false) };
 }
+
+export interface StepOn { status: string | null; nextDue: Date | null; recallDate: Date | null }
+/**
+ * When the next step of an opportunity falls. A paused one waits for the day it is taken up again. The hour stays only when it was
+ * agreed (`agreed`: the moments of its open call backs and booked meetings); else a rule put it there, and only the day is left.
+ */
+export function stepDue(l: StepOn, agreed?: ReadonlySet<number>): Date | null {
+  const at = l.status === PAUSED ? l.recallDate ?? l.nextDue : l.nextDue;
+  return at && (agreed?.has(at.getTime()) ? at : wholeDay(at));
+}
+
+const LONG_DAYS = 7;
+/** Late for more than a week: it stands after this week's steps, so an old backlog never buries them. */
+export const isLongOverdue = (due: Date | null, now: Date): boolean => due != null && budapestDay(now) - budapestDay(due) > LONG_DAYS;
 
 const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit" });
 const date = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", month: "short", day: "numeric" });

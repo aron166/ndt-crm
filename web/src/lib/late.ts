@@ -6,6 +6,7 @@ import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { isClosed, kindOf, PAUSED, stoodAt } from "@/lib/leads/kinds";
 import { ALL_STAGES } from "@/lib/leads/lifecycle";
+import { agreedMoments } from "@/lib/leads/step-due";
 import { notHeldContact } from "@/lib/leads/reply-check";
 import { budapestMidnight } from "@/lib/reports/weekly";
 import { FACTS, factsOf, OPEN_WORK } from "@/lib/work/read";
@@ -32,9 +33,15 @@ const CLOSED = [...ALL_STAGES, "ordered"].filter((s) => closed(s));
 /** Only for these does the history decide the stage (kindOf): one that was paused after the yes is still a yes. */
 const FROM_HISTORY = [PAUSED, "contacting"];
 
-/** The open ones whose step has passed. */
+/** Whose step falls then: the rule of stepDue() in SQL. */
+const stepAt = (at: Date | Prisma.DateTimeNullableFilter): Prisma.LeadWhereInput => ({ OR: [
+  { status: PAUSED, recallDate: at }, { status: PAUSED, recallDate: null, nextDue: at }, { OR: [{ status: null }, { status: { not: PAUSED } }], nextDue: at },
+] });
+
+/** The open ones whose step was due before today, or today at an agreed hour that has passed. */
 async function lateLeads(tenantId: number, held: number[], now: Date): Promise<number> {
-  const late = { tenantId, id: { notIn: held }, outcome: { not: "lost" }, nextDue: passed(now) } satisfies Prisma.LeadWhereInput;
+  const today = budapestMidnight(now), missed = (await agreedMoments(tenantId, { between: [today, now] })).filter((m) => isLate(m.at, now));
+  const late = { tenantId, id: { notIn: held }, outcome: { not: "lost" }, AND: [{ OR: [stepAt({ lt: today }), ...missed.map((m) => ({ id: m.leadId, ...stepAt(m.at) }))] }] } satisfies Prisma.LeadWhereInput;
   const [count, unsure] = await Promise.all([
     db.lead.count({ where: { ...late, OR: [{ status: null }, { status: { notIn: CLOSED } }] } }),
     db.lead.findMany({

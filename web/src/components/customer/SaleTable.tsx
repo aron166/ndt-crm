@@ -34,7 +34,7 @@ export function SaleTable({ label, nameLabel, rows }: { label: string; nameLabel
   const when = (r: SaleRow) => (r.over ? r.ended && <span className={s.muted}>{shortDate(new Date(r.ended), now)}</span> : r.due && <Due at={new Date(r.due)} now={now} />);
   const cols: Col<SaleRow>[] = [
     { key: "stage", label: "Stage", width: 158, phone: "state", cell: (r) => <StageCell marks={"kind" in r.mark ? <StageMarks kind={r.mark.kind} /> : <WorkMarks place={r.mark.place} />} quiet={r.over}>{r.stage}</StageCell> },
-    { key: "next", label: "Next step", width: 168, cell: (r) => r.next && <span title={r.next}>{r.next}</span> },
+    { key: "next", label: "Next step", width: 200, cell: (r) => r.next && <span title={r.next}>{r.next}</span> },
     { key: "due", label: "Due", width: 104, cell: when },
     { key: "value", label: "Value", width: 104, num: true, phone: "value", cell: (r) => (r.value == null ? <span className={s.muted}>no price</span> : r.value === 0 ? "Free" : `${Math.round(r.value).toLocaleString("en-GB")} Ft`) },
   ];

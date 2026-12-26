@@ -20,12 +20,14 @@
 .act:hover { background: var(--ui-surface-muted); }
 .act:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .act:disabled { opacity: 0.5; cursor: default; }
+/* Why a tick was not saved: its own line under the row. */
+.row > [role="alert"] { z-index: 1; grid-column: 1 / -1; margin-block-end: 8px; white-space: normal; }
 .none { padding-inline-start: 31px; color: var(--ui-text-muted); }
 /* The head of the column of sums. */
 .net { position: absolute; inset: 6px 156px auto auto; font-size: 13.5px; line-height: 34px; color: var(--ui-text-muted); }
 .more { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding-block-start: 4px; }
 
-@container sheet (max-width: 1080px) { .row { grid-template-columns: 74px minmax(0, 1.2fr) minmax(0, 1fr) 142px; gap: 0 10px; } .amount, .net { display: none; } }
+@container sheet (max-width: 1080px) { .row { grid-template-columns: 74px minmax(0, 1.2fr) minmax(0, 1fr) 142px; gap: 0 10px; } .amount, .net { display: none; } :is(.name, .what) { padding-block: 4px; white-space: normal; overflow-wrap: anywhere; } }
 /* A phone or a tablet: who, then when and what under it, and the action in the thumb's column. */
 @container sheet (max-width: 849px) {
   .row { grid-template: "name amount act" auto "when what act" auto / minmax(0, auto) minmax(0, 1fr) auto; gap: 2px 8px; align-content: center; min-height: 64px; padding-block: 9px; }

@@ -5,6 +5,7 @@ import { firstPhone } from "@/lib/phone";
 import { budapestMidnight } from "@/lib/reports/weekly";
 import { openChecks, type OpenCheck } from "@/lib/leads/do-not-call";
 import { notHeldContact, replyText } from "@/lib/leads/reply-check";
+import { stepDues } from "@/lib/leads/step-due";
 import { familyFirst } from "@/lib/utils";
 import { getQueueTotal, toQueueRow, QUEUE_SELECT } from "../leads/queue/queue-data";
 import { DAYS_AHEAD } from "@/lib/dashboard/coming";
@@ -72,7 +73,7 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
   const held = waiting.map((h) => h.id);
 
   // First only what decides (when, what kind), of everything; then the rows that are shown, read in full, once.
-  const [leadMarks, taskMarks, checks] = await Promise.all([
+  const [leadMarks, taskMarks, checks, dueOf] = await Promise.all([
     db.lead.findMany({
       where: { AND: [{ tenantId, outcome: "open", convertedDealId: null, id: { notIn: held } }, owner] },
       select: { id: true, status: true, nextDue: true, recallDate: true }, orderBy: { id: "desc" },
@@ -81,7 +82,7 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
       where: { tenantId, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null, dueDate: { lt: end }, AND: [owner, notHeldContact(held)] },
       select: { id: true, type: true, dueDate: true, startsAt: true, workId: true }, orderBy: { id: "asc" },
     }),
-    getReplyChecks(waiting.filter((h) => everyone || h.assignedToId == null || h.assignedToId === userId)),
+    getReplyChecks(waiting.filter((h) => everyone || h.assignedToId == null || h.assignedToId === userId)), stepDues(tenantId),
   ]);
 
   const dated = leadMarks.map((l) => ({ id: l.id, paused: l.status === "recall", due: dueOf(l) }));
@@ -113,8 +114,6 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
   };
 }
 
-/** A paused lead is due on its recall date: its nextDue is only the day it was paused. */
-const dueOf = (l: { status: string | null; nextDue: Date | null; recallDate: Date | null }) => (l.status === "recall" ? l.recallDate ?? l.nextDue : l.nextDue);
 const isBooked = (t: { setMembership: string[] }) => t.setMembership?.includes(CALLBACK_TAG) ?? false; // NULL in old rows
 
 const toTask = (t: TaskFull) => ({

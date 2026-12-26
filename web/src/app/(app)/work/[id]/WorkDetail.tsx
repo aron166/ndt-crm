@@ -21,7 +21,7 @@ import { money } from "@/lib/money";
 import { telHref } from "@/lib/phone";
 import { shortDate } from "@/lib/short-date";
 import { familyFirst } from "@/lib/utils";
-import { EVENT_LABEL, isFinished, workMoves, type WorkFacts, type WorkMove } from "@/lib/work/work";
+import { EVENT_LABEL, isFinished, workMoves, type WorkFacts } from "@/lib/work/work";
 import { BookingDrawer } from "../../leads/[id]/v2/BookingDrawer";
 import { AddPaper } from "./AddPaper";
 import { StepForm, STEP_TITLE } from "./StepForm";
@@ -37,9 +37,6 @@ const BOOKING: Record<WorkFacts["kind"], { kind: BookingKind; kinds: BookingKind
 };
 const ICON: Record<string, LucideIcon> = { booked: CalendarCheck, date: CalendarClock, signed: Signature, invoiced: Receipt, paid: Banknote, note: NotebookText, paper: FileText, cancelled: X, undone: Undo2 };
 
-/** What is done, not how it stands: "Paid" is also the last stage. */
-const inWords = (m: WorkMove): WorkMove => (m.key === "paid" ? { ...m, label: "Mark paid" } : m);
-
 /** One job: whose, how far, one main button. The sale it came from is a link away and has none of this. */
 export function WorkDetail({ work, facts, users, next, paymentDays }: {
   work: WorkView; facts: WorkFacts; users: { id: number; name: string }[];
@@ -49,7 +46,7 @@ export function WorkDetail({ work, facts, users, next, paymentDays }: {
   next?: React.ReactNode;
 }) {
   const x = useWork(work.id, facts), moves = workMoves(facts), now = new Date(), day = (d: string | Date) => shortDate(new Date(d), now);
-  const all = [...moves.quiet, ...moves.more].map(inWords), main = moves.main && inWords(moves.main);
+  const all = [...moves.quiet, ...moves.more], { main } = moves;
   // The demo is over and its sale is still open: what comes next is there.
   const backToSale = facts.kind === "demo" && work.leadOpen && (facts.doneAt != null || facts.cancelledAt != null);
   // Another time for what is booked, else another day for what is planned.

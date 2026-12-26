@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 interface Props {
   open: boolean;
@@ -18,8 +18,8 @@ interface Props {
 
 export function CreatePersonModal({ open, onClose }: Props) {
   const router = useRouter();
-  const [pending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -43,7 +43,7 @@ export function CreatePersonModal({ open, onClose }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !pending && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New person</DialogTitle>

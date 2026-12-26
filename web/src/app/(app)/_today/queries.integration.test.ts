@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wholeDay } from "@/lib/day";
 
 /**
  * What only a real database can show: a task whose set_membership is NULL is not lost, another tenant's
@@ -192,7 +193,7 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     expect(ids).toEqual(expect.arrayContaining([due.id, plain.id]));
     expect(ids).not.toContain(later.id);
     expect(r.moreLeads).toBe(0);
-    expect(r.leads.find((x) => x.id === due.id)!.nextDue).toEqual(yesterday); // the row says how late the recall is
+    expect(r.leads.find((x) => x.id === due.id)!.nextDue).toEqual(wholeDay(yesterday)); // the row says how late the recall is; nobody agreed its hour
     // A call somebody booked still shows, through its task.
     const task = await db.task.create({ data: { tenantId: 1, assignedToId: userId, leadId: later.id, title: `${MARK} visszahívás`, type: "call", dueDate: midday, status: "created", setMembership: ["callback"] } });
     expect((await getToday(userId, now)).callbacks.map((c) => c.taskId)).toContain(task.id);

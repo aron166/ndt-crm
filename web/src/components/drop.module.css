@@ -22,5 +22,5 @@
 .field input { flex: 1; min-width: 0; }
 .list + .field, .list + .list, .field + .list { border-block-start: 1px solid var(--ui-border); }
 .hint { margin: 0; padding: 12px 14px; font-size: 14px; color: var(--ui-text-muted); }
-.error { margin: 0; padding: 0 14px 10px; font-size: 14px; color: var(--ui-danger-text); }
+.pop > [role="alert"] { margin: 0 8px 8px; }
 @media (pointer: coarse) { .item { min-height: var(--ui-control-h-touch); font-size: 16px; } }
