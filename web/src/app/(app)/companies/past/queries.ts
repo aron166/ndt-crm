@@ -10,11 +10,21 @@ const INVOICE_CAP = 20_000;
 
 export async function getPastCustomers(now: Date) {
   const tenantId = await currentTenantId();
-  const invoices = await db.invoice.findMany({
-    where: { tenantId, companyId: { not: null } },
-    select: { companyId: true, netAmount: true, year: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
-  });
-  const byId = invoiceStats(invoices.map((i) => ({ companyId: i.companyId!, net: i.netAmount == null ? null : Number(i.netAmount), year: i.year })));
+  const [invoices, paid] = await Promise.all([
+    db.invoice.findMany({
+      where: { tenantId, companyId: { not: null } },
+      select: { companyId: true, netAmount: true, year: true, invoiceNumber: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
+    }),
+    // What was sold and paid in the CRM itself. Its invoice may be imported too: one number is one sale.
+    db.work.findMany({
+      where: { tenantId, companyId: { not: null }, paidAt: { not: null }, cancelledAt: null },
+      select: { companyId: true, netAmount: true, paidAt: true, invoiceNumber: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
+    }),
+  ]);
+  const imported = new Set(invoices.map((i) => i.invoiceNumber?.trim()).filter(Boolean));
+  const jobs = paid.filter((w) => Number(w.netAmount ?? 1) !== 0 && !imported.has(w.invoiceNumber?.trim()));
+  const byId = invoiceStats([...invoices, ...jobs.map((w) => ({ ...w, year: w.paidAt!.getFullYear() }))]
+    .map((i) => ({ companyId: i.companyId!, net: i.netAmount == null ? null : Number(i.netAmount), year: i.year })));
   // The latest word counts: no transcript waiting to be read, no row a later one corrected.
   const spoken = { tenantId, type: "call", companyId: { in: [...byId.keys()] }, supersededBy: { none: {} } };
   const latest = { distinct: ["companyId" as const], orderBy: [{ companyId: "asc" as const }, { occurredAt: "desc" as const }, { id: "desc" as const }] };

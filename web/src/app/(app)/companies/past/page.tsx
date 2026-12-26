@@ -42,7 +42,7 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
       )}
       {rows.length === 0 ? (
         <div className={s.empty}>
-          <span>{all.length === 0 ? "No company with an invoice yet." : "No past customers in this group."}</span>
+          <span>{all.length === 0 ? "Nobody has paid yet. A company comes here after its first paid job." : "No past customers in this group."}</span>
           <Link href="/companies" className={s.link}>All companies</Link>
         </div>
       ) : (

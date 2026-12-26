@@ -439,12 +439,8 @@ export async function takeBackOffer(quoteId: number, how: TakenBack, ctx: LeadCt
   }
   const leadId = q.leadId!;
   const changed = { status: how === "refused" ? "rejected" : "draft", ...(how === "not_sent" ? { sentAt: null, acceptedAt: null } : {}) };
-  /** No other offer is with them. */
-  const alone = async (c: Pick<typeof db, "leadStatusHistory" | "quote">) => {
-    const { outs } = await jobOffers(c, tenantId, leadId, await jobStart(c, tenantId, leadId));
-    return outs.every((o) => o.id === quoteId);
-  };
-  const moves = q.lead.status === "offer_sent" && (await alone(db));
+  const before = await jobOffers(db, tenantId, leadId, await jobStart(db, tenantId, leadId));
+  const moves = q.lead.status === "offer_sent" && before.outs.every((o) => o.id === quoteId);
   const write = async (tx: Prisma.TransactionClient) => {
     await lockLead(tx, tenantId, leadId);
     const sending = await tx.quote.findFirst({ where: { tenantId, leadId, status: "sending", updatedAt: { gt: new Date(Date.now() - STUCK_SENDING_MS) } }, select: { id: true } });
@@ -453,19 +449,22 @@ export async function takeBackOffer(quoteId: number, how: TakenBack, ctx: LeadCt
       where: { id: leadId, tenantId, outcome: "open" },
       select: { status: true, nextAction: true, nextDue: true, assignedToId: true, companyId: true, company: { select: { name: true } }, people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
     }));
-    const last = await alone(tx);
+    const { outs } = await jobOffers(tx, tenantId, leadId, await jobStart(tx, tenantId, leadId));
+    const others = outs.filter((o) => o.id !== quoteId);
     const { count } = await tx.quote.updateMany({ where: { id: quoteId, tenantId, status: q.status, updatedAt: q.updatedAt, work: { is: null } }, data: changed });
-    if (count === 0 || !lead || moves !== (lead.status === "offer_sent" && last)) throw new Refused("The offer changed in the meantime, refresh the page");
-    if (lead.status !== "demo_done" || !last) return;
+    if (count === 0 || !lead || moves !== (lead.status === "offer_sent" && others.length === 0)) throw new Refused("The offer changed in the meantime, refresh the page");
+    // The demo was held, so an old offer for it is not what they wait for.
+    if (lead.status !== "demo_done" || others.some((o) => o.template !== "demo")) return;
     // After a demo the stage stays. If the sale waited for this offer, its calls end and a new one is owed.
     const calls = await tx.task.updateMany({
       where: { tenantId, leadId, status: { in: ["created", "in_progress"] }, type: "call", title: { startsWith: FOLLOW_UP }, setMembership: { has: LIFECYCLE_TASK_TAG } },
       data: { status: "cancelled" },
     });
-    if (calls.count === 0 && lead.nextAction !== FOLLOW_UP) return;
+    const waited = !!lead.nextAction?.startsWith(FOLLOW_UP); // also "(5. nap)"
+    if (calls.count === 0 && !waited) return;
     await oweOffer(tx, tenantId, leadId, lead, whoOf(lead, leadId), lead.assignedToId ?? ctx.userId, new Date(), {});
     // A date agreed with them stays the next step.
-    if (lead.nextAction !== FOLLOW_UP) await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: lead.nextAction, nextDue: lead.nextDue } });
+    if (!waited) await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: lead.nextAction, nextDue: lead.nextDue } });
   };
   if (moves) {
     const r = await changeLeadStatus(leadId, "qualified", ctx, {
