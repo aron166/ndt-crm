@@ -1,0 +1,6 @@
+.who { display: inline-flex; flex: none; gap: 2px; margin-inline-start: 4px; padding: 2px; border-radius: var(--ui-radius-control); background: var(--ui-hover); }
+.who a { display: inline-flex; align-items: center; height: 28px; padding-inline: 10px; border-radius: var(--ui-radius-small); font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); text-decoration: none; transition: color var(--ui-dur-fast) ease-out, background-color var(--ui-dur-fast) ease-out; }
+.who a:hover { color: var(--ui-text); }
+.who a[aria-current] { background: var(--ui-surface); font-weight: 600; color: var(--ui-text); }
+.who a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+@media (pointer: coarse) { .who a { height: 40px; } }

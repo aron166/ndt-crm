@@ -4,9 +4,9 @@ export const REPLY_TYPE_LABEL: Record<ReplyType | "unknown", string> = {
   interested: "Interested",
   question: "Asks a question",
   forwarded: "Forwarded it",
-  not_now: "Most nem",
+  not_now: "Not now",
   no: "Does not want it",
-  unsubscribed: "Leiratkozott",
+  unsubscribed: "Unsubscribed",
   auto_reply: "Automatic reply",
-  unknown: "Nincs megadva",
+  unknown: "Not given",
 };

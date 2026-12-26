@@ -19,8 +19,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { logInteraction } from "@/app/actions/interactions";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 const TYPES = [
   { value: "call",       label: "Phone call" },
@@ -44,6 +45,10 @@ interface LogInteractionModalProps {
   personName?: string;
   /** Pre-select the interaction type (e.g. derived from a completed task's type). */
   defaultType?: string;
+  /** Words already written on the page. */
+  defaultNotes?: string;
+  /** Saved, before it closes. */
+  onSaved?: () => void;
 }
 
 function nowLocalIso() {
@@ -60,10 +65,12 @@ export function LogInteractionModal({
   companyName,
   personName,
   defaultType,
+  defaultNotes,
+  onSaved,
 }: LogInteractionModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
   const [type, setType] = useState(defaultType ?? "call");
   const [direction, setDirection] = useState("outbound");
 
@@ -85,22 +92,24 @@ export function LogInteractionModal({
     if (companyId) data.set("companyId", String(companyId));
     if (personId) data.set("personId", String(personId));
 
+    setError(null);
     startTransition(async () => {
       const result = await logInteraction(data);
       if (result?.error) {
         setError(result.error);
       } else {
+        onSaved?.();
         handleClose();
       }
     });
   }
 
   const contextLabel = personName
-    ? `${personName}${companyName ? ` · ${companyName}` : ""}`
+    ? `${personName}${companyName ? `, ${companyName}` : ""}`
     : companyName;
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !isPending && handleClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Log interaction</DialogTitle>
@@ -112,7 +121,7 @@ export function LogInteractionModal({
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <FormField label="Type" required>
-              <Select value={type} onValueChange={(v) => v && setType(v)}>
+              <Select items={TYPES} value={type} onValueChange={(v) => v && setType(v)}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -128,6 +137,7 @@ export function LogInteractionModal({
 
             <FormField label="Direction">
               <Select
+                items={DIRECTIONS}
                 value={direction}
                 onValueChange={(v) => v && setDirection(v)}
               >
@@ -148,6 +158,7 @@ export function LogInteractionModal({
           <FormField label="Note" required>
             <Textarea
               name="notes"
+              defaultValue={defaultNotes}
               placeholder="What was said? What is the next step?"
               rows={4}
               required
@@ -177,7 +188,7 @@ export function LogInteractionModal({
             <Input name="campaign" placeholder="e.g. BirdsView Q3" />
           </FormField>
 
-          {error && <p className="text-sm text-[var(--ui-danger-text)]">{error}</p>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button

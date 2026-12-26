@@ -258,9 +258,25 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
       const b = await draft(id, { template: "big_service", netHuf: 400_000 });
       await Promise.all([offers.takeBackOfferAction(a.id, "refused"), offers.markLeadOfferSentAction(b.id)]);
       expect(await quote(id)).toMatchObject({ id: b.id, status: "sent" });
-      expect(await get(id)).toMatchObject({ status: "offer_sent", nextAction: "Ajánlat utánkövetés" });
+      // Named by whoever was first; the test below holds each order.
+      expect(await get(id)).toMatchObject({ status: "offer_sent", nextAction: expect.stringMatching(/^Ajánlat utánkövetés( \(2\. nap\))?$/) });
       expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([2, 5, 10].map((d) => `Ajánlat utánkövetés (${d}. nap)`));
     }
+  });
+
+  it.each([
+    ["taken back first: the sale enters the stage anew", true, "Ajánlat utánkövetés (2. nap)"],
+    ["sent first: the sale never left the stage", false, "Ajánlat utánkövetés"],
+  ])("one offer taken back, another sent, %s", async (_, backFirst, nextAction) => {
+    const { id } = await make({ status: "qualified" });
+    const a = await draft(id, { template: "big_service", netHuf: 480_000 });
+    await offers.markLeadOfferSentAction(a.id);
+    const b = await draft(id, { template: "big_service", netHuf: 400_000 });
+    const steps = [() => offers.takeBackOfferAction(a.id, "refused"), () => offers.markLeadOfferSentAction(b.id)];
+    for (const step of backFirst ? steps : steps.reverse()) expect(await step()).toEqual({ success: true });
+    expect(await quote(id)).toMatchObject({ id: b.id, status: "sent" });
+    expect(await get(id)).toMatchObject({ status: "offer_sent", nextAction });
+    expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([2, 5, 10].map((d) => `Ajánlat utánkövetés (${d}. nap)`));
   });
 
   it("nothing is taken back while another offer is on its way", async () => {
@@ -307,8 +323,8 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
 
   /** The buttons the lead page really shows: the page reads the facts, next-move picks from them. */
   const buttons = async (id: number) => {
-    const page = (await leadPage({ params: Promise.resolve({ id: String(id) }) })) as { props: { children: { props: Record<string, unknown> } } };
-    const { deal, lead } = page.props.children.props as { deal: object; lead: { status: string } };
+    const page = (await leadPage({ params: Promise.resolve({ id: String(id) }) })) as { props: Record<string, unknown> };
+    const { deal, lead } = page.props as { deal: object; lead: { status: string } };
     const m = nextMoves(lead.status, { hasPhone: true, hasEmail: false, ...deal } as Parameters<typeof nextMoves>[1]);
     return [m.main, ...m.quiet, ...(m.more ?? [])].map((x) => x?.label);
   };

@@ -175,6 +175,7 @@ describe("card helpers", () => {
     expect(callbackTone("2026-09-04T11:00:00Z", now)).toBe("overdue");
     expect(callbackTone("2026-09-05T11:00:00Z", now)).toBe("soon");
     expect(callbackTone("2026-09-06T11:00:00Z", now)).toBeNull();
+    expect(callbackTone("2026-09-05T00:00:00Z", now)).toBe("soon"); // today, no hour
   });
   it("daysSince", () => {
     expect(daysSince(null, now)).toBeNull();

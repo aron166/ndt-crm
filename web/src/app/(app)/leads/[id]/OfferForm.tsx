@@ -7,9 +7,8 @@ import { en } from "@/lib/en";
 import { createLeadOfferAction } from "@/app/actions/offers";
 import { OFFER_TEMPLATES, OFFER_TEMPLATE_LABEL, type OfferTemplate } from "@/lib/offers/offer";
 import type { CompanyMatch } from "@/lib/offers/service";
-import pad from "./detail/lead.module.css";
-import s from "./v2/lead2.module.css";
-import { useBusy } from "@/lib/use-busy";
+import s from "@/components/customer/form.module.css";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 const DEFAULT_TEMPLATE: Record<string, OfferTemplate> = { rental: "rental", purchase: "purchase" };
 
@@ -29,7 +28,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, demo = fals
   /** Companies that have the typed name already: one is picked, or a new one is made. */
   const [matches, setMatches] = useState<CompanyMatch[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useBusy();
+  const [pending, startTransition] = useBusy(() => setError(NOT_SAVED));
   const net = Number(price.replace(/\D/g, ""));
   const typed = price !== "";
   // The demo has a list price; every other offer needs one typed here.
@@ -54,11 +53,10 @@ export function OfferForm({ leadId, offerType, needsCompany = false, demo = fals
   }
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); create(); }} className={s.offerForm} aria-label="Create an offer">
-      <h2 className={s.h2}>Create an offer</h2>
+    <form onSubmit={(e) => { e.preventDefault(); create(); }} className={s.form} aria-label="Create an offer">
       <label className={s.field}>
         What is the offer for?
-        <select className={s.select} value={template} onChange={(e) => setTemplate(e.target.value as OfferTemplate)}>
+        <select className="input-ds" value={template} onChange={(e) => setTemplate(e.target.value as OfferTemplate)}>
           {OFFER_TEMPLATES.map((t) => <option key={t} value={t}>{en(OFFER_TEMPLATE_LABEL[t])}</option>)}
         </select>
       </label>
@@ -79,18 +77,18 @@ export function OfferForm({ leadId, offerType, needsCompany = false, demo = fals
         <label className={s.field}>Company name<Input autoComplete="off" required minLength={2} maxLength={200} value={company} onChange={(e) => { setCompany(e.target.value); setMatches([]); }} /></label>
       )}
       {matches.length > 0 && (
-        <div className={s.ask} role="group" aria-label="A company with this name exists">
-          <h3 className={s.h3}>A company with this name exists. Is the offer for it?</h3>
-          <div className={pad.pad}>
+        <div className={s.group} role="group" aria-label="A company with this name exists">
+          <h3 className={s.h}>A company with this name exists. Is the offer for it?</h3>
+          <div className={s.choices}>
             {matches.map((c) => <button key={c.id} type="button" disabled={blocked} onClick={() => create({ companyId: c.id })}>{c.name}, {c.city ?? "no town given"}</button>)}
             <button type="button" disabled={blocked} onClick={() => create({ newCompany: true })}>No, this is a new company</button>
           </div>
         </div>
       )}
       {error && <p className={s.error} role="alert">{error}</p>}
-      <div className={s.formEnd}>
-        <Button type="submit" size="lg" className={s.grow} disabled={blocked}>{pending ? "Creating…" : "Create the offer"}</Button>
-        <Button type="button" size="lg" variant="outline" disabled={pending} onClick={onCancel}>Cancel</Button>
+      <div className={s.end}>
+        <Button type="submit" disabled={blocked}>{pending ? "Creating…" : "Create the offer"}</Button>
+        <Button type="button" variant="outline" data-close disabled={pending} onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );

@@ -1,5 +1,7 @@
-// Pure rules of the Ma page: what a row says and which list a thing belongs to.
-import { budapestDay, isDayOnly, isLate, type QueueRow } from "../leads/queue/queue-data";
+// Pure rules of what is due: what a row says and which list a thing belongs to.
+import { isDayOnly } from "@/lib/day";
+import { isLate, isLongOverdue } from "@/lib/due";
+import type { QueueRow } from "../leads/queue/queue-data";
 
 export { dueLabel } from "@/lib/due";
 
@@ -29,42 +31,68 @@ export function askedText(l: {
   return null;
 }
 
-/** Late first, the most recent on top (an old backlog must not bury yesterday's call); then what is ahead, soonest first. */
-const byDue = (now: Date) => (a: Date | null, b: Date | null): number => {
-  const [x, y] = [a, b].map((d) => (d && isLate(d, now) ? 0 : 1));
-  if (x !== y) return x - y;
-  const diff = (a?.getTime() ?? Infinity) - (b?.getTime() ?? Infinity) || 0;
-  return x === 0 ? -diff : diff;
+/** Steps of an opportunity nobody has to phone for: an offer to write, a demo to prepare or a yes to confirm, a demo or a visit to hold. The stored words are Hungarian. */
+const OFFER = /^ajánlat (összeállítás|készítés)/i;
+const DESK = /^(demó előkészítés|elfogadta az ajánlatot)/i;
+const VISIT = /^(demó|helyszíni munka)$/i;
+export const stepType = (step: string | null): "offer" | "task" | "visit" | "call" => {
+  const t = step?.trim() ?? "";
+  return OFFER.test(t) ? "offer" : DESK.test(t) ? "task" : VISIT.test(t) ? "visit" : "call";
 };
 
+/** Late ones first, then what is ahead today, then the old backlog; in each the one that waits longest on top, as in Sales. */
+const byDue = (now: Date) => (a: TodayLead | TodayCallback, b: TodayLead | TodayCallback): number => {
+  const place = (c: TodayLead | TodayCallback) => (isLongOverdue(dueOf(c), now) ? 2 : isLateCall(c, now) ? 0 : 1);
+  return place(a) - place(b) || (dueOf(a)?.getTime() ?? Infinity) - (dueOf(b)?.getTime() ?? Infinity) || 0;
+};
+const dueOf = (c: TodayLead | TodayCallback) => ("taskId" in c ? c.due : c.nextDue);
+/** The hour of a call task counts only when somebody agreed it. */
+function isLateCall(c: TodayLead | TodayCallback, now: Date): boolean {
+  const due = dueOf(c);
+  return due != null && isLate(due, now, "taskId" in c && !c.booked);
+}
+
+/** What a limit keeps: `late` begins with this week's, the oldest on top, and goes on with the backlog from its newest end. */
+export function dueFirst<T extends { due: Date }>(marks: T[], midnight: Date, now: Date): { today: T[]; late: T[] } {
+  const sorted = marks.toSorted((a, b) => a.due.getTime() - b.due.getTime()), late = sorted.filter((m) => m.due < midnight);
+  return {
+    today: sorted.filter((m) => m.due >= midnight),
+    late: [...late.filter((m) => !isLongOverdue(m.due, now)), ...late.filter((m) => isLongOverdue(m.due, now)).reverse()],
+  };
+}
+
 /**
- * One person = one row. A lead whose call is booked for later today sits under the calls, not among the due
- * leads; a booked call already missed is simply an overdue lead; any other call task of a lead that is on the
- * page is that row's button. Every remaining call task keeps its own row, so nothing due can vanish.
+ * One person = one row, as long as the step of the lead is a call. One whose call is booked for later today sits under
+ * the calls, not among the due leads, unless its own step is late already: then both stand here, two things to do. A
+ * booked call already missed is simply an overdue lead; any other call task of a lead that is on the page is that row's
+ * button. A step that is no call (an offer to write, a visit) has no such button: the call keeps a row beside it. So does
+ * every remaining call task, one for each lead: nothing due can vanish.
  */
 export function buildToday(
   input: { leads: TodayLead[]; callbacks: TodayCallback[] }, now: Date,
 ): { leads: TodayLead[]; callbacks: TodayCallback[] } {
   const order = byDue(now);
-  const upcoming = new Set(input.callbacks.filter((c) => c.booked && !isLate(c.due, now)).map((c) => c.leadId));
-  const leads = input.leads.filter((l) => !upcoming.has(l.id)).sort((a, b) => order(a.nextDue, b.nextDue));
-  const listed = new Set<number>(leads.map((l) => l.id));
+  const isAhead = (c: TodayCallback) => c.booked && !isLate(c.due, now);
+  const upcoming = new Set(input.callbacks.filter(isAhead).map((c) => c.leadId));
+  const isCall = (l: TodayLead) => stepType(l.nextAction) === "call";
+  const leads = input.leads.filter((l) => !isCall(l) || !upcoming.has(l.id) || isLateCall(l, now)).sort(order);
+  const listed = new Set<number>(leads.filter(isCall).map((l) => l.id)), called = new Set<number>();
   const callbacks: TodayCallback[] = [];
-  for (const c of [...input.callbacks].sort((a, b) => Number(b.booked) - Number(a.booked) || order(a.due, b.due))) {
+  for (const c of [...input.callbacks].sort((a, b) => Number(b.booked) - Number(a.booked) || order(a, b))) {
     if (c.leadId != null) {
-      if (listed.has(c.leadId)) continue;
-      listed.add(c.leadId);
+      if (called.has(c.leadId) || (listed.has(c.leadId) && !isAhead(c))) continue;
+      called.add(c.leadId);
     }
     callbacks.push(c);
   }
-  return { leads, callbacks: callbacks.sort((a, b) => order(a.due, b.due)) };
+  return { leads, callbacks: callbacks.sort(order) };
 }
 
 /** Minutes before an agreed time when that call takes the large sheet, whatever else is late. */
 const BOOKED_SOON_MIN = 30;
 
-/** The order calls are made in: an agreed time that is near goes first, then the due leads, then the other calls. */
+/** The order calls are made in: an agreed time that is near goes first, then every other call as byDue has it. */
 export function callOrder(leads: TodayLead[], callbacks: TodayCallback[], now: Date): (TodayLead | TodayCallback)[] {
   const soon = callbacks.filter((c) => c.booked && !isDayOnly(c.due) && c.due >= now && c.due.getTime() - now.getTime() <= BOOKED_SOON_MIN * 60_000);
-  return [...soon, ...leads, ...callbacks.filter((c) => !soon.includes(c))];
+  return [...soon, ...[...leads, ...callbacks.filter((c) => !soon.includes(c))].sort(byDue(now))];
 }

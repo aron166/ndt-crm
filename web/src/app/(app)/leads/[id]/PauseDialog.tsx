@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormField } from "@/components/ui/FormField";
 import { RECALL_REASONS, RECALL_REASON_LABEL } from "@/lib/leads/lifecycle";
 import { pauseChoices } from "@/lib/leads/next-move";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 /** Until when and why. The stage stays; it is off the daily list until that day. */
 export function PauseDialog({ leadId, onClose, onSaved }: { leadId: number; onClose: () => void; onSaved: () => void }) {
@@ -17,7 +17,7 @@ export function PauseDialog({ leadId, onClose, onSaved }: { leadId: number; onCl
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
   const [choices] = useState(() => pauseChoices(new Date()));
 
   function save() {

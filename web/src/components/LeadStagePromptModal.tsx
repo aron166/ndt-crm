@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { getLeadStagePrompt } from "@/app/actions/leads";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
 import { en } from "@/lib/en";
+import { QuestionFailed } from "./QuestionFailed";
+import { useStagePrompt } from "./useStagePrompt";
 
 // Péter's rule (BRIEFING addendum 2026-09-07 P0 #4): "ticking a task must NOT
 // silently advance the stage — it's ambiguous → prompt for the phase". So
@@ -15,31 +16,15 @@ import { en } from "@/lib/en";
 // The card→task direction is the server's job (changeLeadStatus completes the
 // open callback task); this is only the task→card direction.
 
-type Prompt = Awaited<ReturnType<typeof getLeadStagePrompt>>;
-
 export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onClose: () => void }) {
   const router = useRouter();
-  const [prompt, setPrompt] = useState<Prompt | undefined>(undefined);
-  const [picked, setPicked] = useState<string | null>(null);
+  const { prompt, failed, loading, again } = useStagePrompt(taskId, onClose);
+  const [chosen, setChosen] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending] = useTransition();
 
-  useEffect(() => {
-    let alive = true;
-    getLeadStagePrompt(taskId).then((p) => {
-      if (!alive) return;
-      setPrompt(p);
-      // A task on a closed/absent lead has nothing to ask about — don't nag.
-      if (p === null) onClose();
-      else setPicked(p.currentStatus);
-    });
-    return () => { alive = false; };
-  }, [taskId, onClose]);
+  if (!prompt) return failed ? <QuestionFailed loading={loading} onAgain={again} onClose={onClose} /> : null;
 
-  if (!prompt) return null;
-
-  const unchanged = picked === prompt.currentStatus;
+  const picked = chosen ?? prompt.currentStatus, unchanged = picked === prompt.currentStatus;
 
   // W2: a move needs its details (next action, reason, offer type), so the pick
   // hands over to the shared move dialog instead of moving bare.
@@ -64,7 +49,7 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
   const pickedDescription = prompt.statuses.find((s) => s.key === picked)?.description ?? null;
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !pending && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Which stage should it move to?</DialogTitle>
@@ -82,7 +67,7 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
                 background: picked === s.key ? "var(--ui-hover)" : "transparent",
               }}
             >
-              <input type="radio" name="stage" checked={picked === s.key} onChange={() => setPicked(s.key)} />
+              <input type="radio" name="stage" checked={picked === s.key} onChange={() => setChosen(s.key)} />
 {en(s.label)}
               {s.key === prompt.currentStatus && (
                 <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>· current</span>
@@ -97,14 +82,12 @@ export function LeadStagePromptModal({ taskId, onClose }: { taskId: number; onCl
           </div>
         )}
 
-        {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
-
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Keep it where it is
           </Button>
-          <Button type="button" onClick={handleSave} disabled={pending || unchanged}>
-            {pending ? "Saving…" : "Move"}
+          <Button type="button" onClick={handleSave} disabled={unchanged}>
+            Move
           </Button>
         </DialogFooter>
       </DialogContent>

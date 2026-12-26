@@ -1,18 +1,21 @@
+import type { Metadata } from "next";
 import { db } from "@/lib/db";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { LeadStatusSetupClient } from "./LeadStatusSetupClient";
 import { QualificationQuestionsClient } from "./QualificationQuestionsClient";
 import { ScriptVariantsClient } from "./ScriptVariantsClient";
-import { TechnologyWordsClient } from "./TechnologyWordsClient";
+import { TechnologyWords } from "./TechnologyWords";
 import { getQuestionModel, getRawScriptVariants } from "@/lib/leads/queries";
 import { getIntroMaterialUrl } from "@/lib/leads/intro";
 import { getScriptStats } from "@/lib/leads/script-stats";
 import { getTechnologyWordCounts } from "@/lib/leads/technology-words";
-import { PageHeader } from "@/components/astryx/PageHeader";
-import k from "@/components/astryx/page.module.css";
+import { Columns } from "@/components/frame/Columns";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { currentTenantId } from "@/lib/access/current";
 import { SettingsFields, SettingsNote } from "@/components/access/Access";
+import m from "./setup.module.css";
+
+export const metadata: Metadata = { title: "Stages and questions" };
 
 export default async function LeadStatusSetupPage() {
   const tenantId = await currentTenantId();
@@ -34,24 +37,22 @@ export default async function LeadStatusSetupPage() {
   const technologyWords = await getTechnologyWordCounts(tenantId);
 
   return (
-    <div className="mount">
-      <Link href="/leads?view=board" className={k.back}>
-        <ArrowLeft style={{ width: 14, height: 14 }} />
-Back to leads
-      </Link>
-
-      <PageHeader
-        title="Sales stages"
-        help="Columns of the sales board. Drag to reorder; mark the first column, where new ones arrive."
-      />
-
-      <SettingsNote />
-      <SettingsFields><LeadStatusSetupClient statuses={statuses} /></SettingsFields>
-      <QualificationQuestionsClient questions={questionModel.questions} sets={questionModel.sets} introUrl={introUrl} />
-      <SettingsFields>
-        <ScriptVariantsClient variants={scriptVariants} stats={scriptStats} />
-        <TechnologyWordsClient words={technologyWords} />
-      </SettingsFields>
-    </div>
+    <>
+      <PageHeader at="/leads" record="Stages and questions" back="/leads?view=board" />
+      <Sheet>
+        <Columns label="Scripts and words" sideWidth={440} side={
+          <div className={m.parts}>
+            <SettingsFields><ScriptVariantsClient variants={scriptVariants} stats={scriptStats} /></SettingsFields>
+            <TechnologyWords words={technologyWords} />
+          </div>
+        }>
+          <div className={m.parts}>
+            <SettingsNote />
+            <SettingsFields><LeadStatusSetupClient statuses={statuses} /></SettingsFields>
+            <QualificationQuestionsClient questions={questionModel.questions} sets={questionModel.sets} introUrl={introUrl} />
+          </div>
+        </Columns>
+      </Sheet>
+    </>
   );
 }

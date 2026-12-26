@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import k from "@/components/astryx/page.module.css";
+import { Section } from "@/components/frame/Section";
+import f from "@/components/frame/form.module.css";
 import { assetStateLabel, channelsFor, foldRows, stepLine, unfoldSteps, type SeqRow, type StepDraft } from "@/lib/campaigns/labels";
 import type { CampaignKind } from "@/lib/campaigns/rules";
 import type { AssetState } from "@/lib/campaigns/hub";
@@ -46,41 +47,33 @@ export function StepsSection({ slug, kind, status, steps, assets, emailFirst = t
   }
 
   return (
-    <section className={k.section} aria-label="Steps">
-      <div className={s.panelHead}>
-        <h2 className={k.groupTitle}>Steps</h2>
-        {!editing && !closed && <button type="button" className={k.btn} onClick={start}>Edit</button>}
-      </div>
+    <Section title="Steps" count={(!editing && steps.length) || undefined} action={!editing && !closed && <button type="button" className="btn-text" onClick={start}>Edit</button>}>
       {editing ? (
-        <>
+        <div className={f.form}>
           <SequenceEditor rows={draft} onChange={setDraft} touchKinds={channelsFor(kind).filter((c): c is "email" | "call" => c === "email" || c === "call")} assets={assets} emailFirst={emailFirst && kind === "sequence"} />
-          {status !== "draft" && <p className={k.muted}>After saving the campaign goes back to draft; Áron has to approve it again.</p>}
-          {error && <p className={s.err} role="alert">{error}</p>}
-          <div className={k.actions}>
-            <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={busy} onClick={save}>Save steps</button>
-            <button type="button" className={k.btn} disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
+          {status !== "draft" && <p className={f.hint}>After saving the campaign goes back to draft; Áron has to approve it again.</p>}
+          {error && <p className={f.error} role="alert">{error}</p>}
+          <div className={f.actions}>
+            <button type="button" className="btn primary" disabled={busy} onClick={save}>Save steps</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
           </div>
-        </>
+        </div>
       ) : steps.length === 0 ? (
-        <p className={k.muted}>No steps.</p>
+        <p className={f.hint}>No steps.</p>
       ) : (
         <ol className={s.steps}>
           {steps.map((st) => {
             const a = st.contentItemId != null ? byId.get(st.contentItemId) : undefined;
             return (
               <li key={st.position} className={s.step}>
-                <span className={s.stepNo}>{st.position}</span>
+                <span className={s.no}>{st.position}</span>
                 <span>{stepLine(st)}</span>
-                {a ? (
-                  <Link href={`/marketing/${a.id}`} className={s.state} data-s={a.status}>{a.title}{a.version ? ` v${a.version}` : ""}: {assetStateLabel(a.status)}</Link>
-                ) : (
-                  <span className={s.state}>no content</span>
-                )}
+                {a ? <Link href={`/marketing/${a.id}`} className={s.state} data-s={a.status}>{a.title}{a.version ? ` v${a.version}` : ""}: {assetStateLabel(a.status)}</Link> : <span className={s.state}>no content</span>}
               </li>
             );
           })}
         </ol>
       )}
-    </section>
+    </Section>
   );
 }

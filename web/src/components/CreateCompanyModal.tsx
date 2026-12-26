@@ -7,8 +7,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { COMPANY_ATTR_DEFS } from "@/lib/companies/attributes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 interface Props {
   open: boolean;
@@ -17,8 +18,8 @@ interface Props {
 
 export function CreateCompanyModal({ open, onClose }: Props) {
   const router = useRouter();
-  const [pending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useBusy(() => setError(NOT_SAVED));
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -45,13 +46,13 @@ export function CreateCompanyModal({ open, onClose }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-y-auto">
+    <Dialog open={open} onOpenChange={(o) => !o && !pending && onClose()}>
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>New company</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <form onSubmit={handleSubmit} className="grid gap-4">
+          <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
             <FormField label="Company name" required full>
               <Input name="name" placeholder="e.g. ACÉLHIDAK KFT." required autoFocus />
             </FormField>
@@ -83,7 +84,7 @@ export function CreateCompanyModal({ open, onClose }: Props) {
             </FormField>
           </div>
 
-          {error && <div style={{ fontSize: 14, color: "var(--ui-danger-text)", padding: "6px 10px", background: "var(--ui-danger-surface)", borderRadius: "var(--ui-radius-control)" }}>{error}</div>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>

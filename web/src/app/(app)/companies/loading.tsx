@@ -1,4 +1,6 @@
-import { TablePageSkeleton } from "@/components/PageSkeleton";
+import { ListSkeleton } from "@/components/frame/ListSkeleton";
+import { MainOff } from "@/components/frame/MainOff";
+
 export default function Loading() {
-  return <TablePageSkeleton cols={6} rows={14} />;
+  return <ListSkeleton at="/companies" band={123} bandPhone={221} main={<MainOff>New company</MainOff>} />;
 }

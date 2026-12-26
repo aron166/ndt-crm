@@ -1,0 +1,10 @@
+.drawer { position: fixed; inset: 0 auto 0 0; width: min(300px, calc(100vw - 56px)); height: 100dvh; max-height: none; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0 var(--ui-radius-surface) var(--ui-radius-surface) 0; overflow: hidden; background: var(--ui-panel-fill); }
+.drawer[open] { animation: slide var(--ui-dur) var(--ui-ease-out); }
+.drawer::backdrop { background: var(--ui-scrim); }
+.panel { height: 100%; box-sizing: border-box; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
+.close { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 8px; z-index: 1; display: grid; place-items: center; width: var(--ui-control-h-touch); height: var(--ui-control-h-touch); border: 0; border-radius: var(--ui-radius-control); background: none; color: var(--ui-on-panel-muted); cursor: pointer; }
+.close:hover { color: var(--ui-on-panel); background: var(--ui-panel-hover); }
+.close:focus-visible { outline: 2px solid var(--ui-on-panel); outline-offset: -2px; }
+/* The name of the business ends before the button. */
+.panel > div > a:first-child { padding-inline-end: 48px; }
+@keyframes slide { from { transform: translateX(-100%); } }

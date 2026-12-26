@@ -1,0 +1,10 @@
+/* The right part of a band: what it is worth, and the lines that explain it. */
+.title { margin: 0; font-size: 14.5px; line-height: 32px; font-weight: 600; }
+/* Twice the class: it wins over the lines of record.module.css whichever file loads first. */
+.lines.lines { margin-block-start: 20px; }
+/* Narrow: the word left and the sum right on one line. */
+@container sheet (max-width: 639px) {
+  .value { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .value p { margin: 0; }
+  .lines.lines { margin-block-start: 0; }
+}

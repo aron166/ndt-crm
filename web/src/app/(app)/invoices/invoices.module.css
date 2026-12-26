@@ -1,0 +1,10 @@
+.sub { margin: 2px 0 0; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.sub a { color: inherit; text-decoration: none; }
+.sub a:hover { color: var(--ui-text); text-decoration: underline; text-underline-offset: 3px; }
+.sub a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+@media (pointer: coarse) { .sub a { display: inline-block; margin-block: -12px; padding-block: 12px; } } /* 44 for the thumb, the line stays where it is */
+.sub b { font-weight: 600; color: var(--ui-danger-text); }
+.group { padding-block-start: 16px; }
+.group:last-child { padding-block-end: 16px; }
+.group > :first-child { padding-inline: var(--ui-pad); }
+.quiet { color: var(--ui-text-muted); }

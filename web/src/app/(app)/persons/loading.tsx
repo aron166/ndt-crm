@@ -1,4 +1,6 @@
-import { TablePageSkeleton } from "@/components/PageSkeleton";
+import { ListSkeleton } from "@/components/frame/ListSkeleton";
+import { MainOff } from "@/components/frame/MainOff";
+
 export default function Loading() {
-  return <TablePageSkeleton cols={5} rows={14} />;
+  return <ListSkeleton at="/persons" main={<MainOff>New person</MainOff>} />;
 }

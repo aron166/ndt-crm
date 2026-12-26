@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@astryxdesign/core/Toast";
 import { answerLeadProposal } from "@/app/actions/lead-proposal";
-import s from "../../../_today/today.module.css";
+import s from "@/components/customer/record.module.css";
 import { useBusy } from "@/lib/use-busy";
 
-/** An integration read a "no": a person closes the lead, or keeps it.*/
+/** An integration read a "no": a person closes the lead, or keeps it. */
 export function ProposalAnswer({ id, name }: { id: number; name: string }) {
   const router = useRouter();
   const toast = useToast();
@@ -27,10 +27,10 @@ export function ProposalAnswer({ id, name }: { id: number; name: string }) {
   });
 
   return (
-    <div className={s.results}>
-      <button type="button" className={s.result} disabled={pending} aria-label={`Close it: ${name}`} onClick={() => answer(true)}>Close it</button>
-      <button type="button" className={s.result} disabled={pending} aria-label={`Keep it open: ${name}`} onClick={() => answer(false)}>Keep it open</button>
-      {error && <p className={s.resultError} role="alert">{error}</p>}
+    <div className={s.answers}>
+      <button type="button" className="btn sm" disabled={pending} aria-label={`Close it: ${name}`} onClick={() => answer(true)}>Close it</button>
+      <button type="button" className="btn sm" disabled={pending} aria-label={`Keep it open: ${name}`} onClick={() => answer(false)}>Keep it open</button>
+      {error && <p className={s.error} role="alert">{error}</p>}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { withMain } from "./main-contact";
 import { canBeMain, cleanRoles } from "./roles";
 import { openOpportunitySchema } from "./open";
-import { titleOf } from "./title";
+import { titleOf, topicOf } from "./title";
 
 describe("people on an opportunity", () => {
   it("keeps known roles once, in one order", () => expect(cleanRoles(["on_site", "x", "decides", "decides", 3])).toEqual(["decides", "on_site"]));
@@ -35,4 +35,9 @@ describe("what a new one needs", () => {
 it("a form's own code is not a title", () => {
   expect(titleOf({ subject: "service_concrete", serviceInterest: "Slab survey" })).toBe("Slab survey");
   expect(titleOf({ subject: " ", serviceInterest: null })).toBeNull();
+});
+
+it("in a list an opportunity goes without the words every enquiry starts with, and no other word is lost", () => {
+  expect([topicOf("Minta érdeklődés: Híd pályalemez"), topicOf("Web enquiry: Bridge"), topicOf("Slab: thickness"), topicOf("Érdeklődés:"), topicOf(" "), topicOf(null)])
+    .toEqual(["Híd pályalemez", "Bridge", "Slab: thickness", "Érdeklődés:", null, null]);
 });

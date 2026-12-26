@@ -1,321 +1,52 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { SlidersHorizontal, X, Check, Search, ChevronRight, ChevronDown } from "lucide-react";
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Check } from "lucide-react";
+import { Drop } from "@/components/Drop";
+import { useUrlFilter } from "@/components/use-url-filter";
+import { FilterGroup } from "./FilterGroup";
+import { GROUPS, valuesOf, type CompanyFacets } from "./filter-groups";
+import s from "./company-filters.module.css";
 
-export interface FacetOption {
-  value: string;
-  label: string;
-  /** Optional muted secondary text (e.g. the TEÁOR code behind the name). */
-  hint?: string;
-}
-export interface CompanyFacets {
-  industry: FacetOption[];
-  teaor: FacetOption[];
-  county: FacetOption[];
-  warmth: FacetOption[];
-  accountType: FacetOption[];
-  status: FacetOption[];
-  pipelineStatus: FacetOption[];
-}
+/** Industry, county, state and the rest behind one button. Nothing changes until Apply. */
+export function CompanyFilterBar({ facets }: { facets: CompanyFacets }) {
+  const params = useSearchParams();
+  const [set] = useUrlFilter();
+  const live = () => Object.fromEntries(GROUPS.map((g) => [g.param, new Set(valuesOf(params, g.param))]));
+  const [draft, setDraft] = useState<Record<string, Set<string>>>(live);
+  const [fa, setFa] = useState(params.get("fa") === "1");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const on = GROUPS.filter((g) => params.get(g.param)).length + (params.get("fa") === "1" ? 1 : 0);
 
-/** URL param key ←→ facet key. Order = display order in the panel. */
-const GROUPS: { key: keyof CompanyFacets; param: string; label: string }[] = [
-  { key: "industry", param: "industry", label: "Industry" },
-  { key: "teaor", param: "teaor", label: "TEÁOR" },
-  { key: "county", param: "county", label: "County" },
-  { key: "warmth", param: "warmth", label: "Warmth" },
-  { key: "accountType", param: "accountType", label: "Category" },
-  { key: "status", param: "status", label: "Status" },
-  { key: "pipelineStatus", param: "pipeline_status", label: "State" },
-];
-
-const ALL_PARAMS = GROUPS.map((g) => g.param);
-
-/** Above this many options a group gets a name-filter box (matches label/hint). */
-const SEARCH_THRESHOLD = 8;
-
-/** One collapsible filter group. Collapsed by default so the panel reads as a
- * tidy list of categories, not a dump — you expand only the one you need. Tiny
- * enums are plain toggle chips; long lists become a name-filterable, selected-
- * first checklist. */
-function FilterGroup({
-  label, options, selected, onToggle, open, onToggleOpen,
-}: {
-  label: string;
-  options: FacetOption[];
-  selected: Set<string>;
-  onToggle: (value: string) => void;
-  open: boolean;
-  onToggleOpen: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const searchable = options.length > SEARCH_THRESHOLD;
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const matched = q
-      ? options.filter((o) =>
-          o.label.toLowerCase().includes(q) || o.hint?.toLowerCase().includes(q))
-      : options;
-    // Selected first, then alphabetical-ish by label (keeps picks in view).
-    return [...matched].sort((a, b) => {
-      const sa = selected.has(a.value) ? 0 : 1;
-      const sb = selected.has(b.value) ? 0 : 1;
-      return sa - sb || a.label.localeCompare(b.label, "hu");
-    });
-  }, [options, query, selected]);
-
-  if (options.length === 0) return null;
-
-  const selectedCount = options.reduce((n, o) => n + (selected.has(o.value) ? 1 : 0), 0);
+  // It opens on what the address says, with the groups in use unfolded.
+  function start() {
+    const now = live();
+    setDraft(now); setFa(params.get("fa") === "1");
+    setOpen(new Set(GROUPS.map((g) => g.param).filter((p) => now[p].size > 0)));
+  }
+  const flip = (from: ReadonlySet<string>, value: string) => { const next = new Set(from); if (!next.delete(value)) next.add(value); return next; };
+  const save = (chosen: Record<string, Set<string>>, withFa: boolean) => set({ ...Object.fromEntries(GROUPS.map((g) => [g.param, [...chosen[g.param]].join(",")])), fa: withFa ? "1" : null });
+  const none = !fa && GROUPS.every((g) => draft[g.param].size === 0);
 
   return (
-    <div style={{ borderBottom: "1px solid var(--ui-border)" }}>
-      {/* Category header — click to expand/collapse */}
-      <button
-        type="button"
-        onClick={onToggleOpen}
-        className="flex w-full items-center gap-2 py-2.5 text-left"
-      >
-        {open
-          ? <ChevronDown className="size-3.5" style={{ color: "var(--ui-text-muted)", flexShrink: 0 }} />
-          : <ChevronRight className="size-3.5" style={{ color: "var(--ui-text-muted)", flexShrink: 0 }} />}
-        <span style={{ fontSize: 14, fontWeight: 600, color: selectedCount ? "var(--ui-text)" : "var(--ui-text-muted)" }}>
-          {label}
-        </span>
-        {selectedCount > 0 && (
-          <span className="rounded-full px-1.5"
-            style={{ fontSize: 12, background: "var(--ui-surface-muted)", color: "var(--ui-text-link)" }}>
-            {selectedCount}
-          </span>
-        )}
-      </button>
-
-      {open && <div className="pb-3">
-
-      {searchable && (
-        <div className="relative mb-1.5">
-          <Search className="size-3.5" style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: "var(--ui-text-muted)" }} />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by name…"
-            className="w-full"
-            style={{ padding: "5px 8px 5px 26px", fontSize: 14, background: "var(--ui-surface)", border: "1px solid var(--ui-border)", borderRadius: 6, color: "var(--ui-text)", outline: "none" }}
-          />
-        </div>
-      )}
-
-      <div style={searchable ? { maxHeight: 168, overflowY: "auto", paddingRight: 2 } : undefined}>
-        {visible.length === 0 ? (
-          <div style={{ fontSize: 14, color: "var(--ui-text-muted)", padding: "4px 2px" }}>No results</div>
-        ) : searchable ? (
-          // Long list → row checklist (name leads, hint muted).
-          <div className="flex flex-col gap-0.5">
-            {visible.map((o) => {
-              const on = selected.has(o.value);
-              return (
-                <button
-                  key={o.value}
-                  type="button"
-                  onClick={() => onToggle(o.value)}
-                  className="flex items-center gap-2 rounded-md px-2 py-1 text-left transition-colors"
-                  style={{ background: on ? "var(--ui-surface-muted)" : "transparent", color: on ? "var(--ui-mark)" : "var(--ui-text-muted)" }}
-                >
-                  <span className="flex items-center justify-center" style={{ width: 14, height: 14, borderRadius: 4, border: `1px solid ${on ? "var(--ui-mark)" : "var(--ui-border)"}`, flexShrink: 0 }}>
-                    {on && <Check className="size-3" />}
-                  </span>
-                  <span style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
-                  {o.hint && <span className="font-mono-ndt" style={{ fontSize: 12, color: "var(--ui-text-muted)", marginLeft: "auto", flexShrink: 0 }}>{o.hint}</span>}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          // Tiny enum → plain toggle chips.
-          <div className="flex flex-wrap gap-1.5">
-            {visible.map((o) => {
-              const on = selected.has(o.value);
-              return (
-                <button
-                  key={o.value}
-                  type="button"
-                  onClick={() => onToggle(o.value)}
-                  className="flex items-center gap-1 rounded-full px-2 py-1 text-xs transition-colors"
-                  style={{ border: `1px solid ${on ? "var(--ui-mark)" : "var(--ui-border)"}`, background: on ? "var(--ui-surface-muted)" : "transparent", color: on ? "var(--ui-mark)" : "var(--ui-text-muted)" }}
-                >
-                  {on && <Check className="size-3" />}
-                  {o.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      </div>}
-    </div>
-  );
-}
-
-function CompanyFilterBarInner({ facets }: { facets: CompanyFacets }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [open, setOpen] = useState(false);
-
-  // Draft = the selection being edited; seeded from the live URL on open.
-  const liveSelection = useMemo(() => {
-    const sel: Record<string, Set<string>> = {};
-    for (const g of GROUPS) {
-      // Parser accepts both repeated AND comma-joined params — flatten both so a
-      // value isn't silently dropped on the next Apply.
-      const values = searchParams
-        .getAll(g.param)
-        .flatMap((raw) => raw.split(","))
-        .map((s) => s.trim())
-        .filter(Boolean);
-      sel[g.param] = new Set(values);
-    }
-    return sel;
-  }, [searchParams]);
-
-  const [draft, setDraft] = useState<Record<string, Set<string>>>(liveSelection);
-  // Which category sections are expanded. Default: only the ones already in use.
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-
-  const activeCount = useMemo(
-    () => ALL_PARAMS.reduce((n, p) => n + (searchParams.get(p) ? 1 : 0), 0),
-    [searchParams],
-  );
-
-  function openPanel() {
-    setDraft(liveSelection); // re-seed from current URL
-    // Auto-expand the categories that already have a selection, collapse the rest.
-    setExpanded(new Set(GROUPS.map((g) => g.param).filter((p) => liveSelection[p]?.size)));
-    setOpen(true);
-  }
-
-  function toggleExpand(param: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(param)) next.delete(param);
-      else next.add(param);
-      return next;
-    });
-  }
-
-  function toggle(param: string, value: string) {
-    setDraft((prev) => {
-      const next = { ...prev, [param]: new Set(prev[param]) };
-      const set = next[param];
-      if (set.has(value)) set.delete(value);
-      else set.add(value);
-      return next;
-    });
-  }
-
-  function apply() {
-    const params = new URLSearchParams(searchParams.toString());
-    for (const g of GROUPS) {
-      const vals = [...draft[g.param]];
-      if (vals.length) params.set(g.param, vals.join(","));
-      else params.delete(g.param);
-    }
-    params.set("page", "1");
-    router.push(`${pathname}?${params.toString()}`);
-    setOpen(false);
-  }
-
-  function clearAll() {
-    const params = new URLSearchParams(searchParams.toString());
-    for (const p of ALL_PARAMS) params.delete(p);
-    params.set("page", "1");
-    router.push(`${pathname}?${params.toString()}`);
-    setOpen(false);
-  }
-
-  const draftCount = ALL_PARAMS.reduce((n, p) => n + (draft[p]?.size ? 1 : 0), 0);
-  const draftValueCount = ALL_PARAMS.reduce((n, p) => n + (draft[p]?.size ?? 0), 0);
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => (open ? setOpen(false) : openPanel())}
-        className="flex min-h-11 items-center gap-1.5 px-3 rounded-lg text-sm transition-colors"
-        style={{
-          border: "1px solid var(--ui-border)",
-          color: activeCount ? "var(--ui-mark)" : "var(--ui-text-muted)",
-          background: activeCount ? "var(--ui-surface-muted)" : "transparent",
-        }}
-      >
-        <SlidersHorizontal className="size-3.5" />
-        Industry, county, state
-        {activeCount > 0 && (
-          <span style={{ fontSize: 12 }}>({activeCount})</span>
-        )}
-      </button>
-
-      {open && (
+    <Drop label={on > 0 ? `Filter: ${on}` : "Filter"} on={on > 0} width={320} onOpen={start}>
+      {(close) => (
         <>
-          {/* click-away */}
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div
-            className="absolute left-0 z-50 mt-2 w-[min(360px,calc(100vw-32px))] max-h-[74vh] overflow-y-auto rounded-xl p-3"
-            style={{
-              background: "var(--ui-surface)",
-              border: "1px solid var(--ui-border)",
-              boxShadow: "var(--ui-shadow-overlay)",
-            }}
-          >
-            {GROUPS.map((g) => (
-              <FilterGroup
-                key={g.param}
-                label={g.label}
-                options={facets[g.key]}
-                selected={draft[g.param]}
-                onToggle={(value) => toggle(g.param, value)}
-                open={expanded.has(g.param)}
-                onToggleOpen={() => toggleExpand(g.param)}
-              />
-            ))}
-
-            <div
-              className="sticky bottom-0 flex items-center justify-between gap-2 pt-2 mt-1"
-              style={{ borderTop: "1px solid var(--ui-border)", background: "var(--ui-surface)" }}
-            >
-              <button
-                type="button"
-                onClick={clearAll}
-                disabled={activeCount === 0 && draftValueCount === 0}
-                className="flex items-center gap-1 text-xs disabled:opacity-40"
-                style={{ color: "var(--ui-text-muted)" }}
-              >
-                <X className="size-3" /> Clear all
-              </button>
-              <button
-                type="button"
-                onClick={apply}
-                className="rounded-lg px-3 py-1.5 text-xs font-medium"
-                style={{ background: "var(--ui-accent)", color: "var(--ui-on-accent)" }}
-              >
-                Apply{draftCount > 0 ? ` (${draftCount})` : ""}
-              </button>
-            </div>
+          {GROUPS.map((g) => (
+            <FilterGroup key={g.param} label={g.label} options={facets[g.key]} selected={draft[g.param]} open={open.has(g.param)} onOpen={() => setOpen(flip(open, g.param))}
+              onToggle={(value) => setDraft({ ...draft, [g.param]: flip(draft[g.param], value) })} />
+          ))}
+          <label className={s.fa}>
+            <input type="checkbox" className="sr-only" checked={fa} onChange={(e) => setFa(e.target.checked)} />
+            <span className={s.box} aria-hidden><Check size={12} strokeWidth={3} /></span>Include companies in liquidation
+          </label>
+          <div className={s.foot}>
+            <button type="button" className="btn sm ghost" disabled={none && on === 0} onClick={() => { save(Object.fromEntries(GROUPS.map((g) => [g.param, new Set<string>()])), false); close(); }}>Clear</button>
+            <button type="button" className="btn sm primary" onClick={() => { save(draft, fa); close(); }}>Apply</button>
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-export function CompanyFilterBar({ facets }: { facets: CompanyFacets }) {
-  return (
-    <Suspense fallback={null}>
-      <CompanyFilterBarInner facets={facets} />
-    </Suspense>
+    </Drop>
   );
 }

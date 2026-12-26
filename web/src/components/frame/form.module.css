@@ -1,0 +1,40 @@
+/* The plain parts of forms and text on a sheet: labels, hints, rows with a hairline. For settings, imports, campaigns. */
+.form { display: grid; gap: 16px; min-width: 0; padding-block: 4px 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; min-width: 0; }
+.wide { grid-column: 1 / -1; }
+.field { display: grid; align-content: start; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.label { padding: 0; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ui-text); }
+/* The picker of the browser, with our small button in it. */
+.field input[type="file"] { min-width: 0; max-width: 100%; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.field input[type="file"]::file-selector-button { height: var(--ui-control-h); margin-inline-end: 12px; padding-inline: 14px; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); background: var(--ui-surface); font: inherit; font-weight: 600; color: var(--ui-text); cursor: pointer; }
+.hint { margin: 0; font-size: 14px; line-height: 20px; color: var(--ui-text-muted); overflow-wrap: anywhere; }
+.hint + .form { padding-block-start: 12px; }
+.text { margin: 0; max-width: 68ch; font-size: 14.5px; line-height: 22px; color: var(--ui-text); overflow-wrap: anywhere; }
+.muted { color: var(--ui-text-muted); }
+.strong { font-weight: 600; }
+.pre { white-space: pre-wrap; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+:is(dl, :has(> dl)) + .actions { padding-block: 10px 6px; }
+.error { margin: 0; font-size: 14.5px; line-height: 20px; color: var(--ui-danger-text); }
+.ok { margin: 0; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.check { display: flex; align-items: flex-start; gap: 10px; min-height: 32px; box-sizing: border-box; padding-block: 6px; font-size: 14.5px; line-height: 20px; cursor: pointer; }
+.check input { flex: none; margin: 0; }
+.check input[type="radio"] { width: 16px; height: 16px; margin: 2px; }
+.check small { display: block; font-size: 14px; color: var(--ui-text-muted); }
+.link { color: var(--ui-text-link); font-weight: 600; text-decoration: none; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.link:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+
+/* Rows of a short list inside a section: what it is, then its values and buttons at the end of the line. */
+.lines { display: grid; margin: 0; padding: 0; list-style: none; }
+.line { display: flex; align-items: center; gap: 4px 12px; min-width: 0; min-height: 40px; box-sizing: border-box; padding-block: 6px; font-size: 14.5px; line-height: 20px; }
+.line + .line { border-block-start: 1px solid var(--ui-border); }
+.line > :first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.line > :not(:first-child) { flex: none; }
+
+/* A <Table> inside a padded column: its first word and its last number stand on the edges of the column. */
+.flush { margin-inline: calc(-1 * var(--ui-pad)); }
+/* A quiet line over the whole sheet, under the filters. */
+.note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px var(--ui-pad); border-block-end: 1px solid var(--ui-border); font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.num { text-align: end; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .check { min-height: 44px; padding-block: 12px; } .check input[type="radio"] { width: 20px; height: 20px; margin: 0; } .line { min-height: 44px; } }

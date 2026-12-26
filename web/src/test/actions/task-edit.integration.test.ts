@@ -47,6 +47,15 @@ describe.skipIf(!enabled)("saving the task form (integration)", () => {
     expect(await getTask(t.id)).toMatchObject({ title: `${MARK} új cím`, dueDate: half3 });
     expect((await getLead(l.id)).nextDue).toEqual(half3);
   });
+  it("an hour just after midnight belongs to its day in Budapest, which is the day the form shows", async () => {
+    const at = new Date("2027-01-11T23:34:00Z"); // 00:34 on the 12th
+    const l = await lead({ nextDue: at });
+    const t = await task(l.id, { dueDate: at });
+    await save(t.id, "2027-01-12");
+    expect((await getTask(t.id)).dueDate).toEqual(at);
+    await save(t.id, "2027-01-11"); // the day before is another day
+    expect((await getTask(t.id)).dueDate).toEqual(new Date("2027-01-10T23:34:00Z"));
+  });
   it("another day keeps the hour, also over the clock change, and the lead moves with it", async () => {
     const l = await lead();
     const t = await task(l.id);

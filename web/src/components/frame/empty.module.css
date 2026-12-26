@@ -1,0 +1,2 @@
+.empty { display: grid; justify-items: start; gap: 14px; padding: 28px var(--ui-pad); }
+.empty > div { max-width: 68ch; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }

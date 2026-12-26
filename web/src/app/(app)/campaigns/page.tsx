@@ -1,127 +1,84 @@
 // Campaigns: one hub for marketing and sales campaigns (mockup A, Áron 2026-11-11).
 import Link from "next/link";
-import { Seg } from "@/components/astryx/PageHeader";
-import k from "@/components/astryx/page.module.css";
-import { db } from "@/lib/db";
-import { hubList } from "@/lib/campaigns/hub";
-import { MarketingHeader } from "../marketing/MarketingTabs";
-import { CampaignsClient } from "../marketing/campaigns/CampaignsClient";
-import CampaignDashboard from "./CampaignDashboard";
-import { listCampaignKeys, listSenders, getCampaignStats, getCampaignStepTemplates } from "@/app/actions/outreach-campaigns";
-import { typeTabLabel, filterByType, kindLabel, statusLabel, isContentOnly } from "@/lib/campaigns/labels";
-import s from "./campaigns.module.css";
+import { Plus } from "lucide-react";
+import { getCampaignStats, getCampaignStepTemplates, listCampaignKeys, listSenders } from "@/app/actions/outreach-campaigns";
+import { Empty } from "@/components/frame/Empty";
+import { FilterRow } from "@/components/frame/FilterRow";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
+import { Table, type Col } from "@/components/frame/Table";
+import f from "@/components/frame/form.module.css";
 import { currentTenantId } from "@/lib/access/current";
+import { hubList, type HubRow } from "@/lib/campaigns/hub";
+import { CREATE_KINDS, filterByType, isContentOnly, kindLabel, kindViews, type KindView } from "@/lib/campaigns/labels";
+import { CampaignState } from "./CampaignState";
+import { NewSegmentCampaign } from "./NewSegmentCampaign";
+import { SegmentCampaigns } from "./SegmentCampaigns";
+import { Sending } from "./Sending";
+import { SendingFilters } from "./SendingFilters";
 
+export const metadata = { title: "Campaigns" };
 export const dynamic = "force-dynamic";
 
-const TABS = [
-  { key: "all", label: "All" },
-  { key: "cold_call", label: "Cold call" },
-  { key: "cold_email", label: "Cold email" },
-  { key: "sequence", label: "Sequence" },
-  { key: "ad", label: "Ad" },
-  { key: "organic", label: "Organic" },
-  // The two older campaign screens, folded in so there is one campaigns page (Áron 2026-11-11).
-  { key: "marketing", label: "Marketing (old)" },
-  { key: "outreach", label: "Sending" },
-] as const;
-
+const TYPES: string[] = [...CREATE_KINDS.map((c) => c.kind), "marketing", "outreach"];
 const intOrNull = (v: string | undefined) => {
   const n = v ? parseInt(v, 10) : NaN;
   return Number.isFinite(n) ? n : null;
 };
+const number = (n: number | null) => <span className={n ? undefined : f.muted}>{n ?? "-"}</span>;
+const COLS: Col<HubRow>[] = [
+  { key: "status", label: "Status", width: 130, phone: "state", cell: (r) => <CampaignState status={r.status} /> },
+  { key: "audience", label: "Members", width: 100, num: true, drop: 2, cell: (r) => number(isContentOnly(r.kind) ? null : r.audience) },
+  { key: "today", label: "Due today", width: 100, num: true, drop: 3, cell: (r) => number(r.today) },
+  { key: "leads", label: "Sales this week", width: 130, num: true, cell: (r) => number(r.leadsThisWeek) },
+  { key: "owner", label: "Owner", width: 170, drop: 1, cell: (r) => r.owner ?? "" },
+];
 
-export default async function CampaignsHubPage({ searchParams }: { searchParams: Promise<{ type?: string; campaign?: string; sender?: string; wave?: string }> }) {
-  const tenantId = await currentTenantId();
+const phoneLine = (r: HubRow) => [kindLabel(r.kind), !isContentOnly(r.kind) && r.audience != null && `${r.audience} members`].filter(Boolean).join(", ");
+
+type Search = { type?: string; campaign?: string; sender?: string; wave?: string };
+
+export default async function CampaignsHubPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
-  const raw = sp.type;
-  const type = TABS.some((t) => t.key === raw) ? raw! : "all";
-  const { rows, summary } = await hubList(tenantId);
+  const type = TYPES.includes(sp.type ?? "") ? sp.type! : "all";
+  const { rows, summary } = await hubList(await currentTenantId());
   const shown = filterByType(rows, type);
-  const count = (key: string) => filterByType(rows, key).length;
-
   return (
-    <div className="mount">
-      <MarketingHeader
-        active="campaigns"
-        title="Campaigns"
-        help="Marketing and sales in one place. Only Áron can launch."
-        actions={<><Link href="/campaigns/new" className={`${k.btn} ${k.btnPrimary}`}>New campaign</Link></>}
-        filters={<Seg label="Type" current={type} items={TABS.map((t) => ({ key: t.key, label: typeTabLabel(t.key, t.label, count(t.key)), href: t.key === "all" ? "/campaigns" : `/campaigns?type=${t.key}` }))} />}
-      />
-      <div className={s.strip} aria-label="Summary">
-        <span className={s.stripItem}><b>{summary.running}</b> running</span>
-        <span className={s.stripItem}><b>{summary.awaiting}</b> waiting for approval</span>
-        <span className={s.stripItem}><b>{summary.leadsThisWeek}</b> became leads this week</span>
-        <Link href="/marketing" className={s.stripItem}><b>{summary.assetsInReview}</b> content waiting for approval</Link>
-      </div>
-      {type === "marketing" ? await legacyList() : type === "outreach" ? await outreachStats(sp) : shown.length === 0 ? (
-        <div className={k.empty}>No campaigns of this type. <Link href="/campaigns/new" className={k.link}>New campaign</Link></div>
-      ) : (
-        <div className={k.tableWrap}>
-          <table className={k.table}>
-            <thead>
-              <tr><th>Campaign</th><th>Type</th><th>Status</th><th>Audience</th><th>Today</th><th>Became lead (week)</th><th>Owner</th></tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => (
-                <tr key={r.id}>
-                  <td><Link href={`/campaigns/${r.slug}`} className={k.name}>{r.name}</Link></td>
-                  <td>{kindLabel(r.kind)}</td>
-                  <td><span className={s.status} data-s={r.status}><span className={s.dot} aria-hidden />{statusLabel(r.status)}</span></td>
-                  <td className={k.num}>{isContentOnly(r.kind) ? "n/a" : r.audience}</td>
-                  <td className={k.num}>{r.today == null ? "n/a" : r.today}</td>
-                  <td className={k.num}>{r.leadsThisWeek}</td>
-                  <td>{r.owner ?? "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    <>
+      <PageHeader at="/campaigns"
+        facts={<>
+          {summary.running > 0 && <span>{summary.running} running</span>}
+          {summary.awaiting > 0 && <span>{summary.awaiting} to approve</span>}
+          {summary.assetsInReview > 0 && <Link href="/marketing" className={f.link}>{summary.assetsInReview} content to review</Link>}
+        </>}
+        quiet={type === "marketing" && <NewSegmentCampaign senders={await listSenders()} />}
+        main={<Link href="/campaigns/new" className="btn primary"><Plus aria-hidden />New campaign</Link>} />
+      <Sheet>
+        {type === "outreach" ? <SendingView views={kindViews(rows, type)} sp={sp} /> : <>
+          {(rows.length > 0 || type !== "all") && <FilterRow label="Type" views={kindViews(rows, type)} current={type} />}
+          {type === "marketing" ? <SegmentCampaigns /> : (
+            <Table label="Campaigns" rows={shown} cols={COLS} rowKey={(r) => r.id} nameLabel="Campaign" name={(r) => r.name} about={(r) => (type === "all" ? kindLabel(r.kind) : null)} phone={phoneLine} href={(r) => `/campaigns/${r.slug}`}
+              empty={<Empty action={<Link href="/campaigns/new" className="btn"><Plus aria-hidden />New campaign</Link>}>{type === "all" ? "No campaigns yet." : "No campaigns of this type."}</Empty>} />
+          )}
+        </>}
+      </Sheet>
+    </>
   );
 }
 
-/** The old /marketing/campaigns list: pre-v2 segment campaigns with their audience, sender and wave. */
-async function legacyList() {
-  const tenantId = await currentTenantId();
-  const [campaigns, senders] = await Promise.all([
-    db.campaign.findMany({
-      where: { tenantId, OR: [{ kind: null }, { kind: "content" }] },
-      orderBy: [{ isArchived: "asc" }, { name: "asc" }],
-      select: {
-        id: true, name: true, description: true, isArchived: true, slug: true, currentWave: true,
-        audienceView: { select: { id: true, name: true } },
-        sender: { select: { name: true } },
-        _count: { select: { contentItems: true } },
-      },
-    }),
-    listSenders(),
-  ]);
-  return (
-    <CampaignsClient
-      campaigns={campaigns.map((c) => ({
-        id: c.id, name: c.name, description: c.description, isArchived: c.isArchived, slug: c.slug,
-        senderName: c.sender?.name ?? null, currentWave: c.currentWave, audienceName: c.audienceView?.name ?? null,
-        contentCount: c._count.contentItems,
-      }))}
-      senders={senders}
-    />
-  );
-}
-
-/** The Sending view: sends, replies and step templates per outbound key. */
-async function outreachStats(sp: { campaign?: string; sender?: string; wave?: string }) {
+/** Sends, replies and step templates of one campaign. */
+async function SendingView({ views, sp }: { views: KindView[]; sp: Search }) {
   const [campaigns, senders] = await Promise.all([listCampaignKeys(), listSenders()]);
   const campaign = sp.campaign || campaigns[0];
-  if (!campaign) return <div className={k.empty}>No data for this campaign.</div>;
-  const senderUserId = intOrNull(sp.sender);
-  const wave = intOrNull(sp.wave);
-  const [result, stepTemplates] = await Promise.all([
-    getCampaignStats({ campaign, senderUserId, wave }),
-    getCampaignStepTemplates(campaign),
-  ]);
+  if (!campaign) return <><FilterRow label="Type" views={views} current="outreach" /><Empty>Nothing was sent yet.</Empty></>;
+  const sender = intOrNull(sp.sender), wave = intOrNull(sp.wave);
+  const [result, steps] = await Promise.all([getCampaignStats({ campaign, senderUserId: sender, wave }), getCampaignStepTemplates(campaign)]);
   const stats = result && !("ok" in result) ? result : null;
-  return <CampaignDashboard campaigns={campaigns} senders={senders} campaign={campaign} senderUserId={senderUserId} wave={wave} stats={stats} stepTemplates={stepTemplates} />;
+  return (
+    <>
+      <FilterRow label="Type" views={views} current="outreach" active={[sender, wave].filter((x) => x != null).length}
+        filters={<SendingFilters campaigns={campaigns} campaign={campaign} senders={senders} sender={sender} waves={stats?.waves ?? []} wave={wave} />} />
+      <Sending stats={stats} steps={steps} />
+    </>
+  );
 }

@@ -46,8 +46,8 @@ describe.skipIf(!enabled)("next steps (integration)", () => {
     const a = await save({ companyId }), b = await save({ personId }), c = await save({ personId }, { type: "call", title: "Call Anna" });
     if ("error" in a || "error" in b || "error" in c) throw new Error("not saved");
     const t = await getToday(userId, now);
-    expect(t.tasks.map((x) => [x.id, x.context, x.href]).sort()).toEqual([[a.taskId, "Minta Kft.", `/companies/${companyId}`], [b.taskId, "Anna Teszt", `/persons/${personId}`]].sort());
-    expect(t.callbacks.map((x) => [x.taskId, x.lead.name, x.lead.phone, x.href])).toEqual([[c.taskId, "Anna Teszt", "+36301110000", `/persons/${personId}`]]);
+    expect(t.tasks.map((x) => [x.id, x.context, x.href]).sort()).toEqual([[a.taskId, "Minta Kft.", `/companies/${companyId}`], [b.taskId, "Teszt Anna", `/persons/${personId}`]].sort());
+    expect(t.callbacks.map((x) => [x.taskId, x.lead.name, x.lead.phone, x.href])).toEqual([[c.taskId, "Teszt Anna", "+36301110000", `/persons/${personId}`]]);
   });
 
   it("the first one due is the next step; done or belonging to an opportunity it is not", async () => {
@@ -62,6 +62,34 @@ describe.skipIf(!enabled)("next steps (integration)", () => {
     expect((await lib.nextStepIn(tenantId, "company", [companyId])).get(companyId)?.title).toBe("Sooner");
     await db.task.update({ where: { id: (soon as { taskId: number }).taskId }, data: { status: "done" } });
     expect((await lib.nextStepsOf(tenantId, { companyId })).map((x) => x.title)).toEqual(["Later"]);
+  });
+
+  it("in a list an hour nobody agreed is only its day, an agreed one keeps it", async () => {
+    const at = new Date(day(2)); at.setUTCHours(8);
+    const other = (await db.company.create({ data: { tenantId, name: "IT hour" } })).id;
+    const task = await db.task.create({ data: { tenantId, companyId: other, title: "Ring them", type: "call", status: "created", dueDate: at } });
+    const due = async () => (await lib.nextStepIn(tenantId, "company", [other])).get(other)?.due;
+    expect(await due()).toEqual(new Date(day(2)));
+    await db.task.update({ where: { id: task.id }, data: { setMembership: ["callback"] } });
+    expect(await due()).toEqual(at);
+    // The same for the step of an opportunity; a paused one waits for the day it is taken up again.
+    const hour = new Date(day(1)); hour.setUTCHours(9);
+    const lead = await db.lead.create({ data: { tenantId, companyId: other, subject: "IT", status: "contacting", nextAction: "Call", nextDue: hour } });
+    expect(await due()).toEqual(new Date(day(1)));
+    const agreed = await db.task.create({ data: { tenantId, companyId: other, leadId: lead.id, title: "Call", type: "call", status: "created", dueDate: hour, setMembership: ["callback"] } });
+    expect(await due()).toEqual(hour);
+    await db.task.update({ where: { id: agreed.id }, data: { status: "done" } });
+    expect(await due()).toEqual(new Date(day(1)));
+    await db.lead.update({ where: { id: lead.id }, data: { status: "recall", recallDate: new Date(day(5)) } });
+    expect(await due()).toEqual(at);
+  });
+
+  it("on the customer's page too, for the next step and those after it", async () => {
+    const at = new Date(day(2)); at.setUTCHours(8);
+    const task = (title: string, o: object) => db.task.create({ data: { tenantId, companyId, title, type: "call", status: "created", dueDate: at, ...o } });
+    await task("Free", {}); await task("Agreed", { setMembership: ["callback"] }); await task("Visit", { type: "meeting", startsAt: at }); await task("Undated", { dueDate: null });
+    const steps = await lib.nextStepsOf(tenantId, { companyId });
+    expect(new Map(steps.map((x) => [x.title, x.due]))).toEqual(new Map([["Free", new Date(day(2))], ["Agreed", at], ["Visit", at], ["Undated", null]]));
   });
 
   it("is changed in place, and not once it is done", async () => {

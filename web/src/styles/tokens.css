@@ -3,7 +3,7 @@
    Astryx theme in AstryxProviders, or change the right-hand sides below. Nothing else.
    Declared on the theme element because Astryx tokens live there (a var() in a custom property resolves where it is
    declared). After hydration Astryx syncs data-astryx-theme onto <html>, so portals (dialogs, menus, toasts) get them. */
-[data-astryx-theme] {
+[data-astryx-theme], [data-dark] {
   /* surfaces */
   --ui-page: var(--color-background-body);
   --ui-surface: var(--color-background-card);
@@ -45,6 +45,8 @@
 
   /* shape and depth */
   --ui-radius-control: var(--radius-element);
+  --ui-radius-small: 8px; /* 32 px controls, rows */
+  --ui-radius-popup: 12px; /* menus and lists over the page: a small radius plus their 4 px padding */
   --ui-radius-surface: var(--radius-container);
   --ui-radius-pill: var(--radius-full);
   --ui-shadow-raised: var(--shadow-low);
@@ -53,11 +55,18 @@
   /* type and size */
   --ui-font: var(--font-family-body);
   --ui-font-mono: var(--font-family-code);
-  --ui-text-sm: 14px;
-  --ui-text-md: 15px;
+  --ui-text-sm: 13.5px;
+  --ui-text-md: 14.5px;
   --ui-text-lg: 16px;
-  --ui-control-h: 40px;
+  --ui-control-h: 36px; /* header, band, forms */
+  --ui-control-h-sm: 32px; /* filter row, inline */
   --ui-control-h-touch: 44px;
+
+  /* the frame: one 8 px grid */
+  --ui-gap: 16px; /* between the menu, the sheet and the window */
+  --ui-pad: 24px; /* inside the sheet */
+  --ui-menu-w: 200px;
+  --ui-head-h: 56px;
 
   /* motion */
   --ui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -66,7 +75,7 @@
 }
 
 /* chart series: the stage colours, then a neutral */
-[data-astryx-theme] {
+[data-astryx-theme], [data-dark] {
   --ui-chart-1: var(--ui-stage-offer);
   --ui-chart-2: var(--ui-stage-new);
   --ui-chart-3: var(--ui-stage-working);
@@ -76,7 +85,7 @@
 /* Palette: Helm V2 (Áron's reference and brief, 2026-12-25). Cool atmosphere, white sheets, near-black ink, one dark
    panel. Every value is a light and a dark pair; color-scheme on <html data-theme> picks the side. A tenant may later
    change --brand and --on-brand, nothing else. Contrast of every text pair was measured: 4.5 or better on its ground. */
-[data-astryx-theme] {
+[data-astryx-theme], [data-dark] {
   --brand: light-dark(#171a22, #edf1f8);
   --on-brand: light-dark(#ffffff, #171a22);
   --mark: light-dark(#171a22, #edf1f8);
@@ -109,8 +118,11 @@
   --color-on-error: light-dark(#ffffff, #1b1210);
   --color-text-error: light-dark(#9c2f0e, #f8ab90);
   --color-error-muted: light-dark(#fbe8e3, #46302f);
-  --radius-element: 20px;
-  --radius-container: 24px;
+  --radius-element: 10px;
+  --radius-container: 16px;
+  --size-element-sm: 32px;
+  --size-element-md: 36px;
+  --size-element-lg: 36px;
   --font-family-body: var(--font-sans), system-ui, sans-serif;
   --font-family-heading: var(--font-sans), system-ui, sans-serif;
 
@@ -167,7 +179,18 @@
   --ui-stage-accepted: light-dark(#5a9e4f, #90cd84);
   --ui-stage-lost: light-dark(#8b93a5, #8892a6);
 
-  --ui-radius-tile: 28px;
+  --ui-radius-tile: 16px;
+}
+
+@media (max-width: 639px) { [data-astryx-theme], [data-dark] { --ui-pad: 16px; } }
+
+/* On the dark panel (the menu, the band of a sheet) it is always night: every token is read again from its dark side, in the ink of
+   the panel. Put data-dark on what lies on the panel, never on the panel itself: that one is painted by the page. */
+[data-dark] {
+  color-scheme: dark; color: var(--ui-text);
+  --ui-text: var(--ui-on-panel); --ui-text-muted: var(--ui-on-panel-muted); --ui-text-link: var(--ui-on-panel);
+  --ui-surface: transparent; --ui-surface-muted: var(--ui-panel-raised); --ui-hover: var(--ui-panel-hover);
+  --ui-border: var(--ui-panel-line); --ui-border-strong: color-mix(in srgb, var(--ui-on-panel) 30%, transparent); --ui-focus: var(--ui-on-panel);
 }
 
 /* Whoever asked their system for less transparency gets solid bars. */

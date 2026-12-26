@@ -1,158 +1,54 @@
-import { db } from "@/lib/db";
 import Link from "next/link";
-import { PageHeader, Seg } from "@/components/astryx/PageHeader";
-import k from "@/components/astryx/page.module.css";
-import q from "../quotes/quotes.module.css";
-import { formatDate } from "@/lib/utils";
+import { Empty } from "@/components/frame/Empty";
+import { FilterRow } from "@/components/frame/FilterRow";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Pager } from "@/components/frame/Pager";
+import { Sheet } from "@/components/frame/Sheet";
+import { UrlSearch } from "@/components/UrlSearch";
 import { currentTenantId } from "@/lib/access/current";
+import { InvoicesBand } from "./InvoicesBand";
+import { InvoiceTable } from "./InvoiceTable";
+import { JobsToBill } from "./JobsToBill";
+import { loadInvoices, loadJobMoney, PAGE_SIZE, PAID_SIZE } from "./load";
+import { sumOf } from "./sums";
 
-const PAGE_SIZE = 50;
+export const metadata = { title: "Finance" };
 
-interface SearchParams { year?: string; search?: string; page?: string; }
-
-function formatHUF(n: number) {
-  return new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 }).format(n) + " Ft";
-}
-
-export default async function InvoicesPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
+/** What there is to invoice and what we wait for, from the jobs, and every invoice brought in from before. */
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<Record<"year" | "search" | "page" | "paid", string | undefined>> }) {
   const tenantId = await currentTenantId();
   const params = await searchParams;
-  const yearFilter = params.year ? parseInt(params.year, 10) : null;
-  const search = params.search?.trim() ?? "";
-  const page = Math.max(1, parseInt(params.page ?? "1", 10));
-
-  const yearRows = await db.$queryRaw<{ year: number }[]>`
-    SELECT DISTINCT EXTRACT(YEAR FROM issued_date)::int AS year
-    FROM invoices WHERE tenant_id = ${tenantId} AND issued_date IS NOT NULL
-    ORDER BY year DESC
-  `;
-  const availableYears: number[] = (yearRows as Array<{ year: number }>).map(r => r.year);
-
-  const where = {
-    tenantId,
-    ...(yearFilter ? { year: yearFilter } : {}),
-    ...(search ? { companyName: { contains: search, mode: "insensitive" as const } } : {}),
+  const now = new Date();
+  const year = /^\d{4}$/.test(params.year ?? "") ? Number(params.year) : null, search = params.search?.trim() ?? "";
+  const numberOf = (raw: string | undefined) => { const n = Number.parseInt(raw ?? "1", 10); return Number.isFinite(n) ? Math.max(1, n) : 1; };
+  const page = numberOf(params.page);
+  const [{ toCollect, late, toInvoice, paid }, list] = await Promise.all([loadJobMoney(tenantId, now, numberOf(params.paid)), loadInvoices(tenantId, { year, search, page })]);
+  const href = (to: { year?: number | null; page?: number; paid?: number }) => {
+    const q = new URLSearchParams({ ...(to.year ? { year: String(to.year) } : {}), ...(search ? { search } : {}), ...(to.page && to.page > 1 ? { page: String(to.page) } : {}), ...(to.paid && to.paid > 1 ? { paid: String(to.paid) } : {}) }).toString();
+    return q ? `/invoices?${q}` : "/invoices";
   };
 
-  const [invoices, total, agg] = await Promise.all([
-    db.invoice.findMany({
-      where,
-      include: { company: { select: { id: true, name: true } } },
-      orderBy: [{ issuedDate: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-    db.invoice.count({ where }),
-    db.invoice.aggregate({ where, _sum: { netAmount: true } }),
-  ]);
-
-  const totalPages = Math.ceil(total / PAGE_SIZE);
-  const totalAmount = Number(agg._sum.netAmount ?? 0);
-
   return (
-    <div className="mount">
-      <PageHeader
-        tab
-        title="Invoices"
-        eyebrow={
-          <>
-            {total.toLocaleString("en-GB")}
-            {totalAmount > 0 && <span className={k.num}> · {(totalAmount / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 1 })}M Ft</span>}
-          </>
-        }
-        views={
-          <form method="GET">
-            {yearFilter && <input type="hidden" name="year" value={yearFilter} />}
-            <input
-              name="search"
-              defaultValue={search}
-              placeholder="Company name…"
-              aria-label="Company name"
-              className={q.input}
-              style={{ width: 200 }}
+    <>
+      <PageHeader at="/invoices" />
+      <Sheet>
+        <InvoicesBand toCollect={sumOf(toCollect)} late={late} toInvoice={sumOf(toInvoice)} paid={paid.sum} issued={list.any ? { count: list.total, sum: list.sum } : null} />
+        <JobsToBill group="to-collect" rows={toCollect} now={now} />
+        <JobsToBill group="to-invoice" head={toCollect.length === 0} rows={toInvoice} now={now} />
+        <JobsToBill group="paid" rows={paid.rows} count={paid.sum.count} now={now} foot={<Pager page={paid.page} size={PAID_SIZE} total={paid.sum.count} href={(p) => `${href({ year, page, paid: p })}#paid`} />} />
+        {list.any ? (
+          <div id="issued">
+            <FilterRow
+              label="Year" current={year ? String(year) : "all"} search={<UrlSearch label="Company" param="search" value={search} />}
+              views={[{ key: "all", label: "All invoices", href: href({}), count: list.all }, ...list.years.map((y) => ({ key: String(y.year), label: String(y.year), href: href({ year: y.year }), count: y.count }))]}
             />
-          </form>
-        }
-        filters={
-          <Seg
-            label="Year"
-            current={yearFilter ? String(yearFilter) : "all"}
-            items={[
-              { key: "all", label: "All", href: search ? `/invoices?search=${encodeURIComponent(search)}` : "/invoices" },
-              ...availableYears.map((y) => ({
-                key: String(y),
-                label: String(y),
-                href: search ? `/invoices?year=${y}&search=${encodeURIComponent(search)}` : `/invoices?year=${y}`,
-              })),
-            ]}
-          />
-        }
-      />
-
-      <div className={k.tableWrap}>
-        <table className={k.table}>
-          <thead>
-            <tr>
-              {["Company", "Invoice number", "Issued", "Amount"].map((h, i) => (
-                <th key={i} style={i === 3 ? { textAlign: "right" } : undefined}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.length === 0 && (
-              <tr>
-                <td colSpan={4} style={{ padding: "48px 14px", textAlign: "center", color: "var(--ui-text-muted)" }}>
-                  No results
-                </td>
-              </tr>
-            )}
-            {invoices.map((inv) => (
-              <tr key={inv.id}>
-                <td>
-                  {inv.company ? (
-                    <Link href={`/companies/${inv.company.id}`} className={k.link}>
-                      {inv.company.name}
-                    </Link>
-                  ) : (
-                    <span>{inv.companyName ?? "-"}</span>
-                  )}
-                </td>
-                <td>
-                  <span className={q.mono}>{inv.invoiceNumber ?? "-"}</span>
-                </td>
-                <td className={k.num}>{formatDate(inv.issuedDate)}</td>
-                <td className={q.numCell}>
-                  {inv.netAmount ? formatHUF(Number(inv.netAmount)) : "-"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {totalPages > 1 && (
-        <div className={k.pager}>
-          <span className={`${k.muted} ${k.num}`}>{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total.toLocaleString("en-GB")}</span>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Link href={`/invoices?${yearFilter ? `year=${yearFilter}&` : ""}${search ? `search=${encodeURIComponent(search)}&` : ""}page=${page - 1}`}
-                className={k.btn}>
-                ← Previous
-              </Link>
-            )}
-            {page < totalPages && (
-              <Link href={`/invoices?${yearFilter ? `year=${yearFilter}&` : ""}${search ? `search=${encodeURIComponent(search)}&` : ""}page=${page + 1}`}
-                className={k.btn}>
-                Next →
-              </Link>
-            )}
+            <InvoiceTable rows={list.rows} empty={<>No invoice matches. <Link href="/invoices" className="btn-text">Clear the filters</Link></>} />
+            <Pager page={page} size={PAGE_SIZE} total={list.total} href={(p) => href({ year, page: p })} />
           </div>
-        </div>
-      )}
-    </div>
+        ) : toInvoice.length + toCollect.length + paid.sum.count > 0 ? null : (
+          <Empty action={<Link href="/work" className="btn">Open the jobs</Link>}>A job comes here when its invoice is due, and leaves when it is paid.</Empty>
+        )}
+      </Sheet>
+    </>
   );
 }

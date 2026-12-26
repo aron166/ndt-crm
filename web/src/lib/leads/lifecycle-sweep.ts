@@ -18,8 +18,7 @@ import {
   type Digest, type DigestLead,
 } from "./lifecycle";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
-import { budapestDay } from "@/lib/day";
-import { OPEN_WORK, works, type WorkRow } from "@/lib/work/read";
+import { digestJobs, type DigestJob } from "@/lib/work/digest-jobs";
 import { WORK_KIND_HU } from "@/lib/work/work";
 
 // W2 lifecycle automations, DB side. They create TASKS and move stages along
@@ -263,7 +262,7 @@ export async function runLifecycleSweep(tenantId: number, now: Date = new Date()
  * The 08:00 digest (spec 4, last line): due today, overdue, past max age, no
  * next action, and the jobs that wait for a step. Returned as data + text; the Telegram send is a separate lane.
  */
-export async function getDailyDigest(tenantId: number, now: Date = new Date()): Promise<Digest & { jobs: WorkRow[] }> {
+export async function getDailyDigest(tenantId: number, now: Date = new Date()): Promise<Digest & { jobs: DigestJob[] }> {
   const held = await findDoNotCall(tenantId);
   const rows = await db.lead.findMany({
     where: { tenantId, id: { notIn: held }, outcome: "open", convertedDealId: null, status: { notIn: [...CLOSED_STAGES] } },
@@ -271,7 +270,7 @@ export async function getDailyDigest(tenantId: number, now: Date = new Date()): 
     orderBy: { nextDue: { sort: "asc", nulls: "first" } },
     take: 500,
   });
-  const jobs = (await works(tenantId, OPEN_WORK, now)).filter((w) => w.due && budapestDay(w.due) <= budapestDay(now));
+  const jobs = await digestJobs(tenantId, now);
   const leads: DigestLead[] = rows.map(withMain).map((r) => ({
     id: r.id, name: who(r), status: r.status, ownerName: r.assignedTo?.name ?? null, attempts: r.attempts,
     nextAction: r.nextAction, nextDue: r.nextDue, statusEnteredAt: r.statusEnteredAt, recallDate: r.recallDate,

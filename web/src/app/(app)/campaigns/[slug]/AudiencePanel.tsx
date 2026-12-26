@@ -5,9 +5,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import k from "@/components/astryx/page.module.css";
+import { Section } from "@/components/frame/Section";
+import f from "@/components/frame/form.module.css";
 import { draftEmailStepAction, loadLeadAudienceAction, updateCampaignAction } from "@/app/actions/campaign-hub";
-import s from "../campaigns.module.css";
+import { Said, type SaidMessage } from "../Said";
 
 type Source = "prospect_list" | "leads_by_stage";
 
@@ -19,7 +20,7 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
   const [src, setSrc] = useState<Source>(source);
   const [picked, setPicked] = useState<string[]>(stages);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<SaidMessage>(null);
   const [plan, setPlan] = useState<Record<string, number> | null>(null);
   const [batch] = useState(() => `leads-${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 6)}`);
   const closed = status === "stopped" || status === "done";
@@ -42,36 +43,37 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
   }
 
   return (
-    <section className={k.section} aria-label="Audience">
-      <h2 className={k.groupTitle}>Audience</h2>
-      <div role="radiogroup" aria-label="Audience source" className={s.field}>
-        <label><input type="radio" name="aud" checked={src === "prospect_list"} disabled={closed || busy} onChange={() => setSrc("prospect_list")} /> Prospects from a list (Members, file load)</label>
-        <label><input type="radio" name="aud" checked={src === "leads_by_stage"} disabled={closed || busy} onChange={() => setSrc("leads_by_stage")} /> Leads by stage (retargeting, nurture)</label>
+    <Section title="Audience">
+      <div role="radiogroup" aria-label="Audience source">
+        <label className={f.check}><input type="radio" name="aud" checked={src === "prospect_list"} disabled={closed || busy} onChange={() => setSrc("prospect_list")} /><span>Companies from a list<small>Loaded as a file on Members.</small></span></label>
+        <label className={f.check}><input type="radio" name="aud" checked={src === "leads_by_stage"} disabled={closed || busy} onChange={() => setSrc("leads_by_stage")} /><span>Sales by stage<small>Open ones, to pick up again.</small></span></label>
       </div>
       {src === "leads_by_stage" && (
-        <fieldset className={s.stageSet} disabled={closed || busy}>
-          <legend className={k.muted}>Open leads in which stages</legend>
+        <fieldset className={f.field} disabled={closed || busy}>
+          <legend className={f.label}>Stages</legend>
+          <div className={f.actions}>
           {leadStatuses.filter((x) => x.key !== "won" && x.key !== "lost").map((x) => (
-            <label key={x.key}><input type="checkbox" checked={picked.includes(x.key)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, x.key] : p.filter((y) => y !== x.key)))} /> {x.label}</label>
+            <label key={x.key} className={f.check}><input type="checkbox" checked={picked.includes(x.key)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, x.key] : p.filter((y) => y !== x.key)))} /><span>{x.label}</span></label>
           ))}
+          </div>
         </fieldset>
       )}
       {dirty && !closed && (
-        <div className={k.actions}>
-          <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || (src === "leads_by_stage" && picked.length === 0)}
+        <div className={f.actions}>
+          <button type="button" className="btn primary" disabled={busy || (src === "leads_by_stage" && picked.length === 0)}
             onClick={() => run(() => updateCampaignAction(slug, { audience: { source: src, ...(src === "leads_by_stage" ? { stages: picked } : {}) } }) as Promise<{ error?: string }>, () => (status === "draft" ? "Audience saved" : "Audience saved; the campaign is a draft and needs approval again"))}>
             Save audience
           </button>
         </div>
       )}
       {source === "leads_by_stage" && !dirty && !closed && (
-        <div className={k.actions}>
-          <button type="button" className={k.btn} disabled={busy} onClick={async () => {
+        <div className={f.actions}>
+          <button type="button" className="btn" disabled={busy} onClick={async () => {
             const r = await run(() => loadLeadAudienceAction(slug, batch, true) as Promise<{ error?: string; summary?: Record<string, number> }>, (x) => `Dry run: ${x.summary?.add ?? 0} new, ${x.summary?.already_member ?? 0} already members`);
             if (r && "summary" in r && r.summary) setPlan(r.summary);
           }}>Dry run lead load</button>
           {plan && canOperate && (
-            <button type="button" className={`${k.btn} ${k.btnPrimary}`} disabled={busy || !plan.add}
+            <button type="button" className="btn primary" disabled={busy || !plan.add}
               onClick={() => run(() => loadLeadAudienceAction(slug, batch, false) as Promise<{ error?: string; summary?: Record<string, number> }>, (x) => `Loaded: ${x.summary?.add ?? 0} members (${batch})`)}>
               Load {plan.add} leads
             </button>
@@ -79,14 +81,14 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
         </div>
       )}
       {hasEmailStep && status === "running" && canOperate && (
-        <div className={k.actions}>
-          <button type="button" className={k.btn} disabled={busy}
+        <div className={f.actions}>
+          <button type="button" className="btn" disabled={busy}
             onClick={() => run(() => draftEmailStepAction(slug) as Promise<{ error?: string; drafted?: number; noAddress?: number; noAsset?: number; unresolved?: number }>, (x) => `${x.drafted ?? 0} drafts made (no address: ${x.noAddress ?? 0}, no live content: ${x.noAsset ?? 0}, empty field: ${x.unresolved ?? 0}). Nothing is sent without approval.`)}>
             Draft today&apos;s email step
           </button>
         </div>
       )}
-      {msg && <p className={msg.ok ? s.ok : s.err} role="status">{msg.text}</p>}
-    </section>
+      <Said msg={msg} />
+    </Section>
   );
 }

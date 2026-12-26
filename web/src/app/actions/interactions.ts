@@ -54,7 +54,10 @@ export async function logInteraction(formData: FormData) {
   const companyId = companyIdStr ? parseInt(companyIdStr, 10) : null;
   const personId = personIdStr ? parseInt(personIdStr, 10) : null;
 
-  const leadId = type === "call" ? await leadOfCall(tenantId, companyId, personId, new Date(occurredAt)) : null;
+  // A note written on an opportunity stays with it. A call finds its own: this form gives no result, so it must not end a wait.
+  const on = type === "note" ? Number(formData.get("leadId")) || null : null;
+  if (on && !(await db.lead.findFirst({ where: { id: on, tenantId }, select: { id: true } }))) return { error: "Opportunity not found" };
+  const leadId = type === "call" ? await leadOfCall(tenantId, companyId, personId, new Date(occurredAt)) : on;
   const interaction = await db.interaction.create({
     data: {
       tenantId,

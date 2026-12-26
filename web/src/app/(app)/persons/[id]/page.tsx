@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
 import { PersonDetailClient } from "./PersonDetailClient";
@@ -6,27 +7,31 @@ import { getEntityHistory } from "@/app/actions/audit";
 import { serializeDates } from "@/lib/serialize";
 import { serializeTaskCost } from "@/lib/tasks/costing";
 import { Opportunities } from "@/components/opportunities/Opportunities";
+import { customerMoney } from "@/lib/work/customer-money";
 import { NextStepOf } from "@/components/next-step/NextStepOf";
 import { Jobs } from "@/components/work/Jobs";
 import { works } from "@/lib/work/read";
 import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
 import { opportunitiesOf } from "@/lib/opportunities/list";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 
-// One neutral avatar style (taste rules): no per-name colours.
+interface Props { params: Promise<{ id: string }>; /** ?edit=email from the page of a company: the details are open on that field. */ searchParams: Promise<{ edit?: string }> }
 
-export default async function PersonDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+/** Their name in the tab. */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const id = parseInt((await params).id, 10);
+  const person = isNaN(id) ? null : await db.person.findFirst({ where: { id, tenantId: await currentTenantId() }, select: { firstName: true, lastName: true } });
+  return { title: familyFirst(person) ?? "Person" };
+}
+
+export default async function PersonDetailPage({ params, searchParams }: Props) {
   const tenantId = await currentTenantId();
   const { id } = await params;
   const personId = parseInt(id, 10);
   if (isNaN(personId)) notFound();
 
-  const [person, contacts, interactions, tasks, conversations, initialTags, auditEntries, opportunities, jobs] = await Promise.all([
+  const [person, contacts, interactions, tasks, conversations, initialTags, auditEntries, opportunities, jobs, money] = await Promise.all([
     db.person.findFirst({ where: { id: personId, tenantId } }),
     db.contact.findMany({
       where: { personId, tenantId },
@@ -59,27 +64,31 @@ export default async function PersonDetailPage({
     getEntityHistory("person", personId),
     opportunitiesOf(tenantId, { personId }),
     works(tenantId, { personId }),
+    // What their company owes is said on the page of the company.
+    customerMoney(tenantId, { personId, companyId: null }),
   ]);
 
   if (!person) notFound();
+  const startAt = (await searchParams).edit === "email" && !person.deletedAt ? "email" as const : undefined;
 
+  const open = opportunities.filter((o) => !o.closed);
   return (
-    <div className="mount" data-canvas>
-      <PersonDetailClient
-        person={serializeDates(person)}
-        contacts={serializeDates(contacts)}
-        interactions={serializeDates(interactions)}
-        tasks={serializeDates(tasks).map(serializeTaskCost)}
-        conversations={serializeDates(conversations)}
-        initialTags={initialTags}
-        auditEntries={serializeDates(auditEntries)}
-        next={!person.deletedAt && <NextStepOf of={{ personId }} name={fullName(person.firstName, person.lastName)} busy={opportunities.some((o) => !o.closed) || jobs.some((j) => !j.finished)} />}
-      >
-        <Opportunities rows={opportunities} of="person" action={!person.deletedAt && (
-          <NewOpportunity person={{ id: person.id, name: fullName(person.firstName, person.lastName) }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />
-        )} />
-        <Jobs rows={jobs} />
-      </PersonDetailClient>
-    </div>
+    <PersonDetailClient
+      person={serializeDates(person)}
+      contacts={serializeDates(contacts)}
+      interactions={serializeDates(interactions)}
+      tasks={serializeDates(tasks).map(serializeTaskCost)}
+      conversations={serializeDates(conversations)}
+      initialTags={initialTags}
+      auditEntries={serializeDates(auditEntries)}
+      startAt={startAt}
+      open={{ count: open.length, value: open.reduce((sum, o) => sum + (o.value ?? 0), 0) }}
+      money={money}
+      main={!person.deletedAt && <NewOpportunity person={{ id: person.id, name: familyFirst(person) ?? "No name" }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />}
+      next={!person.deletedAt && <NextStepOf of={{ personId }} name={familyFirst(person) ?? "No name"} busy={open.length > 0 || jobs.some((j) => !j.finished)} />}
+    >
+      <Opportunities rows={opportunities} of="person" />
+      <Jobs rows={jobs} />
+    </PersonDetailClient>
   );
 }

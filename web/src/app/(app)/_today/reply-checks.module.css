@@ -1,0 +1,14 @@
+.group { min-width: 0; padding-block: 6px 12px; border-block-start: 1px solid var(--ui-border); }
+.group:first-child { border-block-start: 0; }
+.group + section { border-block-start: 1px solid var(--ui-border); }
+.list { margin: 0; padding: 0; list-style: none; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: center; padding-block: 10px; font-size: 14.5px; line-height: 20px; }
+.row + .row { border-block-start: 1px solid var(--ui-border); }
+.said { min-width: 0; }
+.who { display: flex; flex-wrap: wrap; gap: 0 10px; margin: 0; color: var(--ui-text-muted); }
+.who a { font-weight: 600; color: var(--ui-text); text-decoration: none; }
+.who a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.who a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+.row blockquote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 2px 0 0; color: var(--ui-text); white-space: pre-line; overflow-wrap: anywhere; }
+.muted { margin: 2px 0 0; color: var(--ui-text-muted); }
+@container sheet (max-width: 900px) { .row { grid-template-columns: minmax(0, 1fr); } }

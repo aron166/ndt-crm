@@ -4,10 +4,12 @@ import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { notHeldContact } from "@/lib/leads/reply-check";
 import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { budapestMidnight } from "@/lib/reports/weekly";
+import { dueLabel } from "@/lib/due";
 import { en } from "@/lib/en";
 import { currentTenantId } from "@/lib/access/current";
+import s from "./callback-strip.module.css";
 
-/** Due and overdue callbacks of the signed-in user, on top of the leads page. Renders nothing when none. */
+/** Due and overdue callbacks of the signed-in user, over the board. Renders nothing when none. */
 export async function CallbackStrip({ userId }: { userId: number | null }) {
   const tenantId = await currentTenantId();
   if (userId == null) return null;
@@ -23,17 +25,14 @@ export async function CallbackStrip({ userId }: { userId: number | null }) {
     select: { id: true, title: true, dueDate: true, leadId: true },
   });
   if (rows.length === 0) return null;
-  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   return (
-    <section className="card" aria-label="Scheduled calls due" style={{ marginBlockEnd: 12 }}>
-      <strong>Scheduled calls due ({rows.length})</strong>
+    <section className={s.calls} aria-labelledby="calls-due">
+      <h2 id="calls-due" className={s.callsHead}>Agreed calls due <span>{rows.length}</span></h2>
       <ul>
-        {rows.map((t) => (
-          <li key={t.id}>
-            <span style={{ color: t.dueDate! < at ? "var(--ui-danger-text)" : undefined }}>{fmt.format(t.dueDate!)}</span>{" "}
-            {t.leadId ? <Link href={`/leads/${t.leadId}`}>{en(t.title)}</Link> : en(t.title)}
-          </li>
-        ))}
+        {rows.map((t) => {
+          const due = dueLabel(t.dueDate!, at);
+          return <li key={t.id}>{t.leadId ? <Link href={`/leads/${t.leadId}`}>{en(t.title)}</Link> : en(t.title)}<span className={due.late ? s.late : undefined}>{due.text}</span></li>;
+        })}
       </ul>
     </section>
   );

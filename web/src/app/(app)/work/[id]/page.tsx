@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { currentTenantId } from "@/lib/access/current";
@@ -11,11 +12,22 @@ import { whoToReach } from "@/lib/work/reach";
 import { PAPER_EVENT, paperName } from "@/lib/work/papers";
 import { isFinished } from "@/lib/work/work";
 import { NextStepOf } from "@/components/next-step/NextStepOf";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { salesRules } from "@/lib/sales-setup";
 import { WorkDetail } from "./WorkDetail";
 
-export default async function WorkPage({ params }: { params: Promise<{ id: string }> }) {
+interface Props { params: Promise<{ id: string }> }
+
+/** The customer's name in the tab. */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  const work = /^\d{1,9}$/.test(id) && await db.work.findFirst({
+    where: { id: Number(id), tenantId: await currentTenantId() }, select: { title: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } },
+  });
+  return { title: work ? work.company?.name ?? familyFirst(work.person) ?? en(work.title) : "Job" };
+}
+
+export default async function WorkPage({ params }: Props) {
   const tenantId = await currentTenantId();
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
@@ -31,8 +43,7 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
   const visit = nextVisit(open, now);
   const at = visit && work.tasks.find((t) => t.id === visit.id);
   return (
-    <div className="mount" data-canvas>
-      <WorkDetail
+    <WorkDetail
         work={serializeDates({
           id: work.id, title: en(work.title), leadId: work.leadId, leadTitle: titleOf(work.lead), leadOpen: work.lead.outcome === "open",
           company: work.company, person: work.person, ownerId: work.assignedToId,
@@ -49,8 +60,7 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
         paymentDays={(await salesRules(tenantId)).paymentDays}
         next={isFinished(facts) && !(facts.kind === "demo" && work.lead.outcome === "open") && (work.company
           ? <NextStepOf of={{ companyId: work.company.id }} name={work.company.name} />
-          : work.person && <NextStepOf of={{ personId: work.person.id }} name={fullName(work.person.firstName, work.person.lastName)} />)}
-      />
-    </div>
+          : work.person && <NextStepOf of={{ personId: work.person.id }} name={familyFirst(work.person) ?? "No name"} />)}
+    />
   );
 }

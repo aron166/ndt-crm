@@ -15,7 +15,7 @@ export const KIND_LABEL: Record<string, string> = {
   ad: "Ad", organic: "Organic", cold_call: "Cold call", cold_email: "Cold email",
   sequence: "Sequence", content: "Content",
 };
-export const kindLabel = (k: string | null) => (k ? KIND_LABEL[k] ?? k : "Marketing (old)");
+export const kindLabel = (k: string | null) => (k ? KIND_LABEL[k] ?? k : "By segment");
 
 export const STATUS_LABEL: Record<CampaignStatus, string> = {
   draft: "Draft", running: "Running", paused: "Paused", stopped: "Stopped", done: "Done",
@@ -75,7 +75,7 @@ export function uiBatchId(now: Date, rand: () => number = Math.random): string {
 /** The hub's type tab: "all" or one kind (pre-v2 rows with no kind show under all only). */
 export function filterByType<T extends { kind: string | null }>(rows: readonly T[], type: string): T[] {
   if (type === "all") return [...rows];
-  // Marketing (old): the pre-v2 segment campaigns the old /marketing/campaigns list showed.
+  // By segment: the older campaigns, from before the types.
   if (type === "marketing") return rows.filter((r) => r.kind == null || r.kind === "content");
   return rows.filter((r) => r.kind === type);
 }
@@ -98,9 +98,17 @@ export function outreachStatsHref(params: URLSearchParams | Record<string, strin
   return `/campaigns?${out.toString()}`;
 }
 
-/** Type tab label: the folded-in old views (Marketing (old), Sending) carry no count, their lists count differently. */
-export const typeTabLabel = (key: string, label: string, count: number) =>
-  key === "marketing" || key === "outreach" ? label : `${label} ${count}`;
+export interface KindView { key: string; label: string; href: string; count?: number }
+
+/**
+ * The views of the hub: every type that has a campaign, then the two older lists. Those carry no count: the list by segment
+ * shows archived campaigns too, which these rows leave out.
+ */
+export function kindViews(rows: readonly { kind: string | null }[], current: string): KindView[] {
+  const kinds = CREATE_KINDS.map((c) => ({ key: c.kind as string, label: c.label, count: filterByType(rows, c.kind).length })).filter((v) => v.count > 0 || v.key === current);
+  const views: Omit<KindView, "href">[] = [{ key: "all", label: "All", count: rows.length }, ...kinds, { key: "marketing", label: "By segment" }, { key: "outreach", label: "Sending" }];
+  return views.map((v) => ({ ...v, href: v.key === "all" ? "/campaigns" : `/campaigns?type=${v.key}` }));
+}
 
 /** What a specification request asks an agent for: the empty brief fields, no steps, steps without an asset. */
 export function missingForSpec(c: { kind: string | null; brief: unknown; steps: readonly { position: number; channel: string; contentItemId: number | null }[] }): string[] {

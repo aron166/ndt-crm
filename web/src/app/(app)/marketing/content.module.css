@@ -1,0 +1,13 @@
+/* The content list, the board, the questions and the review page share these few things. */
+.group { padding: 14px var(--ui-pad) 0; }
+* + .group { border-block-start: 1px solid var(--ui-border); }
+.late { font-weight: 600; color: var(--ui-danger-text); }
+.warn { color: var(--ui-warning-text); }
+.pages { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-block-start: auto; padding: 14px var(--ui-pad); font-size: 14.5px; color: var(--ui-text-muted); }
+
+/* The ticked items: what can be done with them, at the foot of the window. */
+.bulk { position: sticky; z-index: 20; inset-block-end: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block-start: auto; padding: 10px var(--ui-pad); border-block-start: 1px solid var(--ui-border); border-radius: 0 0 var(--ui-radius-surface) var(--ui-radius-surface); background: var(--ui-surface); font-size: 14.5px; }
+.bulk > :first-child { font-weight: 600; }
+.end { display: flex; flex-wrap: wrap; gap: 8px; }
+.toast { position: fixed; z-index: 60; inset-inline-start: 50%; inset-block-end: calc(16px + var(--bottom-nav-h, 0px) + var(--safe-bottom, 0px)); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 8px 8px 16px; border-radius: var(--ui-radius-popup); background: var(--ui-surface-overlay); box-shadow: var(--ui-shadow-overlay); font-size: 14.5px; line-height: 20px; color: var(--ui-text); transform: translateX(-50%); }
+@media (max-width: 1023px) { .bulk { inset-block-end: calc(var(--bottom-nav-h, 0px) + var(--safe-bottom, 0px)); } }

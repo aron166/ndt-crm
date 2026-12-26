@@ -1,53 +1,61 @@
 import Link from "next/link";
-import { SaleTrack } from "@/components/sale-line/SaleLine";
-import type { Kind } from "@/lib/leads/kinds";
-import { CallButton } from "../leads/queue/CallButton";
-import type { TodayLead } from "./today";
-import s from "./today.module.css";
-import { en } from "@/lib/en";
+import { Phone } from "lucide-react";
+import { BandPart } from "@/components/frame/BandPart";
+import { telHref } from "@/lib/phone";
+import type { ComingDay } from "@/lib/dashboard/coming";
+import { Dial } from "./Dial";
+import { hourOf } from "./hour";
+import type { Need, NextUp } from "./needs";
+import s from "./next-call.module.css";
 
-export interface CallItem {
-  key: string; lead: TodayLead; href: string; step: string | null; due: { text: string; late: boolean } | null; kind?: Kind | null;
-}
-
-const who = (l: TodayLead) => [l.personName !== l.name ? l.personName : null, l.town].filter(Boolean).join(", ");
-
-/** The one thing to do now, as large as the screen allows. The key remounts it, so the next one slides in. */
-export function NextCall({ item }: { item: CallItem }) {
-  const { lead, href, due, step, kind } = item;
+/** The one thing to do now. With no call left it says what is booked next. */
+export function NextCall({ next, booked, coming, fresh }: { next: NextUp | null; booked: Need[]; coming: ComingDay[]; fresh: boolean }) {
+  if (next) return <Call next={next} />;
+  if (fresh) {
+    return (
+      <BandPart title="Next call">
+        <p className={s.name}>Nobody to call yet</p>
+        <p className={s.line}>Bring in the customers you have.</p>
+        <div className={s.acts}><Link href="/import" className="btn primary">Import a list</Link></div>
+      </BandPart>
+    );
+  }
+  const today = booked[0], day = coming.find((d) => d.booked.length > 0), later = day?.booked[0];
+  const then = today ? { ...today, when: `today ${today.when}` } : later ? { ...later, when: `${day!.label}, ${hourOf(later.at)}` } : null;
   return (
-    <article key={item.key} className={s.next} aria-label="Next call">
-      <p className={s.nextDue}>
-        {due && <strong data-late={due.late || undefined}>{due.text}</strong>}
-        {step && <span>{step}</span>}
-      </p>
-      <div className={s.nextWho}>
-        <h2 className={s.nextName}><Link href={href}>{en(lead.name)}</Link></h2>
-        {who(lead) && <p className={s.nextSub}>{who(lead)}</p>}
+    <BandPart title={then ? "Next booked" : "Next call"} note={then?.when}>
+      <h3 className={s.name}>{then ? <Link href={then.href}>{then.name}</Link> : "No calls due"}</h3>
+      {then?.what && <p className={s.line}>{then.what}</p>}
+      <div className={s.acts}>
+        {then && <Link href={then.href} className="btn primary">Open</Link>}
+        <Link href="/companies/past" className={then ? "btn" : "btn primary"}>Call a past customer</Link>
       </div>
-      <p className={s.nextAsked}>{lead.asked ? `“${lead.asked}”` : href.startsWith("/leads/") ? "No message from them." : null}</p>
-      {kind && <SaleTrack kind={kind} />}
-      <div className={s.nextCall}>
-        <CallButton id={lead.id} name={lead.name} phone={lead.phone} primary={false} href={href} />
-        <span className={s.nextNumber}>{lead.phone ?? "No phone number"}</span>
-      </div>
-    </article>
+    </BandPart>
   );
 }
 
-/** Everybody after that: one line each, the whole row opens the lead. */
-export function CallLine({ item }: { item: CallItem }) {
-  const { lead, href, due, step } = item;
+function Call({ next }: { next: NextUp }) {
+  const { lead, href } = next;
+  const who = [lead.personName !== lead.name ? lead.personName : null, lead.town, !lead.phone && "No phone number"].filter(Boolean).join(", ");
+  const isLead = href.startsWith("/leads/");
   return (
-    <li className={s.line}>
-      <Link href={href} className={s.lineBody}>
-        <span className={s.lineName}>{en(lead.name)}</span>
-        <span className={s.lineSub}>
-          {due && <strong className={due.late ? s.late : undefined}>{due.text}</strong>}
-          {step && <span>{step}</span>}
-        </span>
-      </Link>
-      <CallButton id={lead.id} name={lead.name} phone={lead.phone} primary={false} href={href} />
-    </li>
+    <BandPart>
+      <article aria-labelledby="next-call" key={next.key}>
+        <div className={s.head}>
+          <h2 id="next-call">Next call</h2>
+          {next.when && <strong data-late={next.late || undefined}>{next.when}</strong>}
+          {next.what && <span title={next.what}>{next.what}</span>}
+        </div>
+        <h3 className={s.name} title={next.name}><Link href={href}>{next.name}</Link></h3>
+        {lead.asked ? <p className={s.asked} title={lead.asked}>“{lead.asked}”</p> : isLead && <p className={s.line}>No message from them</p>}
+        {who && <p className={s.line}>{who}</p>}
+        <div className={s.acts}>
+          {lead.phone && telHref(lead.phone)
+            ? <Dial phone={lead.phone} name={next.name} href={href} className={`btn primary ${s.call}`}><Phone aria-hidden />{lead.phone}</Dial>
+            : <Link href={href} className={`btn primary ${s.call}`}>Open</Link>}
+          {isLead && <Link href={`${href}&mode=call`} className="btn">Log a call</Link>}
+        </div>
+      </article>
+    </BandPart>
   );
 }

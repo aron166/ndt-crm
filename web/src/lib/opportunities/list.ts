@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
 import { openChecks } from "@/lib/leads/do-not-call";
 import { isClosed, PAUSED } from "@/lib/leads/kinds";
-import { fullName } from "@/lib/utils";
+import { stepDues } from "@/lib/leads/step-due";
+import { familyFirst } from "@/lib/utils";
 import { MAIN_PERSON } from "./main-contact";
 import { cleanRoles, type PersonRole } from "./roles";
 import { standings, type Standing } from "./standing";
@@ -26,10 +27,11 @@ export async function opportunitiesOf(tenantId: number, of: { companyId: number 
       company: { select: { name: true } }, assignedTo: { select: { name: true } }, people: MAIN_PERSON,
     },
   });
-  const [standing, checks, mine] = await Promise.all([
+  const [standing, checks, mine, dueOf] = await Promise.all([
     standings(tenantId, leads),
     openChecks(tenantId),
     personId == null ? [] : db.opportunityPerson.findMany({ where: { tenantId, personId, leadId: { in: leads.map((l) => l.id) } }, select: { leadId: true, roles: true, isMain: true } }),
+    stepDues(tenantId, leads.map((l) => l.id)),
   ]);
   const waits = new Set(checks.map((c) => c.id));
   return leads.map((l): OpportunityRow => {
@@ -39,10 +41,10 @@ export async function opportunitiesOf(tenantId: number, of: { companyId: number 
     const step = !waits.has(l.id) && !isClosed(st);
     return {
       ...st, id: l.id, title: titleOf(l) ?? "Enquiry", closed: isClosed(st),
-      company: l.company?.name ?? null, mainContact: main ? fullName(main.firstName, main.lastName) : null, owner: l.assignedTo?.name ?? null,
+      company: l.company?.name ?? null, mainContact: familyFirst(main), owner: l.assignedTo?.name ?? null,
       roles: cleanRoles(on?.roles ?? []), isMain: on?.isMain ?? false,
       value: st.offer ?? (l.estimatedValue == null ? null : Number(l.estimatedValue)),
-      nextAction: step ? l.nextAction : null, nextDue: step ? l.nextDue : null,
+      nextAction: step ? l.nextAction : null, nextDue: step ? dueOf(l) : null,
       pausedUntil: l.status === PAUSED && l.outcome === "open" ? l.recallDate : null, created: l.createdAt,
     };
   }).sort((a, b) => Number(a.closed) - Number(b.closed) || b.id - a.id);

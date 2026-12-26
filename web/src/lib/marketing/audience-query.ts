@@ -4,6 +4,8 @@
 
 import "server-only";
 import type { Prisma } from "@prisma/client";
+import { companySteps } from "@/app/(app)/companies/load-steps";
+import { planOf, stepKey } from "@/app/(app)/companies/steps";
 import { db } from "@/lib/db";
 import { parseCompanyFilters } from "@/lib/companies/filters";
 import { resolveCompanyWhere } from "@/lib/companies/resolve";
@@ -15,8 +17,12 @@ export async function audienceWhere(
   tenantId: number,
 ): Promise<Prisma.CompanyWhereInput> {
   // SavedView.filters is a flat { key: string } param bundle (Json column).
-  const parsed = parseCompanyFilters((filters ?? {}) as Record<string, string>);
-  return resolveCompanyWhere(parsed, tenantId);
+  const saved = (filters ?? {}) as Record<string, string>, where = await resolveCompanyWhere(parseCompanyFilters(saved), tenantId);
+  // The part of the band ("Next step late") is no column: left out here, the campaign would go to more companies than the view shows.
+  const step = stepKey(saved.step), now = new Date();
+  if (!step) return where;
+  const ids = (await db.company.findMany({ where, select: { id: true } })).map((c) => c.id);
+  return { tenantId, deletedAt: null, id: { in: planOf(ids, await companySteps(tenantId, ids, now), now, step).ids } };
 }
 
 const AUDIENCE_SELECT = {

@@ -35,7 +35,7 @@ describe("an old offer built by hand", () => {
     for (const text of ["AJ-2026-0007", "Minta Kft.", "Kiss Éva", "Sent", "1 Dec 2026", "2 Dec 2026", "31 Dec 2026", "Call-out fee",
       "100,000 Ft", "-10,000 Ft", "90,000 Ft", "24,300 Ft", "114,300 Ft", "Fizetés 8 napon belül", 'href="/quotes/7/pdf"', 'href="/companies/3"']) expect(html).toContain(text);
     expect(html).not.toContain("Nem kért tétel"); // unticked: not in the PDF either
-    expect(html).not.toMatch(/<(button|input|select|textarea)/);
+    expect(html.split("</header>")[1]).not.toMatch(/<(button|input|select|textarea)/); // the search of the header is not a change
   });
 
   it.each([["sending", "Sending"], ["odd", "odd"], ["rejected", "Rejected"]])("opens in the state %s", async (status, label) => {

@@ -45,7 +45,7 @@ export function DeleteCardDialog({ open, kind, label, company, person, onConfirm
 
           {(company || person) && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <p style={{ margin: 0, fontSize: 12, color: "var(--ui-text-muted)" }}>
+              <p style={{ margin: 0, fontSize: 14, color: "var(--ui-text-muted)" }}>
                 By default only the card is removed. Linked records can also be deleted
                 (they can be restored):
               </p>
@@ -64,7 +64,7 @@ export function DeleteCardDialog({ open, kind, label, company, person, onConfirm
             </div>
           )}
 
-          <p style={{ margin: 0, fontSize: 12, color: "var(--ui-text-muted)" }}>
+          <p style={{ margin: 0, fontSize: 14, color: "var(--ui-text-muted)" }}>
             Interactions are kept (the log can only be added to).
             {delCompany && " The company also disappears from all its other links: it can be restored later."}
           </p>

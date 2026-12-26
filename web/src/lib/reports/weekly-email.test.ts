@@ -28,7 +28,7 @@ const empty: WeeklyReport = {
   demos: { booked: 0, scheduled: 0, held: 0 },
   stageTransitions: [],
   suppression: { added: 0, draftsCancelled: 0 },
-  topCompanies: [], revenue: emptyRevenue(),
+  topCompanies: [], revenue: emptyRevenue(), wonAt: [],
 };
 
 const full: WeeklyReport = {
@@ -42,7 +42,7 @@ const full: WeeklyReport = {
   stageTransitions: [{ from: "new", to: "call_1", count: 6 }],
   suppression: { added: 1, draftsCancelled: 2 },
   topCompanies: [{ companyId: 1, name: "Acme Kft", touches: 8, lastTouchAt: new Date() }],
-  revenue: emptyRevenue(),
+  revenue: emptyRevenue(), wonAt: [],
 };
 
 const build = (report: WeeklyReport) =>
@@ -65,7 +65,7 @@ describe("buildWeeklyReportEmail", () => {
 
   it("revenue section lists won value and says when deals in another currency are left out", () => {
     const cell = { leads: 1, converted: 1, convertedValue: 500000, won: 1, wonValue: 500000, otherCurrency: 2 };
-    const { text } = build({ ...full, revenue: { total: cell, bySegment: [], byChannel: [{ key: "landing", ...cell }], bySource: [], byCampaign: [] } });
+    const { text } = build({ ...full, revenue: { total: cell, bySegment: [], byChannel: [{ key: "landing", ...cell }], bySource: [], byOrigin: [], byCampaign: [] } });
     expect(text).toContain("Csatorna: landing: Nyert 1");
     expect(text).toContain("2 deal más pénznemben: nincs az összegekben.");
   });
