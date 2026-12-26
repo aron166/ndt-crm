@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
 import { applyEvent, isClaimStale, type ItemState } from "./transitions";
@@ -1029,7 +1030,7 @@ export async function getQueue(
               !isSuppressed(it.company.contacts[0].email ?? it.company.contacts[0].person.email, suppressed) &&
               !isSuppressed(it.company.contacts[0].person.email, suppressed)
               ? {
-                  name: `${it.company.contacts[0].person.lastName} ${it.company.contacts[0].person.firstName}`.trim(),
+                  name: familyFirst(it.company.contacts[0].person) ?? "-",
                   email: it.company.contacts[0].email ?? it.company.contacts[0].person.email ?? null,
                   phone: it.company.contacts[0].phone ?? it.company.contacts[0].person.phone ?? null,
                 }

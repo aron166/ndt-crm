@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { validateAppKey, rateLimit } from "@/lib/app-key-auth";
 import { reportError } from "@/lib/report-error";
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
       lead_id: r.leadId,
       company_id: r.companyId,
       company_name: r.company?.name ?? null,
-      person_name: r.person ? `${r.person.lastName ?? ""} ${r.person.firstName ?? ""}`.trim() || null : null,
+      person_name: familyFirst(r.person),
       occurred_at: r.occurredAt,
       transcript: r.transcript,
       lead_status: r.lead?.status ?? null,

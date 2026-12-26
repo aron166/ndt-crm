@@ -8,7 +8,7 @@ const PLANNED_TAG = "w2_lifecycle"; // LIFECYCLE_TASK_TAG; service.ts imports th
 const RECALL_CALL = entryTasks("recall", "call_not_now", new Date(0), { recallDate: new Date(0) })[0].title;
 
 /**
- * An hour agreed with the customer (same rule as hot-reply.ts), not a planned follow-up and not a task a rule made. "Később
+ * An hour agreed with the customer, not a planned follow-up and not a task a rule made. "Később
  * hívjam" parks the lead for that hour, and the call it makes carries our own tag: while the lead is parked for it, it counts.
  */
 export function isAgreedCall(t: { title: string; setMembership: string[] | null }, lead: { status: string | null; recallReason: string | null } | null): boolean {
@@ -20,7 +20,7 @@ export function isAgreedCall(t: { title: string; setMembership: string[] | null 
 export interface AgreedStep { id: number; nextAction: string; nextDue: Date }
 
 /**
- * What the customer already has a date for after `now`: a call back they agreed to (same rule as hot-reply.ts) or a visit.
+ * What the customer already has a date for after `now`: a call back they agreed to or a visit.
  * A step we plan ourselves never takes the place of one that comes before it.
  */
 export async function agreedAhead(tx: Prisma.TransactionClient, tenantId: number, leadId: number, now: Date): Promise<{ calls: AgreedStep[]; before: (due: Date) => AgreedStep | null }> {

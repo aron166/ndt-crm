@@ -9,7 +9,7 @@ import booking from "./booking/booking.module.css";
 import s from "./v2/lead2.module.css";
 
 const ASK: Record<AcceptedVia, string> = {
-  call: "What did they say?", email: "Copy their reply here", signed: "Who signed it, and where is the paper?", in_person: "What did they say, and who was there?",
+  call: "What did they say?", email: "Copy their reply here", signed: "Who signed it, and when?", in_person: "What did they say, and who was there?",
 };
 
 /** They said yes: to which offer, and how. Without proof there is no job. */
@@ -44,6 +44,7 @@ export function AcceptForm({ offers, via: first, note: said, pending, onSave, on
         </div>
       </div>
       {via && <label className={s.field}>{ASK[via]}<Textarea autoFocus required rows={3} minLength={PROOF_MIN} maxLength={PROOF_MAX} value={note} onChange={(e) => setNote(e.target.value)} /></label>}
+      {via === "signed" && <p className={s.last}>You can add a photo or a scan of the paper on the job, right after this.</p>}
       <p className={s.last}>{offer.demo ? "This makes a demo job. The opportunity stays open until you know what they decide after it." : "This closes the opportunity as accepted and makes the job."}</p>
       <div className={s.formEnd}>
         <Button type="submit" size="lg" className={s.grow} disabled={pending || !via || note.trim().length < PROOF_MIN}>{pending ? "Saving…" : offer.demo ? "Confirm the demo" : "Confirm, make the job"}</Button>

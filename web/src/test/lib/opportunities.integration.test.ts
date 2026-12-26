@@ -18,7 +18,6 @@ describe.skipIf(!enabled)("opportunities (integration)", () => {
   let open: (typeof import("@/lib/opportunities/open"))["openOpportunity"];
   let list: (typeof import("@/lib/opportunities/list"))["opportunitiesOf"];
   let service: typeof import("@/lib/leads/service");
-  let hot: typeof import("@/lib/leads/hot-reply");
   let tenantId: number, other: number, userId: number, companyId: number;
   const p: Record<"anna" | "bela" | "kata", number> = { anna: 0, bela: 0, kata: 0 };
   const contact: Record<"anna" | "bela", number> = { anna: 0, bela: 0 };
@@ -40,7 +39,6 @@ describe.skipIf(!enabled)("opportunities (integration)", () => {
     ({ openOpportunity: open } = await import("@/lib/opportunities/open"));
     ({ opportunitiesOf: list } = await import("@/lib/opportunities/list"));
     service = await import("@/lib/leads/service");
-    hot = await import("@/lib/leads/hot-reply");
     tenantId = (await db.tenant.create({ data: { name: "IT Lehetoseg", slug: `it-opp-${Date.now()}` } })).id;
     other = (await db.tenant.create({ data: { name: "IT Masik", slug: `it-opp-b-${Date.now()}` } })).id;
     userId = (await db.user.create({ data: { name: "IT Owner", email: `it-opp-${Date.now()}@x.test`, passwordHash: "x", tenantId } })).id;
@@ -74,18 +72,21 @@ describe.skipIf(!enabled)("opportunities (integration)", () => {
     expect(await on(id)).toEqual([expect.objectContaining({ personId: p.anna, title: "Engineer", roles: ["decides"], isMain: true })]);
   });
 
+  it("a person with one name is shown by it, without the stored dash", async () => {
+    await db.person.update({ where: { id: p.anna }, data: { lastName: "-" } });
+    expect((await on(await make({ companyId, personId: p.anna }))).map((x) => x.name)).toEqual(["Anna"]);
+  });
+
   it("two open at one company, each with its own person", async () => {
     const a = await make({ companyId, personId: p.anna }), b = await make({ companyId, personId: p.bela, title: "Rental" });
     expect((await list(tenantId, { companyId })).map((r) => [r.id, r.title, r.mainContact, r.kind])).toEqual([[b, "Rental", expect.stringContaining("Béla"), "working"], [a, "Slab survey", expect.stringContaining("Anna"), "working"]]);
     expect((await list(tenantId, { personId: p.anna })).map((r) => [r.id, r.isMain, r.roles])).toEqual([[a, true, ["asked"]]]);
   });
 
-  it("a private person has one without a company, and a reply from their address finds it", async () => {
+  it("a private person has one without a company", async () => {
     const id = await make({ personId: p.kata });
     expect(await contactOf(id)).toBeNull();
     expect(await on(id)).toEqual([expect.objectContaining({ personId: p.kata, isMain: true })]);
-    const found = await hot.openLeadsWithAddress(tenantId, ["KATA@opp.example.test"]);
-    expect(found.map((l) => [l.id, l.contact?.personId])).toEqual([[id, p.kata]]);
   });
 
   it("refuses one with nobody, with a past date, and with somebody of another business", async () => {

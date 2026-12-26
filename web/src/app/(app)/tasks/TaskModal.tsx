@@ -12,9 +12,6 @@ import {
 } from "@/components/ui/select";
 import { EntitySearch } from "@/components/EntitySearch";
 import { createTask, updateTask } from "@/app/actions/tasks";
-import { COST_CODES, computeCostAmount, costCodeUnitHint } from "@/lib/tasks/costing";
-import { getCostRates, type CostRateEntry } from "@/app/actions/cost-rates";
-import { formatHUF } from "@/lib/utils";
 import { onlyChanged } from "@/lib/form-changes";
 import { FormField } from "@/components/ui/FormField";
 import { useBusy } from "@/lib/use-busy";
@@ -33,10 +30,6 @@ interface TaskFormData {
   personId?: number | null;
   personName?: string | null;
   parentTaskId?: number | null;
-  costCode?: string | null;
-  costQuantity?: number | null;
-  costUnit?: string | null;
-  costUnitRate?: number | null;
 }
 
 interface TaskModalProps {
@@ -89,36 +82,6 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
     initial?.personId ? { id: initial.personId, label: initial.personName ?? "" } : null
   );
 
-  const [costCode, setCostCode] = useState(initial?.costCode ?? "");
-  const [costQuantity, setCostQuantity] = useState(
-    initial?.costQuantity != null ? String(initial.costQuantity) : ""
-  );
-  const [costUnit, setCostUnit] = useState(initial?.costUnit ?? "");
-  const [costUnitRate, setCostUnitRate] = useState(
-    initial?.costUnitRate != null ? String(initial.costUnitRate) : ""
-  );
-
-  const liveAmount = computeCostAmount(
-    costQuantity.trim() ? Number(costQuantity.replace(",", ".")) : null,
-    costUnitRate.trim() ? Number(costUnitRate.replace(",", ".")) : null,
-  );
-
-  // Rate card → auto-fill unit/rate when a cost code is picked (without clobbering edits).
-  const [rates, setRates] = useState<CostRateEntry[]>([]);
-  useEffect(() => {
-    getCostRates().then(setRates).catch((e) => console.error("Could not load the rates", e));
-  }, []);
-
-  function handleCostCodeChange(v: string | null) {
-    const code = !v || v === "none" ? "" : v;
-    setCostCode(code);
-    if (!code) return;
-    const rate = rates.find((r) => r.code === code);
-    if (!rate) return;
-    if (!costUnit.trim() && rate.unit) setCostUnit(rate.unit);
-    if (!costUnitRate.trim() && rate.unitRate != null) setCostUnitRate(String(rate.unitRate));
-  }
-
   /** The whole form as it stands now, the parts outside plain inputs included. */
   function readForm(form: HTMLFormElement) {
     const data = new FormData(form);
@@ -126,10 +89,6 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
     data.set("status", status ?? "created");
     data.set("companyId", company ? String(company.id) : "");
     data.set("personId", person ? String(person.id) : "");
-    data.set("costCode", costCode);
-    data.set("costQuantity", costQuantity);
-    data.set("costUnit", costUnit);
-    data.set("costUnitRate", costUnitRate);
     return data;
   }
 
@@ -249,69 +208,6 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
               />
             </FormField>
           </div>
-
-          <details
-            className="rounded-[var(--ui-radius-control)] border border-[var(--ui-border)]"
-            open={!!(initial?.costCode || type === "field_visit")}
-          >
-            <summary className="cursor-pointer list-none px-3 py-2 text-xs font-medium text-[var(--ui-text-muted)] flex items-center justify-between">
-              <span>Cost / billing</span>
-              {liveAmount != null && (
-                <span className="text-[var(--ui-text-muted)] tabular-nums">{formatHUF(liveAmount)}</span>
-              )}
-            </summary>
-            <div className="px-3 pb-3 space-y-3">
-              <FormField label="Cost code">
-                <Select value={costCode || "none"} onValueChange={handleCostCodeChange}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    {COST_CODES.map((c) => (
-                      <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-              <div className="grid grid-cols-3 gap-3">
-                <FormField label="Quantity">
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min={0}
-                    value={costQuantity}
-                    onChange={(e) => setCostQuantity(e.target.value)}
-                    placeholder="e.g. 80"
-                  />
-                </FormField>
-                <FormField label="Unit">
-                  <Input
-                    value={costUnit}
-                    onChange={(e) => setCostUnit(e.target.value)}
-                    placeholder={costCodeUnitHint(costCode) || "e.g. m²"}
-                  />
-                </FormField>
-                <FormField label="Unit price (Ft)">
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min={0}
-                    value={costUnitRate}
-                    onChange={(e) => setCostUnitRate(e.target.value)}
-                    placeholder="e.g. 300"
-                  />
-                </FormField>
-              </div>
-              <p className="text-xs text-[var(--ui-text-muted)]">
-                Amount:{" "}
-                <span className="text-[var(--ui-text)] tabular-nums">
-                  {liveAmount != null ? formatHUF(liveAmount) : "-"}
-                </span>
-                <span className="text-[var(--ui-text-muted)]"> · quantity × unit price, automatic</span>
-              </p>
-            </div>
-          </details>
 
           {error && <p style={{ color: "var(--ui-danger-text)" }} className="text-sm">{error}</p>}
 

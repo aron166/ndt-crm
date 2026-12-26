@@ -59,7 +59,6 @@ export function summarize(rows: readonly HubRow[]) {
     running: rows.filter((r) => r.status === "running").length,
     // A draft Áron could approve now: it has steps and a queued member.
     awaiting: rows.filter((r) => (r.status === "draft" || r.status === "paused") && r.stepCount > 0 && r.queued > 0).length,
-    callsToday: rows.reduce((a, r) => a + (r.today ?? 0), 0),
     leadsThisWeek: rows.reduce((a, r) => a + r.leadsThisWeek, 0),
     assetsInReview: rows.reduce((a, r) => a + r.assetsInReview, 0),
   };

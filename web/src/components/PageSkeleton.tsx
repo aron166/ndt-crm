@@ -96,33 +96,6 @@ export function DetailPageSkeleton() {
   );
 }
 
-export function KanbanSkeleton({ cols = 4 }: { cols?: number }) {
-  return (
-    <div className="mount">
-      <div className="flex items-center justify-between mb-6">
-        <Pulse><div style={S.bar(160, 22)} /></Pulse>
-        <Pulse><div style={S.bar(110, 34)} /></Pulse>
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 12 }}>
-        {Array.from({ length: cols }).map((_, col) => (
-          <div key={col} style={{ background: "var(--ui-surface)", border: "1px solid var(--ui-border)", borderRadius: "var(--ui-radius-surface)", padding: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
-              <Pulse><div style={S.bar(90, 14)} /></Pulse>
-              <Pulse><div style={S.bar(24, 20)} /></Pulse>
-            </div>
-            {Array.from({ length: 2 + col }).map((_, i) => (
-              <div key={i} style={{ background: "var(--ui-surface-muted)", border: "1px solid var(--ui-border)", borderRadius: "var(--ui-radius-control)", padding: 12, marginBottom: 8 }}>
-                <Pulse><div style={{ ...S.bar(`${60 + (i % 3) * 15}%`), marginBottom: 8 }} /></Pulse>
-                <Pulse><div style={S.bar(`${40 + (i % 2) * 20}%`, 11)} /></Pulse>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function AnalyticsSkeleton() {
   return (
     <div className="mount space-y-6">

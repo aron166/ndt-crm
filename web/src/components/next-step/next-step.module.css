@@ -1,0 +1,25 @@
+/* The next step of a customer: one card, one line of what, when and who. Tokens only. */
+.box { background: var(--ui-surface); border-radius: var(--ui-radius-surface); box-shadow: var(--ui-shadow-raised); padding: 18px 20px; margin-block-end: 24px; }
+section .box { margin: 0; padding: 16px 0 0; box-shadow: none; border-top: 1px solid var(--ui-border); border-radius: 0; background: none; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; }
+.main { flex: 1 1 260px; min-width: 0; }
+.k { margin: 0 0 4px; font-size: 14px; font-weight: 400; color: var(--ui-text-muted); }
+.h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--ui-text); }
+.what { margin: 0; font-size: 18px; font-weight: 600; color: var(--ui-text); overflow-wrap: anywhere; }
+.none { margin: 0; font-size: 16px; color: var(--ui-text); }
+.sub { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0 0; font-size: 15px; color: var(--ui-text-muted); }
+.late { font-weight: 600; color: var(--ui-danger-text); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions button { min-height: 44px; }
+.form { display: flex; flex-direction: column; gap: 16px; }
+.fields { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 12px; }
+.error { margin: 0; font-size: 14px; color: var(--ui-danger-text); }
+@media (max-width: 900px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fields > :first-child { grid-column: 1 / -1; } }
+@media (max-width: 520px) { .actions { width: 100%; } .actions button { flex: 1 1 0; } }
+.cell { display: flex; flex-direction: column; gap: 2px; font-size: 15px; overflow-wrap: anywhere; }
+.cell > :last-child { font-size: 14px; }
+.empty { color: var(--ui-text-muted); }
+.after { list-style: none; margin: 0; padding: 0; }
+.after li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; border-top: 1px solid var(--ui-border); font-size: 15px; color: var(--ui-text); }
+.after li > span:first-child { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.tick { background: none; border: 0; padding: 0; min-height: 44px; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-text-link); text-decoration: underline; text-underline-offset: 3px; }

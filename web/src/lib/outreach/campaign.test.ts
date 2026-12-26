@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  dueAtForStep, canMarkSent, canMarkReplied, buildFunnel,
+  dueAtForStep, canMarkReplied, buildFunnel,
   type FunnelDraftRow, type FunnelLeadRow, type FunnelInteractionRow,
 } from "./campaign";
 import type { DraftStatus } from "./drafts";
@@ -15,17 +15,6 @@ describe("dueAtForStep", () => {
   it("returns null past the sequence", () => {
     const first = new Date(2026, 8, 1, 10, 30);
     expect(dueAtForStep(first, 5)).toBeNull();
-  });
-});
-
-describe("canMarkSent", () => {
-  it("allows approved and failed", () => {
-    expect(canMarkSent("approved")).toBe(true);
-    expect(canMarkSent("failed")).toBe(true);
-  });
-  it("rejects every other status", () => {
-    const rejected: DraftStatus[] = ["draft", "sent", "replied", "cancelled", "sending"];
-    for (const s of rejected) expect(canMarkSent(s)).toBe(false);
   });
 });
 

@@ -8,12 +8,13 @@ import { canMarkReplied, type ReplyType } from "@/lib/outreach/campaign";
 import { ingestLead } from "@/lib/leads/ingest";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { leadIntakeSchema } from "@/lib/leads/schema";
+import { familyFirst } from "@/lib/utils";
 
 type Fail = { ok: false; error: string };
 
 /**
  * A prospect answered a sent touch: one lead per thread, the draft flips to `replied`,
- * the remaining touches are cancelled. Shared by the "Válasz jött" button and the IMAP intake.
+ * the remaining touches are cancelled. Used by the IMAP intake.
  * replyType null = not yet classified (a human does that).
  */
 export async function recordDraftReply(
@@ -52,7 +53,7 @@ export async function recordDraftReply(
 
   const intake = leadIntakeSchema.safeParse({
     company_name: row.company.name,
-    contact_name: row.person ? `${row.person.firstName} ${row.person.lastName}`.trim() : undefined,
+    contact_name: familyFirst(row.person) ?? undefined,
     contact_email: email ?? undefined,
     contact_phone: phone ?? undefined,
     message: note,
@@ -67,7 +68,7 @@ export async function recordDraftReply(
 
   try {
     const res = await db.$transaction((tx) =>
-      ingestLead(intake.data, { tenantId, appSlug, draftId }, tx),
+      ingestLead(intake.data, { tenantId, appSlug, draftId, ...(row.person ? { personName: { firstName: row.person.firstName, lastName: row.person.lastName } } : {}) }, tx),
     );
     if (!res.deduped) {
       audit("email_draft", draftId, "update", { status: row.status }, { status: "replied", replyType, leadId: res.leadId }, { tenantId, actor: "user" as const });

@@ -44,7 +44,12 @@ export function fullName(
   firstName: string | null,
   lastName: string | null
 ): string {
-  return [firstName, lastName].filter(Boolean).join(" ") || "-";
+  return [firstName, lastName].filter((x) => x && x !== "-").join(" ") || "-"; // "-" is stored for a part nobody gave
+}
+
+/** "Szabó Márton": the order on Hungarian papers and mails. A part nobody gave is stored as "-" and never written out; null when no name is left. */
+export function familyFirst(p: { firstName: string | null; lastName: string | null } | null | undefined): string | null {
+  return [p?.lastName, p?.firstName].filter((x) => x && x.trim() !== "-").join(" ").trim() || null;
 }
 
 export function formatRelativeTime(date: Date | string | null | undefined): string {

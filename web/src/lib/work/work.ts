@@ -139,5 +139,5 @@ export const visitIsDue = (at: Date, now: Date) => budapestDay(at) <= budapestDa
 /** What is written in the history of a job. */
 export const EVENT_LABEL: Record<string, string> = {
   accepted: "Offer accepted", carried_over: "Moved here from the sale", booked: "Time booked", started: "Equipment handed over", done: "Done", signed: "Done and signed",
-  invoiced: "Invoice sent", paid: "Paid", cancelled: "Cancelled", undone: "Taken back", date: "Date changed", note: "Note", owner: "Owner changed",
+  invoiced: "Invoice sent", paid: "Paid", cancelled: "Cancelled", undone: "Taken back", date: "Date changed", note: "Note", owner: "Owner changed", paper: "Paper added",
 };

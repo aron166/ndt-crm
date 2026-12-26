@@ -20,6 +20,10 @@ const BY_STAGE: Record<string, Kind> = {
   offer_sent: "offer", demo_booked: "qualified", demo_done: "qualified", ordered: "accepted", won: "accepted", lost: "lost",
 }; // "ordered" is only in old rows and in the history
 export const PAUSED = "recall";
+/** The pause is over: its date came, or a person took it up again. Neither takes the stage away. */
+export const RESUMED_EVENT = "resumed";
+export const PAUSED_EVENT = "paused";
+export const isWake = (event: string) => event === "recall_date_reached" || event === RESUMED_EVENT;
 
 export interface KindFacts {
   status: string | null;
@@ -53,9 +57,15 @@ export function stoodAt(history: Move[]): string | null {
   for (const h of inOrder(history)) {
     if (h.fromStatus === h.toStatus) continue;
     if (h.toStatus === PAUSED) stood ??= h.fromStatus;
-    else if (h.event !== "recall_date_reached") stood = null;
+    else if (!isWake(h.event)) stood = null;
   }
   return stood;
+}
+
+/** Where a paused one goes on: the stage it stood at. A demo that was only planned is off by then; before that we are still working on it. */
+export function wakeStage(stood: string | null): string {
+  if (stood === "demo_booked") return "qualified";
+  return stood === "qualified" || stood === "offer_sent" || stood === "demo_done" ? stood : "contacting";
 }
 
 /** When the round before this one ended: older offers belong to that one. The same rule as jobStart in deal.ts. */

@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { userLeadCtx } from "@/lib/actor";
+import { requirePermission, userLeadCtx } from "@/lib/actor";
 import { OFFER_TEMPLATES } from "@/lib/offers/offer";
-import { createLeadOffer, markLeadOfferSent, sendLeadOffer } from "@/lib/offers/service";
+import { createLeadOffer, deleteDraftOffer, markLeadOfferSent, sendLeadOffer, takeBackOffer } from "@/lib/offers/service";
+import { TAKEN_BACK, type TakenBack } from "@/lib/offers/sending";
 import { currentTenantId } from "@/lib/access/current";
 import { en } from "@/lib/en";
 import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
@@ -72,6 +73,32 @@ export async function markLeadOfferSentAction(quoteId: number) {
   if (!Number.isInteger(quoteId)) return { error: "Offer not found" };
   const r = await markLeadOfferSent(quoteId, ctx);
   const leadId = await leadOfQuote(quoteId);
+  if (leadId) revalidateLead(leadId);
+  return r;
+}
+
+/** It was refused, or it never went out: the offer no longer waits for an answer, and the sale stays open. */
+export async function takeBackOfferAction(quoteId: number, how: TakenBack) {
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
+  if ("error" in ctx) return ctx;
+  if (!Number.isInteger(quoteId) || !TAKEN_BACK.includes(how)) return { error: "Offer not found" };
+  const r = await takeBackOffer(quoteId, how, ctx);
+  const leadId = await leadOfQuote(quoteId);
+  if (leadId) { revalidateLead(leadId); await syncLeadCallbackEvents(tenantId, leadId); }
+  return "error" in r ? { error: en(r.error) } : r;
+}
+
+/** A draft made by mistake. */
+export async function deleteDraftOfferAction(quoteId: number) {
+  const tenantId = await currentTenantId();
+  const denied = await requirePermission(tenantId, "records.delete");
+  if (denied) return { error: denied };
+  const ctx = await userLeadCtx(tenantId);
+  if ("error" in ctx) return ctx;
+  if (!Number.isInteger(quoteId)) return { error: "Offer not found" };
+  const leadId = await leadOfQuote(quoteId);
+  const r = await deleteDraftOffer(quoteId, ctx);
   if (leadId) revalidateLead(leadId);
   return r;
 }

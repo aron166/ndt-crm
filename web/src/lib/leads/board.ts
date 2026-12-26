@@ -6,8 +6,8 @@ import { db } from "@/lib/db";
 
 export interface LeadRef { id: number; companyId: number | null; personId: number | null; createdAt: Date }
 
-/** The open-call-task predicate: a call task that is still owed (not done/cancelled). Shared so /drive doesn't grow a second copy with a status value that doesn't exist in the schema. */
-export function openCallTaskWhere(tenantId: number) {
+/** The open-call-task predicate: a call task that is still owed (not done/cancelled). The one copy of it. */
+function openCallTaskWhere(tenantId: number) {
   return { tenantId, type: "call", status: { in: ["created", "in_progress"] as string[] } };
 }
 

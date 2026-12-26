@@ -10,7 +10,7 @@ import { z } from "zod";
  * re-wording a script keeps its history, and deleting one does not erase the
  * calls that were made with it — the stats just show a key with no label.
  *
- * PURE module: no DB import, so the setup editor, the call modal, /drive and
+ * PURE module: no DB import, so the setup editor, the call modal and
  * the API all share one definition.
  */
 

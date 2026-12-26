@@ -1,3 +1,4 @@
+import { salesRules } from "@/lib/sales-setup";
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -5,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { budapestDay } from "@/lib/day";
 import { stampActor } from "@/lib/leads/actor-stamp";
 import { worksInTenant } from "@/lib/access/membership";
+import { priceOut } from "@/lib/leads/deal";
 import { addWorkdays } from "@/lib/leads/lifecycle";
 import { changeLeadStatus, type LeadCtx } from "@/lib/leads/service";
 import { Refused } from "./accept";
@@ -17,7 +19,6 @@ import { dueAfter, isFinished, isFree, lastStep, visitIsDue, type WorkFacts } fr
 type Result<T = object> = ({ success: true } & T) | { error: string };
 type Tx = Prisma.TransactionClient;
 export const NOTE_MAX = 2000;
-export const PAYMENT_DAYS = 8;
 const NOT_FOUND = "Job not found";
 const OVER = "This job is over";
 
@@ -127,13 +128,13 @@ async function withLead(ctx: LeadCtx, id: number, leadId: number, to: string, op
 }
 
 /** The invoice was issued in Számlázz.hu; here we keep its number and when the money is due. */
-export const invoiceWork = (id: number, input: { number: string; due?: Date }, ctx: LeadCtx) => takeStep(ctx, id, async (_tx, w, now) => {
+export const invoiceWork = (id: number, input: { number: string; due?: Date }, ctx: LeadCtx) => takeStep(ctx, id, async (tx, w, now) => {
   const number = input.number.trim().slice(0, 100);
   if (w.facts.invoicedAt) return null;
   open(w);
   if (isFree(w.facts)) throw new Refused("This job is free, it needs no invoice");
   if (!number) throw new Refused("Write the number of the invoice");
-  return { event: "invoiced", note: number, data: { invoicedAt: now, invoiceNumber: number, paymentDue: input.due ?? new Date(now.getTime() + PAYMENT_DAYS * 86_400_000) } };
+  return { event: "invoiced", note: number, data: { invoicedAt: now, invoiceNumber: number, paymentDue: input.due ?? new Date(now.getTime() + (await salesRules(ctx.tenantId, tx)).paymentDays * 86_400_000) } };
 });
 
 export const payWork = (id: number, ctx: LeadCtx) => takeStep(ctx, id, async (_tx, w, now) => {
@@ -157,10 +158,7 @@ export async function cancelWork(id: number, reason: string, ctx: LeadCtx): Prom
   const row = await db.work.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { kind: true, cancelledAt: true, leadId: true, lead: { select: { status: true, outcome: true, assignedToId: true } } } });
   if (!row) return { error: NOT_FOUND };
   if (row.kind !== "demo" || row.cancelledAt || row.lead.status !== "demo_booked" || row.lead.outcome !== "open") return takeStep(ctx, id, plan);
-  const priceOut = await db.quote.findFirst({
-    where: { tenantId: ctx.tenantId, leadId: row.leadId, status: { in: ["sent", "accepted"] }, template: { not: null }, NOT: { template: "demo" }, work: { is: null } }, select: { id: true },
-  });
-  const to = priceOut ? "offer_sent" : "qualified";
+  const to = await priceOut(db, ctx.tenantId, row.leadId) ? "offer_sent" : "qualified";
   return withLead(ctx, id, row.leadId, to, { transition: { from: "demo_booked", event: "demo_cancelled", to, action: null }, ownerId: row.lead.assignedToId ?? ctx.userId, note: why }, plan);
 }
 

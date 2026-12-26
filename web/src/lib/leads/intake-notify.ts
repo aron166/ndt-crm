@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { createHash } from "node:crypto";
 import { sendEmail } from "@/lib/integrations/resend";
+import { DEFAULT_RULES, rulesFromSettings, type SalesRules } from "@/lib/sales-rules";
 import { slaDeadline } from "./lifecycle";
 import { homeSetting } from "@/lib/access/home";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
@@ -164,13 +165,14 @@ export function personalLines(intent: string | null, a: Record<string, string> =
 }
 
 /**
- * When we call, matched to the SLA clock (lifecycle.slaDeadline): within an hour in
+ * When we call, matched to the SLA clock (lifecycle.slaDeadline): within an hour (or the hours the business set) in
  * working hours, otherwise 9:30 that morning (before 8:00) or the next working day.
  */
-export function callWhenPhrase(receivedAt: Date | undefined): string {
+export function callWhenPhrase(receivedAt: Date | undefined, rules: SalesRules = DEFAULT_RULES): string {
   if (!receivedAt) return "hamarosan";
-  const due = slaDeadline(receivedAt);
-  if (due.getTime() - receivedAt.getTime() <= 3_600_000) return "egy órán belül";
+  const due = slaDeadline(receivedAt, rules);
+  const hours = rules.firstCallHours;
+  if (due.getTime() - receivedAt.getTime() <= hours * 3_600_000) return hours === 1 ? "egy órán belül" : `${hours} órán belül`; // PROPOSAL copy for more than one
   const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest" }).format(d);
   return day(due) === day(receivedAt) ? "ma 9:30-ig" : "a következő munkanapon 9:30-ig";
 }
@@ -178,7 +180,7 @@ export function callWhenPhrase(receivedAt: Date | undefined): string {
 /** Pure: the auto-reply (PROPOSAL; Áron approved switching it on, 2026-11-09). */
 export function autoReplyText(
   f: Pick<IntakeFacts, "name" | "intent" | "answers" | "receivedAt">,
-  caller = AUTO_REPLY_CALLER,
+  caller = AUTO_REPLY_CALLER, rules: SalesRules = DEFAULT_RULES,
 ): { subject: string; text: string } {
   const name = safeName(f.name);
   const personal = personalLines(f.intent, f.answers);
@@ -188,7 +190,7 @@ export function autoReplyText(
       name ? `Tisztelt ${name}!` : "Tisztelt Érdeklődő!",
       "",
       "Köszönjük, megkaptuk!",
-      `${caller} kollégánk ${callWhenPhrase(f.receivedAt)} felhívja.`,
+      `${caller} kollégánk ${callWhenPhrase(f.receivedAt, rules)} felhívja.`,
       ...(personal.length ? personal : [nextStepLine(f.intent)]),
       "",
       "Üdvözlettel,",
@@ -291,7 +293,7 @@ export async function sendAutoReply(tenantId: number, leadId: number): Promise<{
       return { ok: false };
     }
     const caller = str(settings.auto_reply_caller) ?? AUTO_REPLY_CALLER;
-    const { subject, text } = autoReplyText(loaded.facts, caller);
+    const { subject, text } = autoReplyText(loaded.facts, caller, rulesFromSettings(settings));
     const r = await sendEmail({
       tenantId, to: loaded.facts.email, subject, text,
       replyTo: str(settings.auto_reply_to) ?? AUTO_REPLY_REPLY_TO,

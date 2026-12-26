@@ -354,9 +354,18 @@ describe.skipIf(!enabled)("a job (integration)", () => {
 
   it("the sale of an accepted demo cannot run ahead of the demo", async () => {
     const { leadId, workId } = await ordered({ template: "demo", netHuf: 0 });
-    for (const to of ["demo_done", "recall", "contacting"]) expect(await leads.moveLead(leadId, to, { recallReason: "timing", recallDate: new Date(Date.now() + 5 * DAY).toISOString() } as never)).toEqual({ error: expect.stringContaining("job") });
+    expect(await leads.moveLead(leadId, "recall")).toHaveProperty("error");
+    for (const to of ["demo_done", "contacting"]) expect(await leads.moveLead(leadId, to, { recallReason: "timing", recallDate: new Date(Date.now() + 5 * DAY).toISOString() } as never)).toEqual({ error: expect.stringContaining("job") });
     expect(await get(leadId)).toMatchObject({ status: "demo_booked" });
     expect(await job(workId)).toMatchObject({ doneAt: null, cancelledAt: null });
+  });
+
+  it("a pause needs a date and a reason: the question after a ticked task offers no such stage, and no bare move makes one", async () => {
+    const l = await lead({ status: "contacting" });
+    const task = await db.task.create({ data: { tenantId: 1, leadId: l.id, title: "Demó", type: "meeting", status: "done" } });
+    expect((await leads.getLeadStagePrompt(task.id))!.statuses.map((x) => x.key)).not.toContain("recall");
+    expect(await leads.moveLead(l.id, "recall")).toEqual({ error: "Pause it with a date and a reason" });
+    expect(await get(l.id)).toMatchObject({ status: "contacting" });
   });
 
   it("lost and an invoice at the same moment: one of them wins, nothing breaks", async () => {

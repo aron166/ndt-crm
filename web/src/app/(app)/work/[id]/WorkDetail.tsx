@@ -21,6 +21,7 @@ import { NextStepStrip } from "../../leads/[id]/detail/NextStepStrip";
 import { BookingDrawer } from "../../leads/[id]/v2/BookingDrawer";
 import { Fold } from "../../leads/[id]/v2/Fold";
 import s from "../../leads/[id]/v2/lead2.module.css";
+import { AddPaper } from "./AddPaper";
 import { StepForm, type Asks } from "./StepForm";
 
 type When = string | Date;
@@ -33,6 +34,8 @@ export interface WorkView {
   invoiceNumber: string | null; cancelReason: string | null;
   quote: { id: number; quoteNumber: string } | null;
   documents: { id: number; kind: string; number: string; createdAt: When }[];
+  /** Signed papers as a photo or a PDF. */
+  papers: { id: number; name: string; at: When }[];
   events: { id: number; event: string; note: string | null; at: When; by: string | null }[];
   visits: { id: number; at: number }[];
   site: string | null;
@@ -47,7 +50,7 @@ const BOOKING: Record<WorkFacts["kind"], { kind: BookingKind; kinds: BookingKind
 const EVENTS_SHOWN = 8;
 
 /** One job: whose, how far, one main button. The sale it came from is a link away and has none of this. */
-export function WorkDetail({ work, facts, users }: { work: WorkView; facts: WorkFacts; users: { id: number; name: string }[] }) {
+export function WorkDetail({ work, facts, users, next, paymentDays }: { /** Days to pay, as this business set it. */ paymentDays: number; work: WorkView; facts: WorkFacts; users: { id: number; name: string }[]; /** The job is over: what we do next with this customer. */ next?: React.ReactNode }) {
   const router = useRouter();
   const [asking, setAsking] = useState<Asks | null>(null);
   const [booking, setBooking] = useState(false);
@@ -127,7 +130,7 @@ export function WorkDetail({ work, facts, users }: { work: WorkView; facts: Work
           {work.cancelReason && <div className={s.fact}><span>Cancelled because</span><span>{work.cancelReason}</span></div>}
         </div>
         {error && <p className={s.error} role="alert">{error}</p>}
-        {asking ? <StepForm key={asking} asks={asking} due={due} pending={pending} onSave={step} onCancel={() => { setError(null); setAsking(null); }} /> : (
+        {asking ? <StepForm key={asking} asks={asking} due={due} paymentDays={paymentDays} pending={pending} onSave={step} onCancel={() => { setError(null); setAsking(null); }} /> : (
           <>
             {!isFinished(facts) && <NextStepStrip status={placeOf(facts)} nextAction={stepOf(facts)} nextDue={due} attempts={0} />}
             {backToSale && <Link href={`/leads/${work.leadId}`} className={`${s.move} ${s.moveMain}`}>Ask what they decided</Link>}
@@ -139,6 +142,7 @@ export function WorkDetail({ work, facts, users }: { work: WorkView; facts: Work
             ) : !backToSale && <p className={s.last}>{facts.cancelledAt ? "Cancelled, nothing left to do." : "Finished, nothing left to do."}</p>}
           </>
         )}
+        {next}
       </section>
 
       <div className={s.side}>
@@ -151,13 +155,16 @@ export function WorkDetail({ work, facts, users }: { work: WorkView; facts: Work
           {work.acceptedNote && <p className={s.asked}>{work.acceptedNote}</p>}
           <Link href={`/leads/${work.leadId}`} className={s.link}>{work.leadTitle ? `The opportunity: ${work.leadTitle}` : "Open the opportunity"}</Link>
         </Fold>
-        <Fold title="Papers" count={work.documents.length + (work.quote ? 1 : 0)} open>
-          {work.documents.length === 0 && !work.quote ? <p className={s.muted}>No papers yet.</p> : (
+        <Fold title="Papers" count={work.documents.length + work.papers.length + (work.quote ? 1 : 0)} open>
+          {work.documents.length + work.papers.length === 0 && !work.quote ? <p className={s.muted}>No papers yet.</p> : (
             <ul className={s.papers}>
               {work.quote && <Paper href={`/leads/${work.leadId}/offers/${work.quote.id}/pdf`} title="Offer" facts={work.quote.quoteNumber} />}
               {work.documents.map((d) => <Paper key={d.id} href={`/leads/${work.leadId}/documents/${d.id}/pdf`} title={en(DOCUMENT_TITLE[d.kind as DocumentKind] ?? d.kind)} facts={`${d.number} · ${formatDateTime(d.createdAt)}`} />)}
+              {work.papers.map((p) => <Paper key={`p${p.id}`} href={`/work/${work.id}/papers/${p.id}`} open="Open" title={p.name} facts={formatDateTime(p.at)} />)}
             </ul>
           )}
+          {work.acceptedVia === "signed" && work.papers.length === 0 && <p className={s.muted}>They signed a paper. Add a photo or a scan of it here.</p>}
+          <AddPaper workId={work.id} />
         </Fold>
         <Fold title="History" count={work.events.length} open>
           <ul className={s.papers}>
@@ -204,11 +211,11 @@ export function WorkDetail({ work, facts, users }: { work: WorkView; facts: Work
   );
 }
 
-function Paper({ href, title, facts }: { href: string; title: string; facts: string }) {
+function Paper({ href, title, facts, open = "PDF" }: { href: string; title: string; facts: string; open?: string }) {
   return (
     <li className={s.paper}>
-      <span className={s.paperMain}><strong>{title}</strong><span className={s.last}>{facts}</span></span>
-      <a href={href} target="_blank" rel="noreferrer" className={s.link} aria-label={`PDF: ${title}`}>PDF</a>
+      <span className={s.paperMain}><strong style={{ overflowWrap: "anywhere" }}>{title}</strong><span className={s.last}>{facts}</span></span>
+      <a href={href} target="_blank" rel="noreferrer" className={s.link} aria-label={`${open}: ${title}`}>{open}</a>
     </li>
   );
 }

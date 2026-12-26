@@ -72,6 +72,11 @@ describe("company write paths store canonical values", () => {
     expect(r).not.toHaveProperty("error");
     expect(db.company.update.mock.calls.at(-1)![0].data.accountType).toBe("Control Labor Kft.");
   });
+  it("updateCompany clears what was emptied, keeps what was not sent, and never loses the name", async () => {
+    db.company.findFirst.mockResolvedValueOnce({ id: 1, name: "X", status: "active", accountType: "Customer", website: "x.hu", city: "Pécs" });
+    expect(await updateCompany(1, { name: " ", status: "", accountType: "", website: "" })).not.toHaveProperty("error");
+    expect(db.company.update.mock.calls.at(-1)![0].data).toMatchObject({ name: "X", status: "active", accountType: "Customer", website: null, city: "Pécs" });
+  });
   it("setPrimaryCompanyAttribute writes canonical to row and column", async () => {
     db.companyAttribute.findFirst.mockResolvedValue(null);
     const r = await setPrimaryCompanyAttribute(1, "account_type", "Ügyfél");

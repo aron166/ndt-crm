@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // NATE-STORAGE-1: find objects in the `content-assets` bucket that no
-// content_assets row (storage_path or thumb_path) references, so we can see
+// content_assets row (storage_path or thumb_path) and no paper of a job (work_events) references, so we can see
 // what abandoned staging uploads / dangling thumbnails are costing us.
 //
-// Read-only by default: SELECTs content_assets (DATABASE_URL) and lists the
+// Read-only by default: SELECTs content_assets and work_events (DATABASE_URL) and lists the
 // bucket (service-role key), prints a table + total reclaimable bytes, writes
 // nothing. Safe to run against prod in this mode.
 //
@@ -79,7 +79,9 @@ async function referencedPaths() {
       console.error("note: content_assets.thumb_path does not exist yet (migration not applied) — checking storage_path only");
       ({ rows } = await client.query(`SELECT storage_path FROM content_assets WHERE storage_path IS NOT NULL`));
     }
-    const set = new Set();
+    // Signed papers of jobs: the path stands in the history row. Fails the run rather than calling them abandoned.
+    const papers = await client.query(`SELECT note FROM work_events WHERE event = 'paper' AND note IS NOT NULL`);
+    const set = new Set(papers.rows.map((r) => r.note));
     for (const r of rows) {
       if (r.storage_path) set.add(r.storage_path);
       if (r.thumb_path) set.add(r.thumb_path);

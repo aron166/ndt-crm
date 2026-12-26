@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { employerState, employerLabel } from "@/lib/persons/employer";
 import { currentTenantId } from "@/lib/access/current";
+import { familyFirst } from "@/lib/utils";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
     const state = employerState(p.contacts);
     return {
       id: p.id,
-      label: [p.lastName, p.firstName].filter(Boolean).join(" ") || p.email || String(p.id),
+      label: familyFirst(p) || p.email || String(p.id),
       sub: state.kind === "unknown" && p.email ? p.email : employerLabel(state),
     };
   });

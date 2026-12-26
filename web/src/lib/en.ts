@@ -5,7 +5,7 @@ const WORDS: Record<string, string> = {
   "Új": "New", "Hívás alatt": "Calling", "Egyeztetés foglalva": "Meeting booked", "Minősítve": "Qualified", "Ajánlat kiküldve": "Offer sent",
   "Demó foglalva": "Demo booked", "Demó kész": "Demo done", "Megrendelve": "Ordered", "Megnyert": "Accepted", "Visszahívás": "Call back", "Elveszett": "Lost",
   // next steps
-  "Első hívás": "First call", "Első hívás (SLA)": "First call (SLA)", "Második hívás": "Second call", "Újrahívás": "Call again", "Egyeztetés": "Meeting",
+  "Első hívás": "First call", "Első hívás (SLA)": "First call", "Második hívás": "Second call", "Újrahívás": "Call again", "Egyeztetés": "Meeting",
   "Feltáró hívás": "Discovery call", "Ajánlat készítés": "Prepare the offer", "Ajánlat utánkövetés": "Follow up the offer", "Demó előkészítés": "Prepare the demo",
   "Demó utáni hívás": "Call after the demo", "Szerződés egyeztetés": "Agree the contract", "Időpont egyeztetés": "Agree a time", "Ütemezett hívás": "Scheduled call",
   "Fizetés": "Payment", "Fizetés ellenőrzése": "Check the payment", "Számla kiállítása": "Issue the invoice",
@@ -99,10 +99,8 @@ const WORDS: Record<string, string> = {
   "Csak jegyzet": "Note only", "Elértem": "Reached", "Van munka": "Has work", "Ne keressük": "Do not call", "Kedvezmény": "Discount",
   "Kiszállási díj": "Call-out fee", "Minimális rendelkezésre állási díj": "Minimum availability fee", "Dokumentációs díj": "Documentation fee",
   "Személyzeti díj": "Staff fee", "Vizsgálati díj": "Inspection fee", "A címzett tiltólistán van, nem küldünk neki.": "The recipient is on the suppression list, we do not send to them.",
-  "Az Explee nincs bekötve, vagy az API kulcs nem jó.": "Explee is not connected, or the API key is wrong.",
   "A változat (kérdéssel nyit)": "Version A (opens with a question)",
   "B változat (esettel nyit)": "Version B (opens with a case)",
-  "Deal nem található": "Job not found", "Szakasz nem található": "Stage not found", "A szakasz másik pipeline-hoz tartozik": "The stage belongs to another pipeline",
   // errors from shared modules (the API answers with the Hungarian ones)
   "Lead nem található": "Lead not found", "Ismeretlen státusz": "Unknown stage",
   "A lead időközben változott, frissítsd az oldalt": "The lead changed in the meantime, refresh the page",
@@ -157,12 +155,11 @@ const WORDS: Record<string, string> = {
   "Ehhez a leadhez már van időpont, frissítsd az oldalt": "This lead already has a booking, refresh the page",
   "A megadott időtartam rövidebb, mint ami ehhez a foglalástípushoz kell: add meg az okát.": "The duration is shorter than this booking type needs: give the reason.",
   "Ez az időpont nem elérhető a géppel. Válassz a javasolt időpontok közül, vagy add meg az okát.": "The machine cannot make this time. Pick a suggested time or give the reason.",
-  "Az átirat nem lehet üres": "The transcript cannot be empty", "Az átirat túl hosszú": "The transcript is too long",
   "Munka": "Job",
 // call result labels on the setup table
 "Minősített": "Qualified",
   // stored next steps and seeded texts
-  "Következő lépés megadása": "Set the next step", "Helyszíni munka": "On-site work", "Demó": "Demo", "Demóidőpont egyeztetése": "Agree a time for the demo", "Elfogadta az ajánlatot: erősítsd meg": "They accepted the offer: confirm it", "SLA lejárt, hívd most": "SLA missed, call now", "Bejövő válasz: hívd vissza": "Incoming reply: call them back",
+  "Következő lépés megadása": "Set the next step", "Helyszíni munka": "On-site work", "Demó": "Demo", "Demóidőpont egyeztetése": "Agree a time for the demo", "Elfogadta az ajánlatot: erősítsd meg": "They accepted the offer: confirm it", "SLA lejárt, hívd most": "Overdue, call now", "Bejövő válasz: hívd vissza": "Incoming reply: call them back",
   "Küldd el a termékismertetőt": "Send the product brochure", "Névtelen lead": "Unnamed lead",
   "Ajánlat összeállítása és kiküldése": "Put the offer together and send it", "Demó riport kiküldése + döntési hívás": "Send the demo report and make the decision call",
   "Időpont-egyeztető hívás: üdvözlés és a helyszíni időpont rögzítése": "Scheduling call: welcome them and set the site time",
@@ -210,8 +207,6 @@ const WORDS: Record<string, string> = {
   "Elküldve, de a rögzítés nem sikerült: ellenőrizd a postafiók Elküldött mappáját": "Sent, but recording it failed: check the Sent folder of the mailbox",
   "Elküldve, de a rögzítés nem sikerült: ellenőrizd a Resend naplót": "Sent, but recording it failed: check the Resend log",
   "Piszkozat nem található": "Draft not found",
-  "Kézzel visszaállítva: nem ment el": "Reset by hand: it was not sent",
-  "Ez a piszkozat nem ragadt küldés alatt (vagy még 10 percen belül van)": "This draft is not stuck in sending (or is still within 10 minutes)",
   "Kézzel jelölve elküldöttnek (Elküldöttek mappa)": "Marked as sent by hand (Sent folder)",
   "Csak elküldött érintésre jöhet válasz": "Only a sent touch can get a reply",
   "Nincs email cím vagy telefonszám a címzetthez": "The recipient has no email address or phone number",

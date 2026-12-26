@@ -26,7 +26,7 @@ vi.mock("@/lib/actor", () => {
 });
 
 import { getActor } from "@/lib/actor";
-import { createAutomation, updateAutomation, toggleAutomation, deleteAutomation } from "@/app/actions/automations";
+import { createAutomation, toggleAutomation, deleteAutomation } from "@/app/actions/automations";
 
 const mockGetActor = getActor as unknown as ReturnType<typeof vi.fn>;
 
@@ -45,9 +45,8 @@ beforeEach(() => {
 });
 
 describe("automations actions auth gate", () => {
-  it("denies all four exports without a CRM user and touches no rule", async () => {
+  it("denies every export without a CRM user and touches no rule", async () => {
     expect(await createAutomation(webhookRule())).toEqual({ error: "NOT_A_CRM_USER" });
-    expect(await updateAutomation(1, webhookRule())).toEqual({ error: "NOT_A_CRM_USER" });
     expect(await toggleAutomation(1, false)).toEqual({ error: "NOT_A_CRM_USER" });
     expect(await deleteAutomation(1)).toEqual({ error: "NOT_A_CRM_USER" });
     for (const fn of Object.values(db.automationRule)) expect(fn).not.toHaveBeenCalled();

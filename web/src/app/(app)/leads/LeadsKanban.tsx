@@ -20,7 +20,7 @@ import { en } from "@/lib/en";
 import { kindOf } from "@/lib/leads/kinds";
 import { sourceLabel } from "@/lib/leads/sources";
 import { moneyShort } from "@/lib/money";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, familyFirst } from "@/lib/utils";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import {
   callbackTone, daysSince,
@@ -82,7 +82,7 @@ const shortDate = (v: string) => day.format(new Date(v));
 
 function personNameOf(lead: Lead): string | null {
   const p = lead.contact?.person;
-  if (p) return `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() || null;
+  if (p) return familyFirst(p);
   return (lead.customFields?.contact_name as string | undefined) ?? null;
 }
 

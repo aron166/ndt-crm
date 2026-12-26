@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { audit, type AuditOptions } from "@/lib/audit";
@@ -423,7 +424,7 @@ export async function createBooking(ctx: BookingCtx, raw: unknown, auditOpts: Au
 
   const cfg = await loadBookingConfig(ctx.tenantId);
   const p = lead.contact?.person;
-  const who = lead.company?.name ?? (p ? `${p.lastName} ${p.firstName}`.trim() : `Lead #${lead.id}`);
+  const who = lead.company?.name ?? familyFirst(p) ?? `Lead #${lead.id}`;
   const title = `${work ? work.kind !== "demo" ? "Munka" : "Demó" : isSiteVisit(input.kind) ? "Munka" : "Demó"}: ${who}`; // PROPOSAL copy
   // Check and write under one per-tenant lock: two clicks (or Áron and Péter at
   // once) must not both see a free machine. The check reads on the transaction's

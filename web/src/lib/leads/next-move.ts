@@ -7,7 +7,7 @@ import { budapestDay } from "@/lib/day";
 
 export type MoveKind =
   | "call" | "email" | "contact" | "schedule" | "offer" | "offer_sent" | "offer_settle" | "offer_email" | "accept"
-  | "booking" | "work" | "move";
+  | "booking" | "work" | "move" | "pause" | "resume";
 
 /** One offer, the way a button names it. */
 export interface OfferRef { id: number; number: string; net: number; /** For a demo: a yes to it does not end the sale. */ demo?: boolean }
@@ -64,6 +64,8 @@ export const INVOICE_SENT_EVENT = "invoice_sent";
 
 const CALL: Move = { key: "call", label: "Call", kind: "call" };
 const SCHEDULE: Move = { key: "schedule", label: "Schedule a call", kind: "schedule" };
+const PAUSE: Move = { key: "pause", label: "Pause until a date", kind: "pause" };
+const RESUME: Move = { key: "resume", label: "Resume now", kind: "resume" };
 const EMAIL: Move = { key: "email", label: "Write an email", kind: "email" };
 
 const BEFORE_OFFER = ["new", "contacting", "discovery_booked", "qualified"];
@@ -82,8 +84,8 @@ export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now())
   const reach: Move = f.hasPhone ? CALL : f.hasEmail ? EMAIL : { key: "contact", label: "Add a phone number", kind: "contact" };
   const pick = (main: Move, ...rest: Move[]): NextMoves => {
     const seen = new Set([main.key]);
-    const others = [...rest, ...(f.hasEmail ? [EMAIL] : []), SCHEDULE].filter((m) => !seen.has(m.key) && seen.add(m.key));
-    // Writing a mail and planning a call are always possible, so they never push out a step of this stage.
+    const others = [...rest, ...(f.hasEmail ? [EMAIL] : []), SCHEDULE, PAUSE].filter((m) => !seen.has(m.key) && seen.add(m.key));
+    // Writing a mail, planning a call and pausing are always possible, so they never push out a step of this stage.
     const quiet = others.filter((m) => rest.some((r) => r.key === m.key)).slice(0, 2);
     return { main, quiet, more: others.filter((m) => !quiet.includes(m)) };
   };
@@ -111,7 +113,7 @@ export function nextMoves(stage: string, f: MoveFacts, now: number = Date.now())
     case "contacting":
       return pick(reach, offer, SCHEDULE);
     case "recall":
-      return pick(reach, SCHEDULE, ...accept);
+      return pick(reach, RESUME, ...accept);
     case "discovery_booked":
       return pick(reach, ...move("meeting-fit", "Held, wants an offer", "meeting_done_fit"), ...move("meeting-no-show", "Did not show up", "meeting_no_show"), book("New time", "job"));
     case "qualified":
@@ -163,6 +165,18 @@ export function bookingFor(stage: string): { kind: BookingKind; event?: string; 
   const t = findTransition(DEFAULT_TRANSITIONS, stage, event);
   const kind: BookingKind = ["qualified", "offer_sent", "demo_booked"].includes(stage) ? "single_machine_demo" : "job";
   return t ? { kind, event, to: t.to } : { kind };
+}
+
+/** Quick answers to "until when": a working day, weeks or months away. */
+export function pauseChoices(now: Date): { label: string; day: string }[] {
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest" }).format(now).split("-").map(Number);
+  const workday = (at: Date) => { while ([0, 6].includes(at.getUTCDay())) at.setUTCDate(at.getUTCDate() + 1); return at.toISOString().slice(0, 10); };
+  // The 31st of a shorter month is its last day, not the 3rd of the next one.
+  const months = (n: number) => new Date(Date.UTC(y, m - 1 + n, Math.min(d, new Date(Date.UTC(y, m + n, 0)).getUTCDate())));
+  return [
+    { label: "2 weeks", day: workday(new Date(Date.UTC(y, m - 1, d + 14))) },
+    { label: "1 month", day: workday(months(1)) }, { label: "3 months", day: workday(months(3)) }, { label: "6 months", day: workday(months(6)) },
+  ];
 }
 
 /** Quick answers to "when should I call": the next working moments, never a night or a weekend. */

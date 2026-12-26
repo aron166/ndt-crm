@@ -5,19 +5,16 @@ import { MAX_ATTEMPTS } from "@/lib/leads/lifecycle";
 import { db } from "@/lib/db";
 import { asActor, stampActor } from "@/lib/leads/actor-stamp";
 import { proposeLostAfterCall, withdrawProposals } from "@/lib/leads/proposals";
-import { NOT_FA } from "@/lib/companies/filters";
-import { requireCrmUser, userLeadCtx } from "@/lib/actor";
+import { userLeadCtx } from "@/lib/actor";
 import { setNextCall } from "@/lib/leads/next-call";
 import { completeOpenLeadCallTasks, keepLeadDated } from "@/lib/leads/service";
 import { advanceMembersForCall, findCallableMembers, findOpenLead, recordOutcome } from "@/lib/campaigns/service";
 import type { CallOutcomeKey as CampaignCallOutcomeKey } from "@/lib/campaigns/rules";
-import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { budapestDay } from "@/lib/day";
 import { reportError } from "@/lib/report-error";
 import {
-  CALLABLE_STATUSES,
   nextStatusFor,
   outcomeMeta,
   isCallOutcome,
@@ -25,221 +22,9 @@ import {
 } from "@/lib/outreach/queue";
 import { syncLeadCallbackEvents } from "@/lib/integrations/google-calendar";
 import { retryUnanswered } from "@/lib/leads/service";
-import { audienceWhere } from "@/lib/marketing/audience-query";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import type { Prisma } from "@prisma/client";
-import { leadPhone } from "@/lib/leads/lead-phone";
 import { currentTenantId } from "@/lib/access/current";
-import { homeSetting } from "@/lib/access/home";
-
-// Companies the cockpit will call: callable status, alive, not under liquidation.
-const callableWhere = (tenantId: number): Prisma.CompanyWhereInput => ({
-  tenantId,
-  deletedAt: null,
-  pipelineStatus: { in: [...CALLABLE_STATUSES] },
-  AND: [NOT_FA],
-});
-
-export interface CallCardContact {
-  personId: number;
-  name: string;
-  role: string | null;
-  phone: string | null;
-  email: string | null;
-}
-
-export interface CallCardHistory {
-  id: number;
-  type: string | null;
-  outcome: string | null;
-  notes: string | null;
-  occurredAt: string; // ISO
-}
-
-export interface CallCard {
-  id: number;
-  name: string;
-  city: string | null;
-  county: string | null;
-  website: string | null;
-  notes: string | null;
-  pipelineStatus: string | null;
-  lastInteractionDate: string | null; // ISO
-  contacts: CallCardContact[]; // active contacts, primary first; pick which to call
-  history: CallCardHistory[];
-}
-
-export interface CallSegment {
-  id: number;
-  name: string;
-}
-
-/** Company saved views, offered as ready-made calling rounds (marketing → calls). */
-export async function getCallSegments(): Promise<CallSegment[]> {
-  const tenantId = await currentTenantId();
-  const denied = await requireCrmUser(tenantId);
-  if (denied) throw new Error(denied);
-  const views = await db.savedView.findMany({
-    where: { tenantId, entityType: "company" },
-    select: { id: true, name: true },
-    orderBy: [{ position: "asc" }, { name: "asc" }],
-  });
-  return views;
-}
-
-/**
- * The call queue: callable companies, coldest first (never-contacted lead). When
- * a segment (company SavedView) is given, intersect its audience with the
- * callable set — so a marketing segment becomes a calling round.
- */
-export async function getCallQueue(viewId?: number | null): Promise<CallCard[]> {
-  const tenantId = await currentTenantId();
-  const denied = await requireCrmUser(tenantId);
-  if (denied) throw new Error(denied);
-  let where: Prisma.CompanyWhereInput = callableWhere(tenantId);
-
-  if (viewId) {
-    const view = await db.savedView.findFirst({
-      where: { id: viewId, tenantId, entityType: "company" },
-      select: { filters: true },
-    });
-    if (view) {
-      const resolved = await audienceWhere(view.filters, tenantId);
-      // Intersect the segment with the base callable/alive guardrails so a
-      // segment can only ever NARROW the queue, never bypass the contract.
-      where = { AND: [callableWhere(tenantId), resolved] };
-    }
-  }
-
-  const rows = await db.company.findMany({
-    where,
-    orderBy: [{ lastInteractionDate: { sort: "asc", nulls: "first" } }, { name: "asc" }],
-    take: 60,
-    select: {
-      id: true,
-      name: true,
-      city: true,
-      county: true,
-      website: true,
-      notes: true,
-      pipelineStatus: true,
-      lastInteractionDate: true,
-      contacts: {
-        where: { endedAt: null },
-        orderBy: [{ isPrimary: "desc" }, { startedAt: "desc" }],
-        select: {
-          role: true,
-          phone: true,
-          email: true,
-          person: {
-            select: { id: true, firstName: true, lastName: true, phone: true, email: true },
-          },
-          leads: { where: { outcome: { in: ["open", "lost"] } }, orderBy: { id: "desc" }, take: 1, select: { sourceApp: true, customFields: true } },
-        },
-      },
-      interactions: {
-        orderBy: { occurredAt: "desc" },
-        take: 4,
-        select: { id: true, type: true, outcome: true, notes: true, occurredAt: true },
-      },
-    },
-  });
-
-  const suppressed = await loadSuppressionSet(tenantId);
-  return rows.map((c) => {
-    const contacts: CallCardContact[] = c.contacts
-      .filter((ct) => !isSuppressed(ct.email ?? ct.person.email, suppressed) && !isSuppressed(ct.person.email, suppressed))
-      .map((ct) => ({
-      personId: ct.person.id,
-      name: `${ct.person.lastName} ${ct.person.firstName}`.trim(),
-      role: ct.role,
-      // The number of their newest lead first, as on the lead itself.
-      phone: leadPhone({ sourceApp: ct.leads[0]?.sourceApp ?? null, customFields: ct.leads[0]?.customFields, contact: ct }),
-      email: ct.email ?? ct.person.email,
-    }));
-    return {
-      id: c.id,
-      name: c.name,
-      city: c.city,
-      county: c.county,
-      website: c.website,
-      notes: c.notes,
-      pipelineStatus: c.pipelineStatus,
-      lastInteractionDate: c.lastInteractionDate?.toISOString() ?? null,
-      contacts,
-      history: c.interactions.map((i) => ({
-        id: i.id,
-        type: i.type,
-        outcome: i.outcome,
-        notes: i.notes,
-        occurredAt: i.occurredAt.toISOString(),
-      })),
-    };
-  });
-}
-
-/**
- * Announce a call to the external pipeline (Make webhook). The CRM's outbound
- * half of the call loop: POST the call-started event to CALL_WEBHOOK_URL so the
- * Make scenario can dial the phone (Tasker) + start recording. Returns a callId
- * the caller can thread through to correlate the later transcript result.
- */
-export interface CallStartInput {
-  companyId: number;
-  personId?: number | null;
-  contactName?: string | null;
-  phone?: string | null;
-}
-
-export async function startCall(
-  input: CallStartInput,
-): Promise<{ callId: string } | { error: string }> {
-  const tenantId = await currentTenantId();
-  const denied = await requireCrmUser(tenantId);
-  if (denied) return { error: denied };
-  const url = homeSetting(tenantId, "CALL_WEBHOOK_URL");
-  if (!url) return { error: "The call webhook is not set (CALL_WEBHOOK_URL)" };
-
-  // Scope the company to the tenant before announcing a call for it.
-  const company = await db.company.findFirst({
-    where: { id: input.companyId, tenantId, deletedAt: null },
-    select: { id: true, name: true },
-  });
-  if (!company) return { error: "Company not found" };
-
-  if (input.personId != null) {
-    const person = await db.person.findFirst({
-      where: { id: input.personId, tenantId },
-      select: { id: true },
-    });
-    if (!person) return { error: "Person not found" };
-  }
-
-  const callId = crypto.randomUUID();
-  const payload = {
-    event: "call_started",
-    callId,
-    tenantId,
-    companyId: company.id,
-    company: company.name,
-    personId: input.personId ?? null,
-    contact: input.contactName ?? null,
-    phone: input.phone ?? null,
-    startedAt: new Date().toISOString(),
-  };
-
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) return { error: `Webhook hiba (${res.status})` };
-  } catch {
-    return { error: "Webhook unreachable" };
-  }
-  return { callId };
-}
 
 export interface RecordCallInput {
   companyId: number;
@@ -263,7 +48,7 @@ export interface RecordCallResult {
 }
 
 /**
- * Record one /calls cockpit tap through the one call-outcome writer (C1, 2026-11-12):
+ * Record one call with a company through the one call-outcome writer (C1, 2026-11-12):
  * - the company waits for a call in a campaign: the touch is that campaign's recordOutcome
  *   (call log, company status, lead link or promotion, member, event, automations, audit);
  *   the company's other campaigns waiting for a call advance without a second call log;
@@ -419,7 +204,6 @@ export async function recordCall(
     await syncLeadCallbackEvents(tenantId, leadId);
   }
 
-  revalidatePath("/calls");
   revalidatePath(`/companies/${company.id}`);
   if (leadId != null) revalidatePath(`/leads/${leadId}`);
   return { success: true, newStatus, taskCreated: Boolean(task), ...(memberError ? { memberError: en(memberError) } : {}) };

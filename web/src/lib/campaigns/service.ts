@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { familyFirst } from "@/lib/utils";
+import { splitPersonName } from "@/lib/names";
 // Campaigns slice 1: the DB side. Rules live in ./rules.ts (pure, tested); this file loads,
 // checks tenant and permission, and writes. Every function takes the tenant from its ctx and
 // scopes every query by it. Who may call what is decided here, not in the routes:
@@ -472,9 +474,9 @@ export async function addMembers(ctx: CampaignCtx, slug: string, input: { dry_ru
       let personId: number | null = typeof p.person === "number" ? p.person : null;
       let createdPerson = false;
       if (p.person === "create") {
-        const [first, ...rest] = (r.person_name ?? "").trim().split(/\s+/).filter(Boolean);
+        const typed = splitPersonName(r.person_name) ?? { firstName: "-", lastName: "-" };
         const pr = await tx.person.create({
-          data: { tenantId, firstName: first ?? "-", lastName: rest.join(" ") || "-", email: r.email ? normalizeEmail(r.email) : null, phone: r.phone ?? null },
+          data: { tenantId, ...typed, email: r.email ? normalizeEmail(r.email) : null, phone: r.phone ?? null },
           select: { id: true },
         });
         personId = pr.id;
@@ -735,7 +737,7 @@ export interface OutcomeInput {
 
 /**
  * `callAlreadyLogged`: the call was written by the lead path (logLeadCallOutcome) or by the
- * first campaign of a /calls tap. This touch then moves only the member: no second interaction,
+ * first campaign of a call on the company. This touch then moves only the member: no second interaction,
  * no company status write, no lead move (the lead path moved it). A missing lead is still
  * created by the promotion rule.
  * `keepStatus` and `logAs`: see RecordCallInput in app/actions/outreach.ts.
@@ -775,7 +777,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
     const [y, mo, d] = input.followup_date.split("-").map(Number);
     followup = atLocal({ y, m: mo, d }, 9 * 60);
   }
-  const who = m.person ? `${m.person.lastName} ${m.person.firstName}`.trim() : m.company.name;
+  const who = familyFirst(m.person) ?? m.company.name;
 
   const res = await db.$transaction(async (tx) => {
     // One open lead per person: serialize promotions of the same company and re-check inside (Vanda #188-11).
@@ -848,7 +850,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
         actorUserId: ctx.userId, actorAgentId: ctx.userId == null ? ctx.appSlug ?? null : null, at: now,
       },
     });
-    // A reply logged here stops the outreach exactly like /outreach and the IMAP intake (C2):
+    // A reply logged here stops the outreach exactly like the IMAP intake (C2):
     // the newest sent touch of this campaign is the answered one.
     if (input.outcome === "reply_positive" || input.outcome === "reply_negative") {
       // The replying person's own touch; the company's newest only when the member has no person.
@@ -960,7 +962,7 @@ export async function findOpenLead(client: { lead: Pick<typeof db.lead, "findFir
 }
 
 /**
- * A call already logged elsewhere (lead path, or the first campaign of a /calls tap) advances
+ * A call already logged elsewhere (lead path, or the first campaign of a call on the company) advances
  * every other campaign member of the company waiting for a call. Never throws: the call is
  * committed, a member that cannot move is reported. Returns how many moved.
  */
@@ -1047,7 +1049,7 @@ export async function approvalHashNow(
 }
 
 /**
- * The e-mail step's work for today: a DRAFT in the Outreach queue for each queued member on an
+ * The e-mail step's work for today: a DRAFT for each queued member on an
  * e-mail step whose wait is over, with the step's live asset as subject and body. Nothing is sent
  * here: the drafts go through the existing gated sender (approval, footer, suppression), and a
  * sent draft advances its member (advanceOnSent). At most the daily cap per run; once per member and step.

@@ -104,6 +104,27 @@ describe.skipIf(!enabled)("sending an offer by mail (integration)", () => {
     expect(await db.lead.findUniqueOrThrow({ where: { id: leadId } })).toMatchObject({ status: "offer_sent" });
   });
 
+  it("an offer that was mailed, or may have been, is never undone or deleted as if the customer had nothing", async () => {
+    server.answers = ["late"];
+    await send();
+    expect(await quote()).toMatchObject({ status: "draft" });
+    expect(await service.deleteDraftOffer(quoteId, ctx())).toHaveProperty("error");
+    await service.markLeadOfferSent(quoteId, ctx());
+    expect(await service.takeBackOffer(quoteId, "not_sent", ctx())).toHaveProperty("error");
+    // A mail from before the tries were written down left only this row.
+    await db.auditLog.deleteMany({ where: { tenantId } });
+    await db.auditLog.create({ data: { tenantId, entityType: "quote", entityId: quoteId, action: "update", changes: { before: { status: "draft" }, after: { status: "sent", to: "anna@example.test" } } } });
+    expect(await service.takeBackOffer(quoteId, "not_sent", ctx())).toHaveProperty("error");
+    expect(await quote()).toMatchObject({ status: "sent" });
+    expect(await service.takeBackOffer(quoteId, "refused", ctx())).toEqual({ success: true });
+  });
+
+  it("a mail that was refused for sure leaves a draft that can be deleted", async () => {
+    server.answers = ["refused"];
+    await send();
+    expect(await service.deleteDraftOffer(quoteId, ctx())).toEqual({ success: true });
+  });
+
   it("a day later the mail server has forgotten the key: the person is asked before anything is sent again", async () => {
     server.answers = ["late"];
     await send();

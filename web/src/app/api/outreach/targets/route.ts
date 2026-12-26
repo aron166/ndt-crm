@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { NOT_FA } from "@/lib/companies/filters";
 import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
 import { reportError } from "@/lib/report-error";
+import { fullName } from "@/lib/utils";
 import { validateAppKey, rateLimit } from "@/lib/app-key-auth";
 import { CALLABLE_STATUSES } from "@/lib/outreach/queue";
 import { campaignBySlug, resolveAudience } from "@/lib/outreach/registry";
@@ -133,7 +134,7 @@ export async function GET(request: Request) {
         .filter((ct) => !isSuppressed(ct.email ?? ct.person.email, suppressed) && !isSuppressed(ct.person.email, suppressed))
         .map((ct) => ({
         personId: ct.person.id,
-        name: `${ct.person.firstName} ${ct.person.lastName}`.trim(),
+        name: fullName(ct.person.firstName, ct.person.lastName),
         role: ct.role,
         email: ct.email ?? ct.person.email,
         phone: ct.phone ?? ct.person.phone,

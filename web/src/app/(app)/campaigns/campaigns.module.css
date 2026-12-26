@@ -45,29 +45,12 @@ textarea.input { min-height: 72px; resize: vertical; }
 .err { color: var(--ui-danger-text); font-size: 14px; }
 .ok { color: var(--ui-success-text); font-size: 14px; }
 
-/* Hívás mód, campaign tab: list | selected company with the script */
 .tabs { margin-block-end: 16px; }
-.callTitle { margin-block-end: 8px; }
-.callCard { gap: 16px; scroll-margin-top: 16px; }
-.callPhone { font-size: 20px; font-weight: 600; color: var(--ui-text); font-variant-numeric: tabular-nums; text-decoration: none; }
-.callPhone:hover { text-decoration: underline; }
-.callSplit { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: start; }
-.cityHead { font-size: 13px; font-weight: 600; color: var(--ui-text-muted); padding: 16px 0 4px; }
-.callRow { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; font: inherit; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--ui-border); background: transparent; cursor: pointer; color: var(--ui-text); }
-.callRow[aria-current="true"] { background: var(--ui-surface-muted); box-shadow: inset 3px 0 0 var(--ui-mark); }
-.callRow b { font-size: 15px; }
-.script { white-space: pre-wrap; font-size: 15px; line-height: 1.5; color: var(--ui-text); }
-.outcomes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.outcomes button { min-height: 48px; }
 @media (max-width: 760px) {
-  .callSplit { grid-template-columns: minmax(0, 1fr); }
-  /* On Péter's phone the selected company and its script come first, the list under it. */
-  .callCard { order: -1; }
-  .outcomes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .step { grid-template-columns: 28px minmax(0, 1fr); }
   .step > :last-child { grid-column: 2; }
 }
-@media (pointer: coarse) { .input, .callRow { min-height: 44px; } }
+@media (pointer: coarse) { .input { min-height: 44px; } }
 .metric { width: 6ch; text-align: right; }
 .ruleList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .ruleForm { display: grid; gap: 12px; max-width: 520px; margin-top: 12px; }

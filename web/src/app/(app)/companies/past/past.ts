@@ -11,6 +11,11 @@ export const PAST_GROUPS = [
 ] as const;
 export type PastGroup = (typeof PAST_GROUPS)[number]["key"];
 
+/** The asked group, else the first one with somebody in it. */
+export function groupToShow(rows: { group: PastGroup }[], asked: string | undefined) {
+  return PAST_GROUPS.find((g) => g.key === asked) ?? PAST_GROUPS.find((g) => rows.some((r) => r.group === g.key)) ?? PAST_GROUPS[0];
+}
+
 /** Construction (F, one import wrote the word out) or engineering design (TEÁOR 71), then manufacturing (C). */
 export function pastGroup(industryCode: string | null, teaorCode: string | null): PastGroup {
   const code = industryCode?.trim() ?? "";
@@ -45,7 +50,7 @@ export const PAST_OUTCOMES = [
 export type PastOutcome = (typeof PAST_OUTCOMES)[number]["key"];
 
 const DAY = 86_400_000;
-/** Unanswered comes back after 3 days (same as /calls), anyone we talked to or could not dial after 90. */
+/** Unanswered comes back after 3 days (lib/outreach/queue), anyone we talked to or could not dial after 90. */
 export function isResting(call: LastCall | null, now: Date): boolean {
   if (!call) return false;
   return now.getTime() - call.at.getTime() < (call.outcome === "no_answer" ? 3 : 90) * DAY;
@@ -78,6 +83,22 @@ export function invoiceStats(rows: { companyId: number; net: number | null; year
   return out;
 }
 
+const numberOf = (n: string | null) => n?.replace(/\s/g, "").toUpperCase() ?? "";
+
+/** Jobs paid in the CRM itself, as rows for invoiceStats. One invoice number is one sale: left out when that invoice was imported too. */
+export function paidSales(jobs: { companyId: number; net: number | null; paidAt: Date; invoiceNumber: string | null }[], imported: (string | null)[]): { companyId: number; net: number | null; year: number }[] {
+  const known = new Set(imported.map(numberOf));
+  const sales = new Map<string, { companyId: number; net: number | null; year: number }>();
+  jobs.forEach((j, i) => {
+    const number = numberOf(j.invoiceNumber);
+    if (j.net === 0 || (number && known.has(number))) return;
+    const key = number ? `${j.companyId} ${number}` : `job ${i}`;
+    const same = sales.get(key);
+    sales.set(key, { companyId: j.companyId, net: same ? (same.net == null || j.net == null ? null : same.net + j.net) : j.net, year: Math.max(same?.year ?? 0, j.paidAt.getFullYear()) });
+  });
+  return [...sales.values()];
+}
+
 /** "https://www.ceg.hu/x" as an address on that domain, so the one suppression rule judges it. */
 function siteAddress(website: string | null): string | null {
   const host = website?.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#:]/)[0];
@@ -87,7 +108,7 @@ function siteAddress(website: string | null): string | null {
 /**
  * Companies we have invoiced, the most recent year first, then the most invoices. Left out: a company whose
  * domain asked not to be contacted, and one where every reachable contact asked the same. A suppressed
- * contact is never the one shown. A company in status 0 or 4 stays off, as on /calls, and so does one in `refused`:
+ * contact is never the one shown. A company in status 0 or 4 stays off, and so does one in `refused`:
  * it asked us not to call and has not asked for anything since. One called lately goes to the end, so the top of
  * the list is always who to call next.
  */

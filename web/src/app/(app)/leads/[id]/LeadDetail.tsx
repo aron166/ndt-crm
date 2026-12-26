@@ -21,6 +21,11 @@ import { CALL_LOGGED, pendingProposal } from "@/lib/leads/proposals";
 import { ProposalAnswer } from "./v2/ProposalAnswer";
 import { works } from "@/lib/work/read";
 import { JobList } from "@/components/work/Jobs";
+import { NextStepOf } from "@/components/next-step/NextStepOf";
+import { OwnFields } from "@/components/own-fields/OwnFields";
+import { ownValues } from "@/lib/own-fields";
+import { ownFields } from "@/lib/sales-setup";
+import { fullName } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 import { everInTenant, worksInTenant } from "@/lib/access/membership";
 
@@ -86,7 +91,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     }),
     db.quote.findMany({
       where: { tenantId, leadId, template: { not: null } },
-      select: { id: true, quoteNumber: true, template: true, status: true, netAmount: true, createdAt: true, sentAt: true, acceptedAt: true },
+      select: { id: true, quoteNumber: true, template: true, status: true, netAmount: true, createdAt: true, sentAt: true, acceptedAt: true, work: { select: { id: true } } },
       orderBy: { id: "desc" },
     }),
     db.leadDocument.findMany({
@@ -140,7 +145,8 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     town ? { label: "Town", value: town } : null,
   ].filter((f): f is { label: string; value: string } => f !== null);
 
-  const papers = offers.map((o) => ({ ...o, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
+  const fields = await ownFields(tenantId);
+  const papers = offers.map(({ work, ...o }) => ({ ...o, hasJob: work != null, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
 
   return (
     <div className="mount" data-canvas>
@@ -186,13 +192,17 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         datedTasks={serializeDates(datedTasks)}
         offers={serializeDates(papers)}
         deal={deal}
+        own={fields.opportunity.length > 0 && <OwnFields on="opportunity" id={leadId} fields={fields.opportunity} values={ownValues(lead.customFields)} />}
+        next={lead.outcome === "lost" && (lead.company
+          ? <NextStepOf of={{ companyId: lead.company.id }} name={lead.company.name} />
+          : personId != null && <NextStepOf of={{ personId }} name={fullName(lead.contact!.person!.firstName, lead.contact!.person!.lastName)} />)}
         jobs={jobs.length > 0 && <JobList rows={jobs} now={new Date()} hideCustomer />}
         documents={serializeDates(documents)}
         // The booking API refuses a lead that is not open (409), so a closed lead gets the note, not the search.
         people={people}
         colleagues={others}
         leadOpen={lead.outcome === "open" && lead.convertedDealId == null}
-        offersPanel={<LazyLeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} />}
+        offersPanel={<LazyLeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} open={lead.outcome === "open"} />}
       />
     </div>
   );

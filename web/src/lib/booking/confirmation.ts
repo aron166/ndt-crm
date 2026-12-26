@@ -2,6 +2,7 @@
 // .ics invite. OFF unless tenants.settings.bookingConfirmationEmail === true (nothing sets it; flip it
 // by hand). Hungarian text here is PROPOSAL until Áron approves it. Automatic text: it says so.
 import { db } from "@/lib/db";
+import { familyFirst } from "@/lib/utils";
 import { MAIN_PERSON } from "@/lib/opportunities/main-contact";
 import { sendEmail } from "@/lib/integrations/resend";
 import { BOOKING_TZ, localDay, localMinuteOfDay } from "./time";
@@ -89,7 +90,7 @@ export function buildConfirmation(t: ConfirmTask & { now: Date }) {
     summary: `Demó: ${company}`, location: place, description: `${kind}. Kapcsolattartó: ${host ?? "-"}`,
     organizer: t.assignedTo ? { name: t.assignedTo.name, email: t.assignedTo.email } : null,
   });
-  const full = t.person ? `${t.person.lastName} ${t.person.firstName}`.trim() : null; // Hungarian order: family name first
+  const full = familyFirst(t.person); // Hungarian order: family name first
   const customer = {
     subject: `Demó időpont: ${day.key} ${pad(Math.floor(m / 60))}:${pad(m % 60)}`,
     text: [

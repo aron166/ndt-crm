@@ -15,7 +15,7 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { AccessProvider } from "@/components/access/Access";
 import type { Permission } from "@/lib/access/permissions";
 
-// The modals pull in EntitySearch, Select, the costing lib and two server
+// The modals pull in EntitySearch, Select and two server
 // actions (~520 lines + deps). They load after hydration, never on the
 // critical path (docs/PERF_2026-09-08_INP.md, Vanda PR #86).
 const TaskModal = dynamic(

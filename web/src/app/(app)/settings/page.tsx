@@ -5,9 +5,6 @@ import { listAppApiKeys, listAppKeyAudit } from "@/app/actions/app-keys";
 import { gcalRedirectUri, isCalendarConnected, GCAL_SCOPE } from "@/lib/integrations/google-calendar";
 import { currentTenantId } from "@/lib/access/current";
 
-// The Explee sync button runs in this page's time limit: the same as its cron route.
-export const maxDuration = 60;
-
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ gcal?: string }> }) {
   const tenantId = await currentTenantId();
   const { gcal } = await searchParams;

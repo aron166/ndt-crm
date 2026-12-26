@@ -75,6 +75,9 @@ async function correctLeadPhones(tx: Prisma.TransactionClient, personId: number,
   }
 }
 
+/** What was typed over what is there: not sent keeps it, emptied clears it. */
+const text = (typed: string | undefined, now: string | null) => (typed === undefined ? now : typed.trim() || null);
+
 export async function updatePerson(
   id: number,
   data: {
@@ -84,6 +87,8 @@ export async function updatePerson(
     phone?: string;
     linkedinUrl?: string;
     notes?: string;
+    /** Nothing was changed: `phone` is the number that stood on the screen, and it is right. */
+    onlyConfirm?: boolean;
   }
 ) {
   const tenantId = await currentTenantId();
@@ -94,6 +99,8 @@ export async function updatePerson(
   });
   if (!person) return { error: "Person not found" };
 
+  if (data.onlyConfirm && (data.phone?.trim() ?? "") !== (person.phone?.trim() ?? "")) return { error: "The number was changed in the meantime. Refresh the page" };
+
   const before = {
     firstName: person.firstName, lastName: person.lastName, email: person.email,
   };
@@ -101,10 +108,11 @@ export async function updatePerson(
   const next = {
     firstName:   data.firstName?.trim()   ?? person.firstName,
     lastName:    data.lastName?.trim()    ?? person.lastName,
-    email:       data.email?.trim()       ?? person.email,
-    linkedinUrl: data.linkedinUrl?.trim() ?? person.linkedinUrl,
-    notes:       data.notes?.trim()       ?? person.notes,
+    email:       text(data.email, person.email),
+    linkedinUrl: text(data.linkedinUrl, person.linkedinUrl),
+    notes:       text(data.notes, person.notes),
   };
+  if (!next.firstName && !next.lastName) return { error: "Give at least one name" };
   const phone = data.phone === undefined ? person.phone : data.phone.trim() || null;
   // The form sends every field. A save that changes nothing else confirms the number: they looked at it and it is right.
   const confirmed = (Object.keys(next) as (keyof typeof next)[]).every((k) => next[k] === person[k]);

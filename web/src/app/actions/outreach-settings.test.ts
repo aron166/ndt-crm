@@ -1,14 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// saveOutreachSettings (/outreach inline panel) writes only its own keys, one jsonb_set each,
+// saveOutreachSettings (Settings, Sender profile) writes only its own keys, one jsonb_set each,
 // like every other tenants.settings editor (inventory 4.F): no read-merge-write of the blob.
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/actor", () => ({ getActor: vi.fn(), requirePermission: vi.fn().mockResolvedValue(null), NOT_A_CRM_USER: "x" }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
-vi.mock("@/lib/integrations/resend", () => ({ sendEmail: vi.fn() }));
-vi.mock("@/lib/campaigns/service", () => ({ campaignSendBlock: vi.fn(), advanceOnSent: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: { tenant: { findUnique: vi.fn(), update: vi.fn() }, $executeRaw: vi.fn().mockResolvedValue(1) },
 }));
@@ -16,7 +13,7 @@ vi.mock("@/lib/db", () => ({
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission } from "@/lib/actor";
-import { saveOutreachSettings } from "./email-drafts";
+import { saveOutreachSettings } from "./sender-profile";
 
 type M = ReturnType<typeof vi.fn>;
 const d = db as unknown as { tenant: { findUnique: M; update: M }; $executeRaw: M };

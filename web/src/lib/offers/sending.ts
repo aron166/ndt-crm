@@ -14,7 +14,7 @@ export function offerStatus(q: { status: string; sentAt: Date | null; updatedAt:
 export const KEY_REMEMBERED_MS = 23 * 3_600_000;
 
 /** One audit row of an offer's sending: a try with its key, or the note that a try was refused for sure. */
-export interface SendTry { id: number; at: Date; key?: string; refused?: number }
+export interface SendTry { id: number; at: Date; key?: string; refused?: number; /** A send that was confirmed. */ mailed?: boolean }
 
 /**
  * The earlier try to ask about before sending again, or null when a repeat is safe. A try counts when nobody knows how it
@@ -25,3 +25,13 @@ export function unsureTry(tries: SendTry[], sentAt: Date | null, key: string, no
   return tries.find((t) => t.key != null && !refused.has(t.id) && (sentAt == null || t.at > sentAt)
     && (t.key !== key || now - t.at.getTime() > KEY_REMEMBERED_MS)) ?? null;
 }
+
+/** It went out by mail, or nobody can say that it did not: it must never be undone as if the customer had nothing. */
+export function mayHaveMailed(tries: SendTry[]): boolean {
+  const refused = new Set(tries.map((t) => t.refused));
+  return tries.some((t) => t.mailed || (t.key != null && !refused.has(t.id)));
+}
+
+/** Why an offer that counted as sent no longer waits for an answer. */
+export const TAKEN_BACK = ["refused", "not_sent"] as const;
+export type TakenBack = (typeof TAKEN_BACK)[number];

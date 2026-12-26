@@ -4,6 +4,7 @@ import { reportError } from "@/lib/report-error";
 import { runAutomations } from "@/lib/automations/engine";
 import { OUTBOUND_ACTION_TYPES } from "@/lib/automations/types";
 import { findOpenLead } from "@/lib/campaigns/service";
+import { salesRules } from "@/lib/sales-setup";
 import { entryTasks } from "./lifecycle";
 import { openLead } from "./open-lead";
 import { LIFECYCLE_TASK_TAG, writeLeadTransition } from "./service";
@@ -21,7 +22,7 @@ export async function openLeadForKnownCompany(
   now: Date = new Date(),
 ): Promise<{ leadId: number; created: boolean }> {
   const { tenantId, userId } = ctx;
-  const [first] = entryTasks("qualified", "call_qualified", now);
+  const [first] = entryTasks("qualified", "call_qualified", now, { rules: await salesRules(tenantId) });
   const res = await db.$transaction(async (tx) => {
     // One open lead per person: a double tap or a campaign promotion at the same moment finds this one.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${who.companyId}::bigint)`;

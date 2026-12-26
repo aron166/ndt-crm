@@ -11,25 +11,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { audit, db } = vi.hoisted(() => ({
   audit: vi.fn(),
   db: {
-    deal: {
-      aggregate: vi.fn(),
-      create: vi.fn(),
-      findFirst: vi.fn(),
-      updateMany: vi.fn(),
-      deleteMany: vi.fn(),
-    },
     integrationCredential: {
       findUnique: vi.fn(),
       upsert: vi.fn(),
       updateMany: vi.fn(),
-    },
-    pipeline: { findFirst: vi.fn() },
-    pipelineStage: { findFirst: vi.fn() },
-    pipelineCustomField: {
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
     },
     company: { findFirst: vi.fn() },
     tag: { upsert: vi.fn(), findFirst: vi.fn() },
@@ -48,9 +33,7 @@ vi.mock("@/lib/actor", () => {
 };
 });
 
-import { createDeal, updateDeal, deleteDeal } from "@/app/actions/deals";
 import { saveIntegrationCredential, disconnectIntegration } from "@/app/actions/integrations";
-import { upsertCustomField, deleteCustomField } from "@/app/actions/custom-fields";
 import { addTag, removeTag } from "@/app/actions/tags";
 
 function fd(entries: Record<string, string>): FormData {
@@ -64,41 +47,6 @@ beforeEach(() => {
   Object.values(db).forEach((model) =>
     Object.values(model).forEach((fn) => (fn as ReturnType<typeof vi.fn>).mockReset())
   );
-});
-
-describe("deals audit coverage", () => {
-  it("createDeal logs a 'deal' create (not 'task')", async () => {
-    db.deal.aggregate.mockResolvedValue({ _max: { position: null } });
-    db.deal.create.mockResolvedValue({ id: 10, stageId: 2 });
-    db.company.findFirst.mockResolvedValue({ id: 1 });
-    db.pipelineStage.findFirst.mockResolvedValue({ id: 2 });
-
-    await createDeal(fd({ title: "ACME audit", companyId: "1", stageId: "2" }));
-
-    expect(audit).toHaveBeenCalledTimes(1);
-    expect(audit.mock.calls[0][0]).toBe("deal");
-    expect(audit.mock.calls[0][2]).toBe("create");
-  });
-
-  it("updateDeal logs a 'deal' update", async () => {
-    db.deal.findFirst.mockResolvedValue({ title: "old", stageId: 1, value: null, customFields: null });
-    db.deal.updateMany.mockResolvedValue({ count: 1 });
-
-    await updateDeal(10, fd({ title: "new" }));
-
-    expect(audit.mock.calls[0][0]).toBe("deal");
-    expect(audit.mock.calls[0][2]).toBe("update");
-  });
-
-  it("deleteDeal logs a 'deal' delete", async () => {
-    db.deal.findFirst.mockResolvedValue({ title: "x", stageId: 1, value: 5, companyId: 1 });
-    db.deal.deleteMany.mockResolvedValue({ count: 1 });
-
-    await deleteDeal(10);
-
-    expect(audit.mock.calls[0][0]).toBe("deal");
-    expect(audit.mock.calls[0][2]).toBe("delete");
-  });
 });
 
 describe("integration credential audit coverage", () => {
@@ -131,38 +79,6 @@ describe("integration credential audit coverage", () => {
 
     expect(audit.mock.calls[0][0]).toBe("integration_credential");
     expect(audit.mock.calls[0][2]).toBe("update");
-  });
-});
-
-describe("custom field audit coverage", () => {
-  it("upsertCustomField logs a create for a new field", async () => {
-    db.pipeline.findFirst.mockResolvedValue({ id: 1, customFields: [] });
-    db.pipelineCustomField.create.mockResolvedValue({ id: 5 });
-
-    await upsertCustomField(fd({ pipelineId: "1", label: "Risk", type: "text" }));
-
-    expect(audit.mock.calls[0][0]).toBe("custom_field");
-    expect(audit.mock.calls[0][2]).toBe("create");
-  });
-
-  it("upsertCustomField logs an update for an existing field", async () => {
-    db.pipelineCustomField.findFirst.mockResolvedValue({ label: "Risk", type: "text", required: false, position: 0 });
-    db.pipelineCustomField.update.mockResolvedValue({ id: 5 });
-
-    await upsertCustomField(fd({ pipelineId: "1", fieldId: "5", key: "risk", label: "Risk level", type: "text" }));
-
-    expect(audit.mock.calls[0][0]).toBe("custom_field");
-    expect(audit.mock.calls[0][2]).toBe("update");
-  });
-
-  it("deleteCustomField logs a delete", async () => {
-    db.pipelineCustomField.findFirst.mockResolvedValue({ pipelineId: 1, key: "risk", label: "Risk", type: "text" });
-    db.pipelineCustomField.delete.mockResolvedValue({ id: 5 });
-
-    await deleteCustomField(5);
-
-    expect(audit.mock.calls[0][0]).toBe("custom_field");
-    expect(audit.mock.calls[0][2]).toBe("delete");
   });
 });
 

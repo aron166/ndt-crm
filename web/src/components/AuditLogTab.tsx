@@ -17,6 +17,13 @@ const FIELD_LABELS: Record<string, string> = {
   companyId: "Company", personId: "Person",
 };
 
+/** The fields a business added itself lie one level down, under `own`, away from ours of the same name. */
+const flat = (v: Record<string, unknown> | null) => {
+  if (!v || typeof v.own !== "object" || !v.own) return v;
+  const { own, ...rest } = v;
+  return { ...rest, ...Object.fromEntries(Object.entries(own as Record<string, unknown>).map(([k, x]) => [k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " "), x])) };
+};
+
 type AuditEntry = Awaited<ReturnType<typeof getEntityHistory>>[number];
 
 function ChangeRow({ field, before, after }: { field: string; before: unknown; after: unknown }) {
@@ -49,10 +56,11 @@ export function AuditLogEntries({ entries }: { entries: AuditEntry[] }) {
     <div className="space-y-3">
       {entries.map((e) => {
         const actionMeta = ACTION_LABEL[e.action] ?? ACTION_LABEL.update;
-        const changes = e.changes as {
+        const raw = e.changes as {
           before: Record<string, unknown> | null;
           after: Record<string, unknown> | null;
         };
+        const changes = { before: flat(raw.before), after: flat(raw.after) };
         const changedFields = e.action === "update" ? Object.keys(changes.after ?? {}) : [];
 
         return (

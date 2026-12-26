@@ -136,6 +136,23 @@ describe.skipIf(!enabled)("logPastCall (integration)", () => {
   const human = (outcome: string, minutes: number, more = {}) =>
     db.interaction.create({ data: { tenantId: 1, companyId, userId, type: "call", outcome, occurredAt: new Date(Date.now() + minutes * 60_000), ...more } });
 
+  it("a job paid in the CRM makes a past client; an open, cancelled or free one does not, and its imported invoice counts once", async () => {
+    const lead = await openLead({ status: "won" });
+    const job = await db.work.create({ data: { tenantId: 1, leadId: lead.id, companyId, title: MARK, kind: "service", netAmount: 480_000, acceptedAt: new Date(), acceptedVia: "before", nextDue: new Date() } });
+    const row = async () => (await getPastCustomers(new Date())).find((r) => r.id === companyId);
+    expect(await row()).toBeUndefined();
+    const at = new Date("2026-03-02T10:00:00Z");
+    await db.work.update({ where: { id: job.id }, data: { invoicedAt: at, invoiceNumber: "IT-HIVAS-1", paidAt: at } }); // paid in advance
+    expect(await row()).toBeUndefined();
+    await db.work.update({ where: { id: job.id }, data: { doneAt: at, invoicedAt: at, invoiceNumber: "IT-HIVAS-1", paidAt: at, nextDue: null } });
+    expect(await row()).toMatchObject({ invoices: 1, lastYear: 2026 });
+    await db.invoice.create({ data: { tenantId: 1, companyId, companyName: MARK, netAmount: 480_000, year: 2026, invoiceNumber: "IT-HIVAS-1" } });
+    expect(await row()).toMatchObject({ invoices: 1 });
+    await db.invoice.deleteMany({ where: { companyId } });
+    await db.work.update({ where: { id: job.id }, data: { netAmount: 0 } });
+    expect(await row()).toBeUndefined();
+  });
+
   it("a wrong number does not junk a paying customer who is also in a campaign", async () => {
     await inCampaign();
     expect(await logPastCall({ companyId, contactId, outcome: "bad_number" })).toMatchObject({ success: true });

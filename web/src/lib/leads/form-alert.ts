@@ -1,4 +1,5 @@
 import "server-only";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { getResendConfig, sendEmail } from "@/lib/integrations/resend";
@@ -81,7 +82,7 @@ export async function sendFormAlert(tenantId: number, leadId: number): Promise<{
     const p = lead.contact?.person;
     const { subject, text } = formAlertText({
       id: lead.id, company: lead.company?.name ?? null,
-      contactName: s(cf.contact_name) ?? (p ? `${p.lastName} ${p.firstName}`.trim() : null),
+      contactName: s(cf.contact_name) ?? familyFirst(p),
       email: s(cf.contact_email) ?? lead.contact?.email ?? null,
       phone: s(cf.contact_phone) ?? lead.contact?.phone ?? null,
       intent: lead.intent ?? s(q.intent) ?? s(q.gate),

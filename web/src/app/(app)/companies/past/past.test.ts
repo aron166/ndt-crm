@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isResting, pastCustomers, pastGroup, type PastCompany, type PastContact } from "./past";
+import { groupToShow, invoiceStats, isResting, paidSales, pastCustomers, pastGroup, type PastCompany, type PastContact } from "./past";
 
 const now = new Date("2026-11-10T11:00:00Z");
 const none = { emails: new Set<string>(), domains: new Set<string>() };
@@ -25,6 +25,22 @@ describe("pastCustomers order", () => {
   });
   it("skips a company without an invoice", () => {
     expect(pastCustomers([company(1)], stats(), none, now)).toEqual([]);
+  });
+});
+
+describe("paidSales", () => {
+  const at = new Date("2026-03-02T10:00:00Z");
+  const job = (o: Partial<Parameters<typeof paidSales>[0][number]> = {}) => ({ companyId: 1, net: 100, paidAt: at, invoiceNumber: "E-ABC-1", ...o });
+  it("one invoice for two jobs is one sale, and its credit note cancels it", () => {
+    const rows = paidSales([job(), job({ net: 50 })], []);
+    expect(rows).toEqual([{ companyId: 1, net: 150, year: 2026 }]);
+    expect(invoiceStats([...rows, { companyId: 1, net: -150, year: 2026 }]).size).toBe(0);
+  });
+  it("an imported invoice counts once, however its number was typed", () => {
+    expect(paidSales([job({ invoiceNumber: " e-abc -1" })], ["E-ABC-1", null])).toEqual([]);
+  });
+  it("jobs without a number stay apart, a free one is no sale", () => {
+    expect(paidSales([job({ invoiceNumber: null }), job({ invoiceNumber: " " }), job({ net: 0, invoiceNumber: null })], [null, ""])).toHaveLength(2);
   });
 });
 
@@ -76,6 +92,15 @@ describe("pastGroup", () => {
     ["F", "4120", "builders"], ["M", "7112", "builders"], ["C", "7120", "builders"], ["Építőipar", "2511", "builders"],
     ["C", "2511", "industry"], ["M", "7219", "other"], ["G", null, "other"], [null, null, "other"],
   ])("%s / %s -> %s", (industry, teaor, group) => expect(pastGroup(industry, teaor)).toBe(group));
+});
+
+describe("groupToShow", () => {
+  it("opens the first group with somebody in it, an asked one always", () => {
+    expect(groupToShow([{ group: "other" }], undefined).key).toBe("other");
+    expect(groupToShow([{ group: "other" }, { group: "industry" }], undefined).key).toBe("industry");
+    expect(groupToShow([{ group: "other" }], "builders").key).toBe("builders");
+    expect(groupToShow([], "nonsense").key).toBe("builders");
+  });
 });
 
 describe("pastCustomers after a call", () => {

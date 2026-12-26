@@ -18,6 +18,7 @@
   .list .row > td { padding: 0; border-bottom: 0; }
   .list .row > td:first-child { display: none; }
   .list .row > td:nth-child(3) { grid-area: 2 / 1; }
+  .list .row > td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; }
   .list .row > td:last-child { grid-area: 1 / 2 / 3; }
   .list .row > td:last-child > a { display: flex; align-items: center; min-height: 44px; }
 }

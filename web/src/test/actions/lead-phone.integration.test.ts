@@ -47,18 +47,25 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
     await db.lead.update({ where: { id: leadId }, data: { assignedToId: userId } });
     return leadId;
   }
-  /** The numbers on the call list and on the drive screen. */
+  /** The number on the call list. */
   async function dialled(id: number) {
     const { getQueueRows } = await import("@/app/(app)/leads/queue/queue-data");
-    const { getDriveQueue } = await import("@/lib/leads/drive");
-    return [(await getQueueRows(userId, 1)).find((r) => r.id === id)?.phone, (await getDriveQueue(1, 1000)).find((r) => r.id === id)?.phone];
+    return (await getQueueRows(userId, 1)).find((r) => r.id === id)?.phone;
   }
+
+  it("a name typed the Hungarian way is stored the right way round", async () => {
+    const { ingestLead } = await import("@/lib/leads/ingest");
+    const { leadIntakeSchema } = await import("@/lib/leads/schema");
+    const input = leadIntakeSchema.parse({ company_name: MARK, contact_name: "Szabó Márton", contact_email: MAIL, contact_phone: FIRST, source: "web_form" });
+    await db.$transaction((tx) => ingestLead(input, { tenantId: 1, appSlug: "it-telefonszam" }, tx));
+    expect(await db.person.findFirst({ where: { email: MAIL } })).toMatchObject({ lastName: "Szabó", firstName: "Márton" });
+  });
 
   it("a second form with the right number is dialled on that number", async () => {
     const first = await post(FIRST);
     const second = await post(SECOND);
-    expect(await dialled(first)).toEqual([FIRST, FIRST]);
-    expect(await dialled(second)).toEqual([SECOND, SECOND]);
+    expect(await dialled(first)).toBe(FIRST);
+    expect(await dialled(second)).toBe(SECOND);
   });
 
   it("a number corrected on the person page reaches the person's open leads, and only when it changed", async () => {
@@ -67,31 +74,18 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
     const again = await post(SECOND);
     const person = await db.person.findFirstOrThrow({ where: { email: MAIL } });
     expect(await updatePerson(person.id, { firstName: "Elemér", phone: FIRST })).toEqual({ success: true });
-    expect(await dialled(again)).toEqual([SECOND, SECOND]);
+    expect(await dialled(again)).toBe(SECOND);
     expect(await updatePerson(person.id, { phone: FIXED })).toEqual({ success: true });
-    expect(await dialled(id)).toEqual([FIXED, FIXED]);
-    expect(await dialled(again)).toEqual([FIXED, FIXED]);
+    expect(await dialled(id)).toBe(FIXED);
+    expect(await dialled(again)).toBe(FIXED);
     // What the form sent is kept as it was sent.
     expect((await db.lead.findUniqueOrThrow({ where: { id: again } })).customFields).toMatchObject({ contact_phone: SECOND });
-  });
-
-  it("Hívások dials the number of the person's newest lead too, and the known one when there is no lead", async () => {
-    const { getCallQueue } = await import("@/app/actions/outreach");
-    const onCard = async () => (await getCallQueue()).find((c) => c.name === MARK)?.contacts[0]?.phone;
-    await post(FIRST);
-    await db.company.updateMany({ where: { name: MARK }, data: { pipelineStatus: "1" } });
-    expect(await onCard()).toBe(FIRST);
-    await post(SECOND);
-    expect(await onCard()).toBe(SECOND);
-    await db.lead.deleteMany({ where: mine });
-    expect(await onCard()).toBe(FIRST);
   });
 
   it("a number Explee looked up comes after the one we knew", async () => {
     await post(FIRST);
     const id = await post(SECOND, "explee");
-    // The drive screen has no call for it yet.
-    expect((await dialled(id))[0]).toBe(FIRST);
+    expect(await dialled(id)).toBe(FIRST);
   });
 
   describe("a correction always reaches the lead", () => {
@@ -103,7 +97,7 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
       await post(FIRST);
       const id = await post(SECOND);
       expect(await update({ phone: FIRST })).toEqual({ success: true });
-      expect(await dialled(id)).toEqual([FIRST, FIRST]);
+      expect(await dialled(id)).toBe(FIRST);
     });
 
     it("also when the lead was closed for its wrong number and is opened again later", async () => {
@@ -111,7 +105,7 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
       await db.lead.update({ where: { id }, data: { status: "lost", outcome: "lost", lostReason: "invalid_contact" } });
       expect(await update({ phone: FIXED })).toEqual({ success: true });
       await db.lead.update({ where: { id }, data: { status: "new", outcome: "open", lostReason: null } });
-      expect((await dialled(id))[0]).toBe(FIXED);
+      expect(await dialled(id)).toBe(FIXED);
     });
 
     it("person and leads change together or not at all", async () => {
@@ -136,7 +130,7 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
       expect(await update({ phone: "" })).toEqual({ success: true });
       expect(await db.person.findFirstOrThrow({ where: { email: MAIL } })).toMatchObject({ phone: null });
       expect(await fields(id)).not.toHaveProperty("corrected_phone");
-      expect(await dialled(id)).toEqual([FIRST, FIRST]);
+      expect(await dialled(id)).toBe(FIRST);
     });
 
     it("a won lead keeps the number it was won with", async () => {

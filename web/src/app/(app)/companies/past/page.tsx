@@ -3,7 +3,7 @@ import { PageHeader, Seg } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "../../_today/today.module.css";
 import { PastCallList } from "./PastCallList";
-import { PAST_GROUPS } from "./past";
+import { groupToShow, PAST_GROUPS } from "./past";
 import { getPastCustomers } from "./queries";
 
 const PAGE_SIZE = 30;
@@ -12,7 +12,7 @@ const PAGE_SIZE = 30;
 export default async function PastCustomersPage({ searchParams }: { searchParams: Promise<{ page?: string; group?: string }> }) {
   const params = await searchParams;
   const all = await getPastCustomers(new Date());
-  const group = PAST_GROUPS.find((g) => g.key === params.group) ?? PAST_GROUPS[0];
+  const group = groupToShow(all, params.group);
   const inGroup = all.filter((r) => r.group === group.key);
   const pages = Math.max(1, Math.ceil(inGroup.length / PAGE_SIZE));
   const asked = Number.parseInt(params.page ?? "1", 10);
@@ -42,7 +42,7 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
       )}
       {rows.length === 0 ? (
         <div className={s.empty}>
-          <span>{all.length === 0 ? "No company with an invoice yet." : "No past customers in this group."}</span>
+          <span>{all.length === 0 ? "Nobody has paid yet. A company comes here after its first paid job." : "No past customers in this group."}</span>
           <Link href="/companies" className={s.link}>All companies</Link>
         </div>
       ) : (

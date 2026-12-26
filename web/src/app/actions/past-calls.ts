@@ -21,7 +21,7 @@ import { currentTenantId } from "@/lib/access/current";
 
 const RETRY_MS = 60_000;
 
-/** Which /calls outcome each button is. "Elértem" says nothing about interest, so it changes no status. */
+/** Which call outcome (lib/outreach/queue) each button is. "Elértem" says nothing about interest, so it changes no status. */
 const AS_CALL: Record<PastOutcome, { outcome: string; keepStatus?: boolean; logAs?: "reached" }> = {
   no_answer: { outcome: "no_answer" },
   reached: { outcome: "note_only", logAs: "reached" },
@@ -34,7 +34,7 @@ const AS_CALL: Record<PastOutcome, { outcome: string; keepStatus?: boolean; logA
  * One tap on Régi ügyfelek. The call itself always goes through recordCall (the one call writer).
  * "Van munka" opens the lead first, so the call is logged on it. "Ne keressük" also puts the contact's
  * e-mail addresses on the suppression list; that list holds only addresses, so `suppressed` is false when
- * the contact has none (the logged call keeps the company off this list and off /calls either way), and closes
+ * the contact has none (the logged call keeps the company off this list either way), and closes
  * the open lead with that reason. A running job is not closed by a tap: `keptLeadId` names it.
  * Safe to repeat: the same tap within a minute (a lost response) logs no second call.
  */

@@ -12,7 +12,9 @@
 .reach a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 15px; color: var(--ui-text-link); }
 .phone { font-weight: 600; font-size: 17px; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.menu { margin-left: auto; }
+/* The menu keeps its corner, however many lines the stage and the pause take. */
+.chips:has(> .menu) { position: relative; min-height: 44px; padding-right: 52px; }
+.menu { position: absolute; top: 0; right: 0; }
 
 .top { background: var(--ui-surface); border-radius: var(--ui-radius-surface); box-shadow: var(--ui-shadow-raised); padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 16px; }
 .asked { font-size: 17px; line-height: 1.5; margin: 0; color: var(--ui-text); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -105,9 +107,11 @@
 .grow { flex: 1; }
 .count { margin-left: 8px; font-weight: 400; color: var(--ui-text-muted); }
 .papers { list-style: none; margin: 0; padding: 0; }
-.paper { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--ui-border); }
+.paper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--ui-border); }
 .paper:first-child { border-top: 0; }
-.paperMain { display: flex; flex-direction: column; gap: 2px; font-size: 15px; min-width: 0; }
+.paperMain { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; font-size: 15px; min-width: 0; }
+.takeBack { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; flex: 1 1 100%; }
+.takeBack button { min-height: 44px; }
 
 .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 /* The full page: who and what next on the left, stays in sight; papers, history and facts on the right. */

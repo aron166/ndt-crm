@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { channelsFor, defaultSteps, filterByType, groupByCity, isContentOnly, outreachStatsHref, stepLine, uiBatchId } from "./labels";
+import { channelsFor, defaultSteps, filterByType, isContentOnly, outreachStatsHref, stepLine, uiBatchId } from "./labels";
 import { stepsFitKind } from "./rules";
 import { summarize, weekStart } from "./hub";
 
@@ -32,10 +32,6 @@ describe("campaign kinds in the UI", () => {
     expect(stepLine({ channel: "call", waitDays: 3, audienceRule: "no_reply" })).toBe("Call, after 3 working days, no reply yet");
     expect(stepLine({ channel: "email", wait_days: 0 })).toBe("Email");
   });
-  it("the call list groups by city in list order", () => {
-    const g = groupByCity([{ id: 1, city: "XI. kerület" }, { id: 2, city: null, company: { city: "Győr" } }, { id: 3, city: "XI. kerület" }]);
-    expect(g.map((x) => [x.city, x.items.map((i) => i.id)])).toEqual([["XI. kerület", [1, 3]], ["Győr", [2]]]);
-  });
   it("a UI batch id is a valid batch key", () => {
     expect(uiBatchId(new Date(2026, 10, 11, 9, 5, 7), () => 0)).toBe("ui-20261111-090507-0000");
     expect(uiBatchId(new Date(), () => 0.1)).not.toBe(uiBatchId(new Date(), () => 0.2));
@@ -45,14 +41,14 @@ describe("campaign kinds in the UI", () => {
 
 describe("hub summary", () => {
   const row = (o: Record<string, unknown>) => ({ id: 1, slug: "a", name: "A", kind: "sequence", status: "draft", owner: null, audience: 0, queued: 0, today: null, leadsThisWeek: 0, assetsInReview: 0, stepCount: 0, ...o });
-  it("counts running, approvable drafts, calls today, leads and assets", () => {
+  it("counts running, approvable drafts, leads and assets", () => {
     const s = summarize([
       row({ status: "running", today: 15, leadsThisWeek: 3, assetsInReview: 1 }),
       row({ status: "draft", stepCount: 2, queued: 40 }),
       row({ status: "draft", stepCount: 0, queued: 5 }), // no steps: not approvable
       row({ status: "paused", stepCount: 1, queued: 0 }), // nobody queued: not approvable
     ] as never);
-    expect(s).toEqual({ running: 1, awaiting: 1, callsToday: 15, leadsThisWeek: 3, assetsInReview: 1 });
+    expect(s).toEqual({ running: 1, awaiting: 1, leadsThisWeek: 3, assetsInReview: 1 });
   });
   it("the week starts Monday 00:00 Budapest", () => {
     expect(weekStart(new Date("2026-11-11T09:00:00Z")).toISOString()).toBe("2026-11-08T23:00:00.000Z");

@@ -1,3 +1,5 @@
+import { salesRules } from "@/lib/sales-setup";
+import { familyFirst } from "@/lib/utils";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit, type AuditOptions } from "@/lib/audit";
@@ -24,9 +26,10 @@ import {
 import { computeTier } from "./tier";
 import { reportError } from "@/lib/report-error";
 import { budapestDay } from "@/lib/day";
-import { jobOffers, jobStart, sinceJob } from "./deal";
+import { jobOffers, jobStart, offerOut, priceOut, sinceJob } from "./deal";
 import { agreedAhead, isAgreedCall } from "./agreed";
 import { heldVisit } from "./next-move";
+import { isWake, stoodAt, wakeStage } from "./kinds";
 import { acceptIn, agreedVisits, CONFIRM_YES, dropDemos, proofIssue, Refused } from "@/lib/work/accept";
 import { leavesCallOpen } from "@/lib/outreach/queue";
 import { LEAD_CALL_TO_CAMPAIGN_OUTCOME } from "@/lib/campaigns/rules";
@@ -118,6 +121,21 @@ export async function completeOpenLeadCallTasks(
     data: { status: "done", completedAt: now },
   });
   return count;
+}
+
+/** The stage a paused one goes on at. */
+export async function wakesToStage(client: Pick<Prisma.TransactionClient, "leadStatusHistory" | "task" | "quote">, tenantId: number, leadId: number, now: Date = new Date()): Promise<string> {
+  const stood = stoodAt(await client.leadStatusHistory.findMany({
+    where: { tenantId, leadId }, select: { fromStatus: true, toStatus: true, event: true, at: true }, orderBy: { id: "asc" },
+  }));
+  if (stood === "demo_booked") {
+    const visit = await client.task.findFirst({ where: { tenantId, leadId, type: "meeting", status: { in: ["created", "in_progress"] }, startsAt: { gt: now } }, select: { id: true } });
+    if (visit) return stood; // agreed for after the pause: it still stands
+    if (await priceOut(client, tenantId, leadId)) return "offer_sent";
+  }
+  // Refused or taken back during the pause: a new one has to be made.
+  if (stood === "offer_sent" && !(await offerOut(client, tenantId, leadId))) return "qualified";
+  return wakeStage(stood);
 }
 
 /** An open lead must never leave a call without a date: undated, it is on nobody's list for today or later. */
@@ -259,11 +277,11 @@ const OFFER_STAGES = ["qualified", "offer_sent", "demo_booked", "demo_done"];
  * workday. Before a demo the demo stays the next step. `call` may be an old one, logged or corrected now: an offer that went
  * out after it was the answer to it, so nothing is owed.
  */
-async function oweOffer(tx: Tx, tenantId: number, leadId: number, lead: LeadRow, who: string, ownerId: number | null, now: Date, call: { occurredAt?: Date | null; supersedesInteractionId?: number | null }): Promise<void> {
+export async function oweOffer(tx: Tx, tenantId: number, leadId: number, lead: { status: string | null; companyId: number | null; contact: { personId: number | null } | null }, who: string, ownerId: number | null, now: Date, call: { occurredAt?: Date | null; supersedesInteractionId?: number | null }): Promise<void> {
   const calledAt = call.occurredAt
     ?? (call.supersedesInteractionId != null ? (await tx.interaction.findFirst({ where: { id: call.supersedesInteractionId, tenantId, leadId }, select: { occurredAt: true } }))?.occurredAt : null);
   if (calledAt && await tx.quote.findFirst({ where: { tenantId, leadId, status: { in: ["sent", "accepted"] }, sentAt: { gt: calledAt } }, select: { id: true } })) return;
-  const [step] = entryTasks("qualified", "call_qualified", now);
+  const [step] = entryTasks("qualified", "call_qualified", now, { rules: await salesRules(tenantId, tx) });
   const open = { tenantId, leadId, status: { in: ["created", "in_progress"] }, title: { startsWith: step.title } };
   const { count } = await tx.task.updateMany({ where: open, data: { dueDate: step.dueDate } });
   if (count === 0) {
@@ -300,7 +318,7 @@ async function closeOtherCalls(tx: Tx, tenantId: number, leadId: number, keepIds
   });
 }
 
-/** The lead before its tasks, everywhere: the sync and the checks on Ma lock in this order too, or two of us wait for each other. */
+/** The lead before its tasks, everywhere: an app and the checks on Ma lock in this order too, or two of us wait for each other. */
 export const lockLead = (tx: Tx, tenantId: number, leadId: number) =>
   tx.$queryRaw`SELECT "id" FROM "leads" WHERE "id" = ${leadId} AND "tenant_id" = ${tenantId} FOR UPDATE`;
 const UNREACHED_EVENTS = ["call_no_answer", "attempts_exhausted"];
@@ -387,7 +405,7 @@ async function offerToAccept(tenantId: number, leadId: number, quoteId?: number 
 
 function leadWho(lead: LeadRow, leadId: number): string {
   const p = lead.contact?.person;
-  return p ? `${p.lastName} ${p.firstName}`.trim() : lead.company?.name ?? `Lead #${leadId}`;
+  return familyFirst(p) ?? lead.company?.name ?? `Lead #${leadId}`;
 }
 
 /** Input a stage move may carry (board prompt, API, automations). */
@@ -449,7 +467,7 @@ export async function changeLeadStatus(
   const note = opts.note?.trim().slice(0, LOST_NOTE_MAX) || null;
   if (from === "lost" && ctx.actor === "user" && !note) return { error: "Say why it opens again" };
   // "Ajánlat kiküldve" means one really went out: only "Elküldtem" and "Küldés e-mailben" get here, and both mark the offer first.
-  if (newStatus === "offer_sent" && from !== "offer_sent"
+  if (newStatus === "offer_sent" && from !== "offer_sent" && !isWake(transition.event)
     && !(await db.quote.findFirst({
       where: { tenantId: ctx.tenantId, leadId, status: { in: ["sent", "accepted"] }, ...sinceJob(await jobStart(db, ctx.tenantId, leadId)) }, select: { id: true },
     }))) {
@@ -464,7 +482,7 @@ export async function changeLeadStatus(
   const now = new Date();
   const plan = planTransition(before, transition, {
     ownerId: opts.ownerId, nextAction: opts.nextAction, nextDue: opts.nextDue, offerType: opts.offerType,
-    lostReason: opts.lostReason, lostNote: opts.lostNote, recallReason: opts.recallReason, recallDate: opts.recallDate,
+    lostReason: opts.lostReason, lostNote: opts.lostNote, recallReason: opts.recallReason, recallDate: opts.recallDate, rules: await salesRules(ctx.tenantId),
   }, now);
   if ("error" in plan) return plan;
 
@@ -864,7 +882,8 @@ export async function logLeadCallOutcome(
     && (lead.assignedToId ?? ctx.userId) != null; // the chase needs an owner
   const givenUp = recallMissed && lead.recallReason === "unreachable"
     && await db.leadStatusHistory.count({ where: { tenantId: ctx.tenantId, leadId, event: "attempts_exhausted" } }) >= 2;
-  const callPlan = planCallOutcome(input, { ...lead, recallMissed: recallMissed && !givenUp }, table, now, ahead[0] ? { title: stepOf(ahead[0]), dueDate: ahead[0].dueDate! } : null);
+  const wakesTo = recallMissed && !givenUp ? await wakesToStage(db, ctx.tenantId, leadId) : undefined;
+  const callPlan = planCallOutcome(input, { ...lead, recallMissed: recallMissed && !givenUp, wakesTo }, table, now, ahead[0] ? { title: stepOf(ahead[0]), dueDate: ahead[0].dueDate! } : null);
   // The same missed call, corrected in its words only: it is counted already.
   if (input.outcome === "no_answer" && corrected?.outcome === "no_answer") callPlan.transition = null;
   // Lost lead: the call is recorded, the stage, tasks and next action stay as they are.
@@ -899,7 +918,7 @@ export async function logLeadCallOutcome(
   if (newOwner != null) callPlan.input.ownerId = newOwner;
   let transitionPlan: TransitionPlan | null = null;
   if (callPlan.transition) {
-    const planned = planTransition(lead, callPlan.transition, callPlan.input, now);
+    const planned = planTransition(lead, callPlan.transition, { ...callPlan.input, rules: await salesRules(ctx.tenantId) }, now);
     if ("error" in planned) return { error: planned.error, issues: {} };
     transitionPlan = planned;
   }
@@ -1070,7 +1089,8 @@ export async function logLeadCallOutcome(
       auditOpts(ctx));
   }
 
-  if (plan.status) {
+  // Back from a pause is not a step forward: what this stage starts, ran when it got there.
+  if (plan.status && wakesTo === undefined) {
     await runAutomations({
       type: "lead_status_changed",
       tenantId: ctx.tenantId, leadId,

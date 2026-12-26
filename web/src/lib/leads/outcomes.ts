@@ -93,17 +93,6 @@ export const LOST_CALL_OUTCOMES: readonly CallOutcomeKey[] = ["not_interested", 
 export function isLostCallOutcome(key: string): boolean {
   return (LOST_CALL_OUTCOMES as readonly string[]).includes(key);
 }
-/**
- * Outcomes whose `.superRefine` rule (./outcomes-schema) requires an extra field beyond the
- * note (callbackAt / demoWith / lostReason) — the client uses this only to
- * decide which field to reveal; the schema is what actually enforces it.
- */
-export const CALL_OUTCOMES_NEEDING_DETAIL: readonly CallOutcomeKey[] = [
-  "callback_requested",
-  "meeting_booked",
-  "not_interested",
-  "disqualified",
-];
 /** Shortest reason we accept anywhere. "x" is not a reason. */
 export const LOST_REASON_MIN = 3;
 export const LOST_REASON_MAX = 500;
@@ -111,7 +100,7 @@ export const TECHNOLOGY_WORD_MAX = 120;
 export const CALL_OUTCOME_KEYS = CALL_OUTCOMES.map((o) => o.key) as [CallOutcomeKey, ...CallOutcomeKey[]];
 
 export function callOutcomeLabel(key: string | null): string {
-  // A call logged from /calls or Régi ügyfelek carries that list's own keys ("wants", "note").
+  // A call logged on a company or in Régi ügyfelek carries that list's own keys ("wants", "note").
   if (key === "reached") return "Elértem"; // PROPOSAL copy
   return CALL_OUTCOMES.find((o) => o.key === key)?.label
     ?? COMPANY_CALL_OUTCOMES.find((o) => o.interactionOutcome === key)?.label ?? key ?? "-";
@@ -123,7 +112,7 @@ export const RECALL_STATUS = "recall";
 /**
  * The actor-dependent booking rules (Kai ruling 2026-09-17, PR #97 finding 1).
  *
- * - UI users (modal, /drive) MUST give a date + rung for `meeting_booked`.
+ * - UI users MUST give a date + rung for `meeting_booked`.
  * - API/agent callers keep the pre-booking contract: the fields are optional,
  *   and without them no booking task is created. Making them mandatory would
  *   turn every existing caller's working payload into a 400.
@@ -169,7 +158,7 @@ export interface CallOutcomePlan {
 export function planCallOutcome(
   input: CallOutcomeInput,
   /** recallMissed: parked, and the call it waited for is the one nobody answered. */
-  lead: LifecycleLead & { recallMissed?: boolean },
+  lead: LifecycleLead & { recallMissed?: boolean; /** Where a paused one goes on (wakeStage). */ wakesTo?: string },
   table: readonly LeadTransition[],
   now: Date = new Date(),
   ahead: { title: string; dueDate: Date } | null = null,
@@ -230,7 +219,7 @@ export function planCallOutcome(
   // The same answer has another event name in these stages; a parked lead has no row of its own to come back on a call.
   if (input.outcome === "wants_offer" && from === "discovery_booked") event = "meeting_done_fit";
   plan.transition = event ? findTransition(table, from, event) : null;
-  if (lead.recallMissed) plan.transition = { from, event: "call_no_answer", to: "contacting", action: null };
+  if (lead.recallMissed) plan.transition = { from, event: "call_no_answer", to: lead.wakesTo ?? "contacting", action: null };
   if (input.outcome === "wants_offer" && from === "recall") plan.transition = { from, event, to: "qualified", action: null };
   // A lost outcome past the call stages (qualified, offer_sent, demo_*, recall)
   // still closes the lead: the manual-close row exists from every open stage.

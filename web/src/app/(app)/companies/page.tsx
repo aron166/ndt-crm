@@ -9,7 +9,6 @@ import { CreateCompanyButton } from "@/components/CreateCompanyButton";
 import { TagFilter } from "@/components/tags/TagFilter";
 import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
 import { getSavedViews } from "@/app/actions/saved-views";
-import { RunEnrichmentButton } from "./RunEnrichmentButton";
 import { COMPANY_ATTR_DEFS } from "@/lib/companies/attributes";
 import {
   parseCompanyFilters, serializeCompanyFilters, type CompanyFilters,
@@ -20,6 +19,8 @@ import { PageHeader } from "@/components/astryx/PageHeader";
 import k from "@/components/astryx/page.module.css";
 import s from "./companies.module.css";
 import { currentTenantId } from "@/lib/access/current";
+import { nextStepIn } from "@/lib/next-steps";
+import { StepCell } from "@/components/next-step/StepCell";
 
 const PAGE_SIZE = 30;
 
@@ -149,6 +150,8 @@ export default async function CompaniesPage({
     loadFacets(),
   ]);
 
+  const now = new Date();
+  const steps = await nextStepIn(tenantId, "company", companies.map((c) => c.id));
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const activeChips = buildActiveChips(filters, facets);
   const serialized = serializeCompanyFilters(filters);
@@ -179,7 +182,6 @@ export default async function CompaniesPage({
               <CompanyFilterBar facets={facets} />
               <TagFilter activeTagName={filters.tags?.[0]} />
               <SavedViewsDropdown entityType="company" basePath="/companies" currentParams={serialized} views={savedViews} />
-              <RunEnrichmentButton companyIds={companies.map((c) => c.id)} />
               <IncludeFa includeFA={filters.includeFA ?? false} />
             </MoreFilters>
           </>
@@ -191,7 +193,7 @@ export default async function CompaniesPage({
         <table className={`mount mount-1 ${k.table} ${s.listTable}`}>
           <thead>
             <tr>
-              {["", "Company", "State", "Area"].map((h, i) => (
+              {["", "Company", "Next step", "State", "Area"].map((h, i) => (
                 <th key={i}>{h}</th>
               ))}
             </tr>
@@ -199,7 +201,7 @@ export default async function CompaniesPage({
           <tbody>
             {companies.length === 0 && (
               <tr>
-                <td colSpan={4} className={s.emptyCell}>
+                <td colSpan={5} className={s.emptyCell}>
                   <div className={k.muted}>No results</div>
                   {activeChips.length > 0 && (
                     <div className={s.emptyAction}>
@@ -239,6 +241,9 @@ export default async function CompaniesPage({
                       <div className={s.taxNo}>{c.vatNumber}</div>
                     )}
                   </td>
+
+                  {/* What we do next with them, and when */}
+                  <td><StepCell step={steps.get(c.id)} now={now} /></td>
 
                   {/* Pipeline status + last contact: the actionable column */}
                   <td className={s.nowrap}>

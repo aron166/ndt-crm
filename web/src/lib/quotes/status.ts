@@ -15,14 +15,6 @@ export const QUOTE_STATUS_META: Record<QuoteStatus, { label: string; color: stri
   expired:  { label: "Expired",    color: "var(--ui-warning-text)", bg: "var(--ui-surface-muted)" },
 };
 
-/** The customer has it, or may have it already: what we hold must stay what they hold, so it is neither changed nor deleted. */
-const FINAL_QUOTE_STATUSES: string[] = ["sending", "sent", "accepted"];
-/** Once out, always out: marking it expired or rejected later does not take it back from the customer. */
-export const isFinalQuote = (q: { status: string; sentAt: Date | null; acceptedAt: Date | null }): boolean =>
-  FINAL_QUOTE_STATUSES.includes(q.status) || q.sentAt != null || q.acceptedAt != null;
-/** The same rule for a query: the offers that can still be changed. */
-export const OPEN_QUOTE = { status: { notIn: FINAL_QUOTE_STATUSES }, sentAt: null, acceptedAt: null };
-
 /** The database also holds states outside the list ("sending"): shown plainly, never a crash. */
 export function quoteStatusMeta(status: string): { label: string; color: string; bg: string } {
   return QUOTE_STATUS_META[status as QuoteStatus]

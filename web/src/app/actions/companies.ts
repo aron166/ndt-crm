@@ -63,6 +63,9 @@ export async function createCompany(data: {
   return { success: true, id: company.id };
 }
 
+/** What was typed over what is there: not sent keeps it, emptied clears it. */
+const text = (typed: string | undefined, now: string | null) => (typed === undefined ? now : typed.trim() || null);
+
 export async function updateCompany(
   id: number,
   data: {
@@ -89,11 +92,11 @@ export async function updateCompany(
 
   // An unchanged value passes through untouched, so a legacy non-canonical value
   // never blocks an unrelated edit (the inline editor sends every field).
-  const status = data.status === undefined || data.status === company.status ? null : normalizeStatus(data.status);
+  const status = !data.status || data.status === company.status ? null : normalizeStatus(data.status);
   if (status === undefined) return { error: `Unknown status: ${data.status}` };
-  const accountType = data.accountType === undefined || data.accountType === company.accountType
+  const accountType = !data.accountType || data.accountType === company.accountType
     ? undefined : normalizeAccountType(data.accountType);
-  if (accountType === undefined && data.accountType !== undefined && data.accountType !== company.accountType) {
+  if (accountType === undefined && data.accountType && data.accountType !== company.accountType) {
     return { error: `Unknown account type: ${data.accountType}` };
   }
 
@@ -102,17 +105,17 @@ export async function updateCompany(
   const updated = await db.company.update({
     where: { id },
     data: {
-      name:           data.name?.trim()          ?? company.name,
-      vatNumber:      data.vatNumber?.trim()      ?? company.vatNumber,
+      name:           data.name?.trim()          || company.name,
+      vatNumber:      text(data.vatNumber, company.vatNumber),
       status:         status ?? company.status,
       accountType:    accountType === undefined ? company.accountType : accountType,
-      city:           data.city?.trim()           ?? company.city,
-      county:         data.county?.trim()         ?? company.county,
-      address:        data.address?.trim()        ?? company.address,
-      zipCode:        data.zipCode?.trim()        ?? company.zipCode,
-      country:        data.country?.trim()        ?? company.country,
-      website:        data.website?.trim()        ?? company.website,
-      pipelineStatus: data.pipelineStatus?.trim() ?? company.pipelineStatus,
+      city:           text(data.city, company.city),
+      county:         text(data.county, company.county),
+      address:        text(data.address, company.address),
+      zipCode:        text(data.zipCode, company.zipCode),
+      country:        text(data.country, company.country),
+      website:        text(data.website, company.website),
+      pipelineStatus: data.pipelineStatus?.trim() || company.pipelineStatus,
     },
   });
   await audit("company", id, "update", before, {

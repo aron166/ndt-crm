@@ -37,7 +37,6 @@ describe("isServiceApiPath", () => {
     "/api/cron/campaign-send",
     "/api/cron/content-digest",
     "/api/cron/weekly-report",
-    "/api/cron/explee-sync",
     "/api/reports/weekly",
     "/api/assistant/callnote",
     "/api/health",

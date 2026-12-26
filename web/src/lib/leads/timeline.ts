@@ -3,7 +3,9 @@ import { interactionTypeLabel, interactionDirectionLabel } from "@/lib/interacti
 import { callOutcomeLabel } from "./outcomes";
 import { sourceLabel } from "./sources";
 import { INVOICE_SENT_EVENT } from "./next-move";
+import { PAUSED } from "./kinds";
 import { REPLY_CONFIRMED_EVENT, REPLY_DISMISSED_EVENT } from "./lifecycle";
+import { formatDate } from "@/lib/utils";
 import { DOCUMENT_TITLE, type DocumentKind } from "@/lib/documents/document";
 
 // One history for the lead page: pure merge of everything dated, newest first.
@@ -41,6 +43,9 @@ const iso = (d: D) => new Date(d).toISOString();
 const SAME_MOVE_MS = 60_000;
 
 function stageTitle(from: string | null, to: string, labels: Record<string, string>): string {
+  // A pause is not a stage: said as what it is.
+  if (to === PAUSED) return "Paused";
+  if (from === PAUSED && to !== "lost") return "Back from the pause";
   const l = (k: string) => labels[k] ?? k;
   return from && from !== to ? `Stage: ${en(l(from))} → ${en(l(to))}` : `Stage: ${en(l(to))}`;
 }
@@ -48,7 +53,7 @@ function stageTitle(from: string | null, to: string, labels: Record<string, stri
 // Fields a person cares about; the rest (stage, dates that move with it) has its own row or is upkeep.
 const FIELD: Record<string, string> = {
 assigned_to_id: "Owner", estimated_value: "Value", source: "Source", campaign: "Campaign", company_id: "Company", contact_id: "Contact",
-  subject: "Subject", message: "Message", service_interest: "What they want", offer_type: "Offer type", lost_reason: "Lost reason", recall_date: "Call back date",
+  subject: "Subject", message: "Message", service_interest: "What they want", offer_type: "Offer type", lost_reason: "Lost reason", recall_date: "Pause",
 };
 const APP_NAME: Record<string, string> = { explee: "Explee", corvid: "Corvid", system: "System" };
 
@@ -59,6 +64,7 @@ export function editTitle(changes: unknown, users: { id: number; name: string }[
       : k === "assigned_to_id" ? users.find((u) => u.id === v)?.name ?? "unknown"
       : k === "source" ? sourceLabel(String(v), null)
       : k === "estimated_value" ? `${Number(v).toLocaleString("en-GB")} Ft` : String(v);
+    if (k === "recall_date" && "to" in c) return typeof c.to === "string" ? `Paused until ${formatDate(c.to)}` : "Pause ended";
     const readable = ["assigned_to_id", "estimated_value", "source", "campaign"].includes(k) && "to" in c;
     return readable ? `${FIELD[k]}: ${show(c.from)} → ${show(c.to)}` : FIELD[k];
   });

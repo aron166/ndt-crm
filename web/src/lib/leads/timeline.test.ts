@@ -83,6 +83,9 @@ describe("who changed what", () => {
     expect(editTitle({ assigned_to_id: { from: 1, to: 2 } }, users)).toBe("Owner: Péter → Áron");
     expect(editTitle({ source: { from: "cold_email", to: "corvid" } }, users)).toBe("Source: Email campaign → Corvid");
     expect(editTitle({ estimated_value: { from: null, to: 5000 } }, users)).toMatch(/^Value: none → 5.?000 Ft$/);
+    expect(editTitle({ recall_date: { from: null, to: "2027-01-11T08:00:00" } }, users)).toBe("Paused until 11 Jan 2027");
+    expect(editTitle({ recall_date: { from: "2027-01-11T08:00:00", to: null } }, users)).toBe("Pause ended");
+    expect(editTitle({ recall_date: {} }, users)).toBe("Pause");
   });
   it("text we do not keep is only named, and upkeep is no row", () => {
     expect(editTitle({ message: {} }, users)).toBe("Message");

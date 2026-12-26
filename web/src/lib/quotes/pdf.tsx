@@ -16,7 +16,6 @@ import {
 } from "@react-pdf/renderer";
 import type { QuoteDTO } from "@/app/actions/quotes";
 import type { OfferConfig } from "@/lib/offers/offer";
-import { costCodeLabel } from "@/lib/tasks/costing";
 import { quoteDocModel } from "./document";
 import { BETONRADAR_LOGO_JPG } from "./logo";
 
@@ -183,6 +182,3 @@ function QuoteDocument({ quote, issuer }: { quote: QuoteDTO; issuer: Issuer }) {
 export async function renderQuotePdf(quote: QuoteDTO, issuer: Issuer): Promise<Buffer> {
   return renderToBuffer(<QuoteDocument quote={quote} issuer={issuer} />);
 }
-
-// Re-exported so callers needn't import from costing just for the label.
-export { costCodeLabel };

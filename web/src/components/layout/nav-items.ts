@@ -1,5 +1,5 @@
 import {
-  Archive, BarChart3, CalendarDays, HardHat, LayoutDashboard, Megaphone, PhoneCall, ScrollText, Settings, TrendingUp, Upload, Wallet, type LucideIcon,
+  CalendarDays, HardHat, Megaphone, PhoneCall, ScrollText, Settings, TrendingUp, Upload, Wallet, type LucideIcon,
 } from "lucide-react";
 
 export interface NavItem { href: string; label: string; icon: LucideIcon; also?: string[] }
@@ -24,18 +24,13 @@ export const ROOMS: Room[] = [
   ] },
   { key: "finance", label: "Finance", icon: Wallet, tabs: [
     { href: "/invoices", label: "Invoices" },
-    { href: "/rate-card", label: "Rates" },
   ] },
 ];
 
 /** Not part of a sales day: under More. */
 export const MORE: NavItem[] = [
   { href: "/marketing", label: "Marketing", icon: Megaphone, also: ["/campaigns"] },
-  { href: "/overview", label: "Overview", icon: LayoutDashboard },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/reports/weekly", label: "Weekly report", icon: CalendarDays },
-  // The board from before jobs were made by an accepted offer. It goes when its rows are moved (V2 step 5).
-  { href: "/deals", label: "Old job board", icon: Archive },
+  { href: "/reports/weekly", label: "Report", icon: CalendarDays },
   { href: "/import", label: "Import", icon: Upload },
   { href: "/patchnotes", label: "What's new", icon: ScrollText },
   { href: "/settings", label: "Settings", icon: Settings },

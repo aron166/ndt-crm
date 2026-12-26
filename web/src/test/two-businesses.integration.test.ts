@@ -1,4 +1,4 @@
-import { readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "pg";
 
@@ -57,7 +57,7 @@ describe.skipIf(!url)("every server action, called from another business", () =>
       "campaign_steps.channel": "'call'", "campaign_events.outcome": "'no_answer'", "lead_documents.kind": "'order'", "lead_events.kind": "'created'", "patch_test_marks.state": "'ok'",
       "assistant_calls.purpose": "'explain'", "content_items.outreach_campaign": "null", "memberships.role": "'admin'", "users.role": "'admin'", "companies.deleted_at": "null", "leads.outcome": "'open'",
       "taggings.taggable_type": "'company'", "saved_views.entity": "'company'", "content_items.internal": "false", "opportunity_people.roles": "'{asked}'",
-      "works.quote_id": "null", "works.kind": "'service'", "works.accepted_via": "'before'", "works.next_due": "now()", "work_events.event": "'accepted'",
+      "quotes.template": "'demo'", "works.quote_id": "null", "works.kind": "'service'", "works.accepted_via": "'before'", "works.next_due": "now()", "work_events.event": "'accepted'",
     };
     const byTable = Map.groupBy(cols, (x) => x.t as string);
     tables = [...byTable].map(([name, cs]) => ({ name, tenant: cs.some((x) => x.c === "tenant_id") }));
@@ -135,7 +135,9 @@ describe.skipIf(!url)("every server action, called from another business", () =>
   it("changes nothing of business 1 and reads nothing of it", { timeout: 170_000 }, async () => {
     const { changed, read } = await attack("two@x.test");
     expect({ changed, read }).toEqual({ changed: [], read: [] });
-    expect(seen.length).toBeGreaterThan(150);
+    // Every action there is was tried, none skipped.
+    const exported = FILES.flatMap((f) => [...readFileSync(`src/app/actions/${f}`, "utf8").matchAll(/^export (?:async function|const) (\w+)/gm)].map((m) => m[1]));
+    expect([...seen].sort()).toEqual(exported.sort());
   });
 
   it("the same calls by business 1's own admin do get through", { timeout: 170_000 }, async () => {
@@ -149,8 +151,8 @@ describe.skipIf(!url)("every server action, called from another business", () =>
   it("an employee does the daily work, but deletes, exports and sets up nothing", { timeout: 170_000 }, async () => {
     const mine = (await attack("member@x.test", true)).changed.map((x) => x.split(":")[0]);
     expect(owner.filter((n) => !mine.includes(n)).sort()).toEqual([
-      "createLeadStatus", "createPipeline", "deleteAutomation", "deleteCompany", "deleteConversation", "deleteCustomField", "deleteDeal", "deletePerson", "deleteQuote", "deleteStage",
-      "exportCampaignCsvAction", "markExportedAction", "revokeAppApiKey", "saveSenderPhone", "toggleAutomation", "upsertCustomField", "upsertLeadStatus", "upsertStage",
+      "createLeadStatus", "deleteAutomation", "deleteCompany", "deleteConversation", "deleteDraftOfferAction", "deletePerson",
+      "exportCampaignCsvAction", "markExportedAction", "removeOwnField", "revokeAppApiKey", "saveSenderPhone", "toggleAutomation", "upsertLeadStatus",
     ]); // deleteConversation and saveSenderPhone: only of someone else, their own works
     expect(mine).toEqual(expect.arrayContaining(["createLead", "logLeadCall", "updateCompany", "completeTask"]));
   });

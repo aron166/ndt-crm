@@ -1,7 +1,7 @@
 "use server";
 
-import type { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
@@ -11,9 +11,10 @@ import {
   lockLead,
 } from "@/lib/leads/service";
 import type { LeadOutcome } from "@/lib/leads/outcomes";
-import { jobOffers, jobStart, offerRef } from "@/lib/leads/deal";
-import type { OfferRef } from "@/lib/leads/next-move";
 import { LOST_REASONS, LOST_NOTE_MAX, OFFER_TYPES, RECALL_REASONS } from "@/lib/leads/lifecycle";
+import { atBudapest } from "@/lib/leads/lifecycle";
+import { PAUSED } from "@/lib/leads/kinds";
+import { pauseLead, resumeLead } from "@/lib/leads/pause";
 import { userLeadCtx } from "@/lib/actor";
 import { setTenantSettings } from "@/lib/tenant-settings";
 import { parseQuestionList, parseQuestionSets } from "@/lib/leads/qualification";
@@ -91,6 +92,7 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   if ("error" in ctx) return ctx;
   const parsed = moveDetailsSchema.safeParse(details);
   if (!parsed.success) return { error: en(parsed.error.issues[0]?.message ?? "Invalid data") };
+  if (newStatus === PAUSED) return { error: "Pause it with a date and a reason" };
   const res = await changeLeadStatus(leadId, newStatus, ctx, parsed.data);
   if ("error" in res) return enError(res);
   await syncLeadCallbackEvents(tenantId, leadId);
@@ -99,6 +101,42 @@ export async function moveLead(leadId: number, newStatus: string, details: MoveL
   // Moving the card completes the lead's open callback task and creates the
   // stage's tasks, so the task surfaces are stale too.
   revalidatePath("/tasks");
+  return { success: true as const };
+}
+
+const pauseSchema = z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day ahead"),
+  reason: z.enum(RECALL_REASONS, "Say why it waits"),
+  note: z.string().trim().max(LOST_NOTE_MAX).optional(),
+});
+
+function paused(leadId: number) {
+  for (const p of ["/", "/leads", `/leads/${leadId}`, "/tasks"]) revalidatePath(p);
+}
+
+/** "Pause until a date": back on the daily list that morning. */
+export async function pauseLeadAction(leadId: number, input: { day: string; reason: string; note?: string }) {
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
+  if ("error" in ctx) return ctx;
+  const parsed = pauseSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid data" };
+  const [y, m, d] = parsed.data.day.split("-").map(Number);
+  const res = await pauseLead(leadId, { until: atBudapest(y, m, d, 9), reason: parsed.data.reason, note: parsed.data.note }, ctx);
+  if ("error" in res) return enError(res);
+  await syncLeadCallbackEvents(tenantId, leadId);
+  paused(leadId);
+  return { success: true as const };
+}
+
+export async function resumeLeadAction(leadId: number) {
+  const tenantId = await currentTenantId();
+  const ctx = await userLeadCtx(tenantId);
+  if ("error" in ctx) return ctx;
+  const res = await resumeLead(leadId, ctx);
+  if ("error" in res) return enError(res);
+  await syncLeadCallbackEvents(tenantId, leadId);
+  paused(leadId);
   return { success: true as const };
 }
 
@@ -545,7 +583,6 @@ export async function saveScriptVariants(text: string) {
   // being offered, or the next call fails validation AFTER it was made.
   revalidatePath("/leads/setup");
   revalidatePath("/leads");
-  revalidatePath("/drive");
   return { success: true };
 }
 
@@ -587,13 +624,14 @@ export async function getLeadStagePrompt(taskId: number) {
   if (lead.outcome !== "open" || lead.convertedDealId) return null;
 
   const p = lead.contact?.person;
-  const who = p ? `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() : null;
+  const who = familyFirst(p);
   const statuses = await getLeadStatuses(tenantId);
   return {
     leadId: lead.id,
     currentStatus: lead.status,
     title: [who, lead.company?.name].filter(Boolean).join(" · ") || `Lead #${lead.id}`,
-    statuses: statuses.map((st) => ({ key: st.key, label: st.label, description: st.description })),
+    // A pause is not a stage: it asks for a date and a reason, on the page of the opportunity.
+    statuses: statuses.filter((st) => st.key !== PAUSED || lead.status === PAUSED).map((st) => ({ key: st.key, label: st.label, description: st.description })),
   };
 }
 

@@ -101,7 +101,7 @@ export default async function LeadsPage({
   const mainStatuses = allStatuses.filter((s) => (MAIN_STAGES as readonly string[]).includes(s.key));
   const sideDef: LeadStatusDef | null = sideView
     ? allStatuses.find((s) => s.key === sideView) ?? {
-        key: sideView, label: sideView === "recall" ? "Call back" : "Lost", color: "#8b8b9a", position: 99, // design-allow: user data colour (stage fallback)
+        key: sideView, label: sideView === "recall" ? "Paused" : "Lost", color: "#8b8b9a", position: 99, // design-allow: user data colour (stage fallback)
         isInitial: false, isTerminal: sideView === "lost", isCommitment: false, description: null,
       }
     : null;

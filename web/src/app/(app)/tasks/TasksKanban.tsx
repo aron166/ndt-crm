@@ -8,7 +8,7 @@ import { Plus, Clock } from "lucide-react";
 import { moveTask } from "@/app/actions/tasks";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
 import { TaskModal } from "./TaskModal";
-import { formatDate } from "@/lib/utils";
+import { formatDate, familyFirst } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { BOOKING_KIND_LABEL, isBookingKind } from "@/lib/booking/priority";
 import { en } from "@/lib/en";
@@ -84,9 +84,7 @@ function KanbanCard({
 }) {
   const overdue = isOverdue(task.dueDate, task.status);
   const typeStyle = TYPE_COLOR[task.type ?? "internal"] ?? TYPE_COLOR.internal;
-  const personName = task.person
-    ? `${task.person.lastName ?? ""} ${task.person.firstName ?? ""}`.trim()
-    : null;
+  const personName = familyFirst(task.person);
 
   return (
     <div
@@ -268,9 +266,7 @@ export function TasksKanban({ tasks: initialTasks }: TasksKanbanProps) {
       }
       // Offer to log the interaction when a comms task is newly marked done.
       if (colKey === "done" && !wasDone) {
-        const personName = task.person
-          ? `${task.person.lastName ?? ""} ${task.person.firstName ?? ""}`.trim()
-          : undefined;
+        const personName = familyFirst(task.person) ?? undefined;
         promptLog({
           id: task.id,
           title: task.title,

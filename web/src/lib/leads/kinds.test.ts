@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALL_STAGES } from "./lifecycle";
-import { contradicts, isClosed, isKind, kindOf, kindTargets, lastJobEnd, stoodAt } from "./kinds";
+import { contradicts, isClosed, isKind, kindOf, kindTargets, lastJobEnd, stoodAt, wakeStage } from "./kinds";
 
 const at = (d: number) => new Date(2026, 11, d);
 const move = (fromStatus: string | null, toStatus: string, d: number, event = "x") => ({ fromStatus, toStatus, event, at: at(d) });
@@ -59,4 +59,9 @@ describe("a lead from before jobs had their own record", () => {
     expect(lastJobEnd([...first, { ...move("ordered", "demo_booked", 5), event: "job_split" }])).toBeNull(); // the order got its own record, the round goes on
     expect(lastJobEnd([move("offer_sent", "lost", 6)])).toEqual(at(6));
   });
+});
+
+it("a paused one goes on where it stood; a planned demo is off, and before an offer is due we are still working on it", () => {
+  expect(["qualified", "offer_sent", "demo_done", "demo_booked", "new", "discovery_booked", null].map(wakeStage))
+    .toEqual(["qualified", "offer_sent", "demo_done", "qualified", "contacting", "contacting", "contacting"]);
 });

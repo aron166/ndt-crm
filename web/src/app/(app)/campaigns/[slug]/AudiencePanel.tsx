@@ -1,7 +1,7 @@
 "use client";
 // Audience (item 4): prospects from a list (the member load on Members) or open leads in chosen stages
 // (retargeting, nurture). Changing it on a running campaign sends it back to draft (service).
-// Also the e-mail step's daily drafts: into the Outreach queue, never sent from here.
+// Also the e-mail step's daily drafts: drafts only, never sent from here.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -81,7 +81,7 @@ export function AudiencePanel({ slug, status, source, stages, leadStatuses, canO
       {hasEmailStep && status === "running" && canOperate && (
         <div className={k.actions}>
           <button type="button" className={k.btn} disabled={busy}
-            onClick={() => run(() => draftEmailStepAction(slug) as Promise<{ error?: string; drafted?: number; noAddress?: number; noAsset?: number; unresolved?: number }>, (x) => `${x.drafted ?? 0} drafts in the Outreach queue (no address: ${x.noAddress ?? 0}, no live content: ${x.noAsset ?? 0}, empty field: ${x.unresolved ?? 0}). Sent only from there, after approval.`)}>
+            onClick={() => run(() => draftEmailStepAction(slug) as Promise<{ error?: string; drafted?: number; noAddress?: number; noAsset?: number; unresolved?: number }>, (x) => `${x.drafted ?? 0} drafts made (no address: ${x.noAddress ?? 0}, no live content: ${x.noAsset ?? 0}, empty field: ${x.unresolved ?? 0}). Nothing is sent without approval.`)}>
             Draft today&apos;s email step
           </button>
         </div>

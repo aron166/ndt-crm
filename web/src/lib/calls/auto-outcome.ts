@@ -92,10 +92,6 @@ correct: "Correct",
   reasonLowConfidence: "A gépi olvasat bizonytalan",
   reasonHumanAct: "Ez a kimenetel emberi döntés (foglalás vagy lezárás)",
   reasonIncomplete: "A gépi olvasatból hiányzik a visszahívás időpontja",
-  /** /drive: the dictate-and-submit button + its states. */
-  analyze: "Save transcript",
-  analyzeHint: "Dictate the call, the outcome is read from it afterwards.",
-  analyzeQueued: "Transcript saved, analysing.",
 } as const;
 
 export const AUTO_OUTCOME_REASON_LABEL: Record<Exclude<AutoOutcomeDecision["reason"], null>, string> = {

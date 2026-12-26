@@ -21,6 +21,14 @@ export function interactionDirectionLabel(direction: string | null): string {
   return INTERACTION_DIRECTION_LABEL[direction] ?? direction;
 }
 
+/** What came of it. A key the app wrote ("no_answer") reads as words; what a person typed stays as typed. */
+export function interactionOutcomeLabel(outcome: string | null): string {
+  if (!outcome) return "";
+  if (!/^[a-z]+(_[a-z]+)+$/.test(outcome)) return outcome;
+  const words = outcome.replaceAll("_", " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
+
 // Task types (call/email/meeting/field_visit/document/internal) that, on
 // completion, correspond to a loggable interaction. Maps the task type to the
 // interaction type used by LogInteractionModal. Non-communication task types

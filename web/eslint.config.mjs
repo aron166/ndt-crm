@@ -22,12 +22,9 @@ const eslintConfig = defineConfig([
   {
     files: [
       "src/app/(app)/companies/CompaniesSearch.tsx",
-      "src/app/(app)/enrichment/EnrichmentClient.tsx",
       "src/app/(app)/leads/[[]id[]]/LeadDetailClient.tsx",
       "src/app/(app)/persons/[[]id[]]/page.tsx",
-      "src/app/(app)/quotes/NewQuoteDialog.tsx",
       "src/app/(app)/quotes/QuotesClient.tsx",
-      "src/app/drive/DriveScreen.tsx",
       "src/components/CommandPalette.tsx",
       "src/components/DeleteCardDialog.tsx",
       "src/components/LeaveCompanyModal.tsx",

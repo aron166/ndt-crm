@@ -8,7 +8,7 @@ import { TaskModal } from "../TaskModal";
 import { TaskStatusBadge } from "@/components/TaskStatusBadge";
 import { reopenTask } from "@/app/actions/tasks";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
-import { formatDate } from "@/lib/utils";
+import { formatDate, familyFirst } from "@/lib/utils";
 import Link from "next/link";
 import { en } from "@/lib/en";
 
@@ -27,11 +27,6 @@ interface SubTask {
   parentTaskId: number | null;
   company: { id: number; name: string } | null;
   person: { id: number; firstName: string | null; lastName: string | null } | null;
-  costCode: string | null;
-  costQuantity: number | null;
-  costUnit: string | null;
-  costUnitRate: number | null;
-  costAmount: number | null;
   _count: { subTasks: number };
 }
 
@@ -48,11 +43,6 @@ interface Task {
   personId: number | null;
   leadId: number | null;
   parentTaskId: number | null;
-  costCode: string | null;
-  costQuantity: number | null;
-  costUnit: string | null;
-  costUnitRate: number | null;
-  costAmount: number | null;
   subTasks: SubTask[];
 }
 
@@ -72,9 +62,7 @@ export function TaskDetailClient({ task }: { task: Task }) {
     company?: { name: string } | null;
     person?: { firstName: string | null; lastName: string | null } | null;
   }) {
-    const personName = t.person
-      ? `${t.person.lastName ?? ""} ${t.person.firstName ?? ""}`.trim()
-      : undefined;
+    const personName = familyFirst(t.person) ?? undefined;
     return complete({
       id: t.id,
       title: t.title,
@@ -108,10 +96,6 @@ export function TaskDetailClient({ task }: { task: Task }) {
           description: task.description,
           companyId: task.companyId ?? undefined,
           personId: task.personId ?? undefined,
-          costCode: task.costCode,
-          costQuantity: task.costQuantity,
-          costUnit: task.costUnit,
-          costUnitRate: task.costUnitRate,
         }}
       />
       <TaskModal

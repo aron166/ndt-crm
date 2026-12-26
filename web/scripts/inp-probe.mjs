@@ -114,7 +114,7 @@ async function main() {
 
   log(`Running ${REPEAT} repetition(s) per interaction, rotating order each rep...`);
 
-  const WARM_KEYS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u"].filter(wantKey);
+  const WARM_KEYS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "s", "t"].filter(wantKey);
   const warmSamples = new Map(); // label -> [{ r, result }]
   for (let r = 0; r < REPEAT; r++) {
     for (const key of rotate(WARM_KEYS, r)) {
@@ -127,7 +127,7 @@ async function main() {
   let coldStats = null;
   let coldSamples = null;
   if (COLD) {
-    const COLD_KEYS = ["a", "b", "e", "g", "h", "k", "l", "o", "p", "q", "r", "s", "t", "u"].filter(wantKey);
+    const COLD_KEYS = ["a", "b", "e", "g", "h", "k", "l", "s", "t"].filter(wantKey);
     coldSamples = new Map();
     for (let r = 0; r < REPEAT; r++) {
       for (const key of rotate(COLD_KEYS, r)) {
@@ -185,11 +185,6 @@ const WARM_ROW_LABELS = [
   "marketing/[id]: version history item click",
   "marketing/[id]: edit box open",
   "marketing/[id]: checklist panel toggle",
-  "outreach: campaign filter select",
-  "outreach: row expand",
-  "outreach: copy button (Tárgy másolása)",
-  "drive: outcome button",
-  "drive: note textarea typing",
 ];
 const COLD_ROW_LABELS = [
   "dashboard: panel-head nav link click (cold)",
@@ -201,11 +196,6 @@ const COLD_ROW_LABELS = [
   "marketing/[id]: verdict button (cold)",
   "marketing/[id]: edit box open (cold)",
   "marketing/[id]: checklist panel toggle (cold)",
-  "outreach: campaign filter select (cold)",
-  "outreach: row expand (cold)",
-  "outreach: copy button (cold)",
-  "drive: outcome button (cold)",
-  "drive: note textarea typing (cold)",
 ];
 
 // One repetition of one warm interaction. Returns an array of finalize()
@@ -267,12 +257,6 @@ async function warmOnce(key, cdp, sessionId) {
     case "n":
       return [await runOnPage(cdp, sessionId, "marketing/[id]: version history item click", `${BASE}/marketing/${CONTENT_ITEM_ID}`, () =>
         clickAndMeasure(cdp, sessionId, ".version-item:not(.active)"))];
-    case "o":
-      return [await runOnPage(cdp, sessionId, "outreach: campaign filter select", `${BASE}/outreach`, () =>
-        selectAndMeasure(cdp, sessionId, ".panel.panel-pad select"))];
-    case "p":
-      return [await runOnPage(cdp, sessionId, "outreach: row expand", `${BASE}/outreach`, () =>
-        clickAndMeasure(cdp, sessionId, ".tbl-row"))];
     case "s":
       return [await runOnPage(cdp, sessionId, "marketing/[id]: edit box open", `${BASE}/marketing/${CONTENT_ITEM_ID}`, () =>
         clickAndMeasure(cdp, sessionId, ".actionbar-btn.edit"))];
@@ -282,15 +266,6 @@ async function warmOnce(key, cdp, sessionId) {
       // resolve/waive control opens its inline answer form.
       return [await runOnPage(cdp, sessionId, "marketing/[id]: checklist panel toggle", `${BASE}/marketing/${CONTENT_ITEM_ID}`, () =>
         clickAndMeasure(cdp, sessionId, ".check-actions .btn.btn-sm"))];
-    case "u":
-      return [await runOnPage(cdp, sessionId, "outreach: copy button (Tárgy másolása)", `${BASE}/outreach`, () =>
-        clickByText(cdp, sessionId, "button", "Tárgy másolása"))];
-    case "q":
-      return [await runOnPage(cdp, sessionId, "drive: outcome button", `${BASE}/drive`, () =>
-        clickByText(cdp, sessionId, "button", "Nem vette fel"))];
-    case "r":
-      return [await runOnPage(cdp, sessionId, "drive: note textarea typing", `${BASE}/drive`, () =>
-        typeAndMeasure(cdp, sessionId, 'textarea[placeholder="Jegyzet"]', "teszt"))];
     default:
       return [];
   }
@@ -336,27 +311,12 @@ async function coldOnce(key, cdp, warmSessionId) {
     case "l":
       return [await coldInteraction(cdp, "marketing/[id]: verdict button (cold)", `${BASE}/marketing/${CONTENT_ITEM_ID}`, (sid) =>
         coldClick(sid.cdp, sid.sessionId, ".actionbar-btn.changes"))];
-    case "o":
-      return [await coldInteraction(cdp, "outreach: campaign filter select (cold)", `${BASE}/outreach`, (sid) =>
-        coldSelect(sid.cdp, sid.sessionId, ".panel.panel-pad select"))];
-    case "p":
-      return [await coldInteraction(cdp, "outreach: row expand (cold)", `${BASE}/outreach`, (sid) =>
-        coldClick(sid.cdp, sid.sessionId, ".tbl-row"))];
     case "s":
       return [await coldInteraction(cdp, "marketing/[id]: edit box open (cold)", `${BASE}/marketing/${CONTENT_ITEM_ID}`, (sid) =>
         coldClick(sid.cdp, sid.sessionId, ".actionbar-btn.edit"))];
     case "t":
       return [await coldInteraction(cdp, "marketing/[id]: checklist panel toggle (cold)", `${BASE}/marketing/${CONTENT_ITEM_ID}`, (sid) =>
         coldClick(sid.cdp, sid.sessionId, ".check-actions .btn.btn-sm"))];
-    case "u":
-      return [await coldInteraction(cdp, "outreach: copy button (cold)", `${BASE}/outreach`, (sid) =>
-        coldClickByText(sid.cdp, sid.sessionId, "button", "Tárgy másolása"))];
-    case "q":
-      return [await coldInteraction(cdp, "drive: outcome button (cold)", `${BASE}/drive`, (sid) =>
-        coldClickByText(sid.cdp, sid.sessionId, "button", "Nem vette fel"))];
-    case "r":
-      return [await coldInteraction(cdp, "drive: note textarea typing (cold)", `${BASE}/drive`, (sid) =>
-        coldType(sid.cdp, sid.sessionId, 'textarea[placeholder="Jegyzet"]', "t"))];
     default:
       return [];
   }
@@ -694,7 +654,7 @@ async function typeAndMeasure(cdp, sessionId, selector, text) {
 
 // Clicks the first element of `tag` whose textContent includes `text` — for
 // nav links / buttons identified by label rather than a stable class (the
-// board/list segmented control, the drive outcome buttons).
+// board/list segmented control).
 async function clickByText(cdp, sessionId, tag, text) {
   const found = await evalExpr(cdp, sessionId, `
     (() => {
