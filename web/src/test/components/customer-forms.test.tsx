@@ -41,9 +41,9 @@ describe("the details of a customer", () => {
 });
 
 describe("the fields a business added", () => {
-  it("a value from when the field was of another kind is not wiped by saving another field", async () => {
-    const f = (key: string, label: string, type: "date" | "text") => ({ key, label, type, options: [], beforeOffer: false });
-    render(<OwnFields on="company" id={3} fields={[f("site", "Site", "date"), f("b", "Budget", "text")]} values={{ site: "Győr" }} />);
+  it.each(["date", "yes_no"] as const)("a value from when the field was of another kind (now %s) is not wiped by saving another field", async (kind) => {
+    const f = (key: string, label: string, type: "date" | "yes_no" | "text") => ({ key, label, type, options: [], beforeOffer: false });
+    render(<OwnFields on="company" id={3} fields={[f("site", "Site", kind), f("b", "Budget", "text")]} values={{ site: "Győr" }} />);
     fireEvent.click(screen.getByRole("button", { name: /Fill|Change/ }));
     fireEvent.change(screen.getByLabelText("Budget"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

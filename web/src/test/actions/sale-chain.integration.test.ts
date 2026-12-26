@@ -208,6 +208,48 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await offers.takeBackOfferAction(b.id, "refused")).toEqual({ error: "A job was made from this offer, so it stays as it is" });
   });
 
+  it.each(["refused", "not_sent"] as const)("after a demo, taking the offer back (%s) ends its follow-up calls and owes a new one", async (how) => {
+    const { id } = await make({ status: "demo_done", offerType: "service", nextAction: "Demó utánkövetés" });
+    expect(await leads.logLeadCall(id, { outcome: "wants_offer", note: "Kérnek egy árat" })).toMatchObject({ success: true });
+    const q = await draft(id, { template: "big_service", netHuf: 480_000 });
+    await offers.markLeadOfferSentAction(q.id);
+    expect((await openTasks(id)).filter((t) => t.title.startsWith("Ajánlat utánkövetés"))).toHaveLength(3);
+    expect(await offers.takeBackOfferAction(q.id, how)).toEqual({ success: true });
+    expect(await get(id)).toMatchObject({ status: "demo_done", nextAction: OWED });
+    expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([OWED]);
+  });
+
+  it("after a demo that waits for no offer, taking one back leaves the demo's own step", async () => {
+    const { id } = await make({ status: "demo_done", offerType: "service", nextAction: "Demó utánkövetés" });
+    const q = await draft(id, { template: "big_service", netHuf: 480_000 });
+    await offers.markLeadOfferSentAction(q.id);
+    expect(await offers.takeBackOfferAction(q.id, "refused")).toEqual({ success: true });
+    expect(await get(id)).toMatchObject({ status: "demo_done", nextAction: "Demó utánkövetés" });
+  });
+
+  it("one offer taken back while another is marked as sent: the sale never forgets the one that is out", async () => {
+    for (let i = 0; i < 6; i++) {
+      const { id } = await make({ status: "qualified" });
+      const a = await draft(id, { template: "big_service", netHuf: 480_000 });
+      await offers.markLeadOfferSentAction(a.id);
+      const b = await draft(id, { template: "big_service", netHuf: 400_000 });
+      await Promise.all([offers.takeBackOfferAction(a.id, "refused"), offers.markLeadOfferSentAction(b.id)]);
+      expect(await quote(id)).toMatchObject({ id: b.id, status: "sent" });
+      expect(await get(id)).toMatchObject({ status: "offer_sent", nextAction: "Ajánlat utánkövetés" });
+      expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([2, 5, 10].map((d) => `Ajánlat utánkövetés (${d}. nap)`));
+    }
+  });
+
+  it("nothing is taken back while another offer is on its way", async () => {
+    const { id } = await make({ status: "qualified" });
+    const a = await draft(id, { template: "big_service", netHuf: 480_000 });
+    await offers.markLeadOfferSentAction(a.id);
+    const b = await draft(id, { template: "big_service", netHuf: 400_000 });
+    await db.quote.update({ where: { id: b.id }, data: { status: "sending" } });
+    expect(await offers.takeBackOfferAction(a.id, "refused")).toEqual({ error: "Another offer is being sent right now. Try again in a minute" });
+    expect(await get(id)).toMatchObject({ status: "offer_sent" });
+  });
+
   it("a wrong draft can be deleted, an offer that went out cannot", async () => {
     const { id } = await make({ status: "qualified" });
     const a = await draft(id, { template: "big_service", netHuf: 1 });

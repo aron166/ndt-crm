@@ -113,6 +113,14 @@ describe.skipIf(!enabled)("pause (integration)", () => {
     expect((await lead(second)).status).toBe("qualified");
   });
 
+  it("an offer that was refused during the pause is not out any more: it goes on where a new one is made", async () => {
+    const id = await at("offer_sent");
+    await pause.pauseLead(id, { until: inDays(10), reason: "timing" }, ctx);
+    await db.quote.updateMany({ where: { tenantId, leadId: id }, data: { status: "rejected" } });
+    await sweep(tenantId, inDays(11));
+    expect((await lead(id)).status).toBe("qualified");
+  });
+
   it("in winter it is back that same morning: the round runs at 8, the date says 9, and an agreed hour stays", async () => {
     const id = await at("qualified"), until = new Date(Date.UTC(2027, 0, 11, 13)); // 14:00 in Budapest
     await pause.pauseLead(id, { until, reason: "timing" }, ctx);
