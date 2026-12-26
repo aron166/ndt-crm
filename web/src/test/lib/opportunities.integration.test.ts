@@ -72,6 +72,11 @@ describe.skipIf(!enabled)("opportunities (integration)", () => {
     expect(await on(id)).toEqual([expect.objectContaining({ personId: p.anna, title: "Engineer", roles: ["decides"], isMain: true })]);
   });
 
+  it("a person with one name is shown by it, without the stored dash", async () => {
+    await db.person.update({ where: { id: p.anna }, data: { lastName: "-" } });
+    expect((await on(await make({ companyId, personId: p.anna }))).map((x) => x.name)).toEqual(["Anna"]);
+  });
+
   it("two open at one company, each with its own person", async () => {
     const a = await make({ companyId, personId: p.anna }), b = await make({ companyId, personId: p.bela, title: "Rental" });
     expect((await list(tenantId, { companyId })).map((r) => [r.id, r.title, r.mainContact, r.kind])).toEqual([[b, "Rental", expect.stringContaining("Béla"), "working"], [a, "Slab survey", expect.stringContaining("Anna"), "working"]]);

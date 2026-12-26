@@ -47,6 +47,21 @@ describe("recordDraftReply", () => {
     expect(mockIngestLead).not.toHaveBeenCalled();
   });
 
+  it("hands the stored name over in its two parts, so it is not guessed again, and never the dash", async () => {
+    const ask = async (person: object) => {
+      mockIngestLead.mockClear();
+      mockDb.emailDraft.findFirst.mockResolvedValueOnce({ ...ROW, person: { ...ROW.person, ...person } }).mockResolvedValueOnce(null);
+      mockIngestLead.mockResolvedValue({ leadId: 77, companyId: 10, personId: 5, deduped: false, tier: "B" });
+      mockDb.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn({}));
+      await recordDraftReply(1, { draftId: 1, replyType: "interested", appSlug: "crm-ui" });
+      return mockIngestLead.mock.calls[0];
+    };
+    const [, ctx] = await ask({ firstName: "Gábor", lastName: "László" });
+    expect(ctx).toMatchObject({ personName: { firstName: "Gábor", lastName: "László" } });
+    const [input] = await ask({ firstName: "Márton", lastName: "-" });
+    expect(input.contact_name).toBe("Márton");
+  });
+
   it("happy path: ingestLead called with the draft ctx and manual thread key, runAutomations called once", async () => {
     mockDb.emailDraft.findFirst
       .mockResolvedValueOnce(ROW)
