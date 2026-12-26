@@ -23,6 +23,10 @@ export const sinceJob = (start: Date | null) => (start ? { createdAt: { gt: star
 export const priceOut = async (c: Client, tenantId: number, leadId: number): Promise<boolean> =>
   (await c.quote.findFirst({ where: { tenantId, leadId, status: { in: ["sent", "accepted"] }, template: { not: null }, NOT: { template: "demo" }, work: { is: null }, ...sinceJob(await jobStart(c, tenantId, leadId)) }, select: { id: true } })) != null;
 
+/** Any offer of this round is with them, or on its way. */
+export const offerOut = async (c: Client, tenantId: number, leadId: number): Promise<boolean> =>
+  (await c.quote.findFirst({ where: { tenantId, leadId, status: { in: ["sent", "accepted", "sending"] }, work: { is: null }, ...sinceJob(await jobStart(c, tenantId, leadId)) }, select: { id: true } })) != null;
+
 export interface JobOffer extends OfferRef { status: string; template: string | null }
 export interface JobOffers {
   /** The one "Accepted" is about: the one that went out last and has no job yet. */

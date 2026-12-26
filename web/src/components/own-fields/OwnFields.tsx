@@ -62,8 +62,8 @@ export function OwnFields({ on, id, fields, values, locked }: { on: FieldOn; id:
   );
 }
 
-/** What the form opens with. A day field cannot show a word from when the field was text: it is empty then, and stays as it is unless a day is chosen. */
-const shownIn = (f: OwnField, value: string) => (f.type === "date" && "error" in cleanValue(f, value) ? "" : value);
+/** What the form opens with. A day or a yes or no cannot show a word from when the field was text: it is empty then, and stays as it is unless something is chosen. */
+const shownIn = (f: OwnField, value: string) => ((f.type === "date" || f.type === "yes_no") && "error" in cleanValue(f, value) ? "" : value);
 
 /** `id` comes from FormField, so the label belongs to it. */
 function Field({ f, value: stored, autoFocus, id }: { f: OwnField; value: string; autoFocus: boolean; id?: string }) {

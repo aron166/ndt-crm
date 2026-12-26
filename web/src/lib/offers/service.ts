@@ -13,13 +13,13 @@ import { missingBeforeOffer, salesRules } from "@/lib/sales-setup";
 import { agreedAhead } from "@/lib/leads/agreed";
 import { jobOffers, jobStart } from "@/lib/leads/deal";
 import { Refused } from "@/lib/work/accept";
-import { changeLeadStatus, lockLead, LIFECYCLE_TASK_TAG, OFFER_OWED, type LeadCtx } from "@/lib/leads/service";
+import { changeLeadStatus, lockLead, LIFECYCLE_TASK_TAG, OFFER_OWED, oweOffer, type LeadCtx } from "@/lib/leads/service";
 import {
   buildOffer, offerConfigFromSettings, offerTotals, issuerMissing, OFFER_TYPE_BY_TEMPLATE, OFFER_TEMPLATE_LABEL, ACCEPTANCE_TEXT,
   type OfferInput, type OfferMeta, type OfferPdfDoc, type OfferLine,
 } from "./offer";
 import { renderOfferPdf } from "./pdf";
-import { offerStatus, unsureTry, type SendTry, type TakenBack } from "./sending";
+import { mayHaveMailed, offerStatus, STUCK_SENDING_MS, unsureTry, type SendTry, type TakenBack } from "./sending";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 const actorOf = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgentId });
@@ -31,6 +31,8 @@ const actorOf = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgent
 
 type Result<T = object> = ({ success: true } & T) | { error: string };
 const DAY = 86_400_000;
+/** The step of an offer that is with them. */
+const FOLLOW_UP = "Ajánlat utánkövetés"; // PROPOSAL copy
 
 /** Which event qualifies the lead from its current stage (W2 table). */
 const QUALIFY_EVENT: Record<string, string> = {
@@ -201,8 +203,8 @@ async function logSending(tx: Prisma.TransactionClient, quoteId: number, ctx: Le
 async function sendTries(quoteId: number, tenantId: number): Promise<SendTry[]> {
   const rows = await db.auditLog.findMany({ where: { tenantId, entityType: "quote", entityId: quoteId, action: "update" }, orderBy: { id: "asc" }, select: { id: true, occurredAt: true, changes: true } });
   return rows.map((r) => {
-    const after = (r.changes as { after?: { sendKey?: string; refusedTry?: number } | null } | null)?.after;
-    return { id: r.id, at: r.occurredAt, key: after?.sendKey, refused: after?.refusedTry };
+    const after = (r.changes as { after?: { sendKey?: string; refusedTry?: number; status?: string; to?: string } | null } | null)?.after;
+    return { id: r.id, at: r.occurredAt, key: after?.sendKey, refused: after?.refusedTry, mailed: after?.status === "sent" && !!after.to };
   });
 }
 
@@ -313,11 +315,15 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again
   return { success: true, to };
 }
 
+const whoOf = (l: { company: { name: string } | null; contact: { person: { firstName: string; lastName: string } | null } | null }, leadId: number) =>
+  l.contact?.person ? `${l.contact.person.lastName} ${l.contact.person.firstName}`.trim() : l.company?.name ?? `Lead #${leadId}`;
+
 /**
  * An offer sent from a stage that does not move: the owed offer is done, and the next step and its follow-up calls start,
  * all of it or nothing. What the customer has a date for before our follow-up stays the next step.
+ * False when the lead left that stage meanwhile.
  */
-async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, from: string, offerType: OfferType, ctx: LeadCtx): Promise<void> {
+async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, from: string, offerType: OfferType, ctx: LeadCtx): Promise<boolean> {
   const own = { tenantId: ctx.tenantId, leadId };
   const now = new Date();
   await lockLead(tx, ctx.tenantId, leadId);
@@ -325,25 +331,25 @@ async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, f
     where: { id: leadId, tenantId: ctx.tenantId, status: from },
     select: { nextAction: true, assignedToId: true, companyId: true, company: { select: { name: true } }, people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
   }));
-  if (!row) return;
+  if (!row) return false;
   const open = { ...own, status: { in: ["created", "in_progress"] } };
   await tx.task.updateMany({ where: { ...open, title: { startsWith: OFFER_OWED } }, data: { status: "done", completedAt: now } });
   // A revised offer starts its own follow-up. Around a demo the demo's own dates stand, unless the lead waited for this offer.
   const followUp = from === "offer_sent" || (from === "demo_done" && row.nextAction === OFFER_OWED);
   const rules = await salesRules(ctx.tenantId, tx);
   const due = new Date(now.getTime() + rules.followUpDays[0] * DAY);
-  const step = followUp ? (await agreedAhead(tx, ctx.tenantId, leadId, now)).before(due) ?? { nextAction: "Ajánlat utánkövetés", nextDue: due } : null; // PROPOSAL copy
+  const step = followUp ? (await agreedAhead(tx, ctx.tenantId, leadId, now)).before(due) ?? { nextAction: FOLLOW_UP, nextDue: due } : null;
   await tx.lead.updateMany({ where: { id: leadId, tenantId: ctx.tenantId }, data: { offerType, ...(step ? { nextAction: step.nextAction, nextDue: step.nextDue } : {}) } });
-  if (!followUp) return;
+  if (!followUp) return true;
   await tx.task.updateMany({ where: { ...open, type: "call", setMembership: { has: LIFECYCLE_TASK_TAG } }, data: { status: "cancelled" } }); // the old offer's calls
-  const p = row.contact?.person;
-  const who = p ? `${p.lastName} ${p.firstName}`.trim() : row.company?.name ?? `Lead #${leadId}`;
+  const who = whoOf(row, leadId);
   await tx.task.createMany({
     data: entryTasks("offer_sent", "offer_sent", now, { rules }).map((t) => ({
       ...own, companyId: row.companyId, personId: row.contact?.personId ?? null, assignedToId: row.assignedToId ?? ctx.userId,
       title: `${t.title}: ${who}`, type: t.type, category: "revenue_generating", status: "created", dueDate: t.dueDate, setMembership: [LIFECYCLE_TASK_TAG],
     })),
   });
+  return true;
 }
 
 /**
@@ -351,7 +357,7 @@ async function offerWentOutLater(tx: Prisma.TransactionClient, leadId: number, f
  * lead buys follows the newest offer. A lead nobody owns gets the person who sent it, or it could not move at all.
  */
 async function moveLeadToOfferSent(
-  leadId: number, lead: { status: string | null; assignedToId: number | null }, template: string | null, ctx: LeadCtx, fresh = true,
+  leadId: number, lead: { status: string | null; assignedToId: number | null }, template: string | null, ctx: LeadCtx, fresh = true, again = true,
 ): Promise<Result> {
   const from = lead.status ?? "new";
   const offerType = OFFER_TYPE_BY_TEMPLATE[template as keyof typeof OFFER_TYPE_BY_TEMPLATE];
@@ -366,7 +372,11 @@ async function moveLeadToOfferSent(
     // Once more when it fails: the offer may be with the customer already, and then nobody would do this by hand.
     const go = () => asActor(actorOf(ctx), (tx) => offerWentOutLater(tx, leadId, from, offerType, ctx));
     try {
-      await go().catch(go);
+      if (!(await go().catch(go)) && again) {
+        // Moved in the same moment, an offer taken back for one: the lead follows this offer from where it is now.
+        const now = await db.lead.findFirst({ where: { id: leadId, tenantId: ctx.tenantId, outcome: "open" }, select: { status: true, assignedToId: true } });
+        if (now) return moveLeadToOfferSent(leadId, now, template, ctx, fresh, false);
+      }
     } catch (err) {
       reportError("offers.leadFollows", err, { leadId });
       return { error: "Could not save the lead's next step" };
@@ -424,18 +434,40 @@ export async function takeBackOffer(quoteId: number, how: TakenBack, ctx: LeadCt
   if (q.work) return { error: "A job was made from this offer, so it stays as it is" };
   if (q.lead.outcome !== "open") return { error: "The lead is already closed" };
   if (!["sent", "accepted"].includes(q.status)) return { error: "This offer is not with the customer" };
-  if (how === "not_sent" && (await sendTries(quoteId, tenantId)).some((t, _i, all) => t.key != null && !all.some((x) => x.refused === t.id))) {
-    return { error: "This offer went out by email, so the customer has it. Say they refused it, or send a new one" };
+  if (how === "not_sent" && mayHaveMailed(await sendTries(quoteId, tenantId))) {
+    return { error: "This offer went out by email, or may have. Say they refused it, or send a new one" };
   }
   const leadId = q.leadId!;
   const changed = { status: how === "refused" ? "rejected" : "draft", ...(how === "not_sent" ? { sentAt: null, acceptedAt: null } : {}) };
+  /** No other offer is with them. */
+  const alone = async (c: Pick<typeof db, "leadStatusHistory" | "quote">) => {
+    const { outs } = await jobOffers(c, tenantId, leadId, await jobStart(c, tenantId, leadId));
+    return outs.every((o) => o.id === quoteId);
+  };
+  const moves = q.lead.status === "offer_sent" && (await alone(db));
   const write = async (tx: Prisma.TransactionClient) => {
     await lockLead(tx, tenantId, leadId);
-    const { count } = await tx.quote.updateMany({ where: { id: quoteId, tenantId, status: q.status, work: { is: null } }, data: changed });
-    if (count === 0) throw new Refused("The offer changed in the meantime, refresh the page");
+    const sending = await tx.quote.findFirst({ where: { tenantId, leadId, status: "sending", updatedAt: { gt: new Date(Date.now() - STUCK_SENDING_MS) } }, select: { id: true } });
+    if (sending) throw new Refused("Another offer is being sent right now. Try again in a minute");
+    const lead = withMain(await tx.lead.findFirst({
+      where: { id: leadId, tenantId, outcome: "open" },
+      select: { status: true, nextAction: true, nextDue: true, assignedToId: true, companyId: true, company: { select: { name: true } }, people: MAIN_PERSON, contact: { select: { personId: true, person: { select: { firstName: true, lastName: true } } } } },
+    }));
+    const last = await alone(tx);
+    const { count } = await tx.quote.updateMany({ where: { id: quoteId, tenantId, status: q.status, updatedAt: q.updatedAt, work: { is: null } }, data: changed });
+    if (count === 0 || !lead || moves !== (lead.status === "offer_sent" && last)) throw new Refused("The offer changed in the meantime, refresh the page");
+    if (lead.status !== "demo_done" || !last) return;
+    // After a demo the stage stays. If the sale waited for this offer, its calls end and a new one is owed.
+    const calls = await tx.task.updateMany({
+      where: { tenantId, leadId, status: { in: ["created", "in_progress"] }, type: "call", title: { startsWith: FOLLOW_UP }, setMembership: { has: LIFECYCLE_TASK_TAG } },
+      data: { status: "cancelled" },
+    });
+    if (calls.count === 0 && lead.nextAction !== FOLLOW_UP) return;
+    await oweOffer(tx, tenantId, leadId, lead, whoOf(lead, leadId), lead.assignedToId ?? ctx.userId, new Date(), {});
+    // A date agreed with them stays the next step.
+    if (lead.nextAction !== FOLLOW_UP) await tx.lead.updateMany({ where: { id: leadId, tenantId }, data: { nextAction: lead.nextAction, nextDue: lead.nextDue } });
   };
-  const { outs } = await jobOffers(db, tenantId, leadId, await jobStart(db, tenantId, leadId));
-  if (q.lead.status === "offer_sent" && outs.every((o) => o.id === quoteId)) {
+  if (moves) {
     const r = await changeLeadStatus(leadId, "qualified", ctx, {
       transition: { from: "offer_sent", event: how === "refused" ? "offer_refused" : "offer_not_sent", to: "qualified", action: null },
       ownerId: q.lead.assignedToId ?? ctx.userId, note: `${q.quoteNumber}: ${how === "refused" ? "refused by the customer" : "it had not gone out"}`,
@@ -452,9 +484,10 @@ export async function takeBackOffer(quoteId: number, how: TakenBack, ctx: LeadCt
 /** Never sent, nothing made from it: it may go. */
 export async function deleteDraftOffer(quoteId: number, ctx: LeadCtx): Promise<Result> {
   const { tenantId } = ctx;
-  const q = await db.quote.findFirst({ where: { id: quoteId, tenantId, template: { not: null } }, select: { quoteNumber: true, status: true, leadId: true } });
+  const q = await db.quote.findFirst({ where: { id: quoteId, tenantId, template: { not: null } }, select: { quoteNumber: true, updatedAt: true, leadId: true } });
   if (!q) return { error: "Offer not found" };
-  const { count } = await db.quote.deleteMany({ where: { id: quoteId, tenantId, status: "draft", sentAt: null, work: { is: null } } }); // its lines go with it
+  if (mayHaveMailed(await sendTries(quoteId, tenantId))) return { error: "This offer went out by email, or may have, so it stays" };
+  const { count } = await db.quote.deleteMany({ where: { id: quoteId, tenantId, status: "draft", sentAt: null, updatedAt: q.updatedAt, work: { is: null } } }); // its lines go with it
   if (count === 0) return { error: "Only a draft that never went out can be deleted" };
   audit("quote", quoteId, "delete", { quoteNumber: q.quoteNumber, leadId: q.leadId }, null, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
   return { success: true };

@@ -25,7 +25,7 @@ import {
 import { computeTier } from "./tier";
 import { reportError } from "@/lib/report-error";
 import { budapestDay } from "@/lib/day";
-import { jobOffers, jobStart, priceOut, sinceJob } from "./deal";
+import { jobOffers, jobStart, offerOut, priceOut, sinceJob } from "./deal";
 import { agreedAhead, isAgreedCall } from "./agreed";
 import { heldVisit } from "./next-move";
 import { isWake, stoodAt, wakeStage } from "./kinds";
@@ -132,6 +132,8 @@ export async function wakesToStage(client: Pick<Prisma.TransactionClient, "leadS
     if (visit) return stood; // agreed for after the pause: it still stands
     if (await priceOut(client, tenantId, leadId)) return "offer_sent";
   }
+  // Refused or taken back during the pause: a new one has to be made.
+  if (stood === "offer_sent" && !(await offerOut(client, tenantId, leadId))) return "qualified";
   return wakeStage(stood);
 }
 
@@ -274,7 +276,7 @@ const OFFER_STAGES = ["qualified", "offer_sent", "demo_booked", "demo_done"];
  * workday. Before a demo the demo stays the next step. `call` may be an old one, logged or corrected now: an offer that went
  * out after it was the answer to it, so nothing is owed.
  */
-async function oweOffer(tx: Tx, tenantId: number, leadId: number, lead: LeadRow, who: string, ownerId: number | null, now: Date, call: { occurredAt?: Date | null; supersedesInteractionId?: number | null }): Promise<void> {
+export async function oweOffer(tx: Tx, tenantId: number, leadId: number, lead: { status: string | null; companyId: number | null; contact: { personId: number | null } | null }, who: string, ownerId: number | null, now: Date, call: { occurredAt?: Date | null; supersedesInteractionId?: number | null }): Promise<void> {
   const calledAt = call.occurredAt
     ?? (call.supersedesInteractionId != null ? (await tx.interaction.findFirst({ where: { id: call.supersedesInteractionId, tenantId, leadId }, select: { occurredAt: true } }))?.occurredAt : null);
   if (calledAt && await tx.quote.findFirst({ where: { tenantId, leadId, status: { in: ["sent", "accepted"] }, sentAt: { gt: calledAt } }, select: { id: true } })) return;
