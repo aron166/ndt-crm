@@ -17,6 +17,8 @@ interface EntitySearchProps {
   value: Option | null;
   onChange: (val: Option | null) => void;
   disabled?: boolean;
+  /** From FormField: the label belongs to the search box. */
+  id?: string;
 }
 
 export function EntitySearch({
@@ -25,6 +27,7 @@ export function EntitySearch({
   value,
   onChange,
   disabled,
+  id,
 }: EntitySearchProps) {
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<Option[]>([]);
@@ -90,6 +93,7 @@ export function EntitySearch({
   return (
     <div ref={containerRef} className="relative">
       <Input
+        id={id}
         type="text"
         value={query}
         onChange={handleInput}

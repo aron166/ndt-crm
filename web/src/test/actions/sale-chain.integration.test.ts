@@ -18,7 +18,7 @@ vi.mock("@/lib/actor", async (orig) => ({
     const { userId } = await getActor();
     return userId == null ? { error: "NOT_A_CRM_USER" } : { tenantId, userId, actor: "user" as const };
   },
-  getActor,
+  getActor, requirePermission: async () => null,
 }));
 
 // No mail, and nothing else, may leave from here: the provider is called with fetch.

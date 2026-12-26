@@ -52,7 +52,6 @@ export default async function CampaignsHubPage({ searchParams }: { searchParams:
       <div className={s.strip} aria-label="Summary">
         <span className={s.stripItem}><b>{summary.running}</b> running</span>
         <span className={s.stripItem}><b>{summary.awaiting}</b> waiting for approval</span>
-        <span className={s.stripItem}><b>{summary.callsToday}</b> calls today</span>
         <span className={s.stripItem}><b>{summary.leadsThisWeek}</b> became leads this week</span>
         <Link href="/marketing" className={s.stripItem}><b>{summary.assetsInReview}</b> content waiting for approval</Link>
       </div>

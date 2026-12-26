@@ -41,14 +41,14 @@ describe("campaign kinds in the UI", () => {
 
 describe("hub summary", () => {
   const row = (o: Record<string, unknown>) => ({ id: 1, slug: "a", name: "A", kind: "sequence", status: "draft", owner: null, audience: 0, queued: 0, today: null, leadsThisWeek: 0, assetsInReview: 0, stepCount: 0, ...o });
-  it("counts running, approvable drafts, calls today, leads and assets", () => {
+  it("counts running, approvable drafts, leads and assets", () => {
     const s = summarize([
       row({ status: "running", today: 15, leadsThisWeek: 3, assetsInReview: 1 }),
       row({ status: "draft", stepCount: 2, queued: 40 }),
       row({ status: "draft", stepCount: 0, queued: 5 }), // no steps: not approvable
       row({ status: "paused", stepCount: 1, queued: 0 }), // nobody queued: not approvable
     ] as never);
-    expect(s).toEqual({ running: 1, awaiting: 1, callsToday: 15, leadsThisWeek: 3, assetsInReview: 1 });
+    expect(s).toEqual({ running: 1, awaiting: 1, leadsThisWeek: 3, assetsInReview: 1 });
   });
   it("the week starts Monday 00:00 Budapest", () => {
     expect(weekStart(new Date("2026-11-11T09:00:00Z")).toISOString()).toBe("2026-11-08T23:00:00.000Z");

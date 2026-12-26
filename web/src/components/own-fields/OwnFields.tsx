@@ -6,7 +6,7 @@ import { saveOwnValuesAction } from "@/app/actions/sales-setup";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/input";
-import { showValue, TEXT_MAX, type FieldOn, type OwnField, type OwnValues } from "@/lib/own-fields";
+import { cleanValue, showValue, TEXT_MAX, type FieldOn, type OwnField, type OwnValues } from "@/lib/own-fields";
 import { useBusy } from "@/lib/use-busy";
 import s from "./own-fields.module.css";
 
@@ -22,7 +22,7 @@ export function OwnFields({ on, id, fields, values, locked }: { on: FieldOn; id:
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     // Only what changed: the same record may be open in front of a colleague.
-    const changed = Object.fromEntries(fields.map((f) => [f.key, String(fd.get(f.key) ?? "")] as const).filter(([k, v]) => v.trim() !== (values[k] ?? "")));
+    const changed = Object.fromEntries(fields.map((f) => [f.key, String(fd.get(f.key) ?? "")] as const).filter(([k, v]) => v.trim() !== shownIn(fields.find((f) => f.key === k)!, values[k] ?? "")));
     setError(null);
     if (Object.keys(changed).length === 0) { setEditing(false); return; }
     start(async () => {
@@ -62,11 +62,16 @@ export function OwnFields({ on, id, fields, values, locked }: { on: FieldOn; id:
   );
 }
 
-function Field({ f, value, autoFocus }: { f: OwnField; value: string; autoFocus: boolean }) {
+/** What the form opens with. A day field cannot show a word from when the field was text: it is empty then, and stays as it is unless a day is chosen. */
+const shownIn = (f: OwnField, value: string) => (f.type === "date" && "error" in cleanValue(f, value) ? "" : value);
+
+/** `id` comes from FormField, so the label belongs to it. */
+function Field({ f, value: stored, autoFocus, id }: { f: OwnField; value: string; autoFocus: boolean; id?: string }) {
+  const value = shownIn(f, stored);
   if (f.type === "choice" || f.type === "yes_no") {
     const options = f.type === "yes_no" ? [["yes", "Yes"], ["no", "No"]] : [...new Set([...f.options, ...(value ? [value] : [])])].map((o) => [o, o]);
-    return <select name={f.key} className="input-ds" defaultValue={value} autoFocus={autoFocus}><option value="">Not known</option>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
+    return <select id={id} name={f.key} className="input-ds" defaultValue={value} autoFocus={autoFocus}><option value="">Not known</option>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
   }
-  if (f.type === "date") return <Input name={f.key} type="date" defaultValue={value} autoFocus={autoFocus} />;
-  return <Input name={f.key} inputMode={f.type === "number" ? "decimal" : undefined} maxLength={TEXT_MAX} defaultValue={value} autoFocus={autoFocus} autoComplete="off" />;
+  if (f.type === "date") return <Input id={id} name={f.key} type="date" defaultValue={value} autoFocus={autoFocus} />;
+  return <Input id={id} name={f.key} inputMode={f.type === "number" ? "decimal" : undefined} maxLength={TEXT_MAX} defaultValue={value} autoFocus={autoFocus} autoComplete="off" />;
 }

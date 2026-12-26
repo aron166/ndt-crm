@@ -91,7 +91,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     }),
     db.quote.findMany({
       where: { tenantId, leadId, template: { not: null } },
-      select: { id: true, quoteNumber: true, template: true, status: true, netAmount: true, createdAt: true, sentAt: true, acceptedAt: true },
+      select: { id: true, quoteNumber: true, template: true, status: true, netAmount: true, createdAt: true, sentAt: true, acceptedAt: true, work: { select: { id: true } } },
       orderBy: { id: "desc" },
     }),
     db.leadDocument.findMany({
@@ -146,7 +146,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
   ].filter((f): f is { label: string; value: string } => f !== null);
 
   const fields = await ownFields(tenantId);
-  const papers = offers.map((o) => ({ ...o, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
+  const papers = offers.map(({ work, ...o }) => ({ ...o, hasJob: work != null, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
 
   return (
     <div className="mount" data-canvas>
@@ -202,7 +202,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         people={people}
         colleagues={others}
         leadOpen={lead.outcome === "open" && lead.convertedDealId == null}
-        offersPanel={<LazyLeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} />}
+        offersPanel={<LazyLeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} open={lead.outcome === "open"} />}
       />
     </div>
   );

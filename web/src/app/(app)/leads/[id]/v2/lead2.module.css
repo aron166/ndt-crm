@@ -105,9 +105,11 @@
 .grow { flex: 1; }
 .count { margin-left: 8px; font-weight: 400; color: var(--ui-text-muted); }
 .papers { list-style: none; margin: 0; padding: 0; }
-.paper { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--ui-border); }
+.paper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--ui-border); }
 .paper:first-child { border-top: 0; }
-.paperMain { display: flex; flex-direction: column; gap: 2px; font-size: 15px; min-width: 0; }
+.paperMain { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; font-size: 15px; min-width: 0; }
+.takeBack { display: flex; flex-wrap: wrap; gap: 10px; flex: 1 1 100%; }
+.takeBack button { min-height: 44px; }
 
 .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 /* The full page: who and what next on the left, stays in sight; papers, history and facts on the right. */

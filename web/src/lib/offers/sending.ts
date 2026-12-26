@@ -25,3 +25,7 @@ export function unsureTry(tries: SendTry[], sentAt: Date | null, key: string, no
   return tries.find((t) => t.key != null && !refused.has(t.id) && (sentAt == null || t.at > sentAt)
     && (t.key !== key || now - t.at.getTime() > KEY_REMEMBERED_MS)) ?? null;
 }
+
+/** Why an offer that counted as sent no longer waits for an answer. */
+export const TAKEN_BACK = ["refused", "not_sent"] as const;
+export type TakenBack = (typeof TAKEN_BACK)[number];

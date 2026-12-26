@@ -11,13 +11,15 @@ import { sendEmail } from "@/lib/integrations/resend";
 import { entryTasks, type OfferType } from "@/lib/leads/lifecycle";
 import { missingBeforeOffer, salesRules } from "@/lib/sales-setup";
 import { agreedAhead } from "@/lib/leads/agreed";
+import { jobOffers, jobStart } from "@/lib/leads/deal";
+import { Refused } from "@/lib/work/accept";
 import { changeLeadStatus, lockLead, LIFECYCLE_TASK_TAG, OFFER_OWED, type LeadCtx } from "@/lib/leads/service";
 import {
   buildOffer, offerConfigFromSettings, offerTotals, issuerMissing, OFFER_TYPE_BY_TEMPLATE, OFFER_TEMPLATE_LABEL, ACCEPTANCE_TEXT,
   type OfferInput, type OfferMeta, type OfferPdfDoc, type OfferLine,
 } from "./offer";
 import { renderOfferPdf } from "./pdf";
-import { offerStatus, unsureTry, type SendTry } from "./sending";
+import { offerStatus, unsureTry, type SendTry, type TakenBack } from "./sending";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 
 const actorOf = (ctx: LeadCtx) => ({ userId: ctx.userId, agentId: ctx.actorAgentId });
@@ -405,5 +407,55 @@ export async function markLeadOfferSent(quoteId: number, ctx: LeadCtx): Promise<
     return moved;
   }
   audit("quote", quoteId, "update", { status: "draft" }, { status: "sent", by: "hand" }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
+  return { success: true };
+}
+
+/**
+ * They refused this price, or "I sent it" was a wrong tap. The sale stays open: with no other offer out it goes back to
+ * "qualified", where a new one is owed. Around a demo the stage stays, the demo is what it waits for.
+ */
+export async function takeBackOffer(quoteId: number, how: TakenBack, ctx: LeadCtx): Promise<Result> {
+  const { tenantId } = ctx;
+  const q = await db.quote.findFirst({
+    where: { id: quoteId, tenantId, template: { not: null }, leadId: { not: null } },
+    select: { status: true, sentAt: true, updatedAt: true, quoteNumber: true, leadId: true, work: { select: { id: true } }, lead: { select: { status: true, outcome: true, assignedToId: true } } },
+  });
+  if (!q?.lead) return { error: "Offer not found" };
+  if (q.work) return { error: "A job was made from this offer, so it stays as it is" };
+  if (q.lead.outcome !== "open") return { error: "The lead is already closed" };
+  if (!["sent", "accepted"].includes(q.status)) return { error: "This offer is not with the customer" };
+  if (how === "not_sent" && (await sendTries(quoteId, tenantId)).some((t, _i, all) => t.key != null && !all.some((x) => x.refused === t.id))) {
+    return { error: "This offer went out by email, so the customer has it. Say they refused it, or send a new one" };
+  }
+  const leadId = q.leadId!;
+  const changed = { status: how === "refused" ? "rejected" : "draft", ...(how === "not_sent" ? { sentAt: null, acceptedAt: null } : {}) };
+  const write = async (tx: Prisma.TransactionClient) => {
+    await lockLead(tx, tenantId, leadId);
+    const { count } = await tx.quote.updateMany({ where: { id: quoteId, tenantId, status: q.status, work: { is: null } }, data: changed });
+    if (count === 0) throw new Refused("The offer changed in the meantime, refresh the page");
+  };
+  const { outs } = await jobOffers(db, tenantId, leadId, await jobStart(db, tenantId, leadId));
+  if (q.lead.status === "offer_sent" && outs.every((o) => o.id === quoteId)) {
+    const r = await changeLeadStatus(leadId, "qualified", ctx, {
+      transition: { from: "offer_sent", event: how === "refused" ? "offer_refused" : "offer_not_sent", to: "qualified", action: null },
+      ownerId: q.lead.assignedToId ?? ctx.userId, note: `${q.quoteNumber}: ${how === "refused" ? "refused by the customer" : "it had not gone out"}`,
+      keepAgreed: true, fireAutomations: false, first: write,
+    });
+    if ("error" in r) return r;
+  } else {
+    try { await asActor(actorOf(ctx), write); } catch (e) { if (e instanceof Refused) return { error: e.message }; throw e; }
+  }
+  audit("quote", quoteId, "update", { status: q.status }, { status: changed.status, why: how }, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
+  return { success: true };
+}
+
+/** Never sent, nothing made from it: it may go. */
+export async function deleteDraftOffer(quoteId: number, ctx: LeadCtx): Promise<Result> {
+  const { tenantId } = ctx;
+  const q = await db.quote.findFirst({ where: { id: quoteId, tenantId, template: { not: null } }, select: { quoteNumber: true, status: true, leadId: true } });
+  if (!q) return { error: "Offer not found" };
+  const { count } = await db.quote.deleteMany({ where: { id: quoteId, tenantId, status: "draft", sentAt: null, work: { is: null } } }); // its lines go with it
+  if (count === 0) return { error: "Only a draft that never went out can be deleted" };
+  audit("quote", quoteId, "delete", { quoteNumber: q.quoteNumber, leadId: q.leadId }, null, { tenantId, actor: ctx.actor, actorAgentId: ctx.actorAgentId });
   return { success: true };
 }

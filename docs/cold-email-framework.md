@@ -19,7 +19,7 @@ Used by `.claude/skills/cold-email-batch/SKILL.md`. Source of truth for structur
 - Never a calendar-booking link anywhere in the sequence (touch 3 proposes two slots as *text*).
 - No pitch deck, no attachment, no pricing.
 - Every email carries the tenant's consent/unsubscribe line
-  (`tenants.settings.outreachFooter` — set at `/outreach`, not something this skill writes).
+  (`tenants.settings.outreachFooter` — set at `/settings/profile`, not something this skill writes).
 - Reference `27_qualification_model.md`'s **gate** question naturally — the goal of the whole
   sequence is to get *a reply*, which `reply-intake` turns into a qualified lead. Nothing here
   tries to close.

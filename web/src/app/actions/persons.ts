@@ -87,6 +87,8 @@ export async function updatePerson(
     phone?: string;
     linkedinUrl?: string;
     notes?: string;
+    /** Nothing was changed: `phone` is the number that stood on the screen, and it is right. */
+    onlyConfirm?: boolean;
   }
 ) {
   const tenantId = await currentTenantId();
@@ -96,6 +98,8 @@ export async function updatePerson(
     where: { id, tenantId, deletedAt: null },
   });
   if (!person) return { error: "Person not found" };
+
+  if (data.onlyConfirm && (data.phone?.trim() ?? "") !== (person.phone?.trim() ?? "")) return { error: "The number was changed in the meantime. Refresh the page" };
 
   const before = {
     firstName: person.firstName, lastName: person.lastName, email: person.email,
