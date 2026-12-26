@@ -1,14 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const act = vi.hoisted(() => ({ saveNextStepAction: vi.fn(), complete: vi.fn() }));
+const act = vi.hoisted(() => ({ saveOwnValuesAction: vi.fn(async () => ({ success: true })), saveNextStepAction: vi.fn(), complete: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/app/actions/next-steps", () => ({ saveNextStepAction: act.saveNextStepAction }));
 vi.mock("@/components/useTaskCompletion", () => ({ useTaskCompletion: () => ({ complete: act.complete, logModal: null }) }));
+vi.mock("@/app/actions/sales-setup", () => ({ saveOwnValuesAction: act.saveOwnValuesAction }));
 vi.mock("@/lib/db", () => ({ db: {} }));
 
 import { EditDetails, type DetailField } from "@/components/customer/EditDetails";
 import { NextStep } from "@/components/next-step/NextStep";
+import { OwnFields } from "@/components/own-fields/OwnFields";
 
 beforeEach(() => { vi.clearAllMocks(); act.saveNextStepAction.mockResolvedValue({ success: true }); act.complete.mockResolvedValue(undefined); });
 
@@ -35,6 +37,17 @@ describe("the details of a customer", () => {
     open({ name: "Minta Kft.", city: "", email: "nem jó cím", status: "a" });
     expect(screen.getByLabelText<HTMLInputElement>("Email").validity.valid).toBe(true);
     expect(screen.queryByRole("option", { name: "Not set" })).toBeNull();
+  });
+});
+
+describe("the fields a business added", () => {
+  it("a value from when the field was of another kind is not wiped by saving another field", async () => {
+    const f = (key: string, label: string, type: "date" | "text") => ({ key, label, type, options: [], beforeOffer: false });
+    render(<OwnFields on="company" id={3} fields={[f("site", "Site", "date"), f("b", "Budget", "text")]} values={{ site: "Győr" }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Fill|Change/ }));
+    fireEvent.change(screen.getByLabelText("Budget"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(act.saveOwnValuesAction).toHaveBeenCalledWith("company", 3, { b: "5" }));
   });
 });
 

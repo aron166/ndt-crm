@@ -103,6 +103,14 @@ describe.skipIf(!enabled)("pause (integration)", () => {
     await pause.pauseLead(priced, { until: inDays(10), reason: "timing" }, ctx);
     await sweep(tenantId, inDays(11));
     expect((await lead(priced)).status).toBe("offer_sent");
+
+    // Lost and opened again since: that offer was of the round before.
+    const second = await at("demo_booked");
+    await db.quote.create({ data: { tenantId, leadId: second, companyId, title: "Slab", quoteNumber: `P-${second}`, status: "sent", sentAt: inDays(-9), createdAt: inDays(-9), template: "big_service", netAmount: 100, vatAmount: 27, grossAmount: 127 } });
+    await db.leadStatusHistory.create({ data: { tenantId, leadId: second, fromStatus: "offer_sent", toStatus: "lost", event: "lead_lost", at: inDays(-5) } });
+    await pause.pauseLead(second, { until: inDays(10), reason: "timing" }, ctx);
+    await sweep(tenantId, inDays(11));
+    expect((await lead(second)).status).toBe("qualified");
   });
 
   it("in winter it is back that same morning: the round runs at 8, the date says 9, and an agreed hour stays", async () => {

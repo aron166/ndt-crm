@@ -13,6 +13,12 @@ import { updatePerson } from "@/app/actions/persons";
 
 beforeEach(() => { update.mockReset(); db.person.findFirst.mockResolvedValue({ id: 1, firstName: "Anna", lastName: "", email: null, phone: null, linkedinUrl: null, notes: null }); });
 
+it("a save that changes nothing confirms the number on the screen, never puts an old one back", async () => {
+  db.person.findFirst.mockResolvedValue({ id: 1, firstName: "Anna", lastName: "", email: null, phone: "+36301112222", linkedinUrl: null, notes: null });
+  expect(await updatePerson(1, { phone: "+36300000000", onlyConfirm: true })).toEqual({ error: "The number was changed in the meantime. Refresh the page" });
+  expect(update).not.toHaveBeenCalled();
+});
+
 it("a person keeps at least one name: without any they are a blank line in every list", async () => {
   expect(await updatePerson(1, { firstName: " " })).toEqual({ error: "Give at least one name" });
   expect(update).not.toHaveBeenCalled();

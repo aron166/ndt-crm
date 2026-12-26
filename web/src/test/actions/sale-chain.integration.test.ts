@@ -184,6 +184,41 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect(await get(id)).toMatchObject({ status: "offer_sent" });
   });
 
+  it.each(["refused", "not_sent"] as const)("an offer marked as sent can be taken back (%s), and the sale stands where it was before", async (how) => {
+    const { id } = await make({ status: "qualified" });
+    const q = await draft(id, { template: "big_service", netHuf: 480_000 });
+    expect(await offers.markLeadOfferSentAction(q.id)).toMatchObject({ success: true });
+    expect(await offers.takeBackOfferAction(q.id, how)).toEqual({ success: true });
+    expect(await quote(id)).toMatchObject(how === "refused" ? { status: "rejected" } : { status: "draft", sentAt: null });
+    expect(await get(id)).toMatchObject({ status: "qualified", outcome: "open", nextAction: "Ajánlat összeállítása és kiküldése" });
+    expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([OWED]); // no call about an offer they do not have
+    expect(await accept(q.id)).toHaveProperty("error");
+    expect(await offers.takeBackOfferAction(q.id, how)).toHaveProperty("error");
+  });
+
+  it("taking back one of two offers, or one after the demo, moves nothing; one with a job stays", async () => {
+    const { id } = await make({ status: "qualified" });
+    const a = await draft(id, { template: "big_service", netHuf: 480_000 });
+    await offers.markLeadOfferSentAction(a.id);
+    const b = await draft(id, { template: "big_service", netHuf: 400_000 });
+    await offers.markLeadOfferSentAction(b.id);
+    expect(await offers.takeBackOfferAction(a.id, "refused")).toEqual({ success: true });
+    expect(await get(id)).toMatchObject({ status: "offer_sent" });
+    expect(await accept(b.id)).toMatchObject({ success: true });
+    expect(await offers.takeBackOfferAction(b.id, "refused")).toEqual({ error: "A job was made from this offer, so it stays as it is" });
+  });
+
+  it("a wrong draft can be deleted, an offer that went out cannot", async () => {
+    const { id } = await make({ status: "qualified" });
+    const a = await draft(id, { template: "big_service", netHuf: 1 });
+    expect(await offers.deleteDraftOfferAction(a.id)).toEqual({ success: true });
+    expect(await quote(id)).toBeNull();
+    const b = await draft(id, { template: "big_service", netHuf: 480_000 });
+    await offers.markLeadOfferSentAction(b.id);
+    expect(await offers.deleteDraftOfferAction(b.id)).toHaveProperty("error");
+    expect(await quote(id)).toMatchObject({ status: "sent" });
+  });
+
   it("an offer with a missing price cannot be marked as sent", async () => {
     const { id } = await make({ status: "qualified", offerType: "service" });
     expect(await offers.createLeadOfferAction(id, { template: "big_service", areaM2: 40 })).toMatchObject({ hasPlaceholders: true });
