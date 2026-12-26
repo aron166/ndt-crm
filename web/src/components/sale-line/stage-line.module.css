@@ -1,0 +1,21 @@
+.line { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; margin: -4px 0 -6px; padding: 0; list-style: none; font-size: 14.5px; line-height: 20px; }
+.line li { position: relative; min-width: 0; padding-block-start: 10px; color: var(--ui-text-muted); }
+.line li::before { content: ""; position: absolute; inset: 1px 0 auto; height: 2px; }
+.line li[data-s="past"]::before { border-radius: 1px; background: color-mix(in srgb, var(--ui-text) 55%, transparent); }
+.line li[data-s="next"]::before { background: radial-gradient(circle, color-mix(in srgb, var(--ui-text) 60%, transparent) 0.8px, transparent 1px) 0 0 / 6px 2px repeat-x; }
+.line li[data-s="here"] { font-weight: 600; color: var(--ui-text); }
+.line li[data-s="here"]::before { top: 0; height: 4px; border-radius: 2px; background: var(--c); }
+.line span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line button { display: block; width: 100%; margin: -10px 0 0; padding: 10px 0 0; border: 0; background: none; font: inherit; text-align: start; color: inherit; cursor: pointer; }
+.line button:hover { color: var(--ui-text); }
+.line button:hover span { text-decoration: underline; text-underline-offset: 4px; }
+.line button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; border-radius: 4px; }
+@media (pointer: coarse) { .line button { min-height: 44px; } }
+/* Narrow: five words do not fit. The one that counts is under its own piece of the line. */
+@container sheet (max-width: 639px) {
+  .line { gap: 6px; }
+  .line li:not([data-s="here"]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .line li:not([data-s="here"]) button { min-height: 30px; }
+  .line li[data-s="here"] span { overflow: visible; }
+  .line li[data-s="here"]:last-child:not(:first-child) span { float: inline-end; }
+}

@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
 import { saveScriptVariants } from "@/app/actions/leads";
 import { en } from "@/lib/en";
-import k from "@/components/astryx/page.module.css";
+import { displayScriptLabel, isPlaceholderText } from "@/lib/leads/placeholder";
+import { Section } from "@/components/frame/Section";
 import m from "./setup.module.css";
 import { formatScriptBlocks, type ScriptVariant } from "@/lib/leads/scripts";
 import { CALL_OUTCOMES } from "@/lib/leads/outcomes";
@@ -35,67 +35,33 @@ export function ScriptVariantsClient({
 
   const hasData = stats.some((s) => s.calls > 0);
 
+  const shown = stats.filter((r) => r.calls > 0);
   return (
-    <section className={k.section}>
-      <h2 className={k.h2}>Call script variants (A/B)</h2>
-      <p className={k.muted}>
-        One block = one script. First line of a block: id|name, the other lines are the script
-        text. Separate blocks with a line holding only <code>---</code>. Up to 5 variants.
-      </p>
-      <p className={m.errorLine}>
-        <AlertTriangle size={13} aria-hidden="true" /> The default scripts are placeholders until Péter and Áron write the real text.
-      </p>
-      <textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} className={`${m.field} ${m.textarea} ${m.scriptArea} font-mono-ndt`} />
-
-      {error && <p className={m.error}>{error}</p>}
-      <div>
-        <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={handleSave} disabled={isPending}>
-          {isPending ? "Saving…" : "Save"}
-        </button>
-      </div>
-
-      <div>
-        <div className={m.subtitle}>Results of the last 90 days</div>
-        {!hasData ? (
-          <p className={k.muted}>No data yet</p>
-        ) : (
+    <>
+      <Section title="Call scripts" count={variants.length || "none yet"}>
+        <p className={m.hint} id="script-format">First line of a block: id|name. Under it the text. A line with <code>---</code> between two blocks, at most 5.</p>
+        {variants.some((v) => isPlaceholderText(v.body) || isPlaceholderText(v.label)) && <p className={m.warn}>There are placeholders among them: the real text is still missing.</p>}
+        <textarea rows={12} aria-label="Call scripts" aria-describedby="script-format" value={text} onChange={(e) => setText(e.target.value)} className={`input-ds font-mono-ndt ${m.scripts}`} />
+        {error && <p className={m.error} role="alert">{error}</p>}
+        <div className={m.actions}><button type="button" className="btn primary" onClick={handleSave} disabled={isPending}>{isPending ? "Saving…" : "Save scripts"}</button></div>
+      </Section>
+      <Section title="Script results" count="last 90 days">
+        {!hasData ? <p className={m.hint}>No calls with a script yet.</p> : (
           <>
-            <div className={k.tableWrap}>
-              <table className={`${k.table} ${m.numTable}`}>
-                <thead>
-                  <tr>
-                    <th>Script</th>
-                    <th>Calls</th>
-                    {CALL_OUTCOMES.map((o) => (
-                      <th key={o.key}>{en(o.label)}</th>
-                    ))}
-                    <th>Demo rate</th>
-                  </tr>
-                </thead>
+            <div className={m.wide}>
+              <table className={m.numbers}>
+                <thead><tr><th scope="col">Result</th>{shown.map((r) => <th key={r.key} scope="col">{en(displayScriptLabel(r.label))}</th>)}</tr></thead>
                 <tbody>
-                  {stats.map((row) => (
-                    <tr key={row.key}>
-                      <td>{row.label}</td>
-                      <td>{row.calls}</td>
-                      {CALL_OUTCOMES.map((o) => (
-                        <td key={o.key}>
-                          {row.byOutcome[o.key] ?? 0}
-                        </td>
-                      ))}
-                      <td>
-                        {row.reached < 10 ? "-" : `${(row.demoRate * 100).toFixed(1)}%`}
-                      </td>
-                    </tr>
-                  ))}
+                  <tr><th scope="row">Calls</th>{shown.map((r) => <td key={r.key}>{r.calls}</td>)}</tr>
+                  {CALL_OUTCOMES.map((o) => <tr key={o.key}><th scope="row">{en(o.label)}</th>{shown.map((r) => <td key={r.key}>{r.byOutcome[o.key] ?? 0}</td>)}</tr>)}
+                  <tr><th scope="row">Demo rate</th>{shown.map((r) => <td key={r.key}>{r.reached < 10 ? "-" : `${(r.demoRate * 100).toFixed(1)}%`}</td>)}</tr>
                 </tbody>
               </table>
             </div>
-            <p className={`${k.muted} ${m.hint}`}>
-              The demo rate shows after at least 10 reached calls: with less data the number means nothing.
-            </p>
+            {shown.some((r) => r.reached < 10) && <p className={m.hint}>The demo rate shows from 10 reached calls.</p>}
           </>
         )}
-      </div>
-    </section>
+      </Section>
+    </>
   );
 }

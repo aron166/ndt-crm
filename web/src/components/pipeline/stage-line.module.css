@@ -1,0 +1,41 @@
+.root { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-content: space-between; gap: 10px 0; height: 100%; margin-inline: -10px; }
+.line { grid-column: 1 / -1; display: flex; gap: 3px; height: 6px; margin: 7px 10px 0; animation: ui-draw 520ms var(--ui-ease-out) backwards; transform-origin: left; }
+.line:empty { height: 4px; margin-block-start: 8px; background: radial-gradient(circle, var(--ui-border-strong) 1.2px, transparent 1.6px) 0 50% / 7px 4px repeat-x; }
+.line i { flex: 1 1 0; min-width: 4px; border-radius: 3px; background: var(--c); transition: flex-grow 320ms var(--ui-ease-out), opacity var(--ui-dur) ease-out; }
+.line i[data-off] { opacity: 0.32; }
+
+.stage { display: grid; grid-template: "name name" 20px "count sum" 32px / auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; min-width: 0; padding: 6px 10px; border-radius: var(--ui-radius-small); color: var(--ui-text); text-decoration: none; transition: background-color var(--ui-dur-fast) ease-out; }
+.stage:hover { background: var(--ui-hover); }
+.stage[aria-current] { background: var(--ui-surface-muted); }
+.stage:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; line-height: 20px; }
+.name::before { content: ""; display: inline-block; width: 10px; height: 4px; margin-inline-end: 7px; border-radius: 2px; vertical-align: 3px; background: var(--c); }
+.count { grid-area: count; font-size: 28px; line-height: 32px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sum { grid-area: sum; font-size: 14.5px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ui-text-muted); }
+.stage[data-empty] { color: var(--ui-text-muted); }
+
+.root [data-tone="new"] { --c: var(--ui-stage-new); }
+.root [data-tone="working"] { --c: var(--ui-stage-working); }
+.root [data-tone="qualified"] { --c: var(--ui-stage-qualified); }
+.root [data-tone="offer"] { --c: var(--ui-stage-offer); }
+.root [data-tone="lost"] { --c: var(--ui-stage-lost); }
+/* A job: one colour, fuller the nearer the money is. */
+.root [data-tone="todo"] { --c: color-mix(in srgb, var(--ui-stage-accepted) 38%, transparent); }
+.root [data-tone="booked"] { --c: color-mix(in srgb, var(--ui-stage-accepted) 58%, transparent); }
+.root [data-tone="done"] { --c: color-mix(in srgb, var(--ui-stage-accepted) 78%, transparent); }
+.root [data-tone="invoiced"], .root [data-tone="accepted"] { --c: var(--ui-stage-accepted); }
+
+/* Four names in little room: the colour goes over the name, not before it. */
+@container sheet (max-width: 1000px) {
+  .stage { grid-template-rows: auto 30px; padding-block-end: 2px; }
+  .name { line-height: 19px; }
+  .name::before { display: block; width: 14px; margin: 0 0 4px; }
+}
+@container sheet (max-width: 639px) {
+  .root { height: auto; gap: 6px 0; margin-inline: -8px; }
+  .line { margin-inline: 8px; margin-block-start: 0; }
+  .stage { padding-inline: 8px; gap: 0 6px; }
+  .name { font-size: 14px; }
+  .count { font-size: 24px; }
+  .sum { font-size: 14px; }
+}

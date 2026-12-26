@@ -1,7 +1,7 @@
 "use client";
 
 import { writeCallNote } from "@/lib/leads/call-note";
-import { displayScriptLabel, displayScriptText } from "@/lib/leads/placeholder";
+import { displayScriptLabel, displayScriptText, isPlaceholderText } from "@/lib/leads/placeholder";
 import Link from "next/link";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -16,12 +16,12 @@ import { FormField } from "@/components/ui/FormField";
 import { en } from "@/lib/en";
 import { localInputToIso } from "./[id]/booking/booking-view";
 import type { ScriptVariant } from "@/lib/leads/scripts";
+import { useBusy } from "@/lib/use-busy";
+import m from "./call-outcome.module.css";
 
 // "Call result" — the core lead interaction. Validation (note required,
 // callback needs date+hour, meeting needs who) is enforced SERVER-side in
 // lib/leads/service.ts; the `required` attributes here are just UX.
-
-import { useBusy } from "@/lib/use-busy";
 
 export function CallOutcomeModal({
   open, onClose, leadId, stage = null, title, stageDescription, onLogged, scriptVariants = [], correctsInteractionId = null, initialOutcome, initialNote, hideMeetingBooked = false, onBook,
@@ -113,10 +113,10 @@ export function CallOutcomeModal({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Call result</DialogTitle>
-          {title && <p className="text-sm" style={{ color: "var(--ui-text-muted)" }}>{title}</p>}
+          {title && <p className={m.who}>{title}</p>}
         </DialogHeader>
-        {stageDescription && (
-          <div style={{ fontSize: 12, color: "var(--ui-text)", whiteSpace: "pre-wrap", background: "var(--ui-page)", border: "1px solid var(--ui-border)", borderRadius: 6, padding: "8px 10px", lineHeight: 1.5, maxHeight: 180, overflowY: "auto" }}>
+        {stageDescription && !isPlaceholderText(stageDescription) && (
+          <div className={m.script}>
             {displayScriptText(stageDescription)}
           </div>
         )}
@@ -127,7 +127,7 @@ export function CallOutcomeModal({
               {scriptVariants.map((v) => <option key={v.key} value={v.key}>{en(displayScriptLabel(v.label))}</option>)}
             </select>
             {script && (script.body || script.liveMissing) && (
-              <div style={{ marginTop: 8, fontSize: 13, color: "var(--ui-text)", whiteSpace: "pre-wrap", background: "var(--ui-page)", border: "1px solid var(--ui-border)", borderRadius: 6, padding: "8px 10px", lineHeight: 1.5, maxHeight: 220, overflowY: "auto" }}>
+              <div className={`${m.script} ${m.under}`}>
                 {script.liveMissing ? "No live version: the script is still waiting for approval." : displayScriptText(script.body)}
               </div>
             )}
@@ -142,10 +142,10 @@ export function CallOutcomeModal({
           />
         </FormField>
         {savedConflicts ? (
-          <div style={{ background: "var(--ui-warning-surface)", color: "var(--ui-warning-text)", fontSize: 13, padding: "8px 10px", borderRadius: 6 }}>
-            <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Saved, but it clashes in the calendar:</p>
+          <div className={m.clash} role="status">
+            <p className={m.clashHead}>Saved, but it clashes in the calendar:</p>
             {savedConflicts.map((c) => (
-              <p key={c.taskId} style={{ margin: 0 }}>
+              <p key={c.taskId}>
                 {en(c.title)} ({new Date(c.startsAt).toLocaleString("en-GB", { timeZone: "Europe/Budapest", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}):{" "}
                 {c.movable === "existing"
                   ? "the existing booking has the lower priority, so it can be moved."
@@ -177,28 +177,28 @@ export function CallOutcomeModal({
           {outcome === "meeting_booked" && (
             onBook
               ? <Button type="button" variant="outline" onClick={() => onBook(note)}>Book a time</Button>
-              : <p className="text-sm"><Link href={`/leads/${leadId}?mode=call&book=1`} onClick={() => { if (note.trim()) writeCallNote(leadId, note.trim()); }}>Book a time on the lead page</Link></p>
+              : <p className={m.book}><Link className="btn" href={`/leads/${leadId}?mode=call&book=1`} onClick={() => { if (note.trim()) writeCallNote(leadId, note.trim()); }}>Book a time on the lead page</Link></p>
           )}
 
           {isLostCallOutcome(outcome) && (
-            <FormField label="Why was it lost? (required)" required>
+            <FormField label="Why was it lost?" required>
               <Input
                 value={lostReason}
                 onChange={(e) => setLostReason(e.target.value)}
                 required
                 minLength={3}
                 maxLength={LOST_REASON_MAX}
-                placeholder="e.g. They have their own scanner · No concrete structures · Price too high"
+                placeholder="e.g. They have their own scanner, price too high"
               />
             </FormField>
           )}
 
           <FormField label="Note" required>
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} required
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} className="min-h-20" required
               placeholder="What was said? What is the next step?" />
           </FormField>
 
-          {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
+          {error && <p className={m.error} role="alert">{error}</p>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleClose} disabled={pending}>Cancel</Button>
@@ -210,9 +210,7 @@ export function CallOutcomeModal({
         )}
         {savedConflicts && (
           <DialogFooter>
-            <Button type="button" onClick={acknowledgeConflicts}>
-OK
-            </Button>
+            <Button type="button" onClick={acknowledgeConflicts}>OK</Button>
           </DialogFooter>
         )}
       </DialogContent>

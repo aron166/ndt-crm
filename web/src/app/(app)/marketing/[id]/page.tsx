@@ -1,48 +1,40 @@
 import { notFound } from "next/navigation";
+import { listOutreachCampaignKeys } from "@/app/actions/content";
+import { RefreshOnFocus } from "@/components/RefreshOnFocus";
+import { currentTenantId } from "@/lib/access/current";
 import { getActor } from "@/lib/actor";
 import { getReviewPage } from "@/lib/content/queries";
 import { signedViewUrls } from "@/lib/content/storage";
-import { listOutreachCampaignKeys } from "@/app/actions/content";
+import { db } from "@/lib/db";
 import { ReviewClient } from "./ReviewClient";
-import { RefreshOnFocus } from "@/components/RefreshOnFocus";
-import { currentTenantId } from "@/lib/access/current";
 
 export const dynamic = "force-dynamic";
 
-export default async function ContentReviewPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const tenantId = await currentTenantId();
-  const { id } = await params;
-  if (!/^\d+$/.test(id)) notFound();
-  const itemId = parseInt(id, 10);
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ verdict?: string }> };
 
+export async function generateMetadata({ params }: Props) {
+  const [tenantId, { id }] = await Promise.all([currentTenantId(), params]);
+  const item = /^\d+$/.test(id) ? await db.contentItem.findFirst({ where: { id: Number(id), tenantId }, select: { title: true } }) : null;
+  return { title: item?.title ?? "Content" };
+}
+
+export default async function ContentReviewPage({ params, searchParams }: Props) {
+  const tenantId = await currentTenantId();
+  const [{ id }, { verdict }] = await Promise.all([params, searchParams]);
+  if (!/^\d+$/.test(id)) notFound();
   const { userId } = await getActor(tenantId);
-  const data = await getReviewPage(tenantId, itemId, userId ?? -1);
+  const data = await getReviewPage(tenantId, Number(id), userId ?? -1);
   if (!data) notFound();
 
-  const paths = data.versions.flatMap((v) =>
-    v.assets.map((a) => a.storagePath).filter((p): p is string => Boolean(p))
-  );
-  // Only email content ever gets a campaign slot: skip the extra query otherwise.
+  const paths = data.versions.flatMap((v) => v.assets.map((a) => a.storagePath).filter((p): p is string => Boolean(p)));
   const [signedUrls, outreachCampaigns] = await Promise.all([
     signedViewUrls(paths),
-    data.item.category === "email" ? listOutreachCampaignKeys() : Promise.resolve([]),
+    data.item.category === "email" ? listOutreachCampaignKeys() : [], // only an email fills a campaign step
   ]);
-
   return (
     <>
       <RefreshOnFocus />
-
-      <ReviewClient
-        key={data.item.currentVersionId ?? "none"}
-        data={data}
-        userId={userId}
-        signedUrls={signedUrls}
-        outreachCampaigns={outreachCampaigns}
-      />
+      <ReviewClient key={data.item.currentVersionId ?? "none"} data={data} userId={userId} signedUrls={signedUrls} outreachCampaigns={outreachCampaigns} sendBack={verdict === "changes"} />
     </>
   );
 }

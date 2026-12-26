@@ -18,4 +18,5 @@
 @container sheet (max-width: 639px) {
   .in.in.in { display: block; }
   .in.in.in > .part + .part { border-inline-start: 0; border-block-start: 1px solid var(--ui-border); }
+  .part[data-phone="off"] { display: none; }
 }

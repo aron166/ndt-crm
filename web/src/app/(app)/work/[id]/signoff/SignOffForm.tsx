@@ -106,7 +106,7 @@ export function SignOffForm({ workId, leadId, signed }: { workId: number; leadId
 
   if (done) {
     return (
-      <div className="card" style={{ padding: 20, fontSize: 20 }}>
+      <div style={{ fontSize: 20 }}>
         {/* PROPOSAL copy */}
         <p style={{ fontWeight: 600, margin: "0 0 16px" }}>Kész: {done.number}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
@@ -118,7 +118,7 @@ export function SignOffForm({ workId, leadId, signed }: { workId: number; leadId
   }
 
   return (
-    <form onSubmit={submit} className="card" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 20 }}>
+    <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div>
         {/* PROPOSAL copy */}
         <label htmlFor="so-name" style={label}>Aláíró neve</label>

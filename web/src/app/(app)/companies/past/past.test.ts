@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupToShow, invoiceStats, isResting, paidSales, pastCustomers, pastGroup, type PastCompany, type PastContact } from "./past";
+import { groupToShow, invoiceStats, isResting, paidSales, pastCustomers, pastGroup, searchPast, type PastCompany, type PastContact } from "./past";
 
 const now = new Date("2026-11-10T11:00:00Z");
 const none = { emails: new Set<string>(), domains: new Set<string>() };
@@ -53,7 +53,7 @@ describe("pastCustomers phone", () => {
   });
   it("picks a contact with a phone over a primary one without", () => {
     const r = one(contact({ isPrimary: true }), contact({}, { firstName: "Béla", phone: "+36300000003" }));
-    expect(r).toMatchObject({ contact: "Béla Minta", phone: "+36300000003" });
+    expect(r).toMatchObject({ contact: "Minta Béla", phone: "+36300000003" });
   });
   it("ignores ended contacts and deleted persons", () => {
     const r = one(
@@ -83,7 +83,7 @@ describe("pastCustomers suppression", () => {
       contact({ phone: "+36300000001", email: "a@minta.example", isPrimary: true }),
       contact({ phone: "+36300000002", email: "b@minta.example" }, { firstName: "Béla" }),
     ]);
-    expect(run(c, { emails: new Set(["a@minta.example"]) })[0]).toMatchObject({ contact: "Béla Minta", phone: "+36300000002" });
+    expect(run(c, { emails: new Set(["a@minta.example"]) })[0]).toMatchObject({ contact: "Minta Béla", phone: "+36300000002" });
   });
 });
 
@@ -100,6 +100,16 @@ describe("groupToShow", () => {
     expect(groupToShow([{ group: "other" }, { group: "industry" }], undefined).key).toBe("industry");
     expect(groupToShow([{ group: "other" }], "builders").key).toBe("builders");
     expect(groupToShow([], "nonsense").key).toBe("builders");
+  });
+});
+
+describe("searchPast", () => {
+  const rows = [{ name: "Minta Kft.", contact: "Kiss Anna", city: "Győr", phone: "+36 30 111 2233" }, { name: "Próba Zrt.", contact: null, city: null, phone: null }];
+  it("finds by company, person, town and the digits of a number; nothing asked is everybody", () => {
+    const found = (q: string) => searchPast(rows, q).map((r) => r.name);
+    expect([found("próba"), found("anna"), found("GYŐR"), found("30 1112")]).toEqual([["Próba Zrt."], ["Minta Kft."], ["Minta Kft."], ["Minta Kft."]]);
+    expect(found(" ")).toHaveLength(2);
+    expect(found("2")).toHaveLength(0);
   });
 });
 

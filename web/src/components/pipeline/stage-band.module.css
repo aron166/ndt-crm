@@ -1,0 +1,6 @@
+.sum { display: flex; flex-direction: column; gap: 4px; margin-block-start: 2px; }
+.note { font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.days { height: 100%; box-sizing: border-box; padding: 8px 14px; }
+@container sheet (max-width: 639px) {
+  .sum { flex-direction: row; align-items: baseline; justify-content: space-between; margin-block-start: 0; }
+}

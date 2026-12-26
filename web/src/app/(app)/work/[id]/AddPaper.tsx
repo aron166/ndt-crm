@@ -3,12 +3,10 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { requestPaperUpload, savePaper } from "@/app/actions/work-papers";
-import { buttonVariants } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { useBusy } from "@/lib/use-busy";
-import { cn } from "@/lib/utils";
 import { isPaper, PAPER_BUCKET, PAPER_MIME, PAPER_WRONG } from "@/lib/work/papers";
-import s from "../../leads/[id]/v2/lead2.module.css";
+import s from "./add-paper.module.css";
 
 const FAILED = "The file did not arrive. Try again.";
 
@@ -36,12 +34,12 @@ export function AddPaper({ workId }: { workId: number }) {
   }
 
   return (
-    <div>
-      <label className={cn(buttonVariants({ variant: "outline" }), "min-h-11 cursor-pointer focus-within:ring-2", pending && "pointer-events-none opacity-60")}>
-        {pending ? "Sending…" : "+ Photo or PDF"}
+    <>
+      <label className={`btn-text ${s.add}`} aria-busy={pending || undefined}>
+        {pending ? "Sending…" : "Add a photo or PDF"}
         <input type="file" className="sr-only" accept={PAPER_MIME.join(",")} disabled={pending} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) add(f); }} />
       </label>
-      {error && <p role="alert" className={s.error}>{error}</p>}
-    </div>
+      {error && <span role="alert" className={s.error}>{error}</span>}
+    </>
   );
 }

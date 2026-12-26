@@ -1,200 +1,66 @@
 "use client";
 
-import { useState, startTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Plus, CheckCircle2, PencilLine } from "lucide-react";
-import { TaskModal } from "@/app/(app)/tasks/TaskModal";
-import { TaskStatusBadge } from "@/components/TaskStatusBadge";
+import { PencilLine } from "lucide-react";
 import { reopenTask } from "@/app/actions/tasks";
+import { isOver } from "@/app/(app)/tasks/labels";
+import { TaskModal } from "@/app/(app)/tasks/TaskModal";
+import { Tick } from "@/app/(app)/tasks/Tick";
+import t from "@/components/customer/sale-table.module.css";
+import { Section } from "@/components/frame/Section";
+import { Table, type Col } from "@/components/frame/Table";
+import { Due } from "@/components/next-step/Due";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
-import { formatDate } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { en } from "@/lib/en";
+import { shortDate } from "@/lib/short-date";
+import { useBusy } from "@/lib/use-busy";
 
 interface Task {
-  id: number;
-  title: string;
-  type: string | null;
-  status: string;
-  dueDate: string | Date | null;
-  estimatedMinutes: number | null;
-  description: string | null;
-  category: string | null;
-  companyId: number | null;
-  personId: number | null;
-  leadId: number | null;
-  parentTaskId: number | null;
+  id: number; title: string; type: string | null; status: string; dueDate: string | Date | null; estimatedMinutes: number | null; description: string | null; category: string | null;
+  companyId: number | null; personId: number | null; leadId: number | null; parentTaskId: number | null;
   _count: { subTasks: number };
 }
 
-interface ContextTasksTabProps {
-  tasks: Task[];
-  companyId?: number;
-  companyName?: string;
-  personId?: number;
-  personName?: string;
-}
-
-function isOverdue(dueDate: string | Date | null, status: string) {
-  if (!dueDate || status === "done" || status === "cancelled") return false;
-  return new Date(dueDate) < new Date(new Date().toDateString());
-}
-
-export function ContextTasksTab({
-  tasks,
-  companyId,
-  companyName,
-  personId,
-  personName,
-}: ContextTasksTabProps) {
+/** The tasks of a company or a person, the open ones first; ticked off, opened again and changed right here. */
+export function ContextTasksTab({ tasks, companyId, companyName, personId, personName }: { tasks: Task[]; companyId?: number; companyName?: string; personId?: number; personName?: string }) {
   const router = useRouter();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editTask, setEditTask] = useState<Task | null>(null);
+  const [editing, setEditing] = useState<Task | "new" | null>(null);
+  const [all, setAll] = useState(false);
+  const [now] = useState(() => new Date());
+  const [busy, run] = useBusy();
   const { complete, logModal } = useTaskCompletion();
+  const open = tasks.filter((x) => !isOver(x.status)), done = tasks.filter((x) => isOver(x.status)), rows = all ? [...open, ...done] : open;
+  const change = editing === "new" ? null : editing;
 
-  async function handleComplete(task: Task) {
-    await complete({
-      id: task.id,
-      title: task.title,
-      type: task.type,
-      companyId: task.companyId ?? companyId ?? null,
-      personId: task.personId ?? personId ?? null,
-      leadId: task.leadId,
-      companyName,
-      personName,
-    });
-  }
-
-  function handleReopen(id: number) {
-    startTransition(async () => {
-      await reopenTask(id);
-      router.refresh();
-    });
-  }
-
-  const open = tasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
-  const done = tasks.filter((t) => t.status === "done" || t.status === "cancelled");
+  const flip = (x: Task) => run(async () => {
+    if (isOver(x.status)) { await reopenTask(x.id); router.refresh(); return; }
+    await complete({ id: x.id, title: x.title, type: x.type, companyId: x.companyId ?? companyId ?? null, personId: x.personId ?? personId ?? null, leadId: x.leadId, companyName, personName });
+  });
+  const cols: Col<Task>[] = [
+    { key: "edit", label: "Edit", width: 54, bare: true, hover: true, phone: "act", cell: (x) => <button type="button" className="btn ghost icon sm" aria-label="Edit" title={`Edit: ${en(x.title)}`} onClick={() => setEditing(x)}><PencilLine aria-hidden /></button> },
+    { key: "due", label: "Due", width: 132, num: true, cell: (x) => x.dueDate && (isOver(x.status) ? <span className={t.muted}>{shortDate(new Date(x.dueDate), now)}</span> : <Due at={new Date(x.dueDate)} now={now} />) },
+  ];
 
   return (
-    <>
+    <Section title="Tasks" count={rows.length || null} action={<button type="button" className="btn-text" onClick={() => setEditing("new")}>Add</button>}>
       <TaskModal
-        open={modalOpen}
-        onClose={() => { setModalOpen(false); setEditTask(null); router.refresh(); }}
-        initial={
-          editTask
-            ? {
-                id: editTask.id,
-                title: editTask.title,
-                type: editTask.type,
-                status: editTask.status,
-                dueDate: editTask.dueDate instanceof Date ? editTask.dueDate.toISOString() : editTask.dueDate ?? undefined,
-                estimatedMinutes: editTask.estimatedMinutes,
-                description: editTask.description,
-                companyId: editTask.companyId,
-                companyName,
-                personId: editTask.personId,
-                personName,
-              }
-            : {
-                companyId: companyId ?? null,
-                companyName,
-                personId: personId ?? null,
-                personName,
-              }
-        }
+        open={editing !== null} onClose={() => { setEditing(null); router.refresh(); }}
+        initial={change ? {
+          id: change.id, title: change.title, type: change.type, status: change.status, dueDate: change.dueDate instanceof Date ? change.dueDate.toISOString() : change.dueDate ?? undefined,
+          estimatedMinutes: change.estimatedMinutes, description: change.description, companyId: change.companyId, companyName, personId: change.personId, personName,
+        } : { companyId: companyId ?? null, companyName, personId: personId ?? null, personName }}
       />
       {logModal}
-
-      <div className="flex items-center justify-between mb-3">
-        <p className="text-sm text-[var(--ui-text-muted)]">
-          {open.length} open{done.length > 0 && ` · ${done.length} done`}
-        </p>
-        <Button type="button" size="sm" onClick={() => { setEditTask(null); setModalOpen(true); }}>
-          <Plus className="size-3.5" />
-          Task
-        </Button>
-      </div>
-
-      {tasks.length === 0 ? (
-        <p className="text-sm text-[var(--ui-text-muted)] py-6 text-center">
-          No tasks. Create one with the Task button.
-        </p>
-      ) : (
-        <div className="bg-[var(--ui-surface)] rounded-[var(--ui-radius-surface)] shadow-[var(--ui-shadow-raised)] overflow-hidden">
-          <table className="w-full text-sm">
-            <tbody>
-              {[...open, ...done].map((t) => {
-                const overdue = isOverdue(t.dueDate, t.status);
-                return (
-                  <tr
-                    key={t.id}
-                    className={cn(
-                      "border-b border-[var(--ui-border)] last:border-0 hover:bg-[var(--ui-hover)] transition-colors",
-                      t.status === "done" && "opacity-60"
-                    )}
-                  >
-                    <td className="px-3 py-2.5 w-8">
-                      {t.status !== "done" ? (
-                        <button
-                          type="button"
-                          onClick={() => handleComplete(t)}
-                          className="w-4.5 h-4.5 rounded-full border-2 border-[var(--ui-border-strong)] hover:border-[var(--ui-success)] transition-colors"
-                          title="Done"
-                          aria-label="Done"
-                        />
-                      ) : (
-                        <Button type="button" variant="ghost" size="icon-xs" className="size-6 min-h-6" onClick={() => handleReopen(t.id)} title="Reopen" aria-label="Reopen">
-                          <CheckCircle2 className="size-4 text-[var(--ui-success-text)]" />
-                        </Button>
-                      )}
-                    </td>
-                    <td className="px-2 py-2.5 flex-1">
-                      <Link
-                        href={`/tasks/${t.id}`}
-                        className={cn(
-                          "hover:text-[var(--ui-text-link)] transition-colors",
-                          t.status === "done" ? "line-through text-[var(--ui-text-muted)]" : "text-[var(--ui-text)]"
-                        )}
-                      >
-                        {en(t.title)}
-                      </Link>
-                      {t._count.subTasks > 0 && (
-                        <span className="ml-2 text-xs text-[var(--ui-text-muted)]">
-                          {t._count.subTasks} subtasks
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-2 py-2.5 hidden sm:table-cell">
-                      <span className={cn("text-xs", overdue ? "text-[var(--ui-danger-text)] font-semibold" : "text-[var(--ui-text-muted)]")}>
-                        {t.dueDate ? formatDate(t.dueDate) : ""}
-                        {overdue && " Late"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <TaskStatusBadge status={t.status} />
-                    </td>
-                    <td className="px-3 py-2.5 w-8">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-6 min-h-6"
-                        onClick={() => { setEditTask(t); setModalOpen(true); }}
-                        title="Edit"
-                        aria-label="Edit"
-                      >
-                        <PencilLine size={14} aria-hidden="true" />
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {tasks.length > 0 && (
+        <div className={t.table}>
+          {rows.length > 0 && <Table label="Tasks" nameLabel="Task" head={false} rows={rows} cols={cols} rowKey={(x) => x.id} name={(x) => en(x.title)} href={(x) => `/tasks/${x.id}`}
+            about={(x) => [x.status === "in_progress" ? "in progress" : x.status === "cancelled" && "deleted", x._count.subTasks > 0 && `${x._count.subTasks} subtasks`].filter(Boolean).join(", ") || null}
+            phone={(x) => x.dueDate && <Due at={new Date(x.dueDate)} now={now} />}
+            lead={(x) => <Tick done={isOver(x.status)} disabled={busy} title={en(x.title)} onClick={() => flip(x)} />} />}
+          {done.length > 0 && <button type="button" className="btn-text" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide" : "Show"} {done.length} finished</button>}
         </div>
       )}
-    </>
+    </Section>
   );
 }

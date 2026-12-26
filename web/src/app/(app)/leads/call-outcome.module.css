@@ -1,0 +1,8 @@
+.who { margin: 0; font-size: 14.5px; color: var(--ui-text-muted); }
+.script { max-height: 200px; overflow-y: auto; padding: 10px 12px; border-radius: var(--ui-radius-control); background: var(--ui-surface-muted); font-size: 14.5px; line-height: 22px; white-space: pre-wrap; color: var(--ui-text); }
+.under { margin-block-start: 8px; }
+.clash { padding: 10px 12px; border-radius: var(--ui-radius-control); background: var(--ui-warning-surface); font-size: 14.5px; line-height: 21px; color: var(--ui-warning-text); }
+.clash p { margin: 0; }
+.clash .clashHead { margin-block-end: 6px; font-weight: 600; }
+.error { margin: 0; font-size: 14.5px; color: var(--ui-danger-text); }
+.book { margin: 0; }

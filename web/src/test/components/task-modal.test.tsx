@@ -7,10 +7,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock("@/components/useTaskCompletion", () => ({ useTaskCompletion: () => ({ complete: vi.fn(), logModal: null }) }));
 import type { ComponentProps } from "react";
 import { TaskModal } from "@/app/(app)/tasks/TaskModal";
-import { TasksClient } from "@/app/(app)/tasks/TasksClient";
+import { TaskGroups } from "@/app/(app)/tasks/TaskGroups";
 import { ContextTasksTab } from "@/components/ContextTasksTab";
 
-type ListTask = ComponentProps<typeof TasksClient>["tasks"][number];
+type ListTask = ComponentProps<typeof TaskGroups>["tasks"][number];
 
 beforeEach(() => updateTask.mockClear());
 
@@ -19,8 +19,8 @@ const sent = (n: number) => Object.fromEntries(updateTask.mock.calls[n][1]);
 // The task list keeps the window mounted, closed and without a task, and opens it with the task that was clicked.
 it("a save without a change sends nothing, also for the second task opened", async () => {
   const tasks = [
-    { id: 5, title: "Hívd vissza", type: "call", status: "in_progress", shows: [/call|Hívás/, /in_progress|Folyamatban/] },
-    { id: 6, title: "Helyszíni mérés", type: "field_visit", status: "done", shows: [/field_visit|Helyszíni munka/, /done|Elvégezve/] },
+    { id: 5, title: "Hívd vissza", type: "call", status: "in_progress", shows: [/^Call$/, /^In progress$/] },
+    { id: 6, title: "Helyszíni mérés", type: "field_visit", status: "done", shows: [/^Field work$/, /^Done$/] },
   ];
   const { rerender } = render(<TaskModal open={false} onClose={() => {}} />);
   for (const [n, t] of tasks.entries()) {
@@ -38,7 +38,7 @@ it("a save without a change sends nothing, also for the second task opened", asy
 });
 
 it.each([
-  ["the task list", (t: ListTask) => <TasksClient tasks={[t]} />],
+  ["the task list", (t: ListTask) => <TaskGroups tasks={[t]} />],
   ["the tasks of a company or person", (t: ListTask) => <ContextTasksTab tasks={[t]} companyId={70} companyName="Minta Kft." />],
 ])("from %s only what was changed is sent, an emptied field as empty", async (_, view) => {
   render(view({

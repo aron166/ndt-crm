@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bookmark, Plus, Trash2, Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Plus, Trash2, Check } from "lucide-react";
+import { Drop } from "@/components/Drop";
 import { createSavedView, deleteSavedView } from "@/app/actions/saved-views";
 import { useBusy } from "@/lib/use-busy";
+import s from "./drop.module.css";
 
 interface SavedView {
   id: number;
@@ -38,7 +38,6 @@ function isActiveView(view: SavedView, current: Record<string, string>): boolean
 
 export function SavedViewsDropdown({ entityType, basePath, currentParams, views }: SavedViewsDropdownProps) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -47,19 +46,14 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
   const activeView = views.find((v) => isActiveView(v, currentParams));
   const hasFilters = Object.values(currentParams).some(Boolean);
 
-  function applyView(view: SavedView) {
-    const params = new URLSearchParams(filtersToParams(view.filters));
-    router.push(`${basePath}?${params.toString()}`);
-    setOpen(false);
-  }
+  const applyView = (view: SavedView) => router.push(`${basePath}?${new URLSearchParams(filtersToParams(view.filters))}`);
 
-  function handleSave() {
+  function handleSave(close: () => void) {
     if (!name.trim()) return;
     startTransition(async () => {
       await createSavedView(entityType, name, currentParams);
       setName("");
-      setSaving(false);
-      setOpen(false);
+      close();
     });
   }
 
@@ -73,114 +67,47 @@ export function SavedViewsDropdown({ entityType, basePath, currentParams, views 
     });
   }
 
+  const reset = () => { setSaving(false); setDeleteError(null); };
+
   return (
-    <div style={{ position: "relative" }}>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        style={activeView ? { color: "var(--ui-text-link)", borderColor: "var(--ui-mark)" } : undefined}
-      >
-        <Bookmark style={{ width: 12, height: 12 }} />
-        {activeView ? activeView.name : "Views"}
-        {views.length > 0 && !activeView && (
-          <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>
-            {views.length}
-          </span>
-        )}
-      </Button>
-
-      {open && (
+    <Drop label={activeView ? activeView.name : "Views"} on={!!activeView} width={248} onClose={reset}>
+      {(close) => (
         <>
-          {/* Backdrop */}
-          <div
-            style={{ position: "fixed", inset: 0, zIndex: 49 }}
-            onClick={() => { setOpen(false); setSaving(false); setDeleteError(null); }}
-          />
-          {/* Dropdown */}
-          <div
-            style={{
-              position: "absolute", left: 0, top: "calc(100% + 6px)", zIndex: 50,
-              minWidth: 220, maxWidth: "calc(100vw - 32px)",
-              background: "var(--ui-surface-overlay)",
-              borderRadius: "var(--ui-radius-surface)", boxShadow: "var(--ui-shadow-overlay)",
-              overflow: "hidden",
-            }}
-          >
-            {views.length > 0 && (
-              <>
-                <div style={{ padding: "8px 12px 4px", fontSize: 12, fontWeight: 600, color: "var(--ui-text-muted)" }}>
-                  Saved views
-                </div>
-                {views.map((v) => {
-                  const active = isActiveView(v, currentParams);
-                  return (
-                    <div
-                      key={v.id}
-                      style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", cursor: "pointer", transition: "background .12s", ...(active ? { background: "var(--ui-accent-surface)" } : {}) }}
-                      onMouseOver={(e) => (e.currentTarget.style.background = "var(--ui-hover)")}
-                      onMouseOut={(e) => (e.currentTarget.style.background = active ? "var(--ui-accent-surface)" : "transparent")}
-                    >
-                      <div style={{ flex: 1 }} onClick={() => applyView(v)}>
-                        <span style={{ fontSize: 14, color: active ? "var(--ui-text-link)" : "var(--ui-text-muted)", fontWeight: active ? 500 : 400 }}>
-                          {v.name}
-                        </span>
-                      </div>
-                      {active && <Check style={{ width: 12, height: 12, color: "var(--ui-text-link)", flexShrink: 0 }} />}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className="size-6 min-h-6"
-                        aria-label={`Delete: ${v.name}`}
-                        onClick={() => handleDelete(v.id)}
-                      >
-                        <Trash2 style={{ width: 12, height: 12 }} />
-                      </Button>
-                    </div>
-                  );
-                })}
-                {deleteError && (
-                  <div style={{ padding: "4px 12px 8px", fontSize: 12, color: "var(--ui-danger-text)" }}>
-                    {deleteError}
+          {views.length > 0 && (
+            <div className={s.list}>
+              {views.map((v) => {
+                const active = v === activeView;
+                return (
+                  <div key={v.id} className={s.line}>
+                    <button type="button" className={s.item} data-on={active || undefined} aria-current={active ? "true" : undefined} onClick={() => { applyView(v); close(); }}>
+                      <span className={s.itemText}>{v.name}</span>
+                      {active && <Check size={16} aria-hidden />}
+                    </button>
+                    <button type="button" className="btn sm icon ghost" aria-label={`Delete: ${v.name}`} title="Delete" disabled={isPending} onClick={() => handleDelete(v.id)}><Trash2 aria-hidden /></button>
                   </div>
-                )}
-                <div style={{ borderTop: "1px solid var(--ui-border)", margin: "4px 0" }} />
-              </>
-            )}
-
-            {/* Save current view */}
-            {hasFilters && !saving && (
-              <Button type="button" variant="ghost" className="w-full justify-start" onClick={() => setSaving(true)}>
-                <Plus style={{ width: 12, height: 12 }} />
-                Save current view
-              </Button>
-            )}
-
-            {saving && (
-              <div style={{ padding: "8px 12px", display: "flex", gap: 6 }}>
-                <Input
-                  autoFocus
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") handleSave(); if (e.key === "Escape") setSaving(false); }}
-                  placeholder="View name…"
-                />
-                <Button type="button" onClick={handleSave} disabled={!name.trim() || isPending}>
-                  Save
-                </Button>
-              </div>
-            )}
-
-            {!hasFilters && views.length === 0 && (
-              <div style={{ padding: "12px", fontSize: 14, color: "var(--ui-text-muted)", textAlign: "center" }}>
-                Filter something, then save it as a view.
-              </div>
-            )}
-          </div>
+                );
+              })}
+            </div>
+          )}
+          {deleteError && <p className={s.error} role="alert">{deleteError}</p>}
+          {hasFilters && !saving && (
+            <div className={s.list}>
+              <button type="button" className={s.item} onClick={() => setSaving(true)}><Plus size={16} aria-hidden /><span className={s.itemText}>Save this view</span></button>
+            </div>
+          )}
+          {saving && (
+            <div className={s.field}>
+              <input
+                className="input-ds" autoFocus value={name} aria-label="View name" placeholder="View name"
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") handleSave(close); }}
+              />
+              <button type="button" className="btn primary" onClick={() => handleSave(close)} disabled={!name.trim() || isPending}>Save</button>
+            </div>
+          )}
+          {!hasFilters && views.length === 0 && <p className={s.hint}>Filter the list first, then save it as a view.</p>}
         </>
       )}
-    </div>
+    </Drop>
   );
 }

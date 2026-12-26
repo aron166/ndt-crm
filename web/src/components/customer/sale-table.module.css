@@ -1,0 +1,6 @@
+/* A table inside a column: its first word and its last stand on the lines of the section. Under 640 the rows are the two line kind, with their own inset. */
+.table { container: sales / inline-size; }
+.table > div { margin-inline: -24px -17px; }
+/* The line of a row ends with the text of the section, not at the edge. */
+@container sales (max-width: 615px) { .table > div { --row-end: 16px; margin-inline: -16px; } }
+.muted { color: var(--ui-text-muted); }

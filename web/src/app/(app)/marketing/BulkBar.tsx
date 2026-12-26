@@ -1,64 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Archive, Trash2, X } from "lucide-react";
-import { UI } from "@/lib/content/labels";
-import k from "@/components/astryx/page.module.css";
 import { archiveContentBulk, checkContentDeletable, deleteContent, restoreContentBulk } from "@/app/actions/content";
 import { useCan } from "@/components/access/Access";
+import { UI } from "@/lib/content/labels";
+import { Toast, type ToastMessage } from "./Toast";
+import s from "./content.module.css";
 
 const UNDO_MS = 5000;
 
-interface Toast {
-  text: string;
-  undo?: () => void;
-}
-
-/** Bottom-centre on desktop, above the fixed bottom nav on phones. Never emoji. */
-function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
-  return (
-    <div
-      className={k.card}
-      style={{
-        position: "fixed", left: "50%", transform: "translateX(-50%)",
-        bottom: "calc(16px + var(--bottom-nav-h, 0px) + var(--safe-bottom, 0px))",
-        zIndex: 60, flexDirection: "row", alignItems: "center", gap: 12,
-        padding: "10px 14px", boxShadow: "var(--ui-shadow-overlay)",
-        maxWidth: "calc(100vw - 32px)",
-      }}
-    >
-      <span style={{ fontSize: 14, color: "var(--ui-text)" }}>{toast.text}</span>
-      {toast.undo && (
-        <button
-          onClick={toast.undo}
-          className={k.btn}
-        >
-          {UI.undo}
-        </button>
-      )}
-      <button
-        onClick={onDismiss}
-        aria-label={UI.cancel}
-        className={`${k.btn} ${k.btnIcon}`}
-        style={{ border: "none", background: "transparent" }}
-      >
-        <X style={{ width: 16, height: 16 }} />
-      </button>
-    </div>
-  );
-}
-
+/** Archive or delete the ticked items, with an undo. */
 export function BulkBar({
-  selectedIds, onClear, onDone,
+  ids, onAll, onClear, onDone,
 }: {
-  selectedIds: number[];
+  ids: number[];
+  /** Ticks every item of the list. */
+  onAll?: () => void;
   onClear: () => void;
   /** Called after a bulk action actually changed data, so the caller can clear selection + refresh. */
   onDone: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const canDelete = useCan("records.delete");
-  const [toast, setToast] = useState<Toast | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
    * The delete that is waiting out its undo window. One at a time: a second
@@ -77,7 +41,7 @@ export function BulkBar({
   async function handleArchive() {
     clearTimer(); // never leave an earlier pending delete armed
     setBusy(true);
-    const res = await archiveContentBulk(selectedIds);
+    const res = await archiveContentBulk(ids);
     setBusy(false);
     if (!res.ok) { setToast({ text: res.error }); return; }
     onDone();
@@ -97,7 +61,7 @@ export function BulkBar({
   async function handleDelete() {
     clearTimer(); // never leave an earlier pending delete armed
     setBusy(true);
-    const checks = await checkContentDeletable(selectedIds);
+    const checks = await checkContentDeletable(ids);
     const deletable = checks.filter((c) => c.deletable).map((c) => c.itemId);
     const blocked = checks.filter((c) => !c.deletable);
     setBusy(false);
@@ -132,34 +96,16 @@ export function BulkBar({
 
   return (
     <>
-      {toast && <ToastView toast={toast} onDismiss={() => { clearTimer(); setToast(null); }} />}
-      {selectedIds.length > 0 && (
-        <div
-          className={k.card}
-          style={{
-            position: "sticky", bottom: 0, zIndex: 40,
-            marginTop: 16, flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap",
-            padding: "10px 16px",
-          }}
-        >
-          <span style={{ fontSize: 14, fontWeight: 500, color: "var(--ui-text)" }}>{UI.selectedCount(selectedIds.length)}</span>
-          <button onClick={onClear} className={k.btn}>
-            <X style={{ width: 14, height: 14 }} />
-            {UI.clearSelection}
-          </button>
-          <div className="flex items-center gap-2" style={{ marginLeft: "auto" }}>
-            <button onClick={handleArchive} disabled={busy} className={k.btn}>
-              <Archive style={{ width: 14, height: 14 }} />
-              {UI.archiveSelected}
-            </button>
-            {canDelete && <button
-              onClick={handleDelete} disabled={busy} className={k.btn}
-              style={{ color: "var(--ui-danger-text)" }}
-            >
-              <Trash2 style={{ width: 14, height: 14 }} />
-              {UI.deleteSelected}
-            </button>}
-          </div>
+      {toast && <Toast toast={toast} onDismiss={() => { clearTimer(); setToast(null); }} />}
+      {ids.length > 0 && (
+        <div className={s.bulk} role="group" aria-label="Picked items">
+          <span>{UI.selectedCount(ids.length)}</span>
+          {onAll && <button type="button" className="btn-text" onClick={onAll}>{UI.selectAll}</button>}
+          <button type="button" className="btn-text" onClick={onClear}>{UI.clearSelection}</button>
+          <span className={s.end}>
+            <button type="button" className="btn" disabled={busy} onClick={handleArchive}>{UI.archiveSelected}</button>
+            {canDelete && <button type="button" className="btn ghost" disabled={busy} onClick={handleDelete}>{UI.deleteSelected}</button>}
+          </span>
         </div>
       )}
     </>

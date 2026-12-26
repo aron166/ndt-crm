@@ -2,7 +2,6 @@ import { db } from "@/lib/db";
 import { en } from "@/lib/en";
 import type { Prisma } from "@prisma/client";
 import { budapestDay } from "@/lib/day";
-import { isLate } from "@/lib/due";
 import { MAIN_PERSON } from "@/lib/opportunities/main-contact";
 import { fullName } from "@/lib/utils";
 import { dueOf, isFinished, placeLabel, placeOf, stepOf, type Place, type WorkFacts, type WorkKind } from "./work";
@@ -69,7 +68,6 @@ export async function dueWorks(tenantId: number, userId: number | null, now: Dat
   const rows = await works(tenantId, { ...OPEN_WORK, OR: [...(userId != null ? [{ assignedToId: userId }] : []), { assignedToId: null }] }, now);
   return rows.filter((w) => w.due && budapestDay(w.due) <= budapestDay(now));
 }
-export const lateWorks = async (tenantId: number, userId: number | null, now: Date = new Date()) => (await dueWorks(tenantId, userId, now)).filter((w) => isLate(w.due!, now)).length;
 
 export type WorkDetailRow = NonNullable<Awaited<ReturnType<typeof loadWork>>>;
 export async function loadWork(tenantId: number, id: number) {

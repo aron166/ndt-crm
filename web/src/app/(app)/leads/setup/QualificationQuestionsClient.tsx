@@ -3,10 +3,11 @@
 import { SettingsFields } from "@/components/access/Access";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, ArrowDown, Plus, Trash2, AlertTriangle } from "lucide-react";
+import { ArrowUp, ArrowDown, Plus, Trash2 } from "lucide-react";
 import { saveQualificationQuestions } from "@/app/actions/leads";
 import { en } from "@/lib/en";
-import k from "@/components/astryx/page.module.css";
+import { Section } from "@/components/frame/Section";
+import { FormField } from "@/components/ui/FormField";
 import m from "./setup.module.css";
 import {
   ANSWER_TYPES,
@@ -46,6 +47,8 @@ export function QualificationQuestionsClient({
   const [items, setItems] = useState(questions);
   const [activeSet, setActiveSet] = useState(sets[0]?.key ?? "");
   const [url, setUrl] = useState(introUrl ?? "");
+  /** The one question whose form is open. */
+  const [openAt, setOpenAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useBusy();
 
@@ -73,14 +76,17 @@ export function QualificationQuestionsClient({
       [next[i], next[swapWith]] = [next[swapWith], next[i]];
       return next;
     });
+    setOpenAt((at) => (at === i ? swapWith : at === swapWith ? i : at));
   }
 
   function addQuestion() {
     setItems((prev) => [...prev, emptyQuestion(activeSet)]);
+    setOpenAt(items.length);
   }
 
   function removeQuestion(i: number) {
     setItems((prev) => prev.filter((_, idx) => idx !== i));
+    setOpenAt((at) => (at == null || at === i ? null : at > i ? at - 1 : at));
   }
 
   function handleSave() {
@@ -95,181 +101,86 @@ export function QualificationQuestionsClient({
   const visible = questionsInSet(items, activeSet).map((q) => ({ q, i: items.indexOf(q) }));
 
   return (
-    <section className={k.section}>
-      <h2 className={k.h2}>Setter questions</h2>
-      <div className={m.tabs} role="tablist">
+    <Section title="Setter questions" count={visible.length || "none in this set"}>
+      <div className={m.tabs} role="tablist" aria-label="Question sets">
         {sets.map((st) => (
-          <button
-            key={st.key}
-            type="button"
-            role="tab"
-            aria-selected={activeSet === st.key}
-            onClick={() => setActiveSet(st.key)}
-            className={`${m.tab} ${activeSet === st.key ? m.tabOn : ""}`}
-          >
-            {en(st.label)}
-          </button>
+          <button key={st.key} type="button" role="tab" aria-selected={activeSet === st.key} onClick={() => { setActiveSet(st.key); setOpenAt(null); }} className={m.tab}>{en(st.label)}</button>
         ))}
       </div>
 
       <SettingsFields>
-      <div className={m.list}>
-        {visible.map(({ q, i }, pos) => {
-          const noSets = (q.sets ?? []).length === 0;
-          return (
-            <div key={i} className={k.card}>
-              <div className={m.rowHead}>
-                <div className={k.muted}>
-                  id: <code>{q.slug || "(new, set on save)"}</code> (statistics key, never changes)
-                </div>
-                <div className={m.iconRow}>
-                  <button type="button" aria-label="Move up" onClick={() => moveInSet(i, -1)} disabled={pos === 0} className={`${k.btn} ${k.btnIcon}`}>
-                    <ArrowUp style={{ width: 13, height: 13 }} />
-                  </button>
-                  <button type="button" aria-label="Move down" onClick={() => moveInSet(i, 1)} disabled={pos === visible.length - 1} className={`${k.btn} ${k.btnIcon}`}>
-                    <ArrowDown style={{ width: 13, height: 13 }} />
-                  </button>
-                  <button type="button" aria-label="Delete question" onClick={() => removeQuestion(i)} className={`${k.btn} ${k.btnIcon} ${m.danger}`}>
-                    <Trash2 style={{ width: 13, height: 13 }} />
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className={m.label}>Question (form)</label>
-                <input className={m.field} value={q.label} maxLength={LABEL_MAX} onChange={(e) => patch(i, { label: e.target.value })} />
-              </div>
-              <div>
-                <label className={m.label}>Question (phone); if empty, the form text is read out</label>
-                <input className={m.field} value={q.phoneLabel ?? ""} maxLength={LABEL_MAX} onChange={(e) => patch(i, { phoneLabel: e.target.value || undefined })} />
-              </div>
-
-              <div className={m.fieldRow}>
-                <div>
-                  <label className={m.label}>Answer type</label>
-                  <select
-                    value={q.type ?? "text"}
-                    onChange={(e) => patch(i, { type: e.target.value === "text" ? undefined : (e.target.value as QualificationQuestion["type"]) })}
-                    className={m.field}
-                  >
-                    {ANSWER_TYPES.map((t) => (
-                      <option key={t} value={t}>{TYPE_LABELS[t] ?? t}</option>
-                    ))}
+      {visible.map(({ q, i }, pos) => (
+        <div key={i} className={m.item}>
+          <details open={openAt === i} className={m.fold}>
+            <summary onClick={(e) => { e.preventDefault(); setOpenAt(openAt === i ? null : i); }}>
+              <span className={m.itemName}>{q.label || "New question"}</span>
+              <span className={m.words}>{[TYPE_LABELS[q.type ?? "text"] ?? q.type, q.required && "required"].filter(Boolean).join(", ")}</span>
+            </summary>
+            {openAt === i && <div className={m.form}>
+              <FormField label="On the form"><input className="input-ds" value={q.label} maxLength={LABEL_MAX} onChange={(e) => patch(i, { label: e.target.value })} /></FormField>
+              <FormField label="On the phone (empty: as on the form)">
+                <input className="input-ds" value={q.phoneLabel ?? ""} maxLength={LABEL_MAX} onChange={(e) => patch(i, { phoneLabel: e.target.value || undefined })} />
+              </FormField>
+              <div className={m.fields}>
+                <FormField label="Answer">
+                  <select className="input-ds" value={q.type ?? "text"} onChange={(e) => patch(i, { type: e.target.value === "text" ? undefined : (e.target.value as QualificationQuestion["type"]) })}>
+                    {ANSWER_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABELS[t] ?? t}</option>)}
                   </select>
-                </div>
-                <div>
-                  <label className={m.label}>Branch</label>
-                  <select
-                    value={q.branch ?? ""}
-                    onChange={(e) => patch(i, { branch: (e.target.value || undefined) as QualificationQuestion["branch"] })}
-                    className={m.field}
-                  >
+                </FormField>
+                <FormField label="Branch">
+                  <select className="input-ds" value={q.branch ?? ""} onChange={(e) => patch(i, { branch: (e.target.value || undefined) as QualificationQuestion["branch"] })}>
                     <option value="">both</option>
-                    {BRANCHES.map((b) => (
-                      <option key={b} value={b}>{BRANCH_LABELS[b] ?? b}</option>
-                    ))}
+                    {BRANCHES.map((b) => <option key={b} value={b}>{BRANCH_LABELS[b] ?? b}</option>)}
                   </select>
-                </div>
-                <div>
-                  <label className={m.label}>Audience</label>
-                  <select
-                    value={q.audience ?? ""}
-                    onChange={(e) => patch(i, { audience: (e.target.value || undefined) as QualificationQuestion["audience"] })}
-                    className={m.field}
-                  >
+                </FormField>
+                <FormField label="Audience">
+                  <select className="input-ds" value={q.audience ?? ""} onChange={(e) => patch(i, { audience: (e.target.value || undefined) as QualificationQuestion["audience"] })}>
                     <option value="">both</option>
-                    {AUDIENCES.map((a) => (
-                      <option key={a} value={a}>{AUDIENCE_LABELS[a] ?? a}</option>
-                    ))}
+                    {AUDIENCES.map((a) => <option key={a} value={a}>{AUDIENCE_LABELS[a] ?? a}</option>)}
                   </select>
-                </div>
+                </FormField>
               </div>
-
               {q.type === "choice" && (
-                <div>
-                  <label className={m.label}>Options (one per line)</label>
-                  <textarea
-                    rows={3}
-                    value={(q.options ?? []).join("\n")}
-                    onChange={(e) => patch(i, { options: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })}
-                    className={`${m.field} ${m.textarea} font-mono-ndt`}
-                  />
-                </div>
+                <FormField label="Options, one per line">
+                  <textarea rows={4} className="input-ds" value={(q.options ?? []).join("\n")} onChange={(e) => patch(i, { options: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })} />
+                </FormField>
               )}
-
               <div className={m.checks}>
                 {/* Not choice-only: a free-text question is exactly where the
                     "other" answers are meant to accumulate (raw46 D11). */}
-                <label className={m.check}>
-                  <input type="checkbox" checked={q.allowOther ?? false} onChange={(e) => patch(i, { allowOther: e.target.checked })} />
-                  Allow free text for other
-                </label>
-                <label className={m.check}>
-                  <input type="checkbox" checked={q.required ?? false} onChange={(e) => patch(i, { required: e.target.checked })} />
-                  Required
-                </label>
+                <label className={m.check}><input type="checkbox" checked={q.allowOther ?? false} onChange={(e) => patch(i, { allowOther: e.target.checked })} />Allow free text for other</label>
+                <label className={m.check}><input type="checkbox" checked={q.required ?? false} onChange={(e) => patch(i, { required: e.target.checked })} />Required</label>
               </div>
-
-              <div>
-                <label className={m.label}>Question sets</label>
+              <div className="field-group" role="group" aria-label="Question sets">
+                <span className="field-label">Asked in</span>
                 <div className={m.checks}>
                   {sets.map((st) => (
-                    <label key={st.key} className={m.check}>
-                      <input
-                        type="checkbox"
-                        checked={(q.sets ?? []).includes(st.key)}
-                        onChange={(e) => toggleSet(i, st.key, e.target.checked)}
-                      />
-                      {en(st.label)}
-                    </label>
+                    <label key={st.key} className={m.check}><input type="checkbox" checked={(q.sets ?? []).includes(st.key)} onChange={(e) => toggleSet(i, st.key, e.target.checked)} />{en(st.label)}</label>
                   ))}
                 </div>
-                {noSets && (
-                  // Not "it will never be asked": questionsFromSettings puts a
-                  // set-less question back into the discovery set, so the
-                  // warning has to say what actually happens. Retiring a
-                  // question is the delete button. (Vanda, #113.)
-                  <p className={m.warn}>
-                    <AlertTriangle size={12} aria-hidden="true" /> Not in any set: on save it goes into the discovery questions. To remove it for good, delete it.
-                  </p>
-                )}
+                {/* Not "it will never be asked": questionsFromSettings puts a set-less question back into the discovery set. */}
+                {(q.sets ?? []).length === 0 && <p className={m.warn}>In no set: on save it goes into the discovery questions. To remove it for good, delete it.</p>}
               </div>
-            </div>
-          );
-        })}
-
-        <div>
-          <button
-            type="button"
-            className={k.btn}
-            onClick={addQuestion}
-          >
-            <Plus style={{ width: 14, height: 14 }} /> Add question
-          </button>
+              <p className={m.hint}>Its key in the numbers: {q.slug ? <code>{q.slug}</code> : "set on save"}. It never changes.</p>
+            </div>}
+          </details>
+          <span className={`${m.acts} ${m.quiet}`}>
+            <button type="button" aria-label="Move up" title="Move up" onClick={() => moveInSet(i, -1)} disabled={pos === 0} className="btn sm icon ghost"><ArrowUp aria-hidden /></button>
+            <button type="button" aria-label="Move down" title="Move down" onClick={() => moveInSet(i, 1)} disabled={pos === visible.length - 1} className="btn sm icon ghost"><ArrowDown aria-hidden /></button>
+            <button type="button" aria-label="Delete question" title="Delete" onClick={() => removeQuestion(i)} className="btn sm icon ghost"><Trash2 aria-hidden /></button>
+          </span>
         </div>
-      </div>
+      ))}
+      <button type="button" className={`btn sm ${m.add}`} onClick={addQuestion}><Plus aria-hidden />Add question</button>
 
-      <div>
-        <label className={m.label}>Product leaflet link</label>
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://…"
-          className={`${m.field} font-mono-ndt`}
-        />
-        <p className={`${k.muted} ${m.hint}`}>
-          The lead gets this link when the landing form asks for the leaflet
-          (send_intro). While it is empty, the mail shows a placeholder.
-        </p>
-      </div>
-
-      {error && <p className={m.error}>{error}</p>}
-      <div>
-        <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={handleSave} disabled={isPending}>
-          {isPending ? "Saving…" : "Save"}
-        </button>
+      <div className={m.foot}>
+        <FormField label="Product leaflet link" hint="Sent when the landing form asks for the leaflet. While it is empty, the mail shows a placeholder.">
+          <input className="input-ds" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
+        </FormField>
+        {error && <p className={m.error} role="alert">{error}</p>}
+        <div className={m.actions}><button type="button" className="btn primary" onClick={handleSave} disabled={isPending}>{isPending ? "Saving…" : "Save questions"}</button></div>
       </div>
       </SettingsFields>
-    </section>
+    </Section>
   );
 }

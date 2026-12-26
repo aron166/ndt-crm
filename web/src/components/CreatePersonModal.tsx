@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import { useBusy } from "@/lib/use-busy";
 
@@ -43,12 +44,12 @@ export function CreatePersonModal({ open, onClose }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New person</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <form onSubmit={handleSubmit} className="grid gap-4">
+          <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
             <FormField label="Last name" required>
               <Input name="lastName" placeholder="Smith" required autoFocus />
             </FormField>
@@ -69,7 +70,7 @@ export function CreatePersonModal({ open, onClose }: Props) {
             </FormField>
           </div>
 
-          {error && <div style={{ fontSize: 14, color: "var(--ui-danger-text)", padding: "6px 10px", background: "var(--ui-danger-surface)", borderRadius: "var(--ui-radius-control)" }}>{error}</div>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>

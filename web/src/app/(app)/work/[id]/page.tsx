@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { currentTenantId } from "@/lib/access/current";
@@ -15,7 +16,18 @@ import { fullName } from "@/lib/utils";
 import { salesRules } from "@/lib/sales-setup";
 import { WorkDetail } from "./WorkDetail";
 
-export default async function WorkPage({ params }: { params: Promise<{ id: string }> }) {
+interface Props { params: Promise<{ id: string }> }
+
+/** The customer's name in the tab. */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  const work = /^\d{1,9}$/.test(id) && await db.work.findFirst({
+    where: { id: Number(id), tenantId: await currentTenantId() }, select: { title: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } },
+  });
+  return { title: work ? work.company?.name ?? (work.person ? fullName(work.person.firstName, work.person.lastName) : en(work.title)) : "Job" };
+}
+
+export default async function WorkPage({ params }: Props) {
   const tenantId = await currentTenantId();
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();

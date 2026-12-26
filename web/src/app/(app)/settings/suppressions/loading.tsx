@@ -1,5 +1,6 @@
-import { FormSkeleton } from "@/components/frame/FormSkeleton";
+import { ListSkeleton } from "@/components/frame/ListSkeleton";
+import { AddSuppression } from "./AddSuppression";
 
 export default function Loading() {
-  return <FormSkeleton at="/settings/suppressions" />;
+  return <ListSkeleton at="/settings/suppressions" rows={8} main={<AddSuppression />} />;
 }

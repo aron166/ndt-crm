@@ -56,12 +56,16 @@ describe("hub summary", () => {
   });
 });
 
-describe("hub type tab labels", () => {
-  it("the folded-in views show no count (the old list keeps archived rows the hub count skips)", async () => {
-    const { typeTabLabel } = await import("./labels");
-    expect(typeTabLabel("marketing", "Marketing (old)", 0)).toBe("Marketing (old)");
-    expect(typeTabLabel("outreach", "Sending", 3)).toBe("Sending");
-    expect(typeTabLabel("sequence", "Sorozat", 2)).toBe("Sorozat 2");
+describe("the views of the hub", () => {
+  it("offers the types that have a campaign with their counts, and the two older lists without one", async () => {
+    const { kindViews } = await import("./labels");
+    const views = kindViews([{ kind: "sequence" }, { kind: "sequence" }, { kind: null }], "all");
+    expect(views.map((v) => [v.label, v.count])).toEqual([["All", 3], ["Sequence", 2], ["By segment", undefined], ["Sending", undefined]]);
+    expect(views[1].href).toBe("/campaigns?type=sequence");
+  });
+  it("keeps the open type even when it is empty", async () => {
+    const { kindViews } = await import("./labels");
+    expect(kindViews([], "ad").map((v) => v.key)).toEqual(["all", "ad", "marketing", "outreach"]);
   });
 });
 

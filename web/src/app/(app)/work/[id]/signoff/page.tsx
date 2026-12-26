@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/frame/PageHeader";
 import { Sheet } from "@/components/frame/Sheet";
@@ -6,6 +7,8 @@ import { visitLabelHu } from "@/lib/leads/next-move";
 import { fullName } from "@/lib/utils";
 import { factsOf, loadWork } from "@/lib/work/read";
 import { SignOffForm } from "./SignOffForm";
+
+export const metadata: Metadata = { title: "Helyszíni átvétel" };
 
 /** The sheet the customer reads and signs on the spot: this page is in their language. */
 export default async function SignOffPage({ params }: { params: Promise<{ id: string }> }) {
@@ -25,15 +28,13 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
     <>
       {/* PROPOSAL copy */}
       <PageHeader at="/work" record="Helyszíni átvétel" back={`/work/${work.id}`} />
-      <Sheet pad>
-      <div style={{ maxWidth: 900, margin: "0 auto" }}>
-      <p style={{ fontSize: 18, margin: "0 0 4px" }}>{[work.company?.name, contactName].filter(Boolean).join(", ") || "-"}</p>
-      {/* PROPOSAL copy */}
-      <p style={{ fontSize: 16, color: "var(--ui-text-muted)", margin: "0 0 16px" }}>
-        Megrendelő: {order?.number ?? "nincs"}{visitAt && `, időpont: ${visitLabelHu({ id: 0, at: visitAt.getTime() })}`}
-      </p>
-      <SignOffForm workId={work.id} leadId={work.leadId} signed={paper && { id: paper.id, number: paper.number }} />
-      </div>
+      <Sheet pad narrow>
+        <p style={{ fontSize: 18, margin: "0 0 4px" }}>{[work.company?.name, contactName].filter(Boolean).join(", ") || "-"}</p>
+        {/* PROPOSAL copy */}
+        <p style={{ fontSize: 16, color: "var(--ui-text-muted)", margin: "0 0 24px" }}>
+          Megrendelő: {order?.number ?? "nincs"}{visitAt && `, időpont: ${visitLabelHu({ id: 0, at: visitAt.getTime() })}`}
+        </p>
+        <SignOffForm workId={work.id} leadId={work.leadId} signed={paper && { id: paper.id, number: paper.number }} />
       </Sheet>
     </>
   );

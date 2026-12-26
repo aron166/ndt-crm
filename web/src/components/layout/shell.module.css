@@ -12,5 +12,5 @@
   .side { display: block; position: sticky; top: 8px; height: calc(100dvh - 16px); margin-block: 8px; border-radius: var(--ui-radius-surface); overflow: hidden; background: var(--ui-panel-fill); box-shadow: var(--ui-panel-edge); }
   .main { padding-block-end: 8px; }
 }
-/* A pane beside the page (the opened opportunity) takes its place from the page. */
-@media (min-width: 1360px) { .main:has(> aside[data-pane]) { padding-inline-end: 460px; } }
+/* A pane beside the list (the opened opportunity) takes its place from the sheet. The header stays as wide as it is, so its button never moves. */
+@media (min-width: 1360px) { .main:has(> aside[data-pane]) > div { margin-inline-end: 460px; } }

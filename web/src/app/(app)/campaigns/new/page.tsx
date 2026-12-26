@@ -6,6 +6,7 @@ import { CreateCampaignForm } from "./CreateCampaignForm";
 import { currentTenantId } from "@/lib/access/current";
 import { worksInTenant } from "@/lib/access/membership";
 
+export const metadata = { title: "New campaign" };
 export const dynamic = "force-dynamic";
 
 export default async function NewCampaignPage() {
@@ -15,7 +16,7 @@ export default async function NewCampaignPage() {
   return (
     <>
       <PageHeader at="/campaigns" record="New campaign" />
-      <Sheet pad><CreateCampaignForm users={users} /></Sheet>
+      <Sheet narrow><CreateCampaignForm users={users} /></Sheet>
     </>
   );
 }

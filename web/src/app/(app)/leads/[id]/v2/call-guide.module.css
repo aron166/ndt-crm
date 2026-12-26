@@ -1,12 +1,13 @@
 /* What to say on the call: read at arm's length, so the spoken words are the largest text here. */
 .guide { display: flex; flex-direction: column; gap: 14px; }
-.goal { margin: 0; font-size: 14px; color: var(--ui-text); }
+.goal { margin: 0; font-size: 14.5px; color: var(--ui-text); }
 .goal span { margin-right: 6px; color: var(--ui-text-muted); }
-.parts { display: flex; justify-content: space-between; gap: 4px 12px; border-bottom: 1px solid var(--ui-border-strong); }
-.parts button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin-bottom: -1px; padding: 0; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-size: 15px; white-space: nowrap; color: var(--ui-text-muted); cursor: pointer; }
+.parts { display: flex; gap: 4px 24px; border-bottom: 1px solid var(--ui-border); }
+.parts button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin-bottom: -1px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 15px; white-space: nowrap; color: var(--ui-text-muted); cursor: pointer; }
 .parts button[aria-pressed="true"] { border-color: var(--ui-text); color: var(--ui-text); font-weight: 600; }
-.left { min-width: 18px; padding: 0 4px; border-radius: var(--ui-radius-pill); font-size: 12px; line-height: 18px; font-weight: 600; text-align: center; background: var(--ui-surface-muted); color: var(--ui-text); }
-.say { display: flex; flex-direction: column; gap: 8px; }
+.left { min-width: 20px; box-sizing: border-box; padding: 0 5px; border-radius: var(--ui-radius-pill); font-size: 13.5px; line-height: 20px; font-weight: 600; text-align: center; background: var(--ui-surface-muted); color: var(--ui-text); }
+@container sheet (max-width: 639px) { .parts { justify-content: space-between; gap: 4px 12px; } }
+.say { max-width: 68ch; display: flex; flex-direction: column; gap: 8px; }
 .say p, .objections p { margin: 0; font-size: 18px; line-height: 1.45; color: var(--ui-text); }
 .ask { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; }
 .q { margin: 0 0 8px; font-size: 17px; line-height: 1.4; font-weight: 600; color: var(--ui-text); }
@@ -22,4 +23,4 @@
 .objections details[open] summary::after { transform: rotate(225deg); }
 .objections p { padding: 0 0 14px; }
 .guide :is(button, input, summary):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
-.error { margin: 0; font-size: 14px; color: var(--ui-danger-text); }
+.error { margin: 0; font-size: 14.5px; color: var(--ui-danger-text); }

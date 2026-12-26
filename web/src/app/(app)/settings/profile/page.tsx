@@ -5,14 +5,14 @@ import { db } from "@/lib/db";
 import { getActor } from "@/lib/actor";
 import { PageHeader } from "@/components/frame/PageHeader";
 import { Sheet } from "@/components/frame/Sheet";
-import k from "@/components/astryx/page.module.css";
-import s from "../settings.module.css";
+import { Section } from "@/components/frame/Section";
+import f from "@/components/frame/form.module.css";
 import { SenderProfileForm } from "./SenderProfileForm";
 import { CampaignEmailForm } from "./CampaignEmailForm";
 import { SettingsGate } from "@/components/access/Access";
 import { currentTenantId } from "@/lib/access/current";
 
-export const metadata = { title: "Sender profile: Helm CRM" };
+export const metadata = { title: "Sender" };
 export const dynamic = "force-dynamic";
 
 export default async function SenderProfilePage() {
@@ -30,17 +30,14 @@ export default async function SenderProfilePage() {
   return (
     <>
       <PageHeader at="/settings/profile" />
-      <Sheet pad>
-      <div className={s.stack}>
-      <p className={k.muted}>The sender name and phone used in campaign emails. Pick the sender on the campaign's Launch tab.</p>
-      <section className={k.card}>
-        <SenderProfileForm name={me.name} phone={text(phone)} />
-      </section>
-      <section className={k.card}>
-        <h2 className={k.h2}>Campaign emails</h2>
-        <SettingsGate><CampaignEmailForm replyTo={text(ts.outreachReplyTo)} footer={text(ts.outreachFooter)} /></SettingsGate>
-      </section>
-      </div>
+      <Sheet narrow>
+        <Section title="You as a sender">
+          <p className={f.hint}>The name and phone in the campaign emails you send. The sender is picked on the campaign.</p>
+          <SenderProfileForm name={me.name} phone={text(phone)} />
+        </Section>
+        <Section title="Every campaign email">
+          <SettingsGate><CampaignEmailForm replyTo={text(ts.outreachReplyTo)} footer={text(ts.outreachFooter)} /></SettingsGate>
+        </Section>
       </Sheet>
     </>
   );

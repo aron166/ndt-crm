@@ -1,7 +1,7 @@
 // Pure rules of the Régi ügyfelek list. No DB import.
 import { firstPhone } from "@/lib/phone";
 import { isSuppressed, splitAddresses, type SuppressionSet } from "@/lib/suppression/match";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 
 /** They bought different things, so they are called with a different offer. */
 export const PAST_GROUPS = [
@@ -14,6 +14,13 @@ export type PastGroup = (typeof PAST_GROUPS)[number]["key"];
 /** The asked group, else the first one with somebody in it. */
 export function groupToShow(rows: { group: PastGroup }[], asked: string | undefined) {
   return PAST_GROUPS.find((g) => g.key === asked) ?? PAST_GROUPS.find((g) => rows.some((r) => r.group === g.key)) ?? PAST_GROUPS[0];
+}
+
+/** Those with the words in their name, contact, town or number; everybody when nothing is asked. */
+export function searchPast<R extends Pick<PastRow, "name" | "contact" | "city" | "phone">>(rows: R[], q: string): R[] {
+  const word = q.trim().toLowerCase(), digits = word.replace(/\D/g, "");
+  if (!word) return rows;
+  return rows.filter((r) => [r.name, r.contact, r.city].some((t) => t?.toLowerCase().includes(word)) || (digits.length > 3 && r.phone?.replace(/\D/g, "").includes(digits)));
 }
 
 /** Construction (F, one import wrote the word out) or engineering design (TEÁOR 71), then manufacturing (C). */
@@ -130,9 +137,9 @@ export function pastCustomers(companies: PastCompany[], stats: Map<number, Invoi
     const best = allowed
       .map((x) => ({ x, phone: firstPhone(x.phone, x.person.phone) }))
       .sort((a, b) => Number(!!b.phone) - Number(!!a.phone) || Number(b.x.isPrimary) - Number(a.x.isPrimary) || a.x.id - b.x.id)[0];
-    const name = best ? fullName(best.x.person.firstName, best.x.person.lastName) : "-";
+    const name = best ? familyFirst(best.x.person) : null;
     rows.push({
-      id: c.id, name: c.name, city: c.city, contact: name === "-" ? null : name, phone: best?.phone ?? null,
+      id: c.id, name: c.name, city: c.city, contact: name, phone: best?.phone ?? null,
       invoices: stat.count, lastYear: stat.lastYear, group: pastGroup(c.industryCode, c.teaorCode),
       personId: best?.x.person.id ?? null, contactId: best?.x.id ?? null, lastCall, resting: isResting(lastCall, now),
     });

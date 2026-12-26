@@ -1,0 +1,6 @@
+.tick { display: grid; place-items: center; width: 34px; height: 34px; margin-inline-start: -8px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.tick span { display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; border: 1.5px solid var(--ui-text-muted); border-radius: 50%; color: transparent; transition: background-color var(--ui-dur-fast) ease-out, color var(--ui-dur-fast) ease-out; }
+.tick:hover span { border-color: var(--ui-text); color: var(--ui-text); }
+.tick[data-done] span { border-color: var(--ui-accent); background: var(--ui-accent); color: var(--ui-on-accent); }
+.tick:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -4px; }
+@container table (max-width: 640px) { .tick { width: 44px; height: 44px; margin: 0; } .tick span { width: 20px; height: 20px; } }

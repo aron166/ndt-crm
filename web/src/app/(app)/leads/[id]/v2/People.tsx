@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Phone, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { addNewPersonToOpportunity, removeOpportunityPerson, setMainContact, setOpportunityPerson } from "@/app/actions/opportunities";
 import { EntitySearch } from "@/components/EntitySearch";
-import { Button } from "@/components/ui/button";
+import { Section } from "@/components/frame/Section";
 import { Input } from "@/components/ui/input";
 import type { PersonOn } from "@/lib/opportunities/people";
 import { canBeMain, PERSON_ROLES, PERSON_ROLE_LABEL, type PersonRole } from "@/lib/opportunities/roles";
@@ -21,7 +21,7 @@ function Roles({ roles, who, disabled, onChange }: { roles: PersonRole[]; who: s
     <div className={p.roles} role="group" aria-label={`What ${who} is in it`}>
       {PERSON_ROLES.map((r) => {
         const on = roles.includes(r);
-        return <button key={r} type="button" className={p.role} aria-pressed={on} disabled={disabled} onClick={() => onChange(on ? roles.filter((x) => x !== r) : [...roles, r])}>{PERSON_ROLE_LABEL[r]}</button>;
+        return <button key={r} type="button" className={p.role} aria-pressed={on} disabled={disabled} onClick={() => onChange(on ? roles.filter((x) => x !== r) : [...roles, r])}>{on && <Check size={14} aria-hidden />}{PERSON_ROLE_LABEL[r]}</button>;
       })}
     </div>
   );
@@ -58,26 +58,31 @@ export function People({ leadId, people, colleagues, company }: { leadId: number
     run(() => addNewPersonToOpportunity(leadId, { firstName: v("firstName"), lastName: v("lastName"), phone: v("phone"), email: v("email"), title: v("title"), roles }), done);
   }
 
+  const open = (how: "known" | "new", who?: { id: number; label: string }) => { setError(null); setPicked(who ?? null); setAdding(how); };
+
   return (
-    <div className={p.people}>
-      {people.length === 0 && <p className={p.muted}>Nobody is named yet. Add the person who asked or decides: they become the main contact.</p>}
+    <Section title="People" count={people.length > 1 ? people.length : null} action={!adding && <button type="button" className="btn-text" onClick={() => open("known")}>Add</button>}>
+      {people.length === 0 && !adding && <p className={p.none}>Nobody is named yet.</p>}
       {people.length > 0 && (
         <ul className={p.list}>
           {people.map((x) => (
             <li key={x.personId} className={p.person}>
               <div className={p.line}>
                 <Link href={`/persons/${x.personId}`} className={p.name}>{x.name}</Link>
-                {x.isMain ? <span className={p.main}>Main contact</span> : canBeMain(x.roles) && (
-                  <button type="button" className={p.text} disabled={pending} onClick={() => run(() => setMainContact(leadId, x.personId))}>Make main contact</button>
+                {x.isMain ? <span className={p.muted}>Main contact</span> : (
+                  <span className={p.do}>
+                    {canBeMain(x.roles) && <button type="button" className="btn-text" disabled={pending} onClick={() => run(() => setMainContact(leadId, x.personId))}>Make main contact</button>}
+                    <button type="button" className="btn ghost icon sm" aria-label={`Remove ${x.name}`} disabled={pending} onClick={() => run(() => removeOpportunityPerson(leadId, x.personId))}><X aria-hidden /></button>
+                  </span>
                 )}
-                {!x.isMain && <button type="button" className={p.remove} aria-label={`Remove ${x.name}`} disabled={pending} onClick={() => run(() => removeOpportunityPerson(leadId, x.personId))}><X size={16} aria-hidden /></button>}
               </div>
-              {(x.title || x.phone || x.email) && (
-                <p className={p.muted}>
-                  {x.title && <span>{x.title}</span>}
-                  {telHref(x.phone) ? <a href={telHref(x.phone)!}><Phone size={14} aria-hidden />{x.phone}</a> : x.email && <span>{x.email}</span>}
-                </p>
+              {(x.title || x.phone) && (
+                <div className={p.line}>
+                  {x.title && <span className={p.muted}>{x.title}</span>}
+                  {telHref(x.phone) ? <a href={telHref(x.phone)!} className={p.link}>{x.phone}</a> : x.phone && <span className={p.muted}>{x.phone}</span>}
+                </div>
               )}
+              {x.email && <a href={`mailto:${x.email}`} className={p.link}>{x.email}</a>}
               <Roles roles={x.roles} who={x.name} disabled={pending} onChange={(next) => run(() => setOpportunityPerson(leadId, x.personId, next))} />
             </li>
           ))}
@@ -90,31 +95,34 @@ export function People({ leadId, people, colleagues, company }: { leadId: number
           {adding === "known" ? (
             <EntitySearch endpoint="/api/search/persons" placeholder="Search by name, email or company" value={picked} onChange={setPicked} />
           ) : (
-            <div className={p.fields}>
+            <>
               <Input name="lastName" placeholder="Last name" aria-label="Last name" autoFocus autoComplete="off" />
               <Input name="firstName" placeholder="First name" aria-label="First name" autoComplete="off" />
               <Input name="phone" type="tel" placeholder="Phone" aria-label="Phone" autoComplete="off" />
               <Input name="email" type="email" placeholder="Email" aria-label="Email" autoComplete="off" />
               {company && <Input name="title" placeholder={`Job at ${company}`} aria-label={`Job at ${company}`} autoComplete="off" />}
-            </div>
+            </>
           )}
           <Roles roles={roles} who="this person" disabled={pending} onChange={setRoles} />
           <div className={p.end}>
-            <Button type="submit" disabled={pending || roles.length === 0}>{pending ? "Saving…" : "Add"}</Button>
-            <Button type="button" variant="outline" disabled={pending} onClick={() => { done(); setError(null); }}>Cancel</Button>
-            <button type="button" className={p.text} onClick={() => { setError(null); setPicked(null); setAdding(adding === "known" ? "new" : "known"); }}>{adding === "known" ? "Somebody new" : "Somebody in the CRM"}</button>
+            <button type="submit" className="btn primary" disabled={pending || roles.length === 0}>{pending ? "Saving…" : "Add"}</button>
+            <button type="button" className="btn" disabled={pending} onClick={() => { done(); setError(null); }}>Cancel</button>
+            <button type="button" className="btn-text" onClick={() => open(adding === "known" ? "new" : "known")}>{adding === "known" ? "Somebody new" : "Somebody in the CRM"}</button>
           </div>
         </form>
-      ) : (
-        <div className={p.picks}>
+      ) : colleagues.length > 0 && (
+        <ul className={p.list} aria-label="Also work there">
           {colleagues.slice(0, 4).map((c) => (
-            <button key={c.id} type="button" className={p.pick} onClick={() => { setError(null); setPicked({ id: c.id, label: c.name }); setAdding("known"); }}>
-              + {c.name}{c.title && <span>, {c.title}</span>}
-            </button>
+            <li key={c.id} className={p.person}>
+              <div className={p.line}>
+                <Link href={`/persons/${c.id}`} className={p.name}>{c.name}</Link>
+                <button type="button" className="btn-text" aria-label={`Add ${c.name} to this`} onClick={() => open("known", { id: c.id, label: c.name })}>Add to this</button>
+              </div>
+              {c.title && <span className={p.muted}>{c.title}</span>}
+            </li>
           ))}
-          <button type="button" className={p.pick} onClick={() => { setError(null); setAdding("known"); }}>+ Add a person</button>
-        </div>
+        </ul>
       )}
-    </div>
+    </Section>
   );
 }

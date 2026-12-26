@@ -1,0 +1,9 @@
+.calls { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; padding: 12px var(--ui-pad); border-block-end: 1px solid var(--ui-border); font-size: 14.5px; line-height: 20px; }
+.callsHead { margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 600; }
+.callsHead span { font-weight: 400; color: var(--ui-text-muted); }
+.calls ul { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0; padding: 0; list-style: none; }
+.calls li { display: flex; gap: 8px; color: var(--ui-text-muted); }
+.calls a { color: var(--ui-text); text-decoration: none; }
+.calls a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.calls a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+.late { font-weight: 600; color: var(--ui-danger-text); }

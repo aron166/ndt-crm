@@ -1,0 +1,26 @@
+.root { position: relative; }
+.button { display: inline-flex; align-items: center; gap: 4px; max-width: 200px; height: var(--ui-control-h-sm); padding: 0 8px 0 10px; border: 0; border-radius: var(--ui-radius-small); background: none; font: inherit; font-size: 14.5px; color: var(--ui-text); cursor: pointer; }
+.button svg { flex: none; color: var(--ui-text-muted); }
+.button:hover, .button[aria-expanded="true"] { background: var(--ui-hover); }
+.button[data-on] { background: var(--ui-surface-muted); font-weight: 600; }
+.button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop { position: absolute; inset-block-start: calc(100% + 6px); inset-inline-start: 0; z-index: 40; box-sizing: border-box; max-width: calc(100vw - 32px); overflow-y: auto; border-radius: 12px; background: var(--ui-surface-overlay); color: var(--ui-text); box-shadow: var(--ui-shadow-overlay); animation: ui-rise var(--ui-dur-fast) var(--ui-ease-out); }
+@media (pointer: coarse) { .button { height: var(--ui-control-h-touch); font-size: 16px; } }
+
+/* What stands in the panel: lines to choose from, a field, a foot. */
+.list { display: flex; flex-direction: column; padding: 4px; }
+.item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: var(--ui-radius-small); background: none; font: inherit; font-size: 14.5px; text-align: start; color: inherit; cursor: pointer; }
+.item:hover { background: var(--ui-hover); }
+.item:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.item[data-on] { font-weight: 600; }
+.item > svg { flex: none; color: var(--ui-text-muted); }
+.itemText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.line { display: flex; align-items: center; gap: 2px; }
+.field { display: flex; gap: 8px; padding: 8px; }
+.field input { flex: 1; min-width: 0; }
+.list + .field, .list + .list, .field + .list { border-block-start: 1px solid var(--ui-border); }
+.hint { margin: 0; padding: 12px 14px; font-size: 14px; color: var(--ui-text-muted); }
+.error { margin: 0; padding: 0 14px 10px; font-size: 14px; color: var(--ui-danger-text); }
+@media (pointer: coarse) { .item { min-height: var(--ui-control-h-touch); font-size: 16px; } }

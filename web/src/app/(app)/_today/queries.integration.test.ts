@@ -123,6 +123,29 @@ describe.skipIf(!enabled)("Ma and Régi ügyfelek (integration)", () => {
     await wipe();
   });
 
+  it("the dashboard: my day only, everyone's behind a link, and the pipeline of the sales list", async () => {
+    await wipe();
+    const { loadDashboard } = await import("./load");
+    const { loadLeadRows } = await import("../leads/table/load");
+    const { inScope, parseQuery } = await import("../leads/table/rows");
+    const other = await db.user.create({ data: { tenantId: 1, name: MARK, email: `5-${EMAIL}`, passwordHash: "x" } });
+    const own = await newLead(userId, "enyém", yesterday), theirs = await newLead(other.id, "másé", yesterday), soon = await newLead(userId, "holnaputáni", new Date(now.getTime() + 2 * 24 * 3_600_000));
+    await db.task.create({ data: { tenantId: tenant2, title: `${MARK} idegen`, dueDate: new Date(now.getTime() + 24 * 3_600_000), status: "created" } });
+
+    const d = await loadDashboard(1, userId, now, false);
+    const rows = [...(d.needs.next ? [d.needs.next] : []), ...d.needs.calls, ...d.needs.booked, ...d.needs.also], hrefs = rows.map((r) => r.href.split("?")[0]);
+    expect(hrefs).toContain(`/leads/${own.id}`);
+    expect(hrefs).not.toContain(`/leads/${theirs.id}`);
+    expect(d.total).toBe(rows.length + d.checkTotal + d.cut.leads + d.cut.calls + d.cut.tasks);
+    const list = (await loadLeadRows(1)).rows;
+    expect(d.everyoneDue).toBe(inScope(list, parseQuery({ show: "today" }), now).length);
+    expect(d.pipeline.count).toBe(inScope(list, parseQuery({}), now).length);
+    expect(d.pipeline.kinds.new.count).toBe(inScope(list, parseQuery({ kind: "new" }), now).length);
+    const coming = d.coming.flatMap((x) => [...x.booked, ...x.rest]);
+    expect(coming.map((x) => x.leadId)).toContain(soon.id);
+    expect(coming.map((x) => x.name).join()).not.toContain("idegen");
+  });
+
   it("a parked lead is due on its recall date, not on the day it was parked", async () => {
     await wipe();
     await newLead(userId, "enyém", yesterday);

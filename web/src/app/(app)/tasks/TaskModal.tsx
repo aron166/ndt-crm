@@ -13,8 +13,10 @@ import {
 import { EntitySearch } from "@/components/EntitySearch";
 import { createTask, updateTask } from "@/app/actions/tasks";
 import { onlyChanged } from "@/lib/form-changes";
+import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import { useBusy } from "@/lib/use-busy";
+import { cn } from "@/lib/utils";
 
 interface TaskFormData {
   id?: number;
@@ -132,7 +134,7 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
           <DialogTitle>{isEdit ? "Edit task" : "New task"}</DialogTitle>
         </DialogHeader>
 
-        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+        <form ref={formRef} onSubmit={handleSubmit} className="grid gap-4">
           <FormField label="Title" required>
             <Input
               name="title"
@@ -143,9 +145,9 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
             />
           </FormField>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={cn("grid grid-cols-2 gap-x-3 gap-y-4", !isEdit && "sm:grid-cols-3")}>
             <FormField label="Type">
-              <Select value={type ?? "internal"} onValueChange={(v) => v && setType(v)}>
+              <Select items={TYPES} value={type ?? "internal"} onValueChange={(v) => v && setType(v)}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
@@ -155,9 +157,6 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
             <FormField label="Due">
               <Input type="date" name="dueDate" defaultValue={dueDateValue} />
             </FormField>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
             <FormField label="Planned minutes">
               <Input
                 type="number"
@@ -169,7 +168,7 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
             </FormField>
             {isEdit && (
               <FormField label="Status">
-                <Select value={status ?? "created"} onValueChange={(v) => v && setStatus(v)}>
+                <Select items={STATUSES} value={status ?? "created"} onValueChange={(v) => v && setStatus(v)}>
                   <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
@@ -188,7 +187,7 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
             />
           </FormField>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             <FormField label="Company">
               <EntitySearch
                 endpoint="/api/search/companies"
@@ -209,7 +208,7 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
             </FormField>
           </div>
 
-          {error && <p style={{ color: "var(--ui-danger-text)" }} className="text-sm">{error}</p>}
+          <FormError>{error}</FormError>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>

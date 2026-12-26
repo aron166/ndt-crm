@@ -14,7 +14,7 @@ vi.mock("@/app/actions/campaign-hub", () => ({
 }));
 
 import { CreateCampaignForm } from "@/app/(app)/campaigns/new/CreateCampaignForm";
-import { RunningStrip } from "@/components/campaigns/RunningStrip";
+import { Progress } from "@/components/campaigns/Progress";
 import { REPORT_UI } from "@/lib/reports/labels";
 import { SpecifyPanel } from "@/app/(app)/campaigns/[slug]/SpecifyPanel";
 
@@ -62,35 +62,32 @@ describe("Futó kampányok", () => {
   const stats = { audience: 76, needsContact: 0, needsEmail: 4, touched: 38, replied: 6, promoted: 5, booked: 2, declined: 1, unreachable: 0,
     byStep: [{ step: 1, touched: 30, replied: 6, promoted: 1 }, { step: 2, touched: 12, replied: 0, promoted: 4 }],
     byDay: [{ day: "2026-11-16", touches: 20, replies: 3, promoted: 2 }] };
-  it("shows totals, then by step and by day", async () => {
-    render(<RunningStrip rows={[{ campaign: { slug: "bp", name: "Budapest indulás", kind: "sequence" }, stats }]} />);
-    expect(screen.getByText("76")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "By step" }));
+  it("shows the total, by step first and then by day", async () => {
+    render(<Progress stats={stats} />);
+    expect(screen.getByText("76 members, 2 booked")).toBeTruthy();
+    expect(screen.getByRole("row", { name: /^Total.* 38 6 5$/ })).toBeTruthy();
     expect(screen.getByText("Step 2")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "By day" }));
     expect(screen.getByText("2026-11-16")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "By step" }));
+    expect(screen.getByText("Step 1")).toBeTruthy();
   });
   it("Bevétel view: zero deals says so; a won deal shows its value per segment", async () => {
     const cell = { leads: 0, converted: 0, convertedValue: 0, won: 0, wonValue: 0, otherCurrency: 0 };
     const none = { total: cell, bySegment: [], byChannel: [], bySource: [], byCampaign: [] };
-    const row = { campaign: { slug: "bp", name: "Budapest indulás", kind: "sequence" }, stats };
-    const { unmount } = render(<RunningStrip rows={[{ ...row, revenue: none }]} />);
+    const { unmount } = render(<Progress stats={stats} revenue={none} />);
     await userEvent.click(screen.getByRole("button", { name: "Revenue" }));
     expect(screen.getByText(REPORT_UI.revenueNone)).toBeTruthy();
     unmount();
     const won = { ...cell, leads: 3, converted: 1, convertedValue: 500000, won: 1, wonValue: 500000 };
-    const { unmount: unmount2 } = render(<RunningStrip rows={[{ ...row, revenue: { ...none, total: won, bySegment: [{ key: "A", ...won }] } }]} />);
+    const { unmount: unmount2 } = render(<Progress stats={stats} revenue={{ ...none, total: won, bySegment: [{ key: "A", ...won }] }} />);
     await userEvent.click(screen.getByRole("button", { name: "Revenue" }));
     expect(screen.getByText(new RegExp(`^${REPORT_UI.revenueSegment}: A`))).toBeTruthy();
     expect(screen.getAllByText(/500[\s,]?000/).length).toBeGreaterThan(0);
     unmount2();
-    render(<RunningStrip rows={[{ ...row, revenue: { ...none, total: { ...won, otherCurrency: 2 }, byChannel: [{ key: "landing", ...won }] } }]} />);
+    render(<Progress stats={stats} revenue={{ ...none, total: { ...won, otherCurrency: 2 }, byChannel: [{ key: "landing", ...won }] }} />);
     await userEvent.click(screen.getByRole("button", { name: "Revenue" }));
     expect(screen.getByText(REPORT_UI.revenueOtherCurrency(2))).toBeTruthy();
-  });
-  it("says so when nothing runs", () => {
-    render(<RunningStrip rows={[]} />);
-    expect(screen.getByText("No running campaigns.")).toBeTruthy();
   });
 });
 

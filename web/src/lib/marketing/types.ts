@@ -59,29 +59,3 @@ export const STATUS_LABELS_HU: Record<ContentStatus, string> = {
   live: "Élő",
   archived: "Archiválva",
 };
-
-/**
- * Status chip tones. Token triples rather than hex, so the chips stay
- * readable in both themes — a hex tuned for the dark panel (#f59e0b as text)
- * drops to ~2:1 on white. Six distinct hues plus two greys: the status is
- * still legible from colour alone at a glance, in either theme.
- */
-export interface StatusTone {
-  fg: string;
-  bg: string;
-  line: string;
-}
-
-export const STATUS_TONES: Record<ContentStatus, StatusTone> = {
-  draft: { fg: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)", line: "var(--ui-border)" },
-  in_review: { fg: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)", line: "var(--ui-border)" },
-  changes_requested: { fg: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)", line: "var(--ui-border)" },
-  rewrite_requested: { fg: "var(--ui-danger-text)", bg: "var(--ui-surface-muted)", line: "var(--ui-border)" },
-  ai_working: { fg: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)", line: "var(--ui-border)" },
-  live: { fg: "var(--ui-success-text)", bg: "var(--ui-surface-muted)", line: "var(--ui-border)" },
-  archived: { fg: "var(--ui-text-muted)", bg: "var(--ui-surface-muted)", line: "var(--ui-border)" },
-};
-
-export function statusTone(status: string): StatusTone {
-  return STATUS_TONES[status as ContentStatus] ?? STATUS_TONES.draft;
-}

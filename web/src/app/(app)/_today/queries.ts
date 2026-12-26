@@ -30,7 +30,7 @@ const callSelect = (tenantId: number) => ({
 }) satisfies Prisma.TaskSelect;
 type CallTask = Prisma.TaskGetPayload<{ select: ReturnType<typeof callSelect> }>;
 
-/** Shown on Ma at once; the rest behind a link there, whatever stage their lead is in. */
+/** Shown at once; the rest behind a link, whatever stage their lead is in. */
 const CHECK_LIMIT = 5;
 export interface ReplyCheck { id: number; name: string; personName: string | null; text: string | null; proposalId: number | null }
 
@@ -56,7 +56,7 @@ async function getReplyChecks(open: OpenCheck[]): Promise<ReplyCheck[]> {
   });
 }
 
-/** Everything the Ma page shows for one user. Read only. */
+/** Everything that is due for one user, for the dashboard. Read only. */
 export async function getToday(userId: number | null, now: Date, allChecks = false) {
   const tenantId = await currentTenantId();
   const midnight = budapestMidnight(now);
@@ -103,11 +103,11 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
     db.lead.count({ where: { AND: [dueWhere], status: "recall", nextDue: null, recallDate: null } }),
     callsDue(late, LATE_LIMIT), callsDue(today, TODAY_LIMIT),
     db.task.count({ where: { ...callWhere, dueDate: { lt: tomorrow } } }),
-    // Today's first, then the most recently late.
+    // Today's first, then the most recently late: what the limit cuts is the oldest backlog.
     db.task.findMany({
       where: { ...otherWhere, dueDate: { lt: tomorrow } },
-      select: { id: true, title: true, type: true, dueDate: true, leadId: true, workId: true, companyId: true, personId: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } }, lead: { select: QUEUE_SELECT } },
-      orderBy: [{ dueDate: "desc" }, { id: "asc" }], take: LATE_LIMIT,
+      select: { id: true, title: true, type: true, dueDate: true, startsAt: true, leadId: true, workId: true, companyId: true, personId: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } }, lead: { select: QUEUE_SELECT } },
+      orderBy: [{ dueDate: "desc" }, { id: "asc" }], take: TODAY_LIMIT,
     }),
     db.task.count({ where: { ...otherWhere, dueDate: { lt: tomorrow } } }),
     getReplyChecks(toCheck),
@@ -118,11 +118,12 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
   const calls = [...lateCalls, ...todayCalls];
   const built = buildToday({ leads, callbacks: calls.map(toCall) }, now);
   return {
-    ...built, jobs, checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked, taskTotal,
+    ...built, jobs, checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked,
     tasks: tasks.map((t) => ({
-      id: t.id, title: t.title, type: t.type, due: t.dueDate!, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : t.person ? fullName(t.person.firstName, t.person.lastName) : null),
+      id: t.id, title: t.title, type: t.type, due: t.dueDate!, startsAt: t.startsAt, leadId: t.leadId, companyId: t.companyId, personId: t.personId, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : t.person ? fullName(t.person.firstName, t.person.lastName) : null),
       href: customerHref(t) ?? `/tasks/${t.id}`,
     })),
+    checkTotal: checks.length, moreTasks: taskTotal - tasks.length,
     moreLeads: leadTotal - leads.length,
     moreCalls: callTotal - calls.length,
   };

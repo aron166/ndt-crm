@@ -64,11 +64,3 @@ export function formatRelativeTime(date: Date | string | null | undefined): stri
   if (days < 365) return ago(Math.floor(days / 30), "month");
   return ago(Math.floor(days / 365), "year");
 }
-
-export function contactFreshness(date: Date | string | null | undefined): string {
-  if (!date) return "coral";
-  const days = Math.floor((Date.now() - new Date(date).getTime()) / 86400000);
-  if (days < 30)  return "mint";
-  if (days < 90)  return "mute";
-  return "amber";
-}

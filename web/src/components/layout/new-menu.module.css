@@ -2,7 +2,7 @@
 .plus:hover, .plus:has(+ .pop:popover-open) { background: var(--ui-panel-line); }
 .plus:focus-visible { outline: 2px solid var(--ui-on-panel); outline-offset: -2px; }
 /* The menu stands in the same corner on every screen, so the fixed place is the fallback where a browser has no anchors. */
-.pop { position: fixed; inset: 108px auto auto 16px; width: 184px; box-sizing: border-box; margin: 0; padding: 4px; border: 0; border-radius: 12px; background: var(--ui-surface-overlay); color: var(--ui-text); box-shadow: var(--ui-shadow-overlay); }
+.pop { position: fixed; inset: 108px auto auto 16px; width: 184px; box-sizing: border-box; margin: 0; padding: 4px; border: 0; border-radius: var(--ui-radius-popup); background: var(--ui-surface-overlay); color: var(--ui-text); box-shadow: var(--ui-shadow-overlay); }
 .pop:popover-open { animation: ui-rise var(--ui-dur-fast) var(--ui-ease-out); }
 @supports (anchor-name: --a) { .pop { position-anchor: --new; inset: anchor(bottom) anchor(right) auto auto; margin-block-start: 6px; } }
 .item { display: flex; align-items: center; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: var(--ui-radius-small); background: none; font: inherit; font-size: 14.5px; font-weight: 500; text-align: left; color: inherit; cursor: pointer; }

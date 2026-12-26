@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import s from "./lead2.module.css";
+import { Section } from "@/components/frame/Section";
+import s from "./asked.module.css";
 
 /** What the customer asked, in their own words. Long messages open on a tap. */
 export function Asked({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
-  const long = text.length > 160 || text.split("\n").length > 3;
+  const long = text.length > 280 || text.split("\n").length > 4;
   return (
-    <div>
-      <p className={`${s.asked} ${long && !open ? s.clamp3 : ""}`}>{`\u201C${text}\u201D`}</p>
-      {long && <button type="button" className={s.linkBtn} onClick={() => setOpen(!open)}>{open ? "Less" : "Full message"}</button>}
-    </div>
+    <Section title="What they asked" action={long && <button type="button" className="btn-text" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Less" : "Full message"}</button>}>
+      <p className={s.text} data-cut={(long && !open) || undefined}>{text}</p>
+    </Section>
   );
 }

@@ -10,3 +10,5 @@ a.day:hover { background: var(--ui-hover); }
 .dots b { font-size: 13.5px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .day[data-late] { font-weight: 600; color: var(--ui-danger-text); }
 .day[data-late] i { background: var(--ui-danger); }
+/* Ten names do not fit a phone in equal columns: there each takes what it needs. */
+@container sheet (max-width: 639px) { .days { grid-auto-columns: auto; } }

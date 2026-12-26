@@ -2,7 +2,9 @@
 .sheet:not([data-pad]) { display: flex; flex-direction: column; }
 .sheet:not([data-pad]) > * { flex: none; }
 .sheet[data-pad] { padding: var(--ui-pad); }
-.sheet[data-narrow] > * { max-width: 720px; }
+.sheet[data-narrow] { padding-block-start: 12px; }
+/* The fieldset that turns the settings off for a reader has no box of its own. */
+.sheet[data-narrow] > *, .sheet[data-narrow] > fieldset > * { max-width: 720px; }
 /* A box of an old screen is no box on a sheet: white on white, without its shadow. */
 .sheet[data-pad] > * { --ui-shadow-raised: none; }
 /* The sheet stands still while the page takes the place of its skeleton; only what is on it appears. No transform: a pane or a bar fixed to the window lives in here. */

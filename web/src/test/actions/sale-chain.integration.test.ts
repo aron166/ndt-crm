@@ -307,8 +307,8 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
 
   /** The buttons the lead page really shows: the page reads the facts, next-move picks from them. */
   const buttons = async (id: number) => {
-    const page = (await leadPage({ params: Promise.resolve({ id: String(id) }) })) as { props: { children: { props: Record<string, unknown> } } };
-    const { deal, lead } = page.props.children.props as { deal: object; lead: { status: string } };
+    const page = (await leadPage({ params: Promise.resolve({ id: String(id) }) })) as { props: Record<string, unknown> };
+    const { deal, lead } = page.props as { deal: object; lead: { status: string } };
     const m = nextMoves(lead.status, { hasPhone: true, hasEmail: false, ...deal } as Parameters<typeof nextMoves>[1]);
     return [m.main, ...m.quiet, ...(m.more ?? [])].map((x) => x?.label);
   };

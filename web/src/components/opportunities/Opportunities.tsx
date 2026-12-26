@@ -1,36 +1,26 @@
-import Link from "next/link";
-import { SaleTrack } from "@/components/sale-line/SaleLine";
-import { dueLabel } from "@/lib/due";
+import { SaleTable } from "@/components/customer/SaleTable";
+import t from "@/components/customer/record.module.css";
+import { Section } from "@/components/frame/Section";
 import { en } from "@/lib/en";
-import { money } from "@/lib/money";
+import { KIND_LABEL } from "@/lib/leads/kinds";
 import type { OpportunityRow } from "@/lib/opportunities/list";
 import { PERSON_ROLE_LABEL } from "@/lib/opportunities/roles";
-import { formatDate } from "@/lib/utils";
-import s from "./opportunities.module.css";
+import { topicOf } from "@/lib/opportunities/title";
+import { shortDate } from "@/lib/short-date";
 
-/** Everything open with this company or person, and what came before. The page's own button opens a new one. */
-export function Opportunities({ rows, of, action }: { rows: OpportunityRow[]; of: "company" | "person"; action?: React.ReactNode }) {
+/** Everything open with this company or person, and what came before. The main button of the page opens a new one. */
+export function Opportunities({ rows, of }: { rows: OpportunityRow[]; of: "company" | "person" }) {
   const now = new Date();
-  const open = rows.filter((r) => !r.closed), closed = rows.filter((r) => r.closed);
-  const line = (r: OpportunityRow) => {
-    const due = r.nextDue ? dueLabel(r.nextDue, now) : null;
-    const who = of === "company" ? r.mainContact : [r.company, ...r.roles.map((x) => PERSON_ROLE_LABEL[x])].filter(Boolean).join(", ");
-    return (
-      <li key={r.id}>
-        <Link href={`/leads/${r.id}`} className={s.row}>
-          <span className={s.what}><span className={s.title}>{r.title}</span>{who && <span className={s.sub}>{who}</span>}</span>
-          <span className={s.stage}><SaleTrack kind={r.kind} />{r.pausedUntil && <span className={s.sub}>Paused until {formatDate(r.pausedUntil)}</span>}</span>
-          <span className={s.next}>{!r.closed && <><span>{en(r.nextAction) ?? "No next step"}</span>{due && <span className={due.late ? s.late : s.sub}>{due.text}</span>}</>}</span>
-          <span className={s.value}>{r.value != null && money(r.value)}</span>
-        </Link>
-      </li>
-    );
-  };
   return (
-    <section className={s.card} aria-labelledby="opportunities">
-      <div className={s.head}><h2 id="opportunities" className={s.h2}>Opportunities{open.length > 0 && <span className={s.count}>{open.length} open</span>}</h2>{action}</div>
-      {open.length > 0 ? <ul className={s.list}>{open.map(line)}</ul> : <p className={s.sub}>Nothing open. A new piece of work starts here.</p>}
-      {closed.length > 0 && <details className={s.before}><summary>Closed before: {closed.length}</summary><ul className={s.list}>{closed.map(line)}</ul></details>}
-    </section>
+    <Section title="Opportunities" count={rows.length || null}>
+      {rows.length === 0 ? <p className={t.muted}>None yet.</p> : (
+        <SaleTable label="Opportunities" nameLabel="Opportunity" rows={rows.map((r) => ({
+          id: r.id, href: `/leads/${r.id}`, title: topicOf(r.title) ?? r.title,
+          who: of === "company" ? r.mainContact : [r.company, ...r.roles.filter((x) => x !== "asked").map((x) => PERSON_ROLE_LABEL[x].toLowerCase())].filter(Boolean).join(", ") || null,
+          mark: { kind: r.kind }, stage: r.pausedUntil ? `Paused until ${shortDate(r.pausedUntil, now)}` : KIND_LABEL[r.kind], over: r.closed,
+          next: r.closed ? null : en(r.nextAction) ?? null, due: r.nextDue, value: r.value,
+        }))} />
+      )}
+    </Section>
   );
 }

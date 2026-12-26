@@ -2,162 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, GripVertical } from "lucide-react";
-import {
-  createLeadStatus,
-  upsertLeadStatus,
-  deleteLeadStatus,
-  reorderLeadStatuses,
-  seedDefaultLeadStatuses,
-} from "@/app/actions/leads";
-import { Badge } from "@astryxdesign/core/Badge";
-import { en } from "@/lib/en";
-import k from "@/components/astryx/page.module.css";
-import m from "./setup.module.css";
-import { DEFAULT_STAGE_COLORS as STATUS_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
-import { isPlaceholderText } from "@/lib/leads/placeholder";
-import { STAGE_DESCRIPTION_PLACEHOLDER, STAGE_DESCRIPTION_MAX } from "@/lib/leads/statuses";
+import { Plus } from "lucide-react";
+import { createLeadStatus, reorderLeadStatuses, seedDefaultLeadStatuses } from "@/app/actions/leads";
+import { Section } from "@/components/frame/Section";
+import { FormField } from "@/components/ui/FormField";
+import { DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { useBusy } from "@/lib/use-busy";
-
-interface LeadStatus {
-  id: number;
-  key: string;
-  label: string;
-  color: string;
-  position: number;
-  isInitial: boolean;
-  isTerminal: boolean;
-  isCommitment: boolean;
-  description: string | null;
-}
-
-function StatusRow({
-  status,
-  dragHandle,
-}: {
-  status: LeadStatus;
-  dragHandle?: React.HTMLAttributes<HTMLSpanElement> & { draggable?: boolean };
-}) {
-  const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [label, setLabel] = useState(status.label);
-  const [color, setColor] = useState(status.color);
-  const [description, setDescription] = useState(status.description ?? "");
-  const [isInitial, setIsInitial] = useState(status.isInitial);
-  const [isTerminal, setIsTerminal] = useState(status.isTerminal);
-  const [isCommitment, setIsCommitment] = useState(status.isCommitment);
-  const [isPending, startTransition] = useBusy();
-
-  function save() {
-    const data = new FormData();
-    data.set("id", String(status.id));
-    data.set("label", label);
-    data.set("color", color);
-    data.set("description", description);
-    data.set("isInitial", String(isInitial));
-    data.set("isTerminal", String(isTerminal));
-    data.set("isCommitment", String(isCommitment));
-    startTransition(async () => { await upsertLeadStatus(data); setEditing(false); router.refresh(); });
-  }
-
-  function handleDelete() {
-    if (!confirm(`Delete the stage “${en(status.label)}”? Its opportunities move to the first column.`)) return;
-    startTransition(async () => {
-      const res = await deleteLeadStatus(status.id);
-      if (res?.error) alert(res.error);
-      router.refresh();
-    });
-  }
-
-  if (!editing) {
-    return (
-      <div className={m.row} onClick={() => setEditing(true)}>
-        <span
-          {...dragHandle}
-          onClick={(e) => e.stopPropagation()}
-          title="Drag to reorder"
-          className={m.grip}
-          style={{ cursor: dragHandle ? "grab" : "default" }}
-        >
-          <GripVertical style={{ width: 14, height: 14 }} />
-        </span>
-        <span className={m.dot} style={{ background: status.color }} />
-        <span className={m.rowLabel}>{en(status.label)}</span>
-        <div className={m.badges}>
-          {status.isInitial && <Badge variant="info" label="First" />}
-          {status.isCommitment && <Badge variant="success" label="Order" />}
-          {status.isTerminal && <Badge variant="error" label="Closed" />}
-          {(!status.description || isPlaceholderText(status.description)) && (
-            <Badge variant="error" label="No script" />
-          )}
-        </div>
-        <button aria-label={`Delete: ${en(status.label)}`} onClick={(e) => { e.stopPropagation(); handleDelete(); }}
-          className={`${k.btn} ${k.btnIcon} ${m.danger}`}
-        >
-          <Trash2 style={{ width: 13, height: 13 }} />
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className={m.editor}>
-      <div>
-        <label className={m.label}>Stage name</label>
-        <input className={m.field} value={label} onChange={(e) => setLabel(e.target.value)} />
-      </div>
-      <div>
-        <label className={m.label}>Colour</label>
-        <div className={m.swatches}>
-          {STATUS_COLORS.map((c) => (
-            <button key={c} type="button" onClick={() => setColor(c)} className={m.swatch}
-              style={{
-                background: c,
-                outline: color === c ? `2px solid ${c}` : "none", outlineOffset: 2,
-                // affordance, not decoration — keep a literal radius in both themes so the selected swatch stays visible
-                boxShadow: color === c ? `0 0 8px ${c}` : "none",
-              }}
-            />
-          ))}
-        </div>
-      </div>
-      <div>
-        <label className={m.label}>What do we do in this stage? (script)</label>
-        <textarea
-          className={`${m.field} ${m.textarea}`}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={6}
-          maxLength={STAGE_DESCRIPTION_MAX}
-          placeholder={en(STAGE_DESCRIPTION_PLACEHOLDER)}
-        />
-        <p className={`${k.muted} ${m.hint}`}>
-          Shown in the board column header and in the call dialog. Line breaks are kept.
-        </p>
-      </div>
-      <div className={m.checks}>
-        <label className={m.check}>
-          <input type="checkbox" checked={isInitial} onChange={(e) => { setIsInitial(e.target.checked); if (e.target.checked) { setIsTerminal(false); setIsCommitment(false); } }} />
-          First (new ones arrive here)
-        </label>
-        <label className={m.check}>
-          <input type="checkbox" checked={isCommitment} onChange={(e) => { setIsCommitment(e.target.checked); if (e.target.checked) { setIsInitial(false); setIsTerminal(false); } }} />
-          Order (booking = the order)
-        </label>
-        <label className={m.check}>
-          <input type="checkbox" checked={isTerminal} onChange={(e) => { setIsTerminal(e.target.checked); if (e.target.checked) { setIsInitial(false); setIsCommitment(false); } }} />
-          Closed (greyed)
-        </label>
-      </div>
-      <div className={m.footer}>
-        <button type="button" className={k.btn} onClick={() => setEditing(false)}>Cancel</button>
-        <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={save} disabled={isPending}>
-          {isPending ? "Saving..." : "Save"}
-        </button>
-      </div>
-    </div>
-  );
-}
+import { hasScript, StageRow, type LeadStatus } from "./StageRow";
+import { Swatches } from "./Swatches";
+import m from "./setup.module.css";
 
 export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) {
   const router = useRouter();
@@ -209,94 +62,39 @@ export function LeadStatusSetupClient({ statuses }: { statuses: LeadStatus[] }) 
 
   if (items.length === 0) {
     return (
-      <section className={k.section}>
-        <div className={`${k.empty} ${m.centerEmpty}`}>
-          <p className={k.muted}>
-            No stages yet.
-          </p>
-          <button
-            type="button"
-            className={`${k.btn} ${k.btnPrimary}`}
-            disabled={isPending}
-            onClick={() => startTransition(async () => { await seedDefaultLeadStatuses(); router.refresh(); })}
-          >
-            Create default stages
-          </button>
-        </div>
-      </section>
+      <Section title="Stages" count="none yet">
+        <button type="button" className="btn primary" disabled={isPending} onClick={() => startTransition(async () => { await seedDefaultLeadStatuses(); router.refresh(); })}>
+          Create default stages
+        </button>
+      </Section>
     );
   }
 
+  const scripts = items.filter(hasScript).length;
   return (
-    <section className={k.section}>
-      <div className={m.list}>
-        {items.map((status, i) => {
-          const showIndicator = dragIndex !== null && overIndex === i && dragIndex !== i;
-          return (
-            <div
-              key={status.id}
-              onDragOver={(e) => { e.preventDefault(); setOverIndex(i); }}
-              onDrop={handleDrop}
-              style={{
-                opacity: dragIndex === i ? 0.4 : 1,
-                borderTop: `2px solid ${showIndicator ? "var(--ui-mark)" : "transparent"}`,
-                borderRadius: 2,
-                transition: "opacity .15s",
-              }}
-            >
-              <StatusRow
-                status={status}
-                dragHandle={{
-                  draggable: true,
-                  onDragStart: () => setDragIndex(i),
-                  onDragEnd: () => { setDragIndex(null); setOverIndex(null); },
-                }}
-              />
-            </div>
-          );
-        })}
-
-        {adding ? (
-          <div className={m.editor}>
-            <div>
-              <label className={m.label}>Stage name</label>
-              <input
-                className={m.field}
-                value={newLabel}
-                onChange={(e) => setNewLabel(e.target.value)}
-                placeholder="e.g. Offer being discussed"
-                autoFocus
-                onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-              />
-            </div>
-            <div>
-              <label className={m.label}>Colour</label>
-              <div className={m.swatches}>
-                {STATUS_COLORS.map((c) => (
-                  <button key={c} type="button" onClick={() => setNewColor(c)} className={m.swatch}
-                    style={{
-                      background: c,
-                      outline: newColor === c ? `2px solid ${c}` : "none", outlineOffset: 2,
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className={m.footer}>
-              <button type="button" className={k.btn} onClick={() => { setAdding(false); setNewLabel(""); }}>Cancel</button>
-              <button type="button" className={`${k.btn} ${k.btnPrimary}`} onClick={handleAdd} disabled={isPending || !newLabel.trim()}>
-Add
-              </button>
-            </div>
+    <Section title="Stages" count={`${items.length}, ${scripts || "none"} with a script`}>
+      {items.map((status, i) => (
+        <div
+          key={status.id} className={m.slot} data-dragged={dragIndex === i || undefined} data-over={(dragIndex !== null && overIndex === i && dragIndex !== i) || undefined}
+          onDragOver={(e) => { e.preventDefault(); setOverIndex(i); }} onDrop={handleDrop}
+        >
+          <StageRow status={status} dragHandle={{ draggable: true, onDragStart: () => setDragIndex(i), onDragEnd: () => { setDragIndex(null); setOverIndex(null); } }} />
+        </div>
+      ))}
+      {adding ? (
+        <div className={m.form}>
+          <FormField label="Stage name">
+            <input className="input-ds" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="e.g. Offer being discussed" autoFocus onKeyDown={(e) => e.key === "Enter" && handleAdd()} />
+          </FormField>
+          <Swatches value={newColor} onChange={setNewColor} />
+          <div className={m.actions}>
+            <button type="button" className="btn primary" onClick={handleAdd} disabled={isPending || !newLabel.trim()}>Add</button>
+            <button type="button" className="btn ghost" onClick={() => { setAdding(false); setNewLabel(""); }}>Cancel</button>
           </div>
-        ) : (
-          <div>
-            <button className={k.btn} onClick={() => setAdding(true)}>
-              <Plus style={{ width: 14, height: 14 }} /> Add stage
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
+        </div>
+      ) : (
+        <button type="button" className={`btn sm ${m.add}`} onClick={() => setAdding(true)}><Plus aria-hidden />Add stage</button>
+      )}
+    </Section>
   );
 }

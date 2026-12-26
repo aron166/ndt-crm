@@ -1,0 +1,11 @@
+.bar, .space { display: none; }
+@media (max-width: 639px) {
+  .space { display: block; flex: none; height: 69px; background: var(--ui-surface); }
+  .bar { position: fixed; inset: auto 0 var(--bottom-nav-h); z-index: 15; display: flex; gap: 8px; box-sizing: border-box; height: 69px; padding: 12px 16px; border-block-start: 1px solid var(--ui-border); background: var(--ui-surface); }
+  .bar > * { flex: none; }
+  .bar > :first-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* The same button in the header: on a phone the bar has it. */
+.elsewhere { display: contents; }
+@media (max-width: 639px) { .elsewhere { display: none; } }

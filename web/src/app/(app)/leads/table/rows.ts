@@ -1,5 +1,7 @@
 import { budapestDay } from "@/lib/day";
 import { ALL_KINDS, isClosed, isKind, type Kind } from "@/lib/leads/kinds";
+import { dayOf, isDayKey, type DayKey } from "@/components/pipeline/week";
+import { isOver } from "../view";
 
 // PURE: what the working table shows, in which order. The address is the only state, so a view can be saved or sent.
 
@@ -12,7 +14,7 @@ export interface LeadRow {
   kind: Kind;
   /** Nobody works on it before this day. The stage stays. */
   pausedUntil: Date | null;
-  /** What it is about, said only where this customer has another one open. */
+  /** What it is about. */
   title: string | null;
   /** Stage and outcome disagree. */
   conflict: boolean;
@@ -33,40 +35,50 @@ export interface LeadRow {
   calls: number;
   lastContact: Date | null;
   created: Date;
+  closed: Date | null;
+  /** Why it was lost, in words. */
+  lostReason: string | null;
 }
 
 export const SHOWS = ["open", "today", "check", "closed", "all"] as const;
 export type Show = (typeof SHOWS)[number];
-export const SORTS = ["next", "name", "kind", "source", "value", "calls", "last", "created", "owner"] as const;
+export const SORTS = ["next", "name", "kind", "source", "value", "calls", "last", "created", "owner", "closed"] as const;
 export type Sort = (typeof SORTS)[number];
 
-export interface TableQuery { show: Show; kind: Kind | null; source: string | null; owner: string | null; q: string; sort: Sort; desc: boolean; lead: number | null }
+export interface TableQuery { show: Show; kind: Kind | null; /** Whose next step falls on this day. */ day: DayKey | null; source: string | null; owner: string | null; q: string; sort: Sort; desc: boolean; lead: number | null }
+/** What is open goes by its next step, what is over by its end, the last one first. */
+const firstSort = (show: Show): Sort => (show === "closed" ? "closed" : "next");
+const firstDesc = (sort: Sort) => sort === "closed";
 /** Saved views from before the V2 stages. */
 const OLD_KIND: Record<string, Kind> = { contact: "working", ordered: "accepted", done: "accepted", paid: "accepted" };
 type Raw = Record<string, string | string[] | undefined>;
 
 export function parseQuery(raw: Raw): TableQuery {
   const one = (k: string) => { const v = raw[k]; return (Array.isArray(v) ? v[0] : v)?.trim() || null; };
-  const show = one("show"), asked = one("kind"), kind = OLD_KIND[asked ?? ""] ?? asked, sort = one("sort"), lead = one("lead");
+  const show = one("show") ?? (isOver(one("view")) ? "closed" : null), asked = one("kind"), kind = OLD_KIND[asked ?? ""] ?? asked, by = one("sort"), dir = one("dir"), lead = one("lead"), day = one("day");
+  const shown = (SHOWS as readonly (string | null)[]).includes(show) ? (show as Show) : "open";
+  const sort = (SORTS as readonly (string | null)[]).includes(by) ? (by as Sort) : firstSort(shown);
   return {
-    show: (SHOWS as readonly (string | null)[]).includes(show) ? (show as Show) : "open",
-    kind: isKind(kind) ? kind : null, source: one("source"), owner: one("owner"), q: one("q") ?? "",
-    sort: (SORTS as readonly (string | null)[]).includes(sort) ? (sort as Sort) : "next",
-    desc: one("dir") === "desc", lead: lead && /^\d{1,9}$/.test(lead) ? Number(lead) : null,
+    show: shown,
+    kind: isKind(kind) ? kind : null, day: isDayKey(day) ? day : null, source: one("source"), owner: one("owner"), q: one("q") ?? "",
+    sort, desc: dir ? dir === "desc" : firstDesc(sort), lead: lead && /^\d{1,9}$/.test(lead) ? Number(lead) : null,
   };
 }
 
 /** The address of the same table with some things changed. Defaults stay out of it. */
 export function tableHref(t: TableQuery, change: Partial<TableQuery> = {}): string {
   const n = { ...t, ...change };
+  // Another view starts in its own order, unless somebody chose one.
+  if (n.show !== t.show && !change.sort && t.sort === firstSort(t.show)) { n.sort = firstSort(n.show); n.desc = firstDesc(n.sort); }
   const q = new URLSearchParams();
   if (n.show !== "open") q.set("show", n.show);
   if (n.kind) q.set("kind", n.kind);
+  if (n.day) q.set("day", n.day);
   if (n.source) q.set("source", n.source);
   if (n.owner) q.set("owner", n.owner);
   if (n.q) q.set("q", n.q);
-  if (n.sort !== "next") q.set("sort", n.sort);
-  if (n.desc) q.set("dir", "desc");
+  if (n.sort !== firstSort(n.show)) q.set("sort", n.sort);
+  if (n.desc !== firstDesc(n.sort)) q.set("dir", n.desc ? "desc" : "asc");
   if (n.lead) q.set("lead", String(n.lead));
   return q.size ? `/leads?${q}` : "/leads";
 }
@@ -82,12 +94,13 @@ function shows(r: LeadRow, show: Show, now: Date): boolean {
   return show === "open" || (r.nextDue != null && budapestDay(r.nextDue) <= budapestDay(now));
 }
 
-/** Everything but the stage: the strip above the table counts exactly these. */
+/** Everything but the stage: the line above the table counts exactly these. */
 export function inScope(rows: LeadRow[], t: TableQuery, now: Date): LeadRow[] {
   const words = fold(t.q).split(/\s+/).filter(Boolean);
   const number = /^[\d\s+()/-]{4,}$/.test(t.q) ? digits(t.q).replace(/^(36|06)/, "") : null;
   return rows.filter((r) => {
     if (!shows(r, t.show, now)) return false;
+    if (t.day && dayOf(r.nextDue, now) !== t.day) return false;
     if (t.source && r.source !== t.source) return false;
     if (t.owner && String(r.ownerId ?? "none") !== t.owner) return false;
     if (number) return digits(r.phone ?? "").includes(number);
@@ -99,6 +112,7 @@ export function inScope(rows: LeadRow[], t: TableQuery, now: Date): LeadRow[] {
 const KEY: Record<Sort, (r: LeadRow) => number | string | null> = {
   next: (r) => r.nextDue?.getTime() ?? null, name: (r) => r.name, kind: (r) => ALL_KINDS.indexOf(r.kind), source: (r) => r.source,
   value: (r) => r.value, calls: (r) => r.calls, last: (r) => r.lastContact?.getTime() ?? null, created: (r) => r.created.getTime(), owner: (r) => r.owner,
+  closed: (r) => r.closed?.getTime() ?? null,
 };
 
 /** An empty cell goes last in both directions; ties: the newest lead first. */

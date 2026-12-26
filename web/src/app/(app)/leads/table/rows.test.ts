@@ -4,7 +4,7 @@ import { inScope, parseQuery, perKind, sortRows, sourceLabel, tableHref, type Le
 const now = new Date("2026-12-22T10:00:00Z");
 const row = (id: number, o: Partial<LeadRow> = {}): LeadRow => ({
   id, name: `Cég ${id}`, person: null, town: null, phone: null, kind: "working", pausedUntil: null, title: null, conflict: false, held: false, saidNo: false, wants: null, nextAction: null,
-  nextDue: null, source: "Weboldal", campaign: null, value: null, offered: false, ownerId: 1, owner: "Áron", calls: 0, lastContact: null, created: now, ...o,
+  nextDue: null, source: "Weboldal", campaign: null, value: null, offered: false, ownerId: 1, owner: "Áron", calls: 0, lastContact: null, created: now, closed: null, lostReason: null, ...o,
 });
 const ids = (rows: LeadRow[]) => rows.map((r) => r.id);
 const q = (raw = {}) => parseQuery(raw);
@@ -35,10 +35,26 @@ describe("lead table", () => {
   });
   it("counts and sums per stage", () => expect(perKind([row(1, { value: 5 }), row(2, { value: 7 })]).working).toEqual({ count: 2, value: 12 }));
   it("the address survives a round trip, and bad values fall back", () => {
-    const t = q({ show: "all", kind: "offer", source: "Telefon", owner: "2", q: "híd", sort: "value", dir: "desc", lead: "7" });
+    const t = q({ show: "all", kind: "offer", day: "mon", source: "Telefon", owner: "2", q: "híd", sort: "value", dir: "desc", lead: "7" });
     expect(parseQuery(Object.fromEntries(new URL(`http://x${tableHref(t)}`).searchParams))).toEqual(t);
     expect(tableHref(q({ show: "x", kind: "x", sort: "x", lead: "1e9" }))).toBe("/leads");
   });
+  it("a day keeps the steps of that day, and a number over it is what it shows", () => {
+    expect(ids(inScope(rows, q({ day: "late" }), now))).toEqual([1]);
+    expect(ids(inScope(rows, q({ day: "thu" }), now))).toEqual([2]);
+    expect(tableHref(q({ day: "thu" }), { kind: "offer" })).toBe("/leads?kind=offer&day=thu");
+    expect(q({ day: "x" }).day).toBeNull();
+  });
+  it("closed ones stand in the order they ended, the last one first, and the open list keeps its own order", () => {
+    const closed = q({ show: "closed" });
+    const some = [row(1, { closed: new Date("2026-12-01") }), row(2, { closed: new Date("2026-12-09") }), row(3)];
+    expect(ids(sortRows(some, closed.sort, closed.desc))).toEqual([2, 1, 3]);
+    expect(tableHref(q(), { show: "closed" })).toBe("/leads?show=closed");
+    expect(tableHref(closed, { show: "open" })).toBe("/leads");
+    expect(tableHref(closed, { sort: "closed", desc: false })).toBe("/leads?show=closed&dir=asc");
+    expect(tableHref(q({ sort: "value", dir: "desc" }), { show: "closed" })).toBe("/leads?show=closed&sort=value&dir=desc");
+  });
+  it("the old address of the closed ones opens them in the list", () => expect([q({ view: "closed" }).show, q({ view: "converted" }).show, q({ view: "queue" }).show]).toEqual(["closed", "closed", "open"]));
   it("a view saved before the new stages still opens its list", () => {
     expect([q({ kind: "contact" }).kind, q({ kind: "ordered" }).kind, q({ kind: "paid" }).kind]).toEqual(["working", "accepted", "accepted"]);
   });

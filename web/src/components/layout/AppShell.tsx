@@ -8,6 +8,7 @@ import { AstryxProviders } from "./AstryxProviders";
 import { BottomBar } from "./BottomBar";
 import { Drawer } from "./Drawer";
 import { Menu } from "./Menu";
+import type { Late } from "./nav-items";
 import { ShellActionsProvider } from "./ShellActions";
 import { CommandPalette } from "@/components/CommandPalette";
 import { AccessProvider } from "@/components/access/Access";
@@ -32,15 +33,14 @@ interface AppShellProps {
   person: string;
   business: string;
   permissions: readonly Permission[];
-  overdueCount?: number;
-  overdueLeadCount?: number;
-  overdueWorkCount?: number;
+  /** How much is late on each list (lib/late.ts). */
+  late?: Late;
   marketingReviewCount?: number;
 }
 
 /** The menu and the place for a page. A page brings its own header (PageHeader) and its sheet (Sheet). */
 export function AppShell({
-  children, person, business, permissions, overdueCount = 0, overdueLeadCount = 0, overdueWorkCount = 0, marketingReviewCount = 0,
+  children, person, business, permissions, late = {}, marketingReviewCount = 0,
 }: AppShellProps) {
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -68,7 +68,6 @@ export function AppShell({
 
   // The drawer is a modal: what opens from it would sit behind it, out of reach. Close it first.
   const fromMenu = (open: () => void) => () => { setDrawerOpen(false); open(); };
-  const late = { "/leads": overdueLeadCount, "/tasks": overdueCount, "/work": overdueWorkCount };
   const menu = {
     business, person, late, toReview: marketingReviewCount,
     onSearch: fromMenu(() => setSearchOpen(true)), onNewTask: fromMenu(() => setTaskOpen(true)), onNewSale: fromMenu(() => setSaleOpen(true)),

@@ -76,7 +76,7 @@ export function SetEmployerModal({ open, onClose, personId, currentCompanyName }
         </DialogHeader>
 
         {currentCompanyName && (
-          <p className="text-xs text-[var(--ui-text-muted)] rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] px-3 py-2">
+          <p className="text-sm text-[var(--ui-text-muted)] rounded-[var(--ui-radius-control)] bg-[var(--ui-surface-muted)] px-3 py-2">
             Current: <span className="text-[var(--ui-text)] font-medium">{currentCompanyName}</span>: this one ends and the new one becomes current.
           </p>
         )}

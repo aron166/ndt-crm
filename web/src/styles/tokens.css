@@ -46,6 +46,7 @@
   /* shape and depth */
   --ui-radius-control: var(--radius-element);
   --ui-radius-small: 8px; /* 32 px controls, rows */
+  --ui-radius-popup: 12px; /* menus and lists over the page: a small radius plus their 4 px padding */
   --ui-radius-surface: var(--radius-container);
   --ui-radius-pill: var(--radius-full);
   --ui-shadow-raised: var(--shadow-low);
@@ -181,7 +182,7 @@
   --ui-radius-tile: 16px;
 }
 
-@media (max-width: 639px) { [data-astryx-theme] { --ui-pad: 16px; } }
+@media (max-width: 639px) { [data-astryx-theme], [data-dark] { --ui-pad: 16px; } }
 
 /* On the dark panel (the menu, the band of a sheet) it is always night: every token is read again from its dark side, in the ink of
    the panel. Put data-dark on what lies on the panel, never on the panel itself: that one is painted by the page. */

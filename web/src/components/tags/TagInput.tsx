@@ -79,11 +79,11 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
 
   return (
     <div ref={containerRef} className="space-y-2">
-      <div className="flex flex-wrap gap-1.5 min-h-[1.5rem]">
-        {tags.map((t) => (
-          <TagChip key={t.id} name={t.name} color={t.color} onRemove={() => handleRemove(t.id)} />
-        ))}
-      </div>
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {tags.map((t) => <TagChip key={t.id} name={t.name} color={t.color} onRemove={() => handleRemove(t.id)} />)}
+        </div>
+      )}
 
       <div className="relative">
         <Input
@@ -92,9 +92,8 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
           onChange={handleInput}
           onKeyDown={handleKeyDown}
           onFocus={() => { if (query) fetchSuggestions(query); }}
-          placeholder="Add tag..."
+          placeholder="Add a tag"
           disabled={isPending}
-          className="h-8 min-h-8 text-xs"
         />
 
         {open && (
@@ -116,7 +115,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
               <>
                 {suggestions.length > 0 && <div className="border-t border-[var(--ui-border)]" />}
                 <div className="px-3 py-2">
-                  <p className="text-xs text-[var(--ui-text-muted)] mb-1.5">
+                  <p className="text-[var(--ui-text-muted)] mb-1.5">
                     Create: <strong>{query.trim()}</strong>
                   </p>
                   <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
@@ -125,7 +124,8 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
                         key={c}
                         type="button"
                         onMouseDown={(e) => { e.preventDefault(); setPendingColor(c); }}
-                        className="w-4 h-4 rounded-full transition-transform hover:scale-110"
+                        aria-label={`Colour ${c}`} aria-pressed={pendingColor === c}
+                        className="w-6 h-6 rounded-full"
                         style={{
                           backgroundColor: c,
                           outline: pendingColor === c ? `2px solid ${c}` : "none",
@@ -134,19 +134,18 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
                       />
                     ))}
                   </div>
-                  <Button
+                  <button
                     type="button"
-                    variant="link"
-                    size="xs"
+                    className="btn-text"
                     onMouseDown={(e) => { e.preventDefault(); createAndApply(); }}
                   >
                     or press Enter to create
-                  </Button>
+                  </button>
                 </div>
               </>
             )}
             {suggestions.length === 0 && exactMatch && (
-              <div className="px-3 py-2 text-xs text-[var(--ui-text-muted)]">Already added</div>
+              <div className="px-3 py-2 text-[var(--ui-text-muted)]">Already added</div>
             )}
           </div>
         )}

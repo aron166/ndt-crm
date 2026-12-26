@@ -1,0 +1,7 @@
+.mark { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.mark::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ui-stage-lost); }
+.mark[data-tone="offer"]::before { background: var(--ui-stage-offer); }
+.mark[data-tone="qualified"]::before { background: var(--ui-stage-qualified); }
+.mark[data-tone="working"]::before { background: var(--ui-stage-working); }
+.mark[data-tone="accepted"]::before { background: var(--ui-stage-accepted); }
+.mark[data-tone="lost"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--ui-stage-lost); }

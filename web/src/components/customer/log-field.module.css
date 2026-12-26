@@ -1,0 +1,13 @@
+.log { display: flex; align-items: flex-end; gap: 8px; margin-block: 4px 12px; padding: 3px 3px 3px 12px; border: 1px solid var(--ui-control-border); border-radius: var(--ui-radius-control); background: var(--ui-surface); }
+.log:focus-within { outline: 2px solid var(--ui-focus); outline-offset: 0; }
+.text { flex: 1 1 0; min-width: 0; box-sizing: border-box; min-height: 32px; max-height: 240px; padding: 6px 0; border: 0; outline: 0; background: none; resize: none; field-sizing: content; font: inherit; font-size: 14.5px; line-height: 20px; color: var(--ui-text); }
+.text::placeholder { color: var(--ui-text-muted); }
+.buttons { display: flex; flex: none; gap: 6px; }
+@media (pointer: coarse) { .text { min-height: 44px; padding-block: 12px; font-size: 16px; } }
+/* Two buttons and a line of text do not fit beside each other in a pane or on a phone. */
+@container sheet (max-width: 639px) {
+  .log { flex-wrap: wrap; padding-inline-start: 3px; }
+  .text { flex: 1 0 100%; padding-inline: 9px; }
+  .buttons { flex: 1 0 100%; }
+  .buttons > * { flex: 1 1 0; }
+}

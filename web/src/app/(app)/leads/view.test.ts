@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { boardHref, boardParams, opensAsList } from "./view";
 
 describe("/leads", () => {
-  it.each([[undefined, true], ["queue", true], ["board", false], ["lost", false], ["closed", false]])("view %s opens as a list: %s", (view, list) => {
+  it.each([[undefined, true], ["queue", true], ["board", false], ["lost", false], ["closed", true], ["converted", true]])("view %s opens as a list: %s", (view, list) => {
     expect(opensAsList(view)).toBe(list);
   });
   it("a lead opened from the board leads back to the same board", () => {

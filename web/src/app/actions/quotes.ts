@@ -5,6 +5,10 @@ import { familyFirst } from "@/lib/utils";
 import type { QuoteDiscount } from "@/lib/quotes/calc";
 import { readQuoteMeta } from "@/lib/quotes/document";
 import type { QuoteStatus } from "@/lib/quotes/status";
+import { doNotCallIds } from "@/lib/leads/do-not-call";
+import { leadPhone } from "@/lib/leads/lead-phone";
+import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
+import { firstPhone } from "@/lib/phone";
 import { requireCrmUser } from "@/lib/actor";
 import { currentTenantId } from "@/lib/access/current";
 
@@ -68,6 +72,10 @@ export interface QuoteListItem {
   validUntil: Date | null;
   /** When it last changed state: accepted, sent, or made. */
   lastAt: Date;
+  /** Who to call about it. Null: no number, or we must not call them now. */
+  phone: string | null;
+  /** The job that was made from it. */
+  workId: number | null;
 }
 
 const num = (v: unknown): number => (v == null ? 0 : Number(v));
@@ -132,11 +140,14 @@ export async function getQuotes(): Promise<QuoteListItem[]> {
   const tenantId = await currentTenantId();
   const denied = await requireCrmUser(tenantId);
   if (denied) throw new Error(denied);
-  const rows = await db.quote.findMany({
+  const [rows, silent] = await Promise.all([db.quote.findMany({
     where: { tenantId },
-    include: { company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } },
+    include: {
+      company: { select: { name: true } }, person: { select: { firstName: true, lastName: true, phone: true } }, work: { select: { id: true } },
+      lead: { select: { sourceApp: true, customFields: true, people: MAIN_PERSON, contact: { select: { phone: true, person: { select: { phone: true } } } } } },
+    },
     orderBy: { createdAt: "desc" },
-  });
+  }), doNotCallIds(tenantId)]);
   return rows.map((q) => ({
     id: q.id,
     quoteNumber: q.quoteNumber,
@@ -150,6 +161,8 @@ export async function getQuotes(): Promise<QuoteListItem[]> {
     validUntil: q.validUntil,
     // The date of the state it is in now: a rejected offer keeps its old acceptedAt.
     lastAt: (q.status === "accepted" ? q.acceptedAt : null) ?? (q.status === "draft" ? null : q.sentAt) ?? q.createdAt,
+    phone: q.leadId != null && silent.includes(q.leadId) ? null : (q.lead && leadPhone(withMain(q.lead))) ?? firstPhone(q.person?.phone),
+    workId: q.work?.id ?? null,
   }));
 }
 

@@ -1,59 +1,57 @@
-# Astryx redesign pattern guide (direction A, light)
+# How a screen is built
 
-For every worker converting a screen. Reference screens (live on dev): `/leads` (call queue),
-`/leads/[id]` (call sheet). Read `web/src/app/(app)/leads/queue/QueueRow.tsx` and
-`web/src/components/astryx/` before you start.
+One frame, one set of parts, one token file. Reference screens: `/leads` (list), `/leads/[id]` (record).
 
 ## The look
-Light, quiet, readable. One big title per page, a calm segmented control for views and filters,
-lists that read like a calendar day (urgency bar on the left, what, detail, when, one action),
-cards for summaries. Status is a word plus colour, never colour alone. States stay editable
-where they were editable.
+Light and quiet in our own colours. The menu on the left, the title with its lists as plain words on the sky, one white
+sheet to the bottom of the window. Where a screen has a real first answer, a dark band across the top of the sheet says it.
+Under it hairlines and columns, never cards in cards. Tables use the width: one line per row, customer first. Status is a word
+plus colour, never colour alone. Rust means late and nothing else. The stage line is ours: the colours of the stages are
+for lines and dots only.
 
-## The kit (use it, do not copy it)
-- `@/components/astryx/PageHeader`: `PageHeader({ title, eyebrow, help, views, actions, filters })`
-  and `Seg({ items, current, label })` (segmented links; the URL is the state).
-- `@/components/astryx/page.module.css` (import as `k`): `row` + `bar` + `cell` + `cellEnd`
-  (calendar-like list row; `data-u="overdue" | "today" | "done"` colours the bar), `group`,
-  `groupHead`, `groupTitle`, `name`, `nameLine`, `strong`, `meta`, `time`, `muted`, `num`,
-  `table` + `tableWrap` (dense data), `cards` + `card` + `cardMuted` + `stat`/`statK`/`statV`,
-  `split` + `section` + `h2` + `kv` + `back` (detail pages), `btn` + `btnPrimary` + `link`,
-  `empty`, `pager`.
-- Astryx components: `Badge` (`@astryxdesign/core/Badge`, `<Badge variant="neutral|success|error|warning|blue|..." label="..." />`),
-  `Button` (`@astryxdesign/core/Button`, `label`, `variant`, `size`, `href` or `onClick`).
-- Tokens only from Astryx: `--color-text-primary|secondary|accent|error|success|warning`,
-  `--color-background-card|muted|body`, `--color-border`, `--color-border-emphasized`,
-  `--color-accent`, `--color-on-accent`, `--color-overlay-hover`, `--radius-element|container`,
-  `--shadow-low|high`. A screen-specific `x.module.css` next to the page is fine for layout
-  the kit lacks; it uses the same tokens.
+## The shape of a page
+```tsx
+export const metadata = { title: "Companies" }; // a record: generateMetadata with the customer's name; the root adds ": Helm CRM"
 
-## Rules for a converted screen
-1. Page title: `<PageHeader>`; counts go in `eyebrow` or the title, never a 20px inline h1.
-2. Filter pill rows: `<Seg>` with the same hrefs the old links had.
-3. Lists of things with a date: `k.row` rows. Tables only where columns really compare numbers.
-4. Inline `style={{ ... var(--fg-mute) ... }}` on the touched JSX: replace with kit classes or
-   Astryx tokens. Do not leave `var(--bg-*)`, `var(--fg*)`, `var(--indigo*)`, `var(--line*)` in
-   the files you touch. (A global bridge already maps them, so untouched files still look right.)
-5. Text: 14px minimum for body, 12px only for labels. Tap targets 40px+ (44px on phones).
-6. Works at 390px: no horizontal page scroll; tables sit in `k.tableWrap`.
+<>
+  <PageHeader at="/companies" facts="19 companies" main={<CreateCompanyButton />} />
+  <Sheet>
+    <Band>...</Band>          {/* only with a real answer */}
+    <FilterRow ... />
+    <Table ... />
+  </Sheet>
+</>
+```
+A record: `<PageHeader at="/companies" record={c.name} />`, then `<Band>` and `<Columns side={...}>` with `<Section>`s.
+`loading.tsx` shows the same frame: `ListSkeleton`, `RecordSkeleton` or `FormSkeleton`, with the real main button in `main` and
+the height of the band in `band`, so nothing jumps.
 
-## Never change (UI-only redesign)
-Data fetching (Prisma queries, `where`, `take`, `orderBy`), server actions and their calls, auth
-and tenant scoping, routes and search params, props passed between server and client components,
-form field names, modals' logic, tests' expectations. No migrations, no new dependencies.
-Hungarian copy: keep the existing strings; any NEW string gets a `// PROPOSAL copy` comment.
-No emojis, no em dashes anywhere.
+## The parts
+- `components/frame`: `PageHeader`, `Sheet`, `Band` + `BandPart` + `Sum`, `FilterRow` + `SearchField` + `Pick` + `Switch` +
+  `Views`, `Table`, `Pager`, `Columns` + `Section` + `Facts` + `Fact`, `DotDays`, the skeletons. Each file says what its props do.
+- `components/ui`: `Dialog`, `Button`, `Input`, `Textarea`, `Select`, `DropdownMenu`, `FormField`, `FormError`.
+- `components/layout/nav-items.ts`: the rooms of the menu and the lists in the header.
+- Classes for plain elements: `btn` (`primary`, `ghost`, `sm`, `icon`), `btn-text`, `input-ds`, `sr-only`.
 
-## Taste rules (Áron, 2026-11-10, binding for every screen and every work order)
-"company page and other pages still have old style popups and colory shit, have some taste; I want a seamless
-easy-to-use UI everywhere, it really is important, Péter is not good with tech."
-1. Calm, restrained palette: neutral greys plus ONE accent for primary actions. Colour only for meaning (error,
-   warning, success), sparingly, and then as a small dot or a short word, not a coloured block. No rainbow initials
-   avatars (company and person initials are neutral or left out). No multi-colour status chips: a status is a quiet
-   neutral chip, at most with a small dot. No monospace chips.
-2. Zero old-style popups: every modal, dialog, drawer and confirm is on the design layer (components/ui Dialog,
-   Button, Input, FormField) and reads only --ui-* tokens from web/src/styles/tokens.css.
-3. Usable by a non-technical person: big clear labels, ONE obvious primary action per screen, plain Hungarian
-   words, fewer choices visible at once (secondary actions behind a "..." menu or a "Részletes adatok" disclosure),
-   and the same button placement on every page (primary action top right of the header; in dialogs: Mégse left
-   of the primary, primary last).
+## Rules
+1. `PageHeader` holds the one `h1` and the one main button of the page, always in the same place. No "Back" row: the first part
+   of the breadcrumb is the way back.
+2. Views and filters live in the address. Use `FilterRow` and links, not state.
+3. Lists are a `Table`. A row opens by a click anywhere on it. The one action of the row is in sight; edit and delete show on hover,
+   on keyboard focus and on touch.
+4. A number beside a list counts exactly what that list shows. What is late is counted in `lib/late.ts` for the menu; change it
+   together with the list.
+5. Two heights: 36 (header, band, forms) and 32 (filter row, inside a line), 44 on touch. Radii 10, 8, 12 for a menu, 16 for the sheet and a dialog.
+6. App CSS reads only `--ui-*` tokens (`web/src/styles/tokens.css`). A CSS module beside the component holds what the parts lack.
+7. Body 14.5 px, nothing readable under 13.5, inputs 16 on touch.
+8. Glass only on a bar something scrolls under. A dialog, a menu and a list are solid.
+9. Every dialog is `components/ui/dialog` (or a native `<dialog>` with `use-modal`): it holds the focus and gives it back to the button that opened it.
+   Cancel first, the action last. A field may take the focus with `autoFocus`.
+10. No page scrolls sideways, at any width. Long names wrap in a band and end in an ellipsis, with `title`, in a row.
+
+## Words
+English on screen, short, verbs first. Stored customer text stays as it is and goes through `en()` where it has an English form.
+No emojis, no em dashes, no taglines, no sentences that explain the screen.
+
+## Checks
+`npm test`, `node scripts/check-design.mjs`, `node scripts/check-style.mjs`, and a look at 1440, 1100 and 375 in both themes.

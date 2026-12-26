@@ -1,237 +1,100 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { familyFirst } from "@/lib/utils";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Building2, CheckSquare, Search, Tag, Users, X } from "lucide-react";
 import { globalSearch, type SearchResults } from "@/app/actions/search";
-import { Building2, Users, CheckSquare, Tag, Search, X } from "lucide-react";
+import { useModal } from "@/components/layout/use-modal";
+import { useBusy } from "@/lib/use-busy";
+import { familyFirst } from "@/lib/utils";
 import { PipelineStatusBadge } from "./PipelineStatusBadge";
 import { TaskStatusBadge } from "./TaskStatusBadge";
-import { Button } from "@/components/ui/button";
-import { useBusy } from "@/lib/use-busy";
+import s from "./command-palette.module.css";
 
-const EMPTY: SearchResults = { companies: [], persons: [], tasks: [], tags: [] };
+interface Hit { key: string; href: string; label: string; sub?: string | null; end?: React.ReactNode }
+interface Group { label: string; icon: typeof Tag; hits: Hit[] }
 
-type ResultItem =
-  | { kind: "company"; id: number; label: string; sub: string | null; status: string | null }
-  | { kind: "person";  id: number; label: string; sub: string | null }
-  | { kind: "task";    id: number; label: string; status: string }
-  | { kind: "tag";     id: number; label: string; color: string; count: number };
+const groupsOf = (r: SearchResults): Group[] => [
+  { label: "Companies", icon: Building2, hits: r.companies.map((c) => ({ key: `c${c.id}`, href: `/companies/${c.id}`, label: c.name, sub: c.city, end: c.pipelineStatus && <PipelineStatusBadge status={c.pipelineStatus} /> })) },
+  { label: "People", icon: Users, hits: r.persons.map((p) => ({ key: `p${p.id}`, href: `/persons/${p.id}`, label: familyFirst(p) ?? "-", sub: p.company })) },
+  { label: "Tasks", icon: CheckSquare, hits: r.tasks.map((t) => ({ key: `t${t.id}`, href: `/tasks/${t.id}`, label: t.title, sub: t.companyName, end: <TaskStatusBadge status={t.status} /> })) },
+  { label: "Tags", icon: Tag, hits: r.tags.map((t) => ({ key: `g${t.id}`, href: `/companies?tag=${encodeURIComponent(t.name)}`, label: t.name, end: <><span className={s.dot} style={{ background: t.color }} /><span className={s.count}>{t.count}</span></> })) },
+].filter((g) => g.hits.length > 0);
 
-function hrefFor(item: ResultItem): string {
-  switch (item.kind) {
-    case "company": return `/companies/${item.id}`;
-    case "person":  return `/persons/${item.id}`;
-    case "task":    return `/tasks/${item.id}`;
-    case "tag":     return `/companies?tag=${encodeURIComponent(item.label)}`;
-  }
+/** Search over everything, from the menu, the header of a phone, or Ctrl K. */
+export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const el = useRef<HTMLDialogElement>(null);
+  useModal(el, open);
+  return (
+    <dialog ref={el} className={s.palette} aria-label="Search" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      {open && <Finder onClose={onClose} />}
+    </dialog>
+  );
 }
 
-function iconFor(kind: ResultItem["kind"]) {
-  const s = { width: 14, height: 14, flexShrink: 0 as const, color: "var(--ui-text-muted)" };
-  switch (kind) {
-    case "company": return <Building2 style={s} />;
-    case "person":  return <Users style={s} />;
-    case "task":    return <CheckSquare style={s} />;
-    case "tag":     return <Tag style={s} />;
-  }
-}
-
-function flattenResults(r: SearchResults): ResultItem[] {
-  return [
-    ...r.companies.map((c) => ({ kind: "company" as const, id: c.id, label: c.name, sub: c.city, status: c.pipelineStatus })),
-    ...r.persons.map((p)   => ({ kind: "person" as const,  id: p.id, label: familyFirst(p) ?? "-", sub: p.company })),
-    ...r.tasks.map((t)     => ({ kind: "task" as const,    id: t.id, label: t.title, status: t.status })),
-    ...r.tags.map((t)      => ({ kind: "tag" as const,     id: t.id, label: t.name, color: t.color, count: t.count })),
-  ];
-}
-
-const GROUP_LABELS: Record<ResultItem["kind"], string> = {
-  company: "Companies", person: "People", task: "Tasks", tag: "Tags",
-};
-
-interface CommandPaletteProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-export function CommandPalette({ open, onClose }: CommandPaletteProps) {
+/** Mounted only while the window is open: every search starts empty. */
+function Finder({ onClose }: { onClose: () => void }) {
   const router = useRouter();
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResults>(EMPTY);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [, startTransition] = useBusy();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [found, setFound] = useState<{ q: string; groups: Group[] }>({ q: "", groups: [] });
+  const [active, setActive] = useState(0);
+  const [, run] = useBusy();
+  const asked = query.trim();
+  const groups = asked ? found.groups : [], hits = groups.flatMap((g) => g.hits);
 
-  const items = flattenResults(results);
-  const hasResults = items.length > 0;
-
-  // Focus input when opened
   useEffect(() => {
-    if (open) {
-      setQuery(""); setResults(EMPTY); setActiveIdx(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [open]);
+    if (!asked) return;
+    let current = true; // the answer to an older word may come later than the newer one
+    const wait = setTimeout(() => run(async () => {
+      const r = await globalSearch(asked);
+      if (current) { setFound({ q: asked, groups: groupsOf(r) }); setActive(0); }
+    }), 150);
+    return () => { current = false; clearTimeout(wait); };
+  }, [asked, run]);
+  useEffect(() => { document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: "nearest" }); }, [id, active]);
 
-  // Debounced search
-  const search = useCallback((q: string) => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    if (!q.trim()) { setResults(EMPTY); return; }
-    timerRef.current = setTimeout(() => {
-      startTransition(async () => {
-        const r = await globalSearch(q);
-        setResults(r);
-        setActiveIdx(0);
-      });
-    }, 150);
-  }, []);
-
-  function handleInput(e: React.ChangeEvent<HTMLInputElement>) {
-    setQuery(e.target.value);
-    search(e.target.value);
+  const go = (hit: Hit) => { onClose(); router.push(hit.href); };
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (hits.length === 0) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => Math.min(i + 1, hits.length - 1)); }
+    if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+    if (e.key === "Enter") { e.preventDefault(); go(hits[active]); }
   }
-
-  function navigate(item: ResultItem) {
-    router.push(hrefFor(item));
-    onClose();
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Escape") { onClose(); return; }
-    if (!hasResults) return;
-    if (e.key === "ArrowDown") { e.preventDefault(); setActiveIdx((i) => Math.min(i + 1, items.length - 1)); }
-    if (e.key === "ArrowUp")   { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)); }
-    if (e.key === "Enter")     { e.preventDefault(); navigate(items[activeIdx]); }
-  }
-
-  if (!open) return null;
-
-  // Group items for rendering
-  const grouped = items.reduce<{ kind: ResultItem["kind"]; items: ResultItem[] }[]>((acc, item) => {
-    const last = acc[acc.length - 1];
-    if (last && last.kind === item.kind) { last.items.push(item); }
-    else { acc.push({ kind: item.kind, items: [item] }); }
-    return acc;
-  }, []);
-
-  let globalIdx = 0;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]"
-      style={{ background: "var(--ui-scrim)" }}
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl overflow-hidden mount"
-        style={{
-          background: "var(--ui-glass)", backdropFilter: "var(--ui-glass-blur)",
-          borderRadius: "var(--ui-radius-surface)",
-          boxShadow: "var(--ui-shadow-overlay)",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Search input */}
-        <div className="flex items-center gap-3 px-4" style={{ borderBottom: "1px solid var(--ui-border)", height: 52 }}>
-          <Search style={{ width: 16, height: 16, color: "var(--ui-text-muted)", flexShrink: 0 }} />
-          <input
-            ref={inputRef} data-bare
-            value={query}
-            onChange={handleInput}
-            onKeyDown={handleKeyDown}
-            placeholder="Search companies, people, tasks..."
-            style={{
-              flex: 1, background: "transparent", border: "none", outline: "none",
-              fontSize: 14, color: "var(--ui-text)",
-            }}
-          />
-          {query && (
-            <Button type="button" variant="ghost" size="icon-xs" aria-label="Clear"
-              onClick={() => { setQuery(""); setResults(EMPTY); inputRef.current?.focus(); }}>
-              <X style={{ width: 14, height: 14 }} />
-            </Button>
-          )}
-          <kbd className="ui-code" style={{ fontSize: 12, padding: "2px 6px", background: "var(--ui-surface-muted)", border: "1px solid var(--ui-border)", borderRadius: "var(--ui-radius-control)", color: "var(--ui-text-muted)" }}>
-            ESC
-          </kbd>
-        </div>
-
-        {/* Results */}
-        <div style={{ maxHeight: "60vh", overflowY: "auto" }}>
-          {!query.trim() && (
-            <div style={{ padding: "24px 16px", textAlign: "center", fontSize: 14, color: "var(--ui-text-muted)" }}>
-              Start typing to search...
-            </div>
-          )}
-
-          {query.trim() && !hasResults && (
-            <div style={{ padding: "24px 16px", textAlign: "center", fontSize: 14, color: "var(--ui-text-muted)" }}>
-              No results: <strong style={{ color: "var(--ui-text-muted)" }}>{query}</strong>
-            </div>
-          )}
-
-          {grouped.map(({ kind, items: groupItems }) => (
-            <div key={kind}>
-              <div style={{
-                padding: "8px 16px 4px",
-                fontSize: 12, fontWeight: 600,
-                color: "var(--ui-text-muted)",
-              }}>
-                {GROUP_LABELS[kind]}
-              </div>
-              {groupItems.map((item) => {
-                const idx = globalIdx++;
-                const isActive = idx === activeIdx;
+    <div className={s.panel}>
+      <div className={s.top}>
+        <Search size={16} aria-hidden />
+        <input
+          ref={input} data-bare className={s.input} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} autoComplete="off" enterKeyHint="go"
+          role="combobox" aria-label="Search" aria-expanded={hits.length > 0} aria-controls={`${id}-list`} aria-activedescendant={hits.length > 0 ? `${id}-${active}` : undefined} aria-autocomplete="list" placeholder="Company, person, task or tag"
+        />
+        {query && <button type="button" className="btn sm icon ghost" aria-label="Clear" onClick={() => { setQuery(""); input.current?.focus(); }}><X aria-hidden /></button>}
+        <button type="button" className={`btn-text ${s.close}`} onClick={onClose}>Close</button>
+      </div>
+      {hits.length > 0 && (
+        <div id={`${id}-list`} role="listbox" aria-label="Results" className={s.list}>
+          {groups.map((g) => (
+            <div key={g.label} role="group" aria-label={g.label}>
+              <div className={s.group} aria-hidden>{g.label}</div>
+              {g.hits.map((hit) => {
+                const i = hits.indexOf(hit);
                 return (
-                  <button
-                    key={`${item.kind}-${item.id}`}
-                    onClick={() => navigate(item)}
-                    onMouseEnter={() => setActiveIdx(idx)}
-                    className="w-full text-left flex items-center gap-3 px-4 py-2.5 transition-colors"
-                    style={{
-                      background: isActive ? "var(--ui-hover)" : "transparent",
-                      borderLeft: isActive ? "2px solid var(--ui-mark)" : "2px solid transparent",
-                    }}
-                  >
-                    {iconFor(item.kind)}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 14, color: "var(--ui-text)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {item.label}
-                      </div>
-                      {"sub" in item && item.sub && (
-                        <div style={{ fontSize: 12, color: "var(--ui-text-muted)", marginTop: 1 }}>{item.sub}</div>
-                      )}
-                    </div>
-                    {item.kind === "company" && item.status && (
-                      <PipelineStatusBadge status={item.status} />
-                    )}
-                    {item.kind === "task" && (
-                      <TaskStatusBadge status={item.status} />
-                    )}
-                    {item.kind === "tag" && (
-                      <div className="flex items-center gap-2">
-                        <span style={{ width: 8, height: 8, borderRadius: "50%", background: item.color }} />
-                        <span style={{ fontSize: 12, color: "var(--ui-text-muted)" }}>{item.count}</span>
-                      </div>
-                    )}
+                  <button key={hit.key} id={`${id}-${i}`} type="button" role="option" aria-selected={i === active} tabIndex={-1} className={s.item} onClick={() => go(hit)} onMouseMove={() => setActive(i)}>
+                    <g.icon size={16} strokeWidth={1.7} aria-hidden />
+                    <span className={s.words} title={hit.label}><b>{hit.label}</b>{hit.sub && <span>{hit.sub}</span>}</span>
+                    {hit.end}
                   </button>
                 );
               })}
             </div>
           ))}
         </div>
-
-        {/* Footer hint */}
-        {hasResults && (
-          <div className="flex items-center gap-4 px-4" style={{ height: 36, borderTop: "1px solid var(--ui-border)", fontSize: 12, color: "var(--ui-text-muted)" }}>
-            <span>↑↓ navigate</span>
-            <span>↵ open</span>
-            <span>ESC close</span>
-          </div>
-        )}
-      </div>
+      )}
+      <div role="status">{asked && found.q === asked && hits.length === 0 && <p className={s.none}>Nothing found for “{asked}”.</p>}</div>
+      <div className={s.keys} aria-hidden><span>↑↓ choose</span><span>Enter open</span><span>Esc close</span></div>
     </div>
   );
 }

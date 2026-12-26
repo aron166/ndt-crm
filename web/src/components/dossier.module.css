@@ -1,0 +1,5 @@
+.text { max-width: 72ch; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
+.text p { margin: 0; padding-block: 4px; overflow-wrap: anywhere; }
+.text strong { font-weight: 600; color: var(--ui-text); }
+.text a { font-weight: 600; color: var(--ui-text-link); }
+.text .talk { color: var(--ui-text); }

@@ -1,0 +1,5 @@
+.cell { --mark: 9px; --mark-here: 15px; --mark-h: 3px; --mark-more: 1px; display: flex; align-items: center; gap: 9px; min-width: 0; }
+.cell > * { flex: none; }
+.cell > .word { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.cell[data-quiet] { color: var(--ui-text-muted); }
+@container table (max-width: 640px) { .cell { --mark: 6px; --mark-here: 11px; flex-direction: row-reverse; gap: 7px; } }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Ellipsis } from "lucide-react";
+import { DRAWER } from "./Drawer";
 import { ROOMS, lateIn, placeOf, type Late } from "./nav-items";
 import s from "./bottom-bar.module.css";
 
@@ -23,7 +24,7 @@ export function BottomBar({ late, open, onMore }: { late: Late; open: boolean; o
           </Link>
         );
       })}
-      <button type="button" className={s.item} aria-haspopup="dialog" aria-expanded={open} data-on={(here != null && !SHOWN.some((r) => r.key === here)) || undefined} onClick={onMore}>
+      <button type="button" className={s.item} aria-haspopup="dialog" aria-expanded={open} aria-controls={DRAWER} data-on={(here != null && !SHOWN.some((r) => r.key === here)) || undefined} onClick={onMore}>
         <Ellipsis size={20} strokeWidth={1.7} aria-hidden />
         More
       </button>

@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setCampaignOutreach } from "@/app/actions/campaigns";
 import { saveSenderPhone } from "@/app/actions/sender-profile";
-import k from "@/components/astryx/page.module.css";
+import { Field } from "@/components/frame/Field";
+import f from "@/components/frame/form.module.css";
 import s from "../campaigns.module.css";
 import { useBusy } from "@/lib/use-busy";
 
@@ -36,25 +37,20 @@ export function SenderPicker({ campaignId, senderUserId, senders, phone }: {
     });
   }
   return (
-    <div>
-      <label className={s.field}>
-        <span>Sender</span>
-        <select className={s.input} value={senderUserId ?? ""} onChange={(e) => pick(e.target.value)} disabled={pending} style={{ maxWidth: 320 }}>
+    <>
+      <Field label="Sender" hint={senderUserId == null ? <>Without a sender the name and phone stay empty. Add your own details on the <Link href="/settings/profile" className={f.link}>Sender</Link> page.</> : undefined}>
+        <select className="input-ds" value={senderUserId ?? ""} onChange={(e) => pick(e.target.value)} disabled={pending}>
           <option value="">No sender yet</option>
           {senders.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
-      </label>
+      </Field>
       {senderUserId != null && (
-        <form onSubmit={savePhone}>
-          <label className={s.field}>
-            <span>Sender&apos;s phone number</span>
-            <input className={s.input} value={value} onChange={(e) => setValue(e.target.value)} placeholder="+36 30 123 4567" disabled={pending} style={{ maxWidth: 320 }} />
-          </label>
-          <button type="submit" className={k.btn} disabled={pending}>Save</button>
+        <form onSubmit={savePhone} className={s.inline}>
+          <Field label="Sender's phone number"><input className="input-ds" value={value} onChange={(e) => setValue(e.target.value)} placeholder="+36 30 123 4567" inputMode="tel" disabled={pending} /></Field>
+          <button type="submit" className="btn" disabled={pending}>Save</button>
         </form>
       )}
-      {senderUserId == null && <p className={k.muted}>Without a sender the sender name and phone stay empty. Add your own details on the <Link href="/settings/profile" className={k.link}>Sender profile</Link> page.</p>}
-      {error && <p className={k.error} role="alert">{error}</p>}
-    </div>
+      {error && <p className={`${f.error} ${f.wide}`} role="alert">{error}</p>}
+    </>
   );
 }

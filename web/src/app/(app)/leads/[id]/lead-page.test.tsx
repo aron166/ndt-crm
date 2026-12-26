@@ -149,7 +149,7 @@ describe("they said yes", () => {
       leads: [{ id: 1, status: "offer_sent", outcome: "open", company: { id: 1, name: "Minta Kft." }, contact: null, createdAt: "2026-12-01T08:00:00Z", attempts: 0, tasks: [] }],
     } as unknown as React.ComponentProps<typeof LeadsKanban>;
     render(<LeadsKanban {...board} />);
-    fireEvent.click(button("Lead actions"));
+    fireEvent.click(button("More: Minta Kft."));
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toContain("Mark as lost");
     expect(screen.queryByRole("menuitem", { name: /won|accepted/i })).toBeNull();
   });

@@ -1,5 +1,5 @@
-import { FormSkeleton } from "@/components/frame/FormSkeleton";
+import { ListSkeleton } from "@/components/frame/ListSkeleton";
 
 export default function Loading() {
-  return <FormSkeleton at="/reports/weekly" />;
+  return <ListSkeleton at="/reports/weekly" />;
 }

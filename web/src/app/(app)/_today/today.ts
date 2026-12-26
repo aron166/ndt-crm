@@ -1,5 +1,5 @@
-// Pure rules of the Ma page: what a row says and which list a thing belongs to.
-import { budapestDay, isDayOnly, isLate, type QueueRow } from "../leads/queue/queue-data";
+// Pure rules of what is due: what a row says and which list a thing belongs to.
+import { isDayOnly, isLate, type QueueRow } from "../leads/queue/queue-data";
 
 export { dueLabel } from "@/lib/due";
 
