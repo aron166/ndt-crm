@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Empty } from "@/components/frame/Empty";
 import { FilterRow } from "@/components/frame/FilterRow";
 import { PageHeader } from "@/components/frame/PageHeader";
 import { Sheet } from "@/components/frame/Sheet";
@@ -26,8 +28,8 @@ export default async function MarketingLivePage({ searchParams }: { searchParams
     <>
       <PageHeader at="/marketing/live" facts={whole && library.rows.length > 0 && <span>{library.rows.length} live</span>} />
       <Sheet>
-        <FilterRow label="Live content" active={on} filters={<ContentFilters path="/marketing/live" {...options} />} />
-        <LiveList rows={library.rows} empty={on ? "No live content matches these filters." : "Nothing is live yet."} />
+        {(library.rows.length > 0 || on > 0) && <FilterRow label="Live content" active={on} filters={<ContentFilters path="/marketing/live" {...options} />} />}
+        <LiveList rows={library.rows} empty={on ? "No live content matches these filters." : <Empty action={<Link href="/marketing" className="btn">Open content</Link>}>Nothing is live yet. Content goes live once it is approved.</Empty>} />
         <Pages page={library.page} hasMore={library.hasMore} href={(n) => contentHref("/marketing/live", { ...sp }, { page: String(n) })} />
       </Sheet>
     </>

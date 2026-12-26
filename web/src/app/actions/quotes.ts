@@ -67,9 +67,12 @@ export interface QuoteListItem {
   /** null = for a private person: the name is theirs then. */
   companyId: number | null;
   companyName: string;
-  grossAmount: number;
+  /** Money inside the app is net; gross stands on the offer itself. */
+  netAmount: number;
   currency: string;
   validUntil: Date | null;
+  /** How the opportunity stands it was made for: open, won or lost. Null: made for none. */
+  outcome: string | null;
   /** When it last changed state: accepted, sent, or made. */
   lastAt: Date;
   /** Who to call about it. Null: no number, or we must not call them now. */
@@ -144,7 +147,7 @@ export async function getQuotes(): Promise<QuoteListItem[]> {
     where: { tenantId },
     include: {
       company: { select: { name: true } }, person: { select: { firstName: true, lastName: true, phone: true } }, work: { select: { id: true } },
-      lead: { select: { sourceApp: true, customFields: true, people: MAIN_PERSON, contact: { select: { phone: true, person: { select: { phone: true } } } } } },
+      lead: { select: { outcome: true, sourceApp: true, customFields: true, people: MAIN_PERSON, contact: { select: { phone: true, person: { select: { phone: true } } } } } },
     },
     orderBy: { createdAt: "desc" },
   }), doNotCallIds(tenantId)]);
@@ -156,9 +159,10 @@ export async function getQuotes(): Promise<QuoteListItem[]> {
     leadId: q.template ? q.leadId : null,
     companyId: q.companyId,
     companyName: q.company?.name ?? personName(q.person) ?? "Private person",
-    grossAmount: num(q.grossAmount),
+    netAmount: num(q.netAmount),
     currency: q.currency,
     validUntil: q.validUntil,
+    outcome: q.lead?.outcome ?? null,
     // The date of the state it is in now: a rejected offer keeps its old acceptedAt.
     lastAt: (q.status === "accepted" ? q.acceptedAt : null) ?? (q.status === "draft" ? null : q.sentAt) ?? q.createdAt,
     phone: q.leadId != null && silent.includes(q.leadId) ? null : (q.lead && leadPhone(withMain(q.lead))) ?? firstPhone(q.person?.phone),

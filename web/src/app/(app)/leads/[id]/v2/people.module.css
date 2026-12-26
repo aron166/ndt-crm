@@ -20,4 +20,4 @@
 .form { display: flex; flex-direction: column; gap: 8px; padding-block: 4px 10px; }
 .form .roles { margin-block-start: 0; }
 .end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-@media (pointer: coarse) { .role { min-height: 44px; padding-inline: 10px; font-size: 14.5px; } .line { min-height: 32px; } .link { padding-block: 12px; } }
+@media (pointer: coarse) { .role { min-height: 44px; padding-inline: 10px; font-size: 14.5px; } .line { min-height: 32px; } :is(.name, .link) { padding-block: 12px; } }

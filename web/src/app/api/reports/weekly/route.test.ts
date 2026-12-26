@@ -37,7 +37,7 @@ const REPORT = {
   stageTransitions: [{ from: "new", to: "contacted", count: 3 }],
   suppression: { added: 4, draftsCancelled: 1 },
   topCompanies: [{ companyId: 9, name: "Acme", touches: 6, lastTouchAt: new Date("2026-10-06T10:00:00Z") }],
-  revenue: emptyRevenue(),
+  revenue: emptyRevenue(), wonAt: [],
 };
 
 beforeEach(() => {

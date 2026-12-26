@@ -11,7 +11,7 @@ import { visitIsDue, type WorkFacts, type WorkMove } from "@/lib/work/work";
 import type { Asks } from "./StepForm";
 
 /** These ask one thing first; every other step is one tap. */
-const ASKS: Partial<Record<WorkMove["key"], Asks>> = { start: "start", invoice: "invoice", cancel: "cancel", date: "date" };
+const ASKS: Partial<Record<WorkMove["key"], Asks>> = { start: "start", invoice: "invoice", cancel: "cancel", date: "date", paid: "paid" };
 
 const UNDO_MS = 8000;
 
@@ -53,7 +53,7 @@ export function useWork(workId: number, facts: WorkFacts) {
     if (m.key === "sign") return router.push(`/work/${workId}/signoff`);
     // A visit that is still ahead cannot have been held: most likely the wrong button.
     if (m.key === "done" && facts.visitAt && !visitIsDue(facts.visitAt, new Date()) && !confirm(`The booked time is still ahead (${visitLabel({ id: 0, at: facts.visitAt.getTime() })}). Mark it as done and cancel that time?`)) return;
-    if (m.key === "done" || m.key === "paid" || m.key === "undo") step({ do: m.key });
+    if (m.key === "done" || m.key === "undo") step({ do: m.key });
   }
 
   return { asking, booking, setBooking, note, setNote, error, pending, step, go, back: () => { setError(null); setAsking(null); } };

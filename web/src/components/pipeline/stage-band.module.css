@@ -1,6 +1,20 @@
 .sum { display: flex; flex-direction: column; gap: 4px; margin-block-start: 2px; }
 .note { font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
-.days { height: 100%; box-sizing: border-box; padding: 8px 14px; }
+
+/* What is late stands large beside the days it falls on. */
+.next { display: grid; grid-template: "title days" 20px "late days" 1fr / auto minmax(0, 1fr); gap: 2px 20px; box-sizing: border-box; height: 100%; padding: 8px 14px 8px var(--ui-pad); }
+.title { grid-area: title; margin: 8px 0 0; font-size: 14.5px; line-height: 20px; font-weight: 600; }
+.late { grid-area: late; margin-block-start: 8px; }
+.late[data-late] { color: var(--ui-danger-text); }
+.late small { font-weight: 500; }
+.days { grid-area: days; min-width: 0; }
+@container sheet (max-width: 1080px) {
+  /* No room beside the days: the number goes to the end of the title. */
+  .next { grid-template: "title late" 34px "days days" 1fr / 1fr auto; gap: 0 12px; padding-inline: 14px; }
+  .title { margin-inline-start: 10px; }
+  .late { margin: 4px 10px 0 0; }
+  .late > span { font-size: 28px; line-height: 32px; font-weight: 300; }
+}
 @container sheet (max-width: 639px) {
   .sum { flex-direction: row; align-items: baseline; justify-content: space-between; margin-block-start: 0; }
 }

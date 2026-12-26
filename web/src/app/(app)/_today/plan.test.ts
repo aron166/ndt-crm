@@ -1,23 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { planOf } from "./plan";
 
-const day = { groups: [5], checks: 0, offers: 2, events: 5 };
+const day = { groups: [5], checks: 0, side: 7 };
 
-describe("what stands in which column", () => {
-  it("a full day keeps the days, the offers and the events beside the list", () => {
-    expect(planOf({ ...day, groups: [8, 4] })).toBe("beside");
+describe("where the coming days stand", () => {
+  it("a short or an empty list leaves room: the days are a week under it", () => {
+    for (const groups of [[5], [3, 1], [1], []]) expect(planOf({ ...day, groups })).toBe("week");
   });
-  it("a normal day with a short list takes the offers under it", () => {
-    expect(planOf(day)).toBe("offers");
+  it("a long list keeps them beside it, one line a day", () => {
+    expect(planOf({ ...day, groups: [6, 3] })).toBe("beside");
+    expect(planOf({ ...day, groups: [2], checks: 3 })).toBe("beside");
   });
-  it("a quiet day takes the coming days under it, the longer part", () => {
-    expect(planOf({ ...day, groups: [] })).toBe("days");
-    expect(planOf({ ...day, groups: [1] })).toBe("days");
-  });
-  it("without offers there is only the days to move", () => {
-    expect(planOf({ ...day, offers: 0, groups: [2] })).toBe("days");
-  });
-  it("a small difference moves nothing", () => {
-    expect(planOf({ groups: [5], checks: 1, offers: 0, events: 4 })).toBe("beside");
+  it("beside, too, when nothing else would stand there", () => {
+    expect(planOf({ ...day, side: 0 })).toBe("beside");
   });
 });

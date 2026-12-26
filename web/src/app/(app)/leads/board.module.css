@@ -5,6 +5,7 @@
 .board[data-one] .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr)); gap: 12px; }
 .col { min-width: 0; min-height: 240px; scroll-snap-align: start; border-radius: var(--ui-radius-small); transition: background-color var(--ui-dur-fast) ease-out; }
 .col[data-hover] { background: var(--ui-hover); outline: 2px dashed var(--ui-control-border); outline-offset: 4px; }
+.col[data-shut] { opacity: 0.45; } /* this card may not go there */
 .colHead { --c: var(--ui-stage-accepted); display: flex; align-items: baseline; gap: 8px; margin-block-end: 10px; padding-block-start: 9px; background: linear-gradient(var(--c), var(--c)) 0 0 / 100% 3px no-repeat; font-size: 14.5px; line-height: 20px; }
 .colHead h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; line-height: 20px; font-weight: 600; color: var(--ui-text); }
 .count, .colSum { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ui-text-muted); }
@@ -18,6 +19,8 @@
 .about summary { cursor: pointer; }
 .about p { margin: 6px 0 0; white-space: pre-wrap; color: var(--ui-text); }
 .cards { display: flex; flex-direction: column; gap: 8px; }
+.all { margin-block-start: 8px; }
+.choice { display: grid; gap: 8px; }
 .none { margin: 0; font-size: 14px; color: var(--ui-text-muted); }
 
 .card { padding: 8px 8px 12px 14px; border-radius: 12px; background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); font-size: 14.5px; line-height: 20px; color: var(--ui-text); cursor: grab; user-select: none; transition: box-shadow var(--ui-dur-fast) ease-out; }
@@ -28,6 +31,7 @@
 .name { min-width: 0; padding-block-start: 6px; overflow-wrap: anywhere; font-weight: 600; color: inherit; text-decoration: none; }
 .name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .acts { display: flex; flex: none; color: var(--ui-text-muted); }
+.word { font-size: 13.5px; color: var(--ui-text-muted); }
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding-inline-end: 6px; color: var(--ui-text-muted); }
 .phone { white-space: nowrap; font-variant-numeric: tabular-nums; color: inherit; text-decoration: none; }
 .phone:hover { color: var(--ui-text); text-decoration: underline; text-underline-offset: 3px; }

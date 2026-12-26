@@ -7,15 +7,15 @@ import { updateCampaign } from "@/app/actions/campaigns";
 import { Field } from "@/components/frame/Field";
 import f from "@/components/frame/form.module.css";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export function EditCampaign({ id, name: nameNow, description: aboutNow }: { id: number; name: string; description: string | null }) {
   const router = useRouter();
-  const [busy, run] = useBusy();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(nameNow);
   const [description, setDescription] = useState(aboutNow ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [busy, run] = useBusy(() => setError(NOT_SAVED));
 
   function save(e: React.FormEvent) {
     e.preventDefault();

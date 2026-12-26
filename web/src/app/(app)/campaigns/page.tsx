@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getCampaignStats, getCampaignStepTemplates, listCampaignKeys, listSenders } from "@/app/actions/outreach-campaigns";
+import { Empty } from "@/components/frame/Empty";
 import { FilterRow } from "@/components/frame/FilterRow";
 import { PageHeader } from "@/components/frame/PageHeader";
 import { Sheet } from "@/components/frame/Sheet";
@@ -54,10 +55,10 @@ export default async function CampaignsHubPage({ searchParams }: { searchParams:
         main={<Link href="/campaigns/new" className="btn primary"><Plus aria-hidden />New campaign</Link>} />
       <Sheet>
         {type === "outreach" ? <SendingView views={kindViews(rows, type)} sp={sp} /> : <>
-          <FilterRow label="Type" views={kindViews(rows, type)} current={type} />
+          {(rows.length > 0 || type !== "all") && <FilterRow label="Type" views={kindViews(rows, type)} current={type} />}
           {type === "marketing" ? <SegmentCampaigns /> : (
             <Table label="Campaigns" rows={shown} cols={COLS} rowKey={(r) => r.id} nameLabel="Campaign" name={(r) => r.name} about={(r) => (type === "all" ? kindLabel(r.kind) : null)} phone={phoneLine} href={(r) => `/campaigns/${r.slug}`}
-              empty={type === "all" ? "No campaigns yet." : "No campaigns of this type."} />
+              empty={<Empty action={<Link href="/campaigns/new" className="btn"><Plus aria-hidden />New campaign</Link>}>{type === "all" ? "No campaigns yet." : "No campaigns of this type."}</Empty>} />
           )}
         </>}
       </Sheet>
@@ -69,7 +70,7 @@ export default async function CampaignsHubPage({ searchParams }: { searchParams:
 async function SendingView({ views, sp }: { views: KindView[]; sp: Search }) {
   const [campaigns, senders] = await Promise.all([listCampaignKeys(), listSenders()]);
   const campaign = sp.campaign || campaigns[0];
-  if (!campaign) return <><FilterRow label="Type" views={views} current="outreach" /><p className={f.note}>Nothing was sent yet.</p></>;
+  if (!campaign) return <><FilterRow label="Type" views={views} current="outreach" /><Empty>Nothing was sent yet.</Empty></>;
   const sender = intOrNull(sp.sender), wave = intOrNull(sp.wave);
   const [result, steps] = await Promise.all([getCampaignStats({ campaign, senderUserId: sender, wave }), getCampaignStepTemplates(campaign)]);
   const stats = result && !("ok" in result) ? result : null;

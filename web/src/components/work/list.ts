@@ -1,7 +1,7 @@
 import { dayOf, isDayKey, type DayKey } from "@/components/pipeline/week";
 import { topicOf } from "@/lib/opportunities/title";
 import type { WorkRow } from "@/lib/work/read";
-import { PLACES, WORK_KIND_LABEL, type Place } from "@/lib/work/work";
+import { isOwed, PLACES, WORK_KIND_LABEL, type Place } from "@/lib/work/work";
 
 // PURE: which jobs the list shows. The address is the only state.
 
@@ -37,16 +37,21 @@ export const jobTopic = (w: Pick<WorkRow, "title" | "kind">): string | null => {
   return topic?.toLowerCase() === WORK_KIND_LABEL[w.kind].toLowerCase() ? null : topic;
 };
 
+/** The stage of the band it counts in: a bill that is out waits for its money, whatever the work still needs. */
+export const stageOf = (w: WorkRow): Place => (!w.finished && isOwed(w) ? "invoiced" : w.place);
+/** The stage in the width of a column: "Out", "Booked, paid". The whole words are its title. */
+export const stageWord = (w: WorkRow): string => (!w.finished && isOwed(w) ? OPEN_PLACE_LABEL.invoiced : w.label.replace(" with the customer", "").replace(", already ", ", "));
+
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export function jobsIn(rows: WorkRow[], t: JobQuery, now: Date): WorkRow[] {
   const words = fold(t.q).split(/\s+/).filter(Boolean);
   return rows.filter((w) => {
     if (t.show !== "all" && w.finished !== (t.show === "finished")) return false;
-    if (t.place && w.place !== t.place) return false;
+    if (t.place && stageOf(w) !== t.place) return false;
     if (t.day && dayOf(w.due, now) !== t.day) return false;
     if (t.owner && String(w.ownerId ?? "none") !== t.owner) return false;
-    const text = fold([w.customer, w.person, w.title, WORK_KIND_LABEL[w.kind], w.step, w.label].filter(Boolean).join(" "));
+    const text = fold([w.customer, w.person, w.title, WORK_KIND_LABEL[w.kind], w.step, w.label, stageWord(w)].filter(Boolean).join(" "));
     return words.every((x) => text.includes(x));
   });
 }

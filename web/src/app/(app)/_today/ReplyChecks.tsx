@@ -7,7 +7,7 @@ import { ReplyDecision } from "./ReplyDecision";
 import s from "./reply-checks.module.css";
 
 /** Replies that may not be leads: what the person wrote, and two answers. Not rendered when there are none. */
-export function ReplyChecks({ rows, more }: { rows: ReplyCheck[]; more: number }) {
+export function ReplyChecks({ rows, more, allHref }: { rows: ReplyCheck[]; more: number; allHref: string }) {
   if (rows.length === 0) return null;
   return (
     <section className={s.group} aria-labelledby="checks">
@@ -23,7 +23,7 @@ export function ReplyChecks({ rows, more }: { rows: ReplyCheck[]; more: number }
           </li>
         ))}
       </ul>
-      {more > 0 && <Link href="/?checks=all#checks" className="btn-text">{more} more</Link>}
+      {more > 0 && <Link href={allHref} className="btn-text">{more} more</Link>}
     </section>
   );
 }

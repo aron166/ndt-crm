@@ -8,6 +8,7 @@ import { SectionHead } from "@/components/frame/SectionHead";
 import { Table, type Col } from "@/components/frame/Table";
 import { QuietLink } from "@/components/QuietLink";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
+import { whenOfTask } from "@/lib/due";
 import { shortDate } from "@/lib/short-date";
 import { useBusy } from "@/lib/use-busy";
 import { familyFirst } from "@/lib/utils";
@@ -38,11 +39,11 @@ export function TaskGroups({ tasks, now: at, totals }: { tasks: TaskRow[]; now?:
   const people = (t: TaskRow) => [t.company?.name, familyFirst(t.person)].filter(Boolean).join(", ");
   function when(t: TaskRow) {
     if (isOver(t.status)) return t.completedAt ? shortDate(t.completedAt, now) : null;
-    if (!t.dueDate) return null;
-    const { text, late } = whenDue(t.dueDate, now);
-    if (late) return <span className={s.late}>{text}</span>;
+    const due = whenDue(t, now);
+    if (!due) return null;
+    if (due.late) return <span className={s.late}>{due.text}</span>;
     // The group says the day: the row says only the hour.
-    return bucketOf(t.dueDate, now) === "later" ? shortDate(t.dueDate, now) : text.match(/\d\d:\d\d/)?.[0];
+    return bucketOf(t, now) === "later" ? shortDate(whenOfTask(t).at!, now) : due.text.match(/\d\d:\d\d/)?.[0];
   }
 
   const cols: Col<TaskRow>[] = [

@@ -1,4 +1,6 @@
-.band { border-radius: var(--ui-radius-surface) var(--ui-radius-surface) 0 0; background: var(--ui-panel-scene); }
+.band { --veil: color-mix(in srgb, var(--ui-panel) 18%, transparent); border-radius: var(--ui-radius-surface) var(--ui-radius-surface) 0 0; background: var(--ui-panel-scene); }
+/* The warm corner is lighter than the rest of the panel: on a band the muted ink is a step nearer to the full one. */
+.band > .in { --ui-text-muted: color-mix(in srgb, var(--ui-on-panel) 30%, var(--ui-on-panel-muted)); }
 .in { display: grid; grid-template-columns: var(--cols); }
 .part { min-width: 0; box-sizing: border-box; padding: 16px var(--ui-pad) 18px; }
 .part[data-tight] { padding: 0; }
@@ -16,6 +18,8 @@
   .in:has(> .part:not([data-wide]) ~ .part:not([data-wide]) ~ .part:not([data-wide])) > .part:not(:first-child, [data-wide]) { border-block-start: 1px solid var(--ui-border); }
 }
 @container sheet (max-width: 639px) {
+  /* A narrow band has its text in the warm corner: a veil of the panel over it. */
+  .band { background: linear-gradient(var(--veil), var(--veil)), var(--ui-panel-scene); }
   .in.in.in { display: block; }
   .in.in.in > .part + .part { border-inline-start: 0; border-block-start: 1px solid var(--ui-border); }
   .part[data-phone="off"] { display: none; }

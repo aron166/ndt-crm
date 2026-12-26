@@ -12,6 +12,6 @@ const cols: Col<InvoiceRow>[] = [
 ];
 
 export function InvoiceTable({ rows, empty }: { rows: InvoiceRow[]; empty: ReactNode }) {
-  return <Table label="Invoices" nameLabel="Company" rows={rows} cols={cols} rowKey={(r) => r.id} name={(r) => r.name} href={(r) => (r.company ? `/companies/${r.company.id}` : null)} empty={empty}
+  return <Table label="Invoices" nameLabel="Customer" rows={rows} cols={cols} rowKey={(r) => r.id} name={(r) => r.name} href={(r) => (r.company ? `/companies/${r.company.id}` : null)} empty={empty}
     phone={(r) => [r.issuedDate && formatDate(r.issuedDate), r.invoiceNumber].filter(Boolean).join(", ")} />;
 }

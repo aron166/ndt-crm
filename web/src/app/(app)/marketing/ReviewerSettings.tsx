@@ -9,23 +9,24 @@ import {
 import f from "@/components/frame/form.module.css";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { UI } from "@/lib/content/labels";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { ApprovalRules, type Approvals } from "./ApprovalRules";
 
 /** Who approves content, how many of them a type needs, and my own morning mail. */
-export function ReviewerSettings() {
+export function ReviewerSettings({ label = UI.reviewers }: { label?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [options, setOptions] = useState<ReviewerOption[] | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [approvals, setApprovals] = useState<Approvals | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, startSave] = useBusy(() => setError(NOT_SAVED)), [digestSaving, startDigest] = useBusy(() => setError(NOT_SAVED));
   const [saved, setSaved] = useState(false);
   const [digest, setDigest] = useState<{ enabled: boolean; isReviewer: boolean } | null>(null);
-  const [digestSaving, setDigestSaving] = useState(false);
 
   async function show() {
     setOpen(true);
+    setError(null);
     if (options !== null) return;
     try {
       const [opts, digestSetting, rules] = await Promise.all([getContentReviewerOptions(), getMyDigestSetting(), getContentApprovals()]);
@@ -34,17 +35,17 @@ export function ReviewerSettings() {
       setApprovals(rules);
       setDigest(digestSetting);
     } catch {
-      setError("Network error, try again");
+      setError("Could not load. Close and try again.");
     }
   }
 
-  async function toggleDigest() {
+  function toggleDigest() {
     if (!digest || digestSaving) return;
     const enabled = !digest.enabled;
-    setDigestSaving(true);
-    const res = await setMyDigestEnabled(enabled);
-    if (res.ok) setDigest({ ...digest, enabled });
-    setDigestSaving(false);
+    startDigest(async () => {
+      const res = await setMyDigestEnabled(enabled);
+      if (res.ok) setDigest({ ...digest, enabled });
+    });
   }
 
   function toggleReviewer(id: number) {
@@ -53,20 +54,20 @@ export function ReviewerSettings() {
     setSaved(false);
   }
 
-  async function save() {
-    setSaving(true);
+  function save() {
     setError(null);
-    const res = await saveContentReviewers(selected);
-    setSaving(false);
-    if (!res.ok) return setError(res.error);
-    setSaved(true);
-    setOptions(await getContentReviewerOptions());
-    router.refresh();
+    startSave(async () => {
+      const res = await saveContentReviewers(selected);
+      if (!res.ok) return setError(res.error);
+      setSaved(true);
+      setOptions(await getContentReviewerOptions());
+      router.refresh();
+    });
   }
 
   return (
     <>
-      <button type="button" className="btn" onClick={show}><Users aria-hidden />{UI.reviewers}</button>
+      <button type="button" className={label === UI.reviewers ? "btn ghost" : "btn"} onClick={show}><Users aria-hidden />{label}</button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{UI.reviewers}</DialogTitle></DialogHeader>

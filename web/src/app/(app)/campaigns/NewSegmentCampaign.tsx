@@ -8,14 +8,14 @@ import { Field } from "@/components/frame/Field";
 import { FormEnd } from "@/components/frame/FormEnd";
 import f from "@/components/frame/form.module.css";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 /** The older kind of campaign: its list of companies is a saved segment. */
 export function NewSegmentCampaign({ senders }: { senders: { id: number; name: string }[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Fact } from "@/components/frame/Fact";
 import { Facts } from "@/components/frame/Facts";
 import { Pick } from "@/components/frame/Pick";
@@ -21,14 +20,12 @@ export function LeadRail({ lead, money, people, own, tasks, users, assignedTo, a
   return (
     <>
       {people}
-      {c && (
+      {/* The band says who and where, and leads there: here only what it does not say. */}
+      {c && (c.website || (money && money.owes + money.paid > 0)) && (
         <Section title="Company" link={{ href: `/companies/${c.id}`, label: "Open" }}>
           <Facts>
-            {/* The band says the name; here only when nothing else is known. */}
-            {!(money && money.owes + money.paid > 0) && !c.city && !c.website && <Fact label="Name"><Link href={`/companies/${c.id}`}>{c.name}</Link></Fact>}
             {money && money.owes > 0 && <Fact label="Owes"><Owes money={money} /></Fact>}
             {money && money.paid > 0 && <Fact label="Paid so far">{huf(money.paid)}</Fact>}
-            <Fact label="Town">{c.city}</Fact>
             {c.website && <Fact label="Website"><a href={/^https?:/i.test(c.website) ? c.website : `https://${c.website}`} target="_blank" rel="noopener noreferrer">{c.website.replace(/^https?:\/\/|\/$/gi, "")}</a></Fact>}
           </Facts>
         </Section>
@@ -49,7 +46,7 @@ export function LeadRail({ lead, money, people, own, tasks, users, assignedTo, a
               </Pick></span>
             )}
           </Fact>
-          {facts.map((f) => <Fact key={f.label} label={f.label}>{f.hint ? <span title={f.hint}>{f.value}</span> : f.value}</Fact>)}
+          {facts.map((f) => <Fact key={f.label} label={f.label}>{f.href ? <a href={f.href}>{f.value}</a> : f.hint ? <span title={f.hint}>{f.value}</span> : f.value}</Fact>)}
         </Facts>
       </Section>
       {own}

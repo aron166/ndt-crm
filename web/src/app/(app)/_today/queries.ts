@@ -7,9 +7,12 @@ import { openChecks, type OpenCheck } from "@/lib/leads/do-not-call";
 import { notHeldContact, replyText } from "@/lib/leads/reply-check";
 import { familyFirst } from "@/lib/utils";
 import { getQueueTotal, toQueueRow, QUEUE_SELECT } from "../leads/queue/queue-data";
-import { askedText, buildToday, type TodayLead } from "./today";
+import { DAYS_AHEAD } from "@/lib/dashboard/coming";
+import { askedText, buildToday, dueFirst, type TodayLead } from "./today";
 import { currentTenantId } from "@/lib/access/current";
-import { dueWorks } from "@/lib/work/read";
+
+/** Whose work: my own and nobody's, or everyone's. */
+export type Who = "mine" | "all";
 
 /** Per list, for what is already late. What is due today is never cut for a late one. */
 const LATE_LIMIT = 50;
@@ -17,8 +20,8 @@ const TODAY_LIMIT = 200;
 const LEAD_SELECT = { ...QUEUE_SELECT, message: true, recallDate: true } as const;
 const PERSON = { select: { firstName: true, lastName: true, phone: true } } as const;
 const contactsOf = (tenantId: number) => ({ where: { tenantId, endedAt: null }, orderBy: [{ isPrimary: "desc" }, { id: "asc" }] }) satisfies Prisma.ContactFindManyArgs;
-const callSelect = (tenantId: number) => ({
-  id: true, title: true, dueDate: true, leadId: true, setMembership: true,
+const taskSelect = (tenantId: number) => ({
+  id: true, title: true, type: true, dueDate: true, startsAt: true, leadId: true, setMembership: true,
   companyId: true, personId: true, workId: true, lead: { select: LEAD_SELECT },
   person: { select: { ...PERSON.select, contacts: { ...contactsOf(tenantId), select: { phone: true, companyId: true } } } },
   company: {
@@ -28,7 +31,7 @@ const callSelect = (tenantId: number) => ({
     },
   },
 }) satisfies Prisma.TaskSelect;
-type CallTask = Prisma.TaskGetPayload<{ select: ReturnType<typeof callSelect> }>;
+type TaskFull = Prisma.TaskGetPayload<{ select: ReturnType<typeof taskSelect> }>;
 
 /** Shown at once; the rest behind a link, whatever stage their lead is in. */
 const CHECK_LIMIT = 5;
@@ -56,86 +59,75 @@ async function getReplyChecks(open: OpenCheck[]): Promise<ReplyCheck[]> {
   });
 }
 
-/** Everything that is due for one user, for the dashboard. Read only. */
-export async function getToday(userId: number | null, now: Date, allChecks = false) {
+/** Everything that is due, and the tasks of the days after, for the dashboard. Read only. `who`: not chosen = the person's own, or everyone's when they own no open opportunity. */
+export async function getToday(userId: number | null, now: Date, allChecks = false, who?: Who) {
   const tenantId = await currentTenantId();
   const midnight = budapestMidnight(now);
   // 36 hours past midnight is always tomorrow, also on the 23 and 25 hour days.
-  const tomorrow = budapestMidnight(new Date(midnight.getTime() + 36 * 3_600_000));
-  const late = { lt: midnight };
-  const today = { gte: midnight, lt: tomorrow };
+  const tomorrow = budapestMidnight(new Date(midnight.getTime() + 36 * 3_600_000)), end = new Date(tomorrow.getTime() + (DAYS_AHEAD + 1) * 86_400_000);
+  const [ownTotal, waiting] = await Promise.all([who || userId == null ? 0 : getQueueTotal(userId), openChecks(tenantId)]);
+  const everyone = who ? who === "all" : ownTotal === 0;
   // Nobody's work is everybody's: an unassigned lead or task must not vanish.
-  const mine = { OR: [...(userId != null ? [{ assignedToId: userId }] : []), { assignedToId: null }] };
-  // Someone who owns no open lead sees everyone's leads (same rule as the lead list). Tasks stay their own.
-  const [ownTotal, waiting] = await Promise.all([userId == null ? 0 : getQueueTotal(userId), openChecks(tenantId)]);
-  const everyone = ownTotal === 0;
+  const owner = everyone ? {} : { OR: [...(userId != null ? [{ assignedToId: userId }] : []), { assignedToId: null }] };
   const held = waiting.map((h) => h.id);
-  const toCheck = waiting.filter((h) => everyone || h.assignedToId == null || h.assignedToId === userId);
-  const dueWhere: Prisma.LeadWhereInput = {
-    AND: [{ tenantId, outcome: "open", convertedDealId: null, id: { notIn: held } }, ...(everyone ? [] : [mine])],
-  };
-  const taskWhere: Prisma.TaskWhereInput = {
-    tenantId, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null, ...mine,
-  };
-  const callWhere: Prisma.TaskWhereInput = { ...taskWhere, type: "call", AND: [notHeldContact(held)] };
-  // NOT (type = 'call') would drop rows with no type at all.
-  // A visit of a job is shown as that job.
-  const otherWhere: Prisma.TaskWhereInput = { AND: [taskWhere, { workId: null }, notHeldContact(held), { OR: [{ type: null }, { type: { not: "call" } }] }] };
 
-  // A parked (recall) lead is due on its recall date: its nextDue is only the day it was parked.
-  type Range = { lt: Date; gte?: Date };
-  const active = (nextDue: Range): Prisma.LeadWhereInput =>
-    ({ AND: [dueWhere, { OR: [{ status: null }, { status: { not: "recall" } }, { recallDate: null }] }], nextDue });
-  const parked = (recallDate: Range): Prisma.LeadWhereInput => ({ AND: [dueWhere], status: "recall", recallDate });
-  // Newest first, so what the limit cuts is the oldest backlog and never yesterday's call.
-  const leadsDue = async (range: Range, take: number) => (await Promise.all([
-    db.lead.findMany({ where: active(range), select: LEAD_SELECT, orderBy: [{ nextDue: "desc" }, { id: "desc" }], take }),
-    db.lead.findMany({ where: parked(range), select: LEAD_SELECT, orderBy: [{ recallDate: "desc" }, { id: "desc" }], take }),
-  ])).flat();
-  const callsDue = (dueDate: Range, take: number) =>
-    db.task.findMany({ where: { ...callWhere, dueDate }, select: callSelect(tenantId), orderBy: [{ dueDate: "desc" }, { id: "desc" }], take });
-
-  const [lateLeads, todayLeads, leadTotal, undated, undatedParked, lateCalls, todayCalls, callTotal, tasks, taskTotal, checks, jobs] = await Promise.all([
-    leadsDue(late, LATE_LIMIT), leadsDue(today, TODAY_LIMIT),
-    db.lead.count({ where: { OR: [active({ lt: tomorrow }), parked({ lt: tomorrow })] } }),
-    // No date at all: on no list, so at least counted. Parked ones apart, they are on their own page.
-    db.lead.count({ where: { AND: [dueWhere, { OR: [{ status: null }, { status: { not: "recall" } }] }], nextDue: null } }),
-    db.lead.count({ where: { AND: [dueWhere], status: "recall", nextDue: null, recallDate: null } }),
-    callsDue(late, LATE_LIMIT), callsDue(today, TODAY_LIMIT),
-    db.task.count({ where: { ...callWhere, dueDate: { lt: tomorrow } } }),
-    // Today's first, then the most recently late: what the limit cuts is the oldest backlog.
-    db.task.findMany({
-      where: { ...otherWhere, dueDate: { lt: tomorrow } },
-      select: { id: true, title: true, type: true, dueDate: true, startsAt: true, leadId: true, workId: true, companyId: true, personId: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } }, lead: { select: QUEUE_SELECT } },
-      orderBy: [{ dueDate: "desc" }, { id: "asc" }], take: TODAY_LIMIT,
+  // First only what decides (when, what kind), of everything; then the rows that are shown, read in full, once.
+  const [leadMarks, taskMarks, checks] = await Promise.all([
+    db.lead.findMany({
+      where: { AND: [{ tenantId, outcome: "open", convertedDealId: null, id: { notIn: held } }, owner] },
+      select: { id: true, status: true, nextDue: true, recallDate: true }, orderBy: { id: "desc" },
     }),
-    db.task.count({ where: { ...otherWhere, dueDate: { lt: tomorrow } } }),
-    getReplyChecks(toCheck),
-    dueWorks(tenantId, userId, now),
+    db.task.findMany({
+      where: { tenantId, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null, dueDate: { lt: end }, AND: [owner, notHeldContact(held)] },
+      select: { id: true, type: true, dueDate: true, startsAt: true, workId: true }, orderBy: { id: "asc" },
+    }),
+    getReplyChecks(waiting.filter((h) => everyone || h.assignedToId == null || h.assignedToId === userId)),
   ]);
 
-  const leads = [...lateLeads, ...todayLeads].map((l): TodayLead => ({ ...toQueueRow(l), nextDue: l.status === "recall" ? l.recallDate ?? l.nextDue : l.nextDue, asked: askedText(l) }));
-  const calls = [...lateCalls, ...todayCalls];
-  const built = buildToday({ leads, callbacks: calls.map(toCall) }, now);
+  const dated = leadMarks.map((l) => ({ id: l.id, paused: l.status === "recall", due: dueOf(l) }));
+  const leadsDue = dated.flatMap(({ id, due }) => (due && due < tomorrow ? [{ id, due }] : []));
+  const marks = taskMarks.map((t) => ({ id: t.id, call: t.type === "call", ofJob: t.workId != null, due: t.dueDate!, at: (t.type === "meeting" && t.startsAt) || t.dueDate! }));
+  const callsDue = marks.filter((t) => t.call && t.due < tomorrow), othersDue = marks.filter((t) => !t.call && !t.ofJob && t.due < tomorrow);
+  const pick = (due: { id: number; due: Date }[]) => { const { today, late } = dueFirst(due, midnight, now); return [...today.slice(0, TODAY_LIMIT), ...late.slice(0, LATE_LIMIT)].map((x) => x.id); };
+  const { today, late } = dueFirst(othersDue, midnight, now);
+  const ids = {
+    leads: pick(leadsDue), calls: pick(callsDue), others: [...today, ...late].slice(0, TODAY_LIMIT).map((t) => t.id),
+    // A visit of a job is shown as that job.
+    ahead: marks.filter((t) => !t.ofJob && (t.due >= tomorrow || t.at >= tomorrow)).map((t) => t.id),
+  };
+  const [leadRows, taskRows] = await Promise.all([
+    db.lead.findMany({ where: { tenantId, id: { in: ids.leads } }, select: LEAD_SELECT }),
+    db.task.findMany({ where: { tenantId, id: { in: [...ids.calls, ...ids.others, ...ids.ahead] } }, select: taskSelect(tenantId) }),
+  ]);
+  const inOrder = <T extends { id: number }>(rows: T[]) => { const by = new Map(rows.map((r) => [r.id, r])); return (of: number[]) => of.flatMap((id) => by.get(id) ?? []); };
+  const leads = inOrder(leadRows)(ids.leads.toSorted((a, b) => b - a)).map((l): TodayLead => ({ ...toQueueRow(l), nextDue: dueOf(l), asked: askedText(l) }));
+  const task = inOrder(taskRows), calls = task(ids.calls);
   return {
-    ...built, jobs, checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked,
-    tasks: tasks.map((t) => ({
-      id: t.id, title: t.title, type: t.type, due: t.dueDate!, startsAt: t.startsAt, leadId: t.leadId, companyId: t.companyId, personId: t.personId, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : familyFirst(t.person)),
-      href: customerHref(t) ?? `/tasks/${t.id}`,
-    })),
-    checkTotal: checks.length, moreTasks: taskTotal - tasks.length,
-    moreLeads: leadTotal - leads.length,
-    moreCalls: callTotal - calls.length,
+    ...buildToday({ leads, callbacks: calls.map(toCall) }, now),
+    checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), checkTotal: checks.length,
+    everyone,
+    // No date at all: on no list, so at least counted. Paused ones apart, they are on their own page.
+    undated: dated.filter((l) => !l.due && !l.paused).length, undatedParked: dated.filter((l) => !l.due && l.paused).length,
+    tasks: task(ids.others).map(toTask), ahead: task(ids.ahead).map(toTask),
+    moreTasks: othersDue.length - ids.others.length, moreLeads: leadsDue.length - ids.leads.length, moreCalls: callsDue.length - ids.calls.length,
   };
 }
+
+/** A paused lead is due on its recall date: its nextDue is only the day it was paused. */
+const dueOf = (l: { status: string | null; nextDue: Date | null; recallDate: Date | null }) => (l.status === "recall" ? l.recallDate ?? l.nextDue : l.nextDue);
+const isBooked = (t: { setMembership: string[] }) => t.setMembership?.includes(CALLBACK_TAG) ?? false; // NULL in old rows
+
+const toTask = (t: TaskFull) => ({
+  id: t.id, title: t.title, type: t.type, due: t.dueDate!, startsAt: t.startsAt, leadId: t.leadId, companyId: t.companyId, personId: t.personId, booked: isBooked(t),
+  context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : familyFirst(t.person)), href: customerHref(t) ?? `/tasks/${t.id}`,
+});
 
 /** The next step of a customer with no opportunity stands on their page: that is where it is done and the one after it set. */
 const customerHref = (t: { leadId: number | null; workId: number | null; companyId: number | null; personId: number | null }): string | null =>
   t.leadId != null || t.workId != null ? null : t.companyId != null ? `/companies/${t.companyId}` : t.personId != null ? `/persons/${t.personId}` : null;
 
-function toCall(t: CallTask) {
-  const booked = t.setMembership?.includes(CALLBACK_TAG) ?? false;
-  const base = { taskId: t.id, due: t.dueDate!, title: t.title, leadId: t.leadId, booked };
+function toCall(t: TaskFull) {
+  const base = { taskId: t.id, due: t.dueDate!, title: t.title, leadId: t.leadId, booked: isBooked(t) };
   if (t.lead) return { ...base, lead: { ...toQueueRow(t.lead), asked: askedText(t.lead) }, href: `/leads/${t.lead.id}?from=ma` };
   // A call with no lead: the person on the task, else the company's first contact with a number.
   const contact = t.company?.contacts.find((c) => firstPhone(c.phone, c.person.phone));

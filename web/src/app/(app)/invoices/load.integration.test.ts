@@ -33,4 +33,28 @@ describe.skipIf(!enabled)("the invoice list (integration)", () => {
   it("another business sees none of them", async () => {
     expect(await load(empty, { year: null, search: "", page: 1 })).toMatchObject({ any: false, total: 0, sum: 0, rows: [] });
   });
+
+  it("the jobs: an advance waits for its money before the work is done, and every payment of the year counts, not the newest 500", async () => {
+    const { loadJobMoney } = await import("./load");
+    const now = new Date("2026-12-26T10:00:00Z"), at = (days: number) => new Date(now.getTime() + days * 86_400_000);
+    const { id: leadId } = await db.lead.create({ data: { tenantId, source: "phone", channel: "phone", status: "won", outcome: "won" } });
+    const jobs = (rows: object[]) => db.work.createMany({ data: rows.map((o) => ({ tenantId, leadId, title: "IT", kind: "service", acceptedAt: at(-900), acceptedVia: "before", ...o })) });
+    await jobs([
+      { title: "advance", netAmount: 500, nextDue: at(20), invoicedAt: at(-9), paymentDue: at(-2) }, { title: "billed", netAmount: 70, nextDue: at(5), doneAt: at(-3), invoicedAt: at(-3), paymentDue: at(5) },
+      { title: "no day", netAmount: null, nextDue: at(5), doneAt: at(-3), invoicedAt: at(-3) }, { title: "done", netAmount: 9, nextDue: at(1), doneAt: at(-1) },
+      { title: "paid ahead", netAmount: 1000, nextDue: at(20), invoicedAt: at(-9), paidAt: at(-0.5) }, { title: "to do", netAmount: 1, nextDue: at(3) },
+      ...Array.from({ length: 520 }, (_, i) => ({ netAmount: i === 0 ? null : 2, doneAt: at(-300), invoicedAt: at(-300), paidAt: at(-i / 2 - 1) })),
+      { netAmount: 0, doneAt: at(-1), paidAt: at(-1) }, { netAmount: 4, cancelledAt: at(-1), cancelReason: "IT" }, { netAmount: 8, doneAt: at(-500), invoicedAt: at(-500), paidAt: at(-400) },
+    ]);
+    const money = await loadJobMoney(tenantId, now, 1);
+    expect(money.toCollect.map((w) => w.title)).toEqual(["advance", "billed", "no day"]);
+    expect(money.late).toEqual({ count: 1, net: 500, unpriced: 0 });
+    expect(money.toInvoice.map((w) => w.title)).toEqual(["done"]);
+    expect(money.paid.sum).toEqual({ count: 521, net: 1000 + 519 * 2, unpriced: 1 });
+    expect([money.paid.rows.length, money.paid.rows[0].title]).toEqual([20, "paid ahead"]);
+    const end = await loadJobMoney(tenantId, now, 99);
+    expect([end.paid.page, end.paid.rows.length]).toEqual([27, 1]);
+    expect(await loadJobMoney(empty, now, 1)).toMatchObject({ toCollect: [], toInvoice: [], paid: { rows: [], sum: { count: 0, net: 0 } } });
+    await db.work.deleteMany({ where: { tenantId } });
+  });
 });

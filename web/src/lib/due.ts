@@ -1,24 +1,34 @@
-// PURE: when a next step falls and how to say it. No database, so the board (a client component) can use it too.
+// PURE: when a step falls, whether it is late, and how to say it. No database, so client components can use it too.
 import { budapestDay, isDayOnly } from "@/lib/day";
 
-/** Late: its moment has passed, or its whole day when no hour was given. */
-export function isLate(due: Date, now: Date): boolean {
-  return isDayOnly(due) ? budapestDay(due) < budapestDay(now) : due < now;
+/**
+ * The one rule for late, on every screen: an hour somebody agreed (a call back, a meeting) is late once it has passed, everything
+ * else from the next day in Budapest. `dayOnly`: there is an hour, but nobody agreed it (a rule or a habit put it there).
+ */
+export function isLate(due: Date, now: Date, dayOnly = false): boolean {
+  return dayOnly || isDayOnly(due) ? budapestDay(due) < budapestDay(now) : due < now;
 }
 
-const hour = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit" }).format(d);
+export interface TaskWhen { type?: string | null; dueDate: Date | null; startsAt?: Date | null; setMembership?: string[] | null }
+/** On the tasks where the customer agreed the hour. The same word as CALLBACK_TAG, which lives beside server code. */
+const AGREED_TAG = "callback";
+/** The moment a task is for, and whether its hour was agreed: that of a meeting with a time and of a call back. */
+export function whenOfTask(t: TaskWhen): { at: Date | null; agreed: boolean } {
+  if (t.type === "meeting" && t.startsAt) return { at: t.startsAt, agreed: true };
+  return { at: t.dueDate, agreed: t.type === "call" && (t.setMembership?.includes(AGREED_TAG) ?? false) };
+}
+
+const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit" });
 const date = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", month: "short", day: "numeric" });
 
-/** "3 days late", "1 day late", "today 09:00, late", "today 14:30", "tomorrow 09:00", "15 Jan 09:00". */
+/** "3 days late", "1 day late", "today 09:00, late", "today 14:30", "tomorrow 09:00", "15 Jan 09:00". `dayOnly`: the hour is not said. */
 export function dueLabel(due: Date, now: Date, dayOnly = false): { text: string; late: boolean } {
-  const days = budapestDay(now) - budapestDay(due);
-  if (days > 0) return { text: `${days} ${days === 1 ? "day" : "days"} late`, late: true };
+  const days = budapestDay(now) - budapestDay(due), late = isLate(due, now, dayOnly);
+  if (days > 0) return { text: `${days} ${days === 1 ? "day" : "days"} late`, late };
   const noHour = dayOnly || isDayOnly(due);
   if (days < 0) {
     const day = days === -1 ? "tomorrow" : date.format(due);
-    return { text: noHour ? day : `${day} ${hour(due)}`, late: false };
+    return { text: noHour ? day : `${day} ${hour.format(due)}`, late };
   }
-  if (noHour) return { text: "today", late: false };
-  const late = due < now;
-  return { text: `today ${hour(due)}${late ? ", late" : ""}`, late };
+  return { text: noHour ? "today" : `today ${hour.format(due)}${late ? ", late" : ""}`, late };
 }

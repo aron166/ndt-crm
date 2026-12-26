@@ -15,7 +15,8 @@
 @container sheet (max-width: 639px) {
   .line { gap: 6px; }
   .line li:not([data-s="here"]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .line li:not([data-s="here"]) button { min-height: 30px; }
+  /* Without its word it is 30 high; the part to tap reaches 14 up into the room above the line. */
+  .line li:not([data-s="here"]) button { min-height: 44px; margin-block-start: -24px; }
   .line li[data-s="here"] span { overflow: visible; }
   .line li[data-s="here"]:last-child:not(:first-child) span { float: inline-end; }
 }

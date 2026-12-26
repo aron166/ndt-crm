@@ -5,13 +5,13 @@ import { saveSenderProfile } from "@/app/actions/sender-profile";
 import { Field } from "@/components/frame/Field";
 import { FormEnd, type FormResult } from "@/components/frame/FormEnd";
 import f from "@/components/frame/form.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export function SenderProfileForm({ name: n0, phone: p0 }: { name: string; phone: string }) {
   const [name, setName] = useState(n0);
   const [phone, setPhone] = useState(p0);
   const [msg, setMsg] = useState<FormResult>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setMsg({ error: NOT_SAVED }));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -12,11 +12,10 @@ import { Switch } from "@/components/frame/Switch";
 import { UrlPick } from "@/components/UrlPick";
 import { currentTenantId } from "@/lib/access/current";
 import { dotDays, readDue } from "./days";
-import { loadBoard, loadTasks, PAGE_SIZE } from "./load";
+import { loadTasks, newestDone, PAGE_SIZE } from "./load";
 import { NewTaskButton } from "./NewTaskButton";
-import { groupOf, readView } from "./plan";
+import { readView } from "./plan";
 import { TaskGroups } from "./TaskGroups";
-import type { TaskRow } from "./task-row";
 import { TasksKanban } from "./TasksKanban";
 import s from "./tasks.module.css";
 
@@ -29,16 +28,18 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const params = await searchParams;
   const now = new Date();
   const board = params.view === "kanban";
-  const view = readView(params.status), due = readDue(params.due, now), owner = params.owner ?? "";
+  // A day is a day of what is open.
+  const view = readView(params.status), due = view === "open" ? readDue(params.due, now) : null, owner = params.owner ?? "";
   const asked = Number.parseInt(params.page ?? "1", 10);
-  const [list, cards] = await Promise.all([loadTasks(tenantId, { view, due, owner }, Number.isFinite(asked) ? Math.max(1, asked) : 1, now), board ? loadBoard(tenantId, owner) : null]);
+  const list = await loadTasks(tenantId, { view, due, owner }, Number.isFinite(asked) ? Math.max(1, asked) : 1, now), { counts } = list;
+  // Beside what is open the board has a column for what is done: its newest cards.
+  const done = board && view === "open" && !due ? await newestDone(tenantId, owner) : [];
 
-  const href = (to: Partial<Ask>) => { const q = new URLSearchParams(Object.entries({ owner, ...to }).filter((e): e is [string, string] => !!e[1])).toString(); return q ? `/tasks?${q}` : "/tasks"; };
+  // The list and the board are two pictures of the same views: every address keeps the picture.
+  const href = (to: Partial<Ask>) => { const q = new URLSearchParams(Object.entries({ view: board ? "kanban" : "", owner, ...to }).filter((e): e is [string, string] => !!e[1])).toString(); return q ? `/tasks?${q}` : "/tasks"; };
   const here = { status: view === "open" ? undefined : view, due: due ?? undefined };
-  const { counts } = list;
   const owners = list.owners.length > 1 || owner ? <UrlPick label="Owner" param="owner" value={owner} options={[...list.owners, { value: "none", label: "Nobody" }]} /> : undefined;
-  const late = (all: TaskRow[]) => all.filter((t) => groupOf(t, now) === "late");
-  const pictures = <Switch label="Show as" current={board ? "kanban" : "list"} items={[{ key: "list", label: "List", href: href({}), icon: <List aria-hidden /> }, { key: "kanban", label: "Board", href: href({ view: "kanban" }), icon: <Columns3 aria-hidden /> }]} />;
+  const pictures = <Switch label="Show as" current={board ? "kanban" : "list"} items={[{ key: "list", label: "List", href: href({ ...here, view: "" }), icon: <List aria-hidden /> }, { key: "kanban", label: "Board", href: href({ ...here, view: "kanban" }), icon: <Columns3 aria-hidden /> }]} />;
 
   return (
     <>
@@ -50,32 +51,20 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             <p className={s.sub}>{counts.late > 0 ? <Link href={href({ due: "late" })}>{counts.late} late</Link> : "None late"}</p>
           </BandPart>
           <BandPart title="By day">
-            <DotDays label="Open tasks by day" current={board || view !== "open" ? null : due} days={dotDays(list.openDues, now, (key) => href({ due: key === due && !board && view === "open" ? undefined : key }))} />
+            <DotDays label="Open tasks by day" current={due} days={dotDays(list.open, now, (key) => href({ due: key === due ? undefined : key }))} />
           </BandPart>
         </Band>
-        {cards ? (
-          <>
-            <FilterRow
-              label="Tasks" current={due === "late" ? "late" : "all"} active={owner ? 1 : 0} filters={owners} end={pictures}
-              views={[{ key: "all", label: "All", href: href({ view: "kanban" }), count: cards.length }, { key: "late", label: "Late", href: href({ view: "kanban", due: "late" }), count: late(cards).length }]}
-            />
-            <TasksKanban tasks={due === "late" ? late(cards) : cards} now={now} />
-          </>
-        ) : (
-          <>
-            <FilterRow
-              label="Status" current={due === "week" && view === "open" ? "week" : due ? "" : view} active={owner ? 1 : 0} end={pictures}
-              views={[
-                { key: "open", label: "Open", href: href({}), count: counts.open }, { key: "week", label: "This week", href: href({ due: "week" }), count: counts.week },
-                { key: "done", label: "Done", href: href({ status: "done" }), count: counts.done }, { key: "all", label: "All", href: href({ status: "all" }), count: counts.all },
-              ]}
-              filters={owners}
-            />
-            {list.tasks.length === 0 ? <p className={s.empty}>{due || owner || view === "done" ? <>No tasks here. <Link href="/tasks" className="btn-text">Show all open</Link></> : "Nothing to do. New task adds one."}</p>
-              : <TaskGroups tasks={list.tasks} now={now} totals={list.groups} />}
-            <Pager page={list.page} size={PAGE_SIZE} total={list.total} href={(page) => href({ ...here, page: String(page) })} />
-          </>
-        )}
+        <FilterRow
+          label="Status" current={due === "week" ? "week" : due ? "" : view} active={owner ? 1 : 0} filters={owners} end={pictures}
+          views={[
+            { key: "open", label: "Open", href: href({}), count: counts.open }, { key: "week", label: "This week", href: href({ due: "week" }), count: counts.week },
+            { key: "done", label: "Done", href: href({ status: "done" }), count: counts.done }, { key: "all", label: "All", href: href({ status: "all" }), count: counts.all },
+          ]}
+        />
+        {board ? <TasksKanban tasks={[...list.tasks, ...done]} totals={list.columns} deleted={view === "all"} now={now} />
+          : list.tasks.length === 0 ? <p className={s.empty}>{due || owner || view === "done" ? <>No tasks here. <Link href="/tasks" className="btn-text">Show all open</Link></> : "Nothing to do. New task adds one."}</p>
+          : <TaskGroups tasks={list.tasks} now={now} totals={list.groups} />}
+        <Pager page={list.page} size={PAGE_SIZE} total={list.total} href={(page) => href({ ...here, page: String(page) })} />
       </Sheet>
     </>
   );

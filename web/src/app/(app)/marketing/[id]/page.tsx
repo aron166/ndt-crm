@@ -34,7 +34,8 @@ export default async function ContentReviewPage({ params, searchParams }: Props)
   return (
     <>
       <RefreshOnFocus />
-      <ReviewClient key={data.item.currentVersionId ?? "none"} data={data} userId={userId} signedUrls={signedUrls} outreachCampaigns={outreachCampaigns} sendBack={verdict === "changes"} />
+      {/* No key by version: one that comes in while somebody is writing must not take the text away. */}
+      <ReviewClient key={data.item.id} data={data} userId={userId} signedUrls={signedUrls} outreachCampaigns={outreachCampaigns} sendBack={verdict === "changes"} />
     </>
   );
 }

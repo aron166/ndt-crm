@@ -1,5 +1,6 @@
 // PURE: the money of the jobs by month, and what is still to come in. A job counts at the same place as on /work.
 import { budapestDay } from "@/lib/day";
+import { moneyShort } from "@/lib/money";
 import type { Place } from "@/lib/work/work";
 
 export interface MoneyJob { id: number; place: Place; net: number | null; invoicedAt: Date | null; paymentDue: Date | null; paidAt: Date | null }
@@ -58,6 +59,19 @@ export function moneyOf(jobs: MoneyJob[], now: Date): Money {
     months: months.slice(start), undated, later, toCollect: figure(unpaid), overdue: figure(unpaid.filter(isOverdue)),
     toInvoice: figure(live.filter((j) => j.place === "done" && j.net !== 0)),
   };
+}
+
+/** The numbers of a month by their kind, in the order they stack. */
+export const SERIES = [["paid", "Paid"], ["overdue", "Overdue"], ["coming", "Coming"]] as const;
+/** Without "Ft": the title says what it counts. */
+export const short = (n: number) => moneyShort(n).replace(/ Ft$/, "");
+
+/** One month with money makes no chart, only a line: "December: 5.1M paid, 720k overdue". Null: there are more. */
+export function inWords({ months }: Pick<Money, "months">): string | null {
+  const filled = months.filter((x) => SERIES.some(([k]) => x[k] > 0));
+  if (filled.length > 1) return null;
+  const x = filled[0];
+  return x ? `${x.name}: ${SERIES.filter(([k]) => x[k] > 0).map(([k, label]) => `${short(x[k])} ${label.toLowerCase()}`).join(", ")}` : "Nothing paid yet";
 }
 
 const ROUND = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];

@@ -6,22 +6,21 @@ import { saveContentApprovals } from "@/app/actions/content";
 import f from "@/components/frame/form.module.css";
 import { CATEGORY_LABEL, UI } from "@/lib/content/labels";
 import { CONTENT_CATEGORIES } from "@/lib/content/types";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export interface Approvals { default: number; byCategory: Record<string, number> }
 
 /** How many reviewers each type of content needs. */
 export function ApprovalRules({ value, onChange }: { value: Approvals; onChange: (v: Approvals) => void }) {
   const router = useRouter();
-  const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ error?: string } | null>(null);
+  const [saving, start] = useBusy(() => setResult({ error: NOT_SAVED }));
 
-  async function save() {
-    setSaving(true);
+  const save = () => start(async () => {
     const res = await saveContentApprovals({ byCategory: Object.fromEntries(CONTENT_CATEGORIES.map((c) => [c, value.byCategory[c] ?? value.default])) });
-    setSaving(false);
     setResult(res.ok ? {} : { error: res.error });
     if (res.ok) router.refresh();
-  }
+  });
 
   return (
     <fieldset className={f.field}>

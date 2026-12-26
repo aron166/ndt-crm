@@ -10,9 +10,9 @@ const BUCKET = "content-assets";
 export interface Upload { path: string; name: string; caption: string }
 
 /** Files going up one after another. What failed stays in the list with the reason. */
-export function useUploads(itemId: number) {
+export function useUploads(itemId: number, before: Upload[] = []) {
   const supabase = useMemo(() => createClient(), []);
-  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [uploads, setUploads] = useState<Upload[]>(before);
   const [going, setGoing] = useState<{ id: string; name: string; status: string; failed?: boolean }[]>([]);
   async function add(files: File[]) {
     for (const file of files) {

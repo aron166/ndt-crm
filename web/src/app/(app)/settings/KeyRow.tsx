@@ -5,7 +5,7 @@ import { revokeAppApiKey, updateAppApiKeyScopes, type AppKeyRow } from "@/app/ac
 import f from "@/components/frame/form.module.css";
 import type { AppKeyScope } from "@/lib/app-key-auth";
 import { SCOPE_INFO } from "@/lib/app-key-scopes";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { formatRelativeTime } from "@/lib/utils";
 import { ScopePicker } from "./ScopePicker";
 import s from "./settings.module.css";
@@ -17,7 +17,7 @@ export function KeyRow({ appKey }: { appKey: AppKeyRow }) {
   const [confirming, setConfirming] = useState(false);
   const [draft, setDraft] = useState<AppKeyScope[]>([]);
   const [error, setError] = useState("");
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
 
   function run(work: () => Promise<{ error?: string } | undefined>, done: () => void) {
     start(async () => {

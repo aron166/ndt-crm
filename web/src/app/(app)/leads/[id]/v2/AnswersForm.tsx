@@ -9,6 +9,7 @@ import { en } from "@/lib/en";
 import { ANSWER_MAX, phoneWording, type AnswerSources, type QualificationQuestion } from "@/lib/leads/qualification";
 import { useBusy } from "@/lib/use-busy";
 import { setterAnswersFrom } from "./answers";
+import { InPage } from "@/components/customer/InPage";
 import f from "@/components/customer/form.module.css";
 
 /** The answers from the call, editable. Never filled in from the form: what the form said stands under the field. */
@@ -42,30 +43,32 @@ export function AnswersForm({ leadId, questions, sources, section, onDone }: {
   }
 
   return (
-    <form className={f.form} aria-label="What we know" onSubmit={save}>
-      {questions.map((q) => {
-        const said = sources[q.slug]?.form;
-        const field = { maxLength: ANSWER_MAX, value: draft[q.slug] ?? "", onChange: (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [q.slug]: e.target.value })) };
-        // A one-line answer gets a one-line field; number, postcode and anything longer keep the room.
-        const oneLine = q.type === "choice" || q.type === "text" || q.type === "contact";
-        const notes = [q.required && "Required", q.draft && "The wording is a draft", said && `On the form: ${said.value}`].filter(Boolean).join(". ");
-        return (
-          <div key={q.slug} className={f.group}>
-            {section?.slug === q.slug && <h3 className={f.h}>{en(section.label)}</h3>}
-            <label className={f.field}>
-              {phoneWording(q)}
-              {oneLine ? <Input {...field} list={q.type === "choice" ? `q-${q.slug}-options` : undefined} /> : <Textarea rows={2} {...field} />}
-            </label>
-            {q.type === "choice" && q.options && <datalist id={`q-${q.slug}-options`}>{q.options.map((o) => <option key={o} value={o} />)}</datalist>}
-            {notes && <p className={f.hint}>{notes}</p>}
-          </div>
-        );
-      })}
-      {error && <p className={f.error} role="alert">{error}</p>}
-      <div className={f.end}>
-        <button type="submit" className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
-        <button type="button" className="btn" disabled={pending} onClick={onDone}>Cancel</button>
-      </div>
-    </form>
+    <InPage label="What we know" busy={pending} onClose={onDone}>
+      <form className={f.form} onSubmit={save}>
+        {questions.map((q) => {
+          const said = sources[q.slug]?.form;
+          const field = { maxLength: ANSWER_MAX, value: draft[q.slug] ?? "", onChange: (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [q.slug]: e.target.value })) };
+          // A one-line answer gets a one-line field; number, postcode and anything longer keep the room.
+          const oneLine = q.type === "choice" || q.type === "text" || q.type === "contact";
+          const notes = [q.required && "Required", q.draft && "The wording is a draft", said && `On the form: ${said.value}`].filter(Boolean).join(". ");
+          return (
+            <div key={q.slug} className={f.group}>
+              {section?.slug === q.slug && <h3 className={f.h}>{en(section.label)}</h3>}
+              <label className={f.field}>
+                {phoneWording(q)}
+                {oneLine ? <Input {...field} list={q.type === "choice" ? `q-${q.slug}-options` : undefined} /> : <Textarea rows={2} {...field} />}
+              </label>
+              {q.type === "choice" && q.options && <datalist id={`q-${q.slug}-options`}>{q.options.map((o) => <option key={o} value={o} />)}</datalist>}
+              {notes && <p className={f.hint}>{notes}</p>}
+            </div>
+          );
+        })}
+        {error && <p className={f.error} role="alert">{error}</p>}
+        <div className={f.end}>
+          <button type="submit" className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+          <button type="button" className="btn" data-close disabled={pending} onClick={onDone}>Cancel</button>
+        </div>
+      </form>
+    </InPage>
   );
 }

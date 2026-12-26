@@ -1,37 +1,70 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { budapestDay } from "@/lib/day";
 import { isLate } from "@/lib/due";
+import { wholeDay } from "@/lib/day";
+import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
-import { isClosed } from "@/lib/leads/kinds";
+import { isClosed, kindOf, PAUSED, stoodAt } from "@/lib/leads/kinds";
+import { ALL_STAGES } from "@/lib/leads/lifecycle";
 import { notHeldContact } from "@/lib/leads/reply-check";
-import { standings } from "@/lib/opportunities/standing";
-import { OPEN_WORK, works } from "@/lib/work/read";
+import { budapestMidnight } from "@/lib/reports/weekly";
+import { FACTS, factsOf, OPEN_WORK } from "@/lib/work/read";
+import { dueOf } from "@/lib/work/work";
 
 /**
  * What is late, by the address of the list that shows it: everyone's, because the lists open on everyone's. One rule for the
  * menu, the phone bar and the pages. Change it together with the list: a number beside a list counts what the list shows.
+ * The menu asks on every page, so the database counts and only what it cannot decide is read.
  */
 export async function lateCounts(tenantId: number, now: Date = new Date()): Promise<{ "/leads": number; "/tasks": number; "/work": number }> {
   // Replies waiting for a check are nobody's late call.
   const held = await doNotCallIds(tenantId);
-  const [leads, tasks, jobs] = await Promise.all([lateLeads(tenantId, held, now), lateTasks(tenantId, held, now), works(tenantId, OPEN_WORK, now)]);
-  return { "/leads": leads, "/tasks": tasks, "/work": jobs.filter((w) => w.due && isLate(w.due, now)).length };
+  const [leads, tasks, jobs] = await Promise.all([lateLeads(tenantId, held, now), lateTasks(tenantId, held, now), lateWorks(tenantId, now)]);
+  return { "/leads": leads, "/tasks": tasks, "/work": jobs };
 }
 
-/** The open ones whose step has passed. The stage is read as the table reads it: from the offers and the history too. */
+/** isLate() in SQL: the hour has passed, and it is not today's day without an hour (stored as UTC midnight). */
+const passed = (now: Date) => ({ lt: now, not: wholeDay(now) });
+
+const closed = (status: string, stood: string | null = null) => isClosed({ kind: kindOf({ status, stood }) });
+/** "ordered" is only in old rows. */
+const CLOSED = [...ALL_STAGES, "ordered"].filter((s) => closed(s));
+/** Only for these does the history decide the stage (kindOf): one that was paused after the yes is still a yes. */
+const FROM_HISTORY = [PAUSED, "contacting"];
+
+/** The open ones whose step has passed. */
 async function lateLeads(tenantId: number, held: number[], now: Date): Promise<number> {
-  const passed = await db.lead.findMany({
-    where: { tenantId, id: { notIn: held }, outcome: { not: "lost" }, nextDue: { lt: now } }, select: { id: true, status: true, outcome: true, nextDue: true },
-  });
-  const late = passed.filter((l) => isLate(l.nextDue!, now));
-  const standing = await standings(tenantId, late);
-  return late.filter((l) => !isClosed(standing.get(l.id)!)).length;
+  const late = { tenantId, id: { notIn: held }, outcome: { not: "lost" }, nextDue: passed(now) } satisfies Prisma.LeadWhereInput;
+  const [count, unsure] = await Promise.all([
+    db.lead.count({ where: { ...late, OR: [{ status: null }, { status: { notIn: CLOSED } }] } }),
+    db.lead.findMany({
+      where: { ...late, status: { in: FROM_HISTORY }, statusHistory: { some: { toStatus: PAUSED, fromStatus: { in: CLOSED } } } },
+      select: { status: true, statusHistory: { select: { fromStatus: true, toStatus: true, event: true, at: true }, orderBy: { id: "asc" } } },
+    }),
+  ]);
+  return count - unsure.filter((l) => closed(l.status!, stoodAt(l.statusHistory))).length;
 }
 
-/** A task is late from the day after: its hour is a wish, its day is not. */
+/** The rule of whenOfTask() and isLate() in SQL. */
 async function lateTasks(tenantId: number, held: number[], now: Date): Promise<number> {
-  const passed = await db.task.findMany({
-    where: { tenantId, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null, dueDate: { lt: now }, AND: [notHeldContact(held)] }, select: { dueDate: true },
+  const today = budapestMidnight(now), agreed = { startsAt: passed(now), type: "meeting" }, before = { dueDate: { lt: today } };
+  return db.task.count({
+    where: {
+      tenantId, status: { in: ["created", "not_started", "in_progress"] }, parentTaskId: null,
+      AND: [notHeldContact(held), { OR: [
+        // Spelled out for NULLs: NOT alone drops tasks with no type.
+        { ...before, type: null }, { ...before, type: { not: "meeting" } }, { ...before, type: "meeting", startsAt: null },
+        agreed, { type: "call", setMembership: { has: CALLBACK_TAG }, dueDate: passed(now) },
+      ] }],
+    },
   });
-  return passed.filter((t) => budapestDay(t.dueDate!) < budapestDay(now)).length;
+}
+
+/** The open jobs past their day, and the bills past theirs. Only the dates are read, of those that can be late at all. */
+async function lateWorks(tenantId: number, now: Date): Promise<number> {
+  const rows = await db.work.findMany({
+    where: { tenantId, ...OPEN_WORK, OR: [{ nextDue: { lt: now } }, { paymentDue: { lt: now }, invoicedAt: { not: null }, paidAt: null }, { tasks: { some: { type: "meeting", startsAt: { lt: now } } } }] },
+    select: FACTS,
+  });
+  return rows.filter((w) => { const due = dueOf(factsOf(w, now), now); return due != null && isLate(due, now); }).length;
 }

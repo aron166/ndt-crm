@@ -19,7 +19,7 @@ import s from "./past.module.css";
 type Item = { row: PastRow; outcome: PastOutcome };
 
 /**
- * The call list of past clients, a row each. Dialling opens the row's five result buttons, so they are waiting when the phone comes
+ * The call list of past customers, a row each. Dialling opens the row's five result buttons, so they are waiting when the phone comes
  * back from the call. One tap logs it, with a few seconds to undo (the call log and the suppression list are
  * both add-only). "Van munka" goes straight to the new lead instead.
  */
@@ -75,6 +75,7 @@ export function PastCallList({ rows, now, empty }: { rows: PastRow[]; now: Date;
   const cols: Col<PastRow>[] = [
     ...(town ? [{ key: "town", label: "Town", width: 148, drop: 2 as const, cell: (r: PastRow) => r.city }] : []),
     { key: "invoices", label: "Invoices", width: 148, drop: 3, cell: (r) => <>{r.invoices}{r.lastYear && <span className={s.quiet}>{r.invoices === 1 ? " in " : ", last in "}{r.lastYear}</span>}</> },
+    ...(rows.some((r) => r.bought != null) ? [{ key: "bought", label: "Bought, net Ft", width: 132, num: true, drop: 2 as const, cell: (r: PastRow) => r.bought != null && Math.round(r.bought).toLocaleString("en-GB") }] : []),
     { key: "call", label: "Last call", width: 200, cell: (r) => lastCall(r) },
     { key: "phone", label: "Phone", width: 156, cell: (r) => (r.phone ? <span className={s.number}>{r.phone}</span> : <span className={s.quiet}>no number</span>) },
     { key: "do", label: "Call and its outcome", width: 156, bare: true, phone: "act", cell: (r) => r.phone && (
@@ -87,7 +88,7 @@ export function PastCallList({ rows, now, empty }: { rows: PastRow[]; now: Date;
 
   return (
     <Table
-      label="Past clients" empty={empty} nameLabel="Company" rows={rows} cols={cols} rowKey={(r) => r.id} name={(r) => r.name} about={(r) => r.contact ?? "no contact"} href={(r) => `/companies/${r.id}`}
+      label="Past customers" empty={empty} nameLabel="Company" rows={rows} cols={cols} rowKey={(r) => r.id} name={(r) => r.name} about={(r) => r.contact ?? "no contact"} href={(r) => `/companies/${r.id}`}
       phone={(r) => lastCall(r) ?? [r.contact, `${r.invoices} ${r.invoices === 1 ? "invoice" : "invoices"}${r.lastYear ? `, ${r.lastYear}` : ""}`].filter(Boolean).join(", ")}
       under={(r) => open === r.id && (
         <div className={s.results} role="group" aria-label={`Call outcome: ${r.name}`}>

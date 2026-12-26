@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedText, buildToday, callOrder, dueLabel, type TodayLead } from "./today";
+import { askedText, buildToday, callOrder, dueFirst, dueLabel, isLongOverdue, type TodayLead } from "./today";
 
 // 2026-11-10 12:00 Budapest = 11:00Z
 const now = new Date("2026-11-10T11:00:00Z");
@@ -11,12 +11,12 @@ const callback = (taskId: number, leadId: number, due: string, booked = true) =>
   ({ taskId, due: new Date(due), lead: lead(leadId, due), leadId, booked, title: `Hívás ${taskId}`, href: `/leads/${leadId}` });
 
 describe("buildToday", () => {
-  it("puts the most recently late lead first, then what is still ahead today", () => {
+  it("late ones first, the oldest on top as in Sales, then today's; what is late for more than a week comes after them all", () => {
     const r = buildToday({
-      leads: [lead(1, "2026-11-10T14:00:00Z"), lead(2, "2026-11-09T09:00:00Z"), lead(3, "2026-11-02T09:00:00Z"), lead(4, "2026-11-10T08:00:00Z")],
+      leads: [lead(1, "2026-11-10T14:00:00Z"), lead(2, "2026-11-09T09:00:00Z"), lead(3, "2026-11-02T09:00:00Z"), lead(4, "2026-11-08T08:00:00Z"), lead(5, "2026-11-03T09:00:00Z"), lead(6, "2026-10-01T09:00:00Z")],
       callbacks: [],
     }, now);
-    expect(r.leads.map((l) => l.id)).toEqual([4, 2, 3, 1]);
+    expect(r.leads.map((l) => l.id)).toEqual([5, 4, 2, 1, 6, 3]);
   });
 
   it("shows a lead once: booked for later today under the calls, a missed booking among the due leads", () => {
@@ -33,7 +33,7 @@ describe("buildToday", () => {
     expect(r.callbacks.map((c) => c.lead.id)).toEqual([8, 7]);
   });
 
-  it("hides the call task of a due lead, keeps every other call, one row per lead (the most recent)", () => {
+  it("hides the call task of a due lead, keeps every other call, one row per lead (the oldest)", () => {
     const r = buildToday({
       leads: [lead(1, "2026-11-09T09:00:00Z")],
       callbacks: [
@@ -42,7 +42,7 @@ describe("buildToday", () => {
       ],
     }, now);
     expect(r.leads.map((l) => l.id)).toEqual([1]);
-    expect(r.callbacks.map((c) => c.taskId)).toEqual([24, 26]);
+    expect(r.callbacks.map((c) => c.taskId)).toEqual([25, 26]);
   });
 
   it("a lifecycle call due later today does not move the lead out of the due leads", () => {
@@ -90,7 +90,7 @@ describe("dueLabel", () => {
 
 describe("the next call", () => {
   const at = new Date("2026-12-22T12:58:00Z"); // 13:58 in Budapest
-  const late = { id: 1 } as TodayLead;
+  const late = { id: 1, nextDue: new Date("2026-12-21T09:00:00Z") } as TodayLead;
   const call = (due: string, booked = true) => ({ taskId: 9, due: new Date(due), booked, leadId: 2, lead: { id: 2 } }) as never;
   it.each([
     ["an agreed 14:00 call goes before a late lead at 13:58", call("2026-12-22T13:00:00Z"), 0],
@@ -100,4 +100,17 @@ describe("the next call", () => {
   it.each([
     ["2026-12-23T13:00:00Z", "tomorrow 14:00"], ["2027-01-15T08:00:00Z", "15 Jan 09:00"],
   ])("a call due %s never reads as today", (iso, text) => expect(dueLabel(new Date(iso), at)).toEqual({ text, late: false }));
+  it("is the one that waits longest, whether it stands as a lead or as a call to make; an old backlog waits behind this week", () => {
+    const [week, day, old] = [call("2026-12-18T09:00:00Z", false), call("2026-12-22T00:00:00Z", false), call("2026-12-01T09:00:00Z", false)];
+    expect(callOrder([late], [old, day, week], at)).toEqual([week, late, day, old]);
+  });
+});
+
+describe("dueFirst", () => {
+  const midnight = new Date("2026-11-09T23:00:00Z"), mark = (id: number, due: string) => ({ id, due: new Date(due) });
+  it("today's apart from the late ones; of those this week's first, the oldest on top, then the backlog from its newest end", () => {
+    const r = dueFirst([mark(1, "2026-10-01T09:00:00Z"), mark(2, "2026-11-09T09:00:00Z"), mark(3, "2026-11-10T00:00:00Z"), mark(4, "2026-11-01T09:00:00Z"), mark(5, "2026-11-04T09:00:00Z")], midnight, now);
+    expect([r.today.map((m) => m.id), r.late.map((m) => m.id)]).toEqual([[3], [5, 2, 4, 1]]);
+  });
+  it.each([["2026-11-03T00:00:00Z", false], ["2026-11-02T22:59:00Z", true], ["2026-11-10T00:00:00Z", false]])("%s is late for more than a week: %s", (iso, long) => expect(isLongOverdue(new Date(iso), now)).toBe(long));
 });

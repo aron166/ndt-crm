@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { setCampaignAudience } from "@/app/actions/campaigns";
 import { Field } from "@/components/frame/Field";
 import f from "@/components/frame/form.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 /** The saved list of companies this campaign writes to. */
 export function SegmentPick({ id, current, views }: { id: number; current: number | null; views: { id: number; name: string }[] }) {
   const router = useRouter();
-  const [busy, run] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [busy, run] = useBusy(() => setError(NOT_SAVED));
   const pick = (viewId: number | null) => run(async () => {
     const res = await setCampaignAudience(id, viewId);
     setError(res?.error ?? null);

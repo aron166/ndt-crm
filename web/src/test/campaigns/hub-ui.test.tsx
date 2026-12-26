@@ -74,7 +74,7 @@ describe("Futó kampányok", () => {
   });
   it("Bevétel view: zero deals says so; a won deal shows its value per segment", async () => {
     const cell = { leads: 0, converted: 0, convertedValue: 0, won: 0, wonValue: 0, otherCurrency: 0 };
-    const none = { total: cell, bySegment: [], byChannel: [], bySource: [], byCampaign: [] };
+    const none = { total: cell, bySegment: [], byChannel: [], bySource: [], byOrigin: [], byCampaign: [] };
     const { unmount } = render(<Progress stats={stats} revenue={none} />);
     await userEvent.click(screen.getByRole("button", { name: "Revenue" }));
     expect(screen.getByText(REPORT_UI.revenueNone)).toBeTruthy();

@@ -13,6 +13,7 @@ import { callGuide } from "@/lib/leads/call-guide";
 import { formatMinutesEn } from "@/lib/leads/first-contact";
 import { contradicts, kindOf, kindTargets, PAUSED, stoodAt } from "@/lib/leads/kinds";
 import { leadPhones } from "@/lib/leads/lead-phone";
+import { telHref } from "@/lib/phone";
 import { DEFAULT_TRANSITIONS, lostReasonLabel, offerTypeOf, RECALL_REASON_LABEL, type RecallReason } from "@/lib/leads/lifecycle";
 import { isMachineSale } from "@/lib/leads/machine-sales";
 import { nextMoves, offerLabelHu } from "@/lib/leads/next-move";
@@ -77,13 +78,13 @@ export function LeadDetailClient(p: LeadProps) {
   const rawSubject = lead.serviceInterest || lead.subject;
   // A form's own code ("service_concrete") is not a subject.
   const subject = rawSubject && !/^[a-z0-9]+(_[a-z0-9]+)+$/.test(rawSubject) ? rawSubject : null;
-  const asked = lead.message?.trim() || subject, named = new Set(people.flatMap((h) => [h.phone, h.email]));
+  const asked = lead.message?.trim() || subject, named = new Set(people.map((h) => h.email));
   const facts: Row[] = [
     { label: "About", value: subject && subject !== asked ? subject : "" },
     { label: "Estimate", value: deal.out && lead.estimatedValue ? huf(lead.estimatedValue) : "" },
-    { label: "Phone", value: phone && !named.has(phone) ? phone : "" },
-    { label: "Other phone", value: otherPhone ?? "" },
-    { label: "Email", value: email && !named.has(email) ? email : "" },
+    // The first number is on the button of the band.
+    { label: "Other phone", value: otherPhone ?? "", href: telHref(otherPhone) ?? undefined },
+    { label: "Email", value: email && !named.has(email) ? email : "", href: `mailto:${email}` },
     { label: "Tier", value: isTier(lead.tier) ? `${lead.tier}, ${TIER_LABEL[lead.tier]}` : "" },
     { label: "Asked on", value: formatDate(lead.receivedDate ?? lead.createdAt) },
     { label: "First contact", value: p.firstContactMin != null ? `${formatMinutesEn(p.firstContactMin)} later` : "Not yet" },
@@ -121,14 +122,14 @@ export function LeadDetailClient(p: LeadProps) {
     <>
       {p.check}
       <LeadBand
-        lead={lead} name={name} inPane={!!closeHref} contact={contactName ? { name: contactName, href: person && `/persons/${person.id}` } : null} phone={phone} email={email}
-        kind={kind} note={note} agreed={p.agreed ?? null} offered={(deal.out ?? deal.draft)?.net ?? null} source={sourceLabel(lead.source, lead.sourceApp)}
-        owner={users.find((u) => String(u.id) === x.assignedTo)?.name ?? null} asked={lead.receivedDate ?? lead.createdAt} closed={closed} step={lost ? p.next || null : p.check ? <></> : null} targets={targets}
+        lead={lead} name={name} inPane={!!closeHref} contact={contactName ? { name: contactName, role: people.length === 0 ? lead.contact?.role ?? null : null, href: person && `/persons/${person.id}` } : null} phone={phone} email={email}
+        kind={kind} note={note} agreed={p.agreed ?? null} offered={(deal.out ?? deal.draft)?.net ?? null}
+        closed={closed} step={lost ? p.next || <></> : p.check ? <></> : null} targets={targets}
         onDone={onDone} onCall={x.setMode} onSchedule={() => x.setOpen("schedule")} onEmail={() => x.setOpen("email")} onValue={() => x.setOpen("edit")}
         onContact={() => x.runMove({ key: "contact", label: "", kind: "contact" })}
       />
       <Columns label="About the opportunity" side={(
-        <LeadRail lead={lead} money={p.money ?? null} people={<People leadId={lead.id} people={people} colleagues={colleagues} company={lead.company?.name ?? null} />} own={p.own} tasks={p.openTasks}
+        <LeadRail lead={lead} money={p.money ?? null} people={<People leadId={lead.id} people={people} said={phone} colleagues={colleagues} company={lead.company?.name ?? null} />} own={p.own} tasks={p.openTasks}
           users={users} assignedTo={x.assignedTo} assigning={x.assigning} onAssign={x.assign} ending={x.ending} onOutcome={x.setOutcome} onEdit={() => x.setOpen("edit")} facts={facts} />
       )}>
         {contradicts({ status, outcome: lead.outcome }) && <p className={t.error} role="note">The outcome and the stage disagree. Set the right stage.</p>}

@@ -5,14 +5,14 @@ import { saveOutreachSettings } from "@/app/actions/sender-profile";
 import { Field } from "@/components/frame/Field";
 import { FormEnd, type FormResult } from "@/components/frame/FormEnd";
 import f from "@/components/frame/form.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 /** What every campaign email of the business carries. */
 export function CampaignEmailForm({ replyTo: r0, footer: f0 }: { replyTo: string; footer: string }) {
   const [replyTo, setReplyTo] = useState(r0);
   const [footer, setFooter] = useState(f0);
   const [msg, setMsg] = useState<FormResult>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setMsg({ error: NOT_SAVED }));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();

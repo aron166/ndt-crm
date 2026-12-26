@@ -1,29 +1,32 @@
 import { db } from "@/lib/db";
-import { budapestDay } from "@/lib/day";
-import { FACTS, factsOf } from "@/lib/work/read";
-import { placeOf } from "@/lib/work/work";
+import { waitingOffers, type WaitingOffer } from "@/lib/quotes/waiting";
+import type { QuoteStatus } from "@/lib/quotes/status";
 import { familyFirst } from "@/lib/utils";
-import { moneyOf, type Money } from "./money";
+import { OPEN_WORK, works, type WorkRow } from "@/lib/work/read";
 
-/** The money of every job of this business, read by the same rule as /work. */
-export async function loadMoney(tenantId: number, now: Date): Promise<Money> {
-  const rows = await db.work.findMany({ where: { tenantId, cancelledAt: null }, select: FACTS });
-  return moneyOf(rows.map((w) => {
-    const f = factsOf(w, now);
-    return { id: w.id, place: placeOf(f), net: f.net, invoicedAt: f.invoicedAt, paymentDue: f.paymentDue, paidAt: f.paidAt };
-  }), now);
+/** Longer than the months of the chart and the days of "Lately". */
+const HISTORY_DAYS = 200;
+const NO_LIMIT = 100_000;
+
+/** The jobs the dashboard speaks of, read once: every open one, and what was agreed or paid lately. */
+export function dashboardJobs(tenantId: number, now: Date): Promise<WorkRow[]> {
+  const since = { gte: new Date(now.getTime() - HISTORY_DAYS * 86_400_000) };
+  return works(tenantId, { OR: [OPEN_WORK, { paidAt: since }, { acceptedAt: since }] }, now, NO_LIMIT);
 }
 
-export interface WaitingOffer { id: number; name: string; href: string; days: number; net: number | null }
-
-/** Offers the customer holds and has not answered, the longest wait first. One of a sale that is over waits for nobody. */
-export async function waitingOffers(tenantId: number, now: Date): Promise<WaitingOffer[]> {
+/** Offers the customer holds and has not answered, the longest wait first: the same ones and the same sums as on /quotes. */
+export async function offersOut(tenantId: number, now: Date): Promise<WaitingOffer[]> {
   const rows = await db.quote.findMany({
-    where: { tenantId, status: "sent", work: null, OR: [{ leadId: null }, { lead: { outcome: "open" } }] },
-    select: { id: true, leadId: true, title: true, netAmount: true, currency: true, sentAt: true, createdAt: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } },
+    where: { tenantId, status: "sent" },
+    select: {
+      id: true, quoteNumber: true, title: true, status: true, template: true, leadId: true, companyId: true, netAmount: true, currency: true, validUntil: true, sentAt: true, createdAt: true,
+      company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } }, lead: { select: { outcome: true } }, work: { select: { id: true } },
+    },
+    orderBy: { createdAt: "desc" },
   });
-  return rows.map((q) => ({
-    id: q.id, name: q.company?.name ?? familyFirst(q.person) ?? q.title, href: q.leadId != null ? `/leads/${q.leadId}` : `/quotes/${q.id}`,
-    days: Math.max(0, budapestDay(now) - budapestDay(q.sentAt ?? q.createdAt)), net: q.currency === "HUF" && Number(q.netAmount) > 0 ? Number(q.netAmount) : null,
-  })).sort((a, b) => b.days - a.days || b.id - a.id);
+  return waitingOffers(rows.map((q) => ({
+    id: q.id, quoteNumber: q.quoteNumber, title: q.title, status: q.status as QuoteStatus, leadId: q.template ? q.leadId : null, companyId: q.companyId,
+    companyName: q.company?.name ?? familyFirst(q.person) ?? q.title, netAmount: Number(q.netAmount ?? 0), currency: q.currency, validUntil: q.validUntil,
+    outcome: q.lead?.outcome ?? null, lastAt: q.sentAt ?? q.createdAt, phone: null, workId: q.work?.id ?? null,
+  })), now).rows;
 }

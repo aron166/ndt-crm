@@ -9,15 +9,15 @@ import { saveSenderPhone } from "@/app/actions/sender-profile";
 import { Field } from "@/components/frame/Field";
 import f from "@/components/frame/form.module.css";
 import s from "../campaigns.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export function SenderPicker({ campaignId, senderUserId, senders, phone }: {
   campaignId: number; senderUserId: number | null; senders: { id: number; name: string }[]; phone: string | null;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
   const [value, setValue] = useState(phone ?? "");
-  const [pending, start] = useBusy();
   function pick(v: string) {
     setError(null);
     start(async () => {

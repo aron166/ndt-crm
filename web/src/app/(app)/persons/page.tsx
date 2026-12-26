@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/frame/PageHeader";
 import { Pager } from "@/components/frame/Pager";
 import { Sheet } from "@/components/frame/Sheet";
 import { Table, type Col } from "@/components/frame/Table";
-import { Due } from "@/components/next-step/Due";
 import { PhoneLink } from "@/components/PhoneLink";
 import { QuietLink } from "@/components/QuietLink";
 import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
@@ -19,6 +18,7 @@ import { nextStepIn } from "@/lib/next-steps";
 import { employerState } from "@/lib/persons/employer";
 import { firstPhone } from "@/lib/phone";
 import { familyFirst } from "@/lib/utils";
+import { StepDue } from "../companies/StepDue";
 import { EmployerCell } from "./EmployerCell";
 
 export const metadata = { title: "People" };
@@ -69,7 +69,7 @@ export default async function PersonsPage({ searchParams }: { searchParams: Prom
   const cols: Col<(typeof rows)[number]>[] = [
     { key: "work", label: "Company", width: 184, cell: (r) => <EmployerCell state={r.work} /> },
     { key: "step", label: "Next step", width: 214, drop: 2, cell: (r) => en(r.step?.title) },
-    { key: "due", label: "Due", width: 112, cell: (r) => r.step && <Due at={r.step.due} now={now} /> },
+    { key: "due", label: "Due", width: 124, cell: (r) => r.step && <StepDue step={r.step} now={now} /> },
     { key: "email", label: "Email", width: 204, drop: 1, cell: (r) => r.email && <QuietLink href={`mailto:${r.email}`}>{r.email}</QuietLink> },
     { key: "phone", label: "Phone", width: 148, phone: "act", cell: (r) => <PhoneLink phone={r.phone} name={r.name} /> },
   ];

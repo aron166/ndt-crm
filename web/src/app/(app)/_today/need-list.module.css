@@ -1,4 +1,4 @@
-.group { min-width: 0; padding-block: 6px 12px; }
+.group { position: relative; min-width: 0; padding-block: 6px 12px; }
 .group + section { border-block-start: 1px solid var(--ui-border); }
 .list { margin: 0; padding: 0; list-style: none; }
 .row { position: relative; display: grid; grid-template-columns: 88px minmax(0, 1.05fr) minmax(0, 1fr) 88px 144px; gap: 0 12px; align-items: center; min-height: var(--need-row, 40px); margin-inline: -8px; padding-inline: 8px; border-radius: var(--ui-radius-small); font-size: 14.5px; line-height: 20px; transition: background-color var(--ui-dur-fast) ease-out; }
@@ -21,9 +21,11 @@
 .act:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .act:disabled { opacity: 0.5; cursor: default; }
 .none { padding-inline-start: 31px; color: var(--ui-text-muted); }
+/* The head of the column of sums. */
+.net { position: absolute; inset: 6px 156px auto auto; font-size: 13.5px; line-height: 34px; color: var(--ui-text-muted); }
 .more { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding-block-start: 4px; }
 
-@container sheet (max-width: 1080px) { .row { grid-template-columns: 74px minmax(0, 1.2fr) minmax(0, 1fr) 142px; gap: 0 10px; } .amount { display: none; } }
+@container sheet (max-width: 1080px) { .row { grid-template-columns: 74px minmax(0, 1.2fr) minmax(0, 1fr) 142px; gap: 0 10px; } .amount, .net { display: none; } }
 /* A phone or a tablet: who, then when and what under it, and the action in the thumb's column. */
 @container sheet (max-width: 849px) {
   .row { grid-template: "name amount act" auto "when what act" auto / minmax(0, auto) minmax(0, 1fr) auto; gap: 2px 8px; align-content: center; min-height: 64px; padding-block: 9px; }

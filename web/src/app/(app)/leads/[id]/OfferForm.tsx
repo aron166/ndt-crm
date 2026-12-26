@@ -8,7 +8,7 @@ import { createLeadOfferAction } from "@/app/actions/offers";
 import { OFFER_TEMPLATES, OFFER_TEMPLATE_LABEL, type OfferTemplate } from "@/lib/offers/offer";
 import type { CompanyMatch } from "@/lib/offers/service";
 import s from "@/components/customer/form.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 const DEFAULT_TEMPLATE: Record<string, OfferTemplate> = { rental: "rental", purchase: "purchase" };
 
@@ -28,7 +28,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, demo = fals
   /** Companies that have the typed name already: one is picked, or a new one is made. */
   const [matches, setMatches] = useState<CompanyMatch[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useBusy();
+  const [pending, startTransition] = useBusy(() => setError(NOT_SAVED));
   const net = Number(price.replace(/\D/g, ""));
   const typed = price !== "";
   // The demo has a list price; every other offer needs one typed here.
@@ -88,7 +88,7 @@ export function OfferForm({ leadId, offerType, needsCompany = false, demo = fals
       {error && <p className={s.error} role="alert">{error}</p>}
       <div className={s.end}>
         <Button type="submit" disabled={blocked}>{pending ? "Creating…" : "Create the offer"}</Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>Cancel</Button>
+        <Button type="button" variant="outline" data-close disabled={pending} onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );

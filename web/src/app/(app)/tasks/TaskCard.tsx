@@ -11,7 +11,7 @@ const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", day
 /** A task on the board: what, for whom, when. It is dragged by any part of it. */
 export function TaskCard({ task: t, now, dragging, onDragStart, onDragEnd }: { task: TaskRow; now: Date; dragging: boolean; onDragStart: () => void; onDragEnd: () => void }) {
   const person = familyFirst(t.person), over = isOver(t.status);
-  const due = t.dueDate && !over ? whenDue(t.dueDate, now) : null;
+  const due = over ? null : whenDue(t, now);
   const facts = [TYPE_LABEL[t.type ?? ""] ?? t.type, t.estimatedMinutes ? `${t.estimatedMinutes} min` : null, t._count.subTasks > 0 ? `${t._count.subTasks} ${t._count.subTasks === 1 ? "subtask" : "subtasks"}` : null].filter(Boolean).join(", ");
   return (
     <article className={s.card} draggable data-dragging={dragging || undefined} data-over={over || undefined} onDragStart={onDragStart} onDragEnd={onDragEnd}>
@@ -23,7 +23,7 @@ export function TaskCard({ task: t, now, dragging, onDragStart, onDragEnd }: { t
           {person && <Link href={`/persons/${t.personId}`} draggable={false}>{person}</Link>}
         </p>
       )}
-      {t.startsAt && <p>{TIME.format(t.startsAt)}{isBookingKind(t.bookingKind) && <span className={s.quiet}>, {BOOKING_KIND_LABEL[t.bookingKind].replace(/ \(.*\)/, "")}</span>}</p>}
+      {t.startsAt && <p className={due?.late ? s.late : undefined}>{TIME.format(t.startsAt)}{isBookingKind(t.bookingKind) && <span className={s.quiet}>, {BOOKING_KIND_LABEL[t.bookingKind].replace(/ \(.*\)/, "")}</span>}</p>}
       <p className={s.facts}>{due && !t.startsAt && <span className={due.late ? s.late : undefined}>{due.text}</span>}<span>{facts}</span></p>
     </article>
   );

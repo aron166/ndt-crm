@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
 import { addNewPersonToOpportunity, removeOpportunityPerson, setMainContact, setOpportunityPerson } from "@/app/actions/opportunities";
+import { InPage } from "@/components/customer/InPage";
 import { EntitySearch } from "@/components/EntitySearch";
 import { Section } from "@/components/frame/Section";
 import { Input } from "@/components/ui/input";
@@ -28,14 +29,14 @@ function Roles({ roles, who, disabled, onChange }: { roles: PersonRole[]; who: s
 }
 
 /** Who is on the customer's side: the main contact first, what each of them is in it, and the way to add one. */
-export function People({ leadId, people, colleagues, company }: { leadId: number; people: PersonOn[]; colleagues: Colleague[]; company: string | null }) {
+export function People({ leadId, people, said, colleagues, company }: { leadId: number; people: PersonOn[]; /** The number on the Call button of the band: not said twice. */ said: string | null; colleagues: Colleague[]; company: string | null }) {
   const [pending, start] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<"known" | "new" | null>(null);
   const [picked, setPicked] = useState<{ id: number; label: string } | null>(null);
   const [roles, setRoles] = useState<PersonRole[]>(people.length === 0 ? ["asked"] : []);
 
-  const done = () => { setAdding(null); setPicked(null); setRoles([]); };
+  const done = () => { setAdding(null); setPicked(null); setRoles([]); }, cancel = () => { done(); setError(null); };
   function run(write: () => Promise<Result>, after?: () => void) {
     setError(null);
     start(async () => {
@@ -76,10 +77,10 @@ export function People({ leadId, people, colleagues, company }: { leadId: number
                   </span>
                 )}
               </div>
-              {(x.title || x.phone) && (
+              {(x.title || (x.phone && x.phone !== said)) && (
                 <div className={p.line}>
                   {x.title && <span className={p.muted}>{x.title}</span>}
-                  {telHref(x.phone) ? <a href={telHref(x.phone)!} className={p.link}>{x.phone}</a> : x.phone && <span className={p.muted}>{x.phone}</span>}
+                  {x.phone !== said && (telHref(x.phone) ? <a href={telHref(x.phone)!} className={p.link}>{x.phone}</a> : x.phone && <span className={p.muted}>{x.phone}</span>)}
                 </div>
               )}
               {x.email && <a href={`mailto:${x.email}`} className={p.link}>{x.email}</a>}
@@ -91,25 +92,27 @@ export function People({ leadId, people, colleagues, company }: { leadId: number
       {error && <p className={p.error} role="alert">{error}</p>}
 
       {adding ? (
-        <form className={p.form} onSubmit={add}>
-          {adding === "known" ? (
-            <EntitySearch endpoint="/api/search/persons" placeholder="Search by name, email or company" value={picked} onChange={setPicked} />
-          ) : (
-            <>
-              <Input name="lastName" placeholder="Last name" aria-label="Last name" autoFocus autoComplete="off" />
-              <Input name="firstName" placeholder="First name" aria-label="First name" autoComplete="off" />
-              <Input name="phone" type="tel" placeholder="Phone" aria-label="Phone" autoComplete="off" />
-              <Input name="email" type="email" placeholder="Email" aria-label="Email" autoComplete="off" />
-              {company && <Input name="title" placeholder={`Job at ${company}`} aria-label={`Job at ${company}`} autoComplete="off" />}
-            </>
-          )}
-          <Roles roles={roles} who="this person" disabled={pending} onChange={setRoles} />
-          <div className={p.end}>
-            <button type="submit" className="btn primary" disabled={pending || roles.length === 0}>{pending ? "Saving…" : "Add"}</button>
-            <button type="button" className="btn" disabled={pending} onClick={() => { done(); setError(null); }}>Cancel</button>
-            <button type="button" className="btn-text" onClick={() => open(adding === "known" ? "new" : "known")}>{adding === "known" ? "Somebody new" : "Somebody in the CRM"}</button>
-          </div>
-        </form>
+        <InPage label="Add a person" busy={pending} onClose={cancel}>
+          <form className={p.form} onSubmit={add}>
+            {adding === "known" ? (
+              <EntitySearch endpoint="/api/search/persons" placeholder="Search by name, email or company" value={picked} onChange={setPicked} />
+            ) : (
+              <>
+                <Input name="lastName" placeholder="Last name" aria-label="Last name" autoFocus autoComplete="off" />
+                <Input name="firstName" placeholder="First name" aria-label="First name" autoComplete="off" />
+                <Input name="phone" type="tel" placeholder="Phone" aria-label="Phone" autoComplete="off" />
+                <Input name="email" type="email" placeholder="Email" aria-label="Email" autoComplete="off" />
+                {company && <Input name="title" placeholder={`Job at ${company}`} aria-label={`Job at ${company}`} autoComplete="off" />}
+              </>
+            )}
+            <Roles roles={roles} who="this person" disabled={pending} onChange={setRoles} />
+            <div className={p.end}>
+              <button type="submit" className="btn primary" disabled={pending || roles.length === 0}>{pending ? "Saving…" : "Add"}</button>
+              <button type="button" className="btn" data-close disabled={pending} onClick={cancel}>Cancel</button>
+              <button type="button" className="btn-text" onClick={() => open(adding === "known" ? "new" : "known")}>{adding === "known" ? "Somebody new" : "Somebody in the CRM"}</button>
+            </div>
+          </form>
+        </InPage>
       ) : colleagues.length > 0 && (
         <ul className={p.list} aria-label="Also work there">
           {colleagues.slice(0, 4).map((c) => (

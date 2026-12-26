@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisOf, moneyOf, type MoneyJob } from "./money";
+import { axisOf, inWords, moneyOf, type MoneyJob } from "./money";
 
 const now = new Date("2026-12-26T10:00:00Z");
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -56,6 +56,16 @@ describe("money by month", () => {
   it("invoiced before it was done: leads to all jobs, they stand at two places", () => {
     expect(moneyOf([job({}), job({ place: "booked" })], now).toCollect.href).toBe("/work");
   });
+});
+
+describe("one month is a sentence, not a chart", () => {
+  const paid = (day: string, net = 5_050_000) => job({ place: "paid", net, paidAt: d(day) });
+  it.each([
+    ["one month with both", [paid("2026-12-02"), job({ net: 720_000, paymentDue: d("2026-12-20") })], "December: 5.1M paid, 720k overdue"],
+    ["only a payment ahead", [job({ net: 390_000, paymentDue: d("2027-01-10") })], "January: 390k coming"],
+    ["nothing at all", [], "Nothing paid yet"],
+    ["two months", [paid("2026-12-02"), paid("2026-08-02")], null],
+  ])("%s", (_name, jobs, text) => expect(inWords(moneyOf(jobs, now))).toBe(text));
 });
 
 describe("axis", () => {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarClock, Mail, NotebookPen, UserPlus } from "lucide-react";
+import { Mail, NotebookPen, UserPlus } from "lucide-react";
 import { CallLink } from "@/components/customer/CallLink";
 import { StepLine } from "@/components/customer/StepLine";
 import { Who } from "@/components/customer/Who";
@@ -18,7 +18,7 @@ export function LeadBand(p: {
   name: string;
   /** Beside a list: the page has its own h1. */
   inPane: boolean;
-  contact: { name: string; href: string | null } | null;
+  contact: { name: string; /** Only when nothing else on the page says it. */ role: string | null; href: string | null } | null;
   phone: string | null; email: string | null;
   kind: Kind;
   /** Why it is lost, or until when it is paused. */
@@ -26,7 +26,6 @@ export function LeadBand(p: {
   /** The offer in their hand or on its way; else the estimate is the value. */
   offered: number | null;
   agreed: number | null;
-  source: string; owner: string | null; asked: string | Date;
   /** It ended: reaching them only dials and writes. */
   closed: boolean;
   /** Something already waits for a word here (a reply to check, what is next with a lost one). */
@@ -40,7 +39,7 @@ export function LeadBand(p: {
   // The counter means something only while we are still trying to reach them.
   const chasing = (lead.status === "new" || lead.status === "contacting") && lead.attempts > 0;
   const sub = [
-    contact && contact.name !== p.name ? (contact.href ? <Link key="p" href={contact.href}>{contact.name}</Link> : contact.name) : null, lead.contact?.role, company?.city,
+    contact && contact.name !== p.name ? (contact.href ? <Link key="p" href={contact.href}>{contact.name}</Link> : contact.name) : null, contact?.role, company?.city,
   ].filter(Boolean);
   return (
     <Band label="The opportunity and the next step">
@@ -58,11 +57,10 @@ export function LeadBand(p: {
         >
           {p.phone ? <CallLink phone={p.phone} onCall={p.closed ? undefined : () => p.onCall("call")} /> : !p.closed && !p.email && <button type="button" className="btn primary" onClick={p.onContact}><UserPlus aria-hidden />Add a phone number</button>}
           {!p.closed && <button type="button" className="btn" onClick={() => p.onCall("log")}><NotebookPen aria-hidden />Log a call</button>}
-          {!p.closed && lead.status !== "lost" && <button type="button" className="btn" onClick={p.onSchedule}><CalendarClock aria-hidden />Schedule</button>}
           {p.email && <button type="button" className="btn" onClick={p.onEmail}><Mail aria-hidden />Email</button>}
         </Who>
       </BandPart>
-      <LeadValue estimate={lead.estimatedValue} offered={p.offered} agreed={p.agreed} source={p.source} campaign={lead.campaign} owner={p.owner} asked={p.asked} onSet={p.closed ? undefined : p.onValue} />
+      <LeadValue estimate={lead.estimatedValue} offered={p.offered} agreed={p.agreed} onSet={p.closed ? undefined : p.onValue} />
       <BandPart wide><SaleStages kind={p.kind} ended={p.kind === "lost" ? p.note : null} targets={p.targets} /></BandPart>
     </Band>
   );

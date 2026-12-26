@@ -3,4 +3,5 @@
 .list a { color: var(--ui-text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .list a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .list a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+@media (pointer: coarse) { .list a { padding-block: 12px; } .list li { padding-block-start: 0; } }
 .late { font-weight: 600; color: var(--ui-danger-text); }

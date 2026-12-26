@@ -1,31 +1,30 @@
 import Link from "next/link";
+import { Empty } from "@/components/frame/Empty";
 import { FilterRow } from "@/components/frame/FilterRow";
 import { PageHeader } from "@/components/frame/PageHeader";
 import { Pager } from "@/components/frame/Pager";
 import { Sheet } from "@/components/frame/Sheet";
 import { UrlSearch } from "@/components/UrlSearch";
 import { currentTenantId } from "@/lib/access/current";
-import { OPEN_WORK, works } from "@/lib/work/read";
 import { InvoicesBand } from "./InvoicesBand";
 import { InvoiceTable } from "./InvoiceTable";
 import { JobsToBill } from "./JobsToBill";
-import { loadInvoices, PAGE_SIZE } from "./load";
-import s from "./invoices.module.css";
+import { loadInvoices, loadJobMoney, PAGE_SIZE, PAID_SIZE } from "./load";
+import { sumOf } from "./sums";
 
 export const metadata = { title: "Finance" };
 
 /** What there is to invoice and what we wait for, from the jobs, and every invoice brought in from before. */
-export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ year?: string; search?: string; page?: string }> }) {
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<Record<"year" | "search" | "page" | "paid", string | undefined>> }) {
   const tenantId = await currentTenantId();
   const params = await searchParams;
   const now = new Date();
   const year = /^\d{4}$/.test(params.year ?? "") ? Number(params.year) : null, search = params.search?.trim() ?? "";
-  const asked = Number.parseInt(params.page ?? "1", 10), page = Number.isFinite(asked) ? Math.max(1, asked) : 1;
-  const yearAgo = new Date(now.getTime() - 365 * 86_400_000);
-  const [jobs, over, list] = await Promise.all([works(tenantId, OPEN_WORK, now), works(tenantId, { paidAt: { gte: yearAgo } }, now), loadInvoices(tenantId, { year, search, page })]);
-  const toInvoice = jobs.filter((w) => w.place === "done"), waiting = jobs.filter((w) => w.place === "invoiced"), paid = over.filter((w) => w.place === "paid");
-  const href = (to: { year?: number | null; page?: number }) => {
-    const q = new URLSearchParams({ ...(to.year ? { year: String(to.year) } : {}), ...(search ? { search } : {}), ...(to.page && to.page > 1 ? { page: String(to.page) } : {}) }).toString();
+  const numberOf = (raw: string | undefined) => { const n = Number.parseInt(raw ?? "1", 10); return Number.isFinite(n) ? Math.max(1, n) : 1; };
+  const page = numberOf(params.page);
+  const [{ toCollect, late, toInvoice, paid }, list] = await Promise.all([loadJobMoney(tenantId, now, numberOf(params.paid)), loadInvoices(tenantId, { year, search, page })]);
+  const href = (to: { year?: number | null; page?: number; paid?: number }) => {
+    const q = new URLSearchParams({ ...(to.year ? { year: String(to.year) } : {}), ...(search ? { search } : {}), ...(to.page && to.page > 1 ? { page: String(to.page) } : {}), ...(to.paid && to.paid > 1 ? { paid: String(to.paid) } : {}) }).toString();
     return q ? `/invoices?${q}` : "/invoices";
   };
 
@@ -33,24 +32,21 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader at="/invoices" />
       <Sheet>
-        <InvoicesBand toInvoice={toInvoice} waiting={waiting} paid={paid} issued={list.any ? { count: list.total, sum: list.sum } : null} now={now} />
-        <JobsToBill id="to-invoice" title="To invoice" rows={toInvoice} now={now} />
-        <JobsToBill id="waiting" title="Waiting for payment" head={toInvoice.length === 0} rows={waiting} now={now} />
-        <JobsToBill id="paid" title="Paid in the last year" head={toInvoice.length + waiting.length === 0} rows={paid} now={now} over />
+        <InvoicesBand toCollect={sumOf(toCollect)} late={late} toInvoice={sumOf(toInvoice)} paid={paid.sum} issued={list.any ? { count: list.total, sum: list.sum } : null} />
+        <JobsToBill group="to-collect" rows={toCollect} now={now} />
+        <JobsToBill group="to-invoice" head={toCollect.length === 0} rows={toInvoice} now={now} />
+        <JobsToBill group="paid" rows={paid.rows} count={paid.sum.count} now={now} foot={<Pager page={paid.page} size={PAID_SIZE} total={paid.sum.count} href={(p) => `${href({ year, page, paid: p })}#paid`} />} />
         {list.any ? (
-          <>
+          <div id="issued">
             <FilterRow
               label="Year" current={year ? String(year) : "all"} search={<UrlSearch label="Company" param="search" value={search} />}
               views={[{ key: "all", label: "All invoices", href: href({}), count: list.all }, ...list.years.map((y) => ({ key: String(y.year), label: String(y.year), href: href({ year: y.year }), count: y.count }))]}
             />
             <InvoiceTable rows={list.rows} empty={<>No invoice matches. <Link href="/invoices" className="btn-text">Clear the filters</Link></>} />
             <Pager page={page} size={PAGE_SIZE} total={list.total} href={(p) => href({ year, page: p })} />
-          </>
-        ) : toInvoice.length + waiting.length + paid.length > 0 ? null : (
-          <div className={s.empty}>
-            <p>A job comes here when it is done, and leaves when its invoice is paid.</p>
-            <Link href="/work" className="btn">Open the jobs</Link>
           </div>
+        ) : toInvoice.length + toCollect.length + paid.sum.count > 0 ? null : (
+          <Empty action={<Link href="/work" className="btn">Open the jobs</Link>}>A job comes here when its invoice is due, and leaves when it is paid.</Empty>
         )}
       </Sheet>
     </>

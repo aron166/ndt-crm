@@ -15,4 +15,5 @@
   .sum { grid-column: 3; grid-row: 1; }
   .facts { grid-column: 2; grid-row: 2; justify-self: start; }
   .do { grid-column: 3; grid-row: 2; }
+  .facts:empty + .sum:empty + .do { grid-row: 1; } /* only a name: one line */
 }

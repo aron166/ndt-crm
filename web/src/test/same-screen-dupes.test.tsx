@@ -40,7 +40,7 @@ function windows(page: React.ReactElement, where: "page" | "phone bar") {
   for (let i = 0; ; i++) {
     cleanup();
     render(page);
-    const bar = screen.getByRole("group", { name: "Reach them" });
+    const bar = screen.getByRole("group", { name: "Actions" });
     const button = (where === "page" ? screen.getAllByRole("button").filter((b) => !bar.contains(b)) : within(bar).getAllByRole("button"))[i];
     if (!button) return tally;
     fireEvent.click(button);
@@ -58,6 +58,44 @@ const COMPANY = (
   <CompanyDetailClient {...none} appEvents={[]} attributes={[]} company={{ id: 3, name: "Minta Kft.", createdAt: "2026-12-01T08:00:00Z", ndtMethods: [], productAreas: [], materials: [], products: [] } as never}
     contacts={[{ id: 2, personId: 1, role: null, email: null, phone: null, endedAt: null, person: people }]} />
 );
+
+const actions = () => within(screen.getByRole("group", { name: "Actions" }));
+const page = (el: React.ReactElement<object>, more: object) => render(<el.type {...el.props} {...more} />);
+
+describe("the page of a customer", () => {
+  afterEach(cleanup);
+  it("the number stands on the Call button and nowhere else, the address only where it can be tapped", () => {
+    for (const el of [PERSON, COMPANY]) {
+      cleanup();
+      page(el, {});
+      expect(screen.getAllByText("+36300000001")).toHaveLength(2); // the button of the band, and the bar that takes its place on a phone
+      expect(screen.getAllByText("anna@example.test")).toHaveLength(1);
+    }
+  });
+  it("without an address there is no Email that opens an empty letter, but a way to add one", () => {
+    page(PERSON, { person: { ...PERSON.props.person, email: null } });
+    expect(screen.queryByRole("button", { name: "Email" })).toBeNull();
+    expect(actions().queryByRole("button", { name: "Write an email" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add email" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Email"));
+    cleanup();
+    page(COMPANY, { contacts: [{ ...COMPANY.props.contacts[0], person: { ...people, email: null } }] });
+    expect(screen.queryByRole("button", { name: "Email" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Add email" }).getAttribute("href")).toBe("/persons/1?edit=email");
+  });
+  it("sent from there, the person opens on the empty address", () => {
+    page(PERSON, { person: { ...PERSON.props.person, email: null }, startAt: "email" });
+    expect(document.activeElement).toBe(screen.getByLabelText("Email"));
+  });
+  it("somebody without a company: nothing is said about where they do not work", () => {
+    page(PERSON, { contacts: [] });
+    expect(screen.queryByText(/do not know|Private person/)).toBeNull();
+  });
+  it("the history of a company leads to the person who was spoken to", () => {
+    page(COMPANY, { interactions: [{ id: 4, type: "call", direction: "outbound", notes: null, outcome: null, occurredAt: "2026-12-20T09:00:00Z", person: { id: 8, firstName: "Béla", lastName: "Teszt" } }] });
+    expect(screen.getByRole("link", { name: "Teszt Béla" }).getAttribute("href")).toBe("/persons/8");
+  });
+});
 
 // Two controls on one screen making the identical call: only the one in the band stays. On a phone the bar under the thumb stands in its place.
 describe("no duplicate controls on one screen", () => {

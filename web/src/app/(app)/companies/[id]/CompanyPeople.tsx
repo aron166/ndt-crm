@@ -11,15 +11,17 @@ export interface Contact {
 }
 export const nameOf = (x: Contact) => familyFirst(x.person) ?? "No name";
 
+const phoneOf = (x: Contact) => x.phone ?? x.person.phone;
+
 /** Who works there now, and who did before. */
-export function CompanyPeople({ contacts, locked, onAdd, onLog, onLeave }: { contacts: Contact[]; locked: boolean; onAdd: () => void; onLog: (x: Contact) => void; onLeave: (x: Contact) => void }) {
+export function CompanyPeople({ contacts, said, locked, onAdd, onLog, onLeave }: { contacts: Contact[]; /** The number on the Call button of the band: not said twice. */ said: string | null; locked: boolean; onAdd: () => void; onLog: (x: Contact) => void; onLeave: (x: Contact) => void }) {
   const now = contacts.filter((x) => !x.endedAt), before = contacts.filter((x) => x.endedAt);
   return (
     <>
       <Section title="People" count={now.length || null} action={!locked && <button type="button" className="btn-text" onClick={onAdd}>Add</button>}>
         {now.length === 0 ? <p className={t.muted}>Nobody yet.</p> : (
           <PersonRows rows={now.map((x) => ({
-            key: x.id, href: `/persons/${x.personId}`, name: nameOf(x), note: x.role, phone: x.phone ?? x.person.phone, email: x.email ?? x.person.email,
+            key: x.id, href: `/persons/${x.personId}`, name: nameOf(x), note: x.role, phone: phoneOf(x) === said ? null : phoneOf(x), email: x.email ?? x.person.email,
             menu: !locked && (
               <DropdownMenu>
                 <DropdownMenuTrigger className="btn ghost icon sm" aria-label={`More: ${nameOf(x)}`}><MoreHorizontal aria-hidden /></DropdownMenuTrigger>

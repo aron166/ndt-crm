@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
-import { archiveContent, submitContentReview } from "@/app/actions/content";
+import { archiveContent, restoreContent, submitContentReview } from "@/app/actions/content";
 import { Columns } from "@/components/frame/Columns";
 import { PageHeader } from "@/components/frame/PageHeader";
 import { Sheet } from "@/components/frame/Sheet";
@@ -13,6 +13,7 @@ import type { Verdict } from "@/lib/content/types";
 import { STATUS_LABELS, type ContentStatus } from "@/lib/marketing/types";
 import { About } from "./About";
 import { Comments } from "./Comments";
+import { readDraft } from "./draft";
 import { Editor } from "./Editor";
 import { Published } from "./Published";
 import { Questions } from "./Questions";
@@ -29,8 +30,11 @@ export function ReviewClient({ data, userId, signedUrls, outreachCampaigns, send
 }) {
   const { item, versions } = data;
   const { busy, error, setError, run } = useRun();
-  const [viewedId, setViewedId] = useState<number | null>(item.currentVersionId ?? versions[0]?.id ?? null);
+  /** The version picked from the list; null: the newest, or the editor while something is being written. */
+  const [viewedId, setViewedId] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(false);
+  useEffect(() => { setDraft(readDraft(item.id) !== null); }, [item.id, editing]);
   const current = versions.find((v) => v.id === item.currentVersionId) ?? null;
   const viewed = versions.find((v) => v.id === viewedId) ?? current ?? versions[0] ?? null;
   const live = versions.find((v) => v.id === item.liveVersionId) ?? null;
@@ -53,15 +57,16 @@ export function ReviewClient({ data, userId, signedUrls, outreachCampaigns, send
             <Review data={data} current={current} canReview={canReview} mine={mine} busy={busy} error={error} start={sendBack} onJudge={judge} onOpen={() => setError(null)} />
             <About item={item} campaigns={outreachCampaigns} liveNumber={live && live.id !== item.currentVersionId ? live.number : null} />
             <Questions itemId={item.id} checks={data.checks} />
-            <Versions item={item} versions={versions} viewedId={viewed?.id ?? null} onView={(id) => { setViewedId(id); setEditing(false); }} />
+            <Versions item={item} versions={versions} viewedId={viewed?.id ?? null} onView={setViewedId} />
             <Comments versions={versions} />
             {canEdit && <p className={f.actions}><button type="button" className="btn" disabled={busy} onClick={() => { if (confirm(`${UI.archive}?`)) run(() => archiveContent(item.id)); }}>{UI.archive}</button></p>}
+            {userId != null && item.status === "archived" && <p className={f.actions}><button type="button" className="btn" disabled={busy} onClick={() => run(() => restoreContent(item.id))}>Restore</button></p>}
           </>
         }>
-          {editing && current
-            ? <Editor itemId={item.id} current={current} signedUrls={signedUrls} onDone={() => setEditing(false)} />
-            : viewed && <Reading key={viewed.id} version={viewed} before={versions.find((v) => v.id === viewed.basedOnVersionId) ?? null} signedUrls={signedUrls}
-                newest={old ? current : null} onNewest={() => setViewedId(item.currentVersionId)} onEdit={canEdit && !old ? () => setEditing(true) : undefined} />}
+          {editing && current && <Editor itemId={item.id} current={current} signedUrls={signedUrls} hidden={viewedId !== null} onDone={() => { setEditing(false); setViewedId(null); }} />}
+          {viewed && !(editing && viewedId === null) && <Reading key={viewed.id} version={viewed} before={versions.find((v) => v.id === viewed.basedOnVersionId) ?? null} signedUrls={signedUrls}
+            newest={old ? current : null} onNewest={() => setViewedId(null)} writing={draft} onBack={editing ? () => setViewedId(null) : undefined}
+            onEdit={canEdit && !old && !editing ? () => { setViewedId(null); setEditing(true); } : undefined} />}
           {live && !item.internal && <Published item={item} text={live.body} />}
         </Columns>
       </Sheet>

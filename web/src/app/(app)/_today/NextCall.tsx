@@ -4,6 +4,7 @@ import { BandPart } from "@/components/frame/BandPart";
 import { telHref } from "@/lib/phone";
 import type { ComingDay } from "@/lib/dashboard/coming";
 import { Dial } from "./Dial";
+import { hourOf } from "./hour";
 import type { Need, NextUp } from "./needs";
 import s from "./next-call.module.css";
 
@@ -20,20 +21,18 @@ export function NextCall({ next, booked, coming, fresh }: { next: NextUp | null;
     );
   }
   const today = booked[0], day = coming.find((d) => d.booked.length > 0), later = day?.booked[0];
-  const then = today ? { ...today, when: `today ${today.when}` } : later ? { ...later, when: `${day!.label}, ${hour(later.at)}` } : null;
+  const then = today ? { ...today, when: `today ${today.when}` } : later ? { ...later, when: `${day!.label}, ${hourOf(later.at)}` } : null;
   return (
     <BandPart title={then ? "Next booked" : "Next call"} note={then?.when}>
       <h3 className={s.name}>{then ? <Link href={then.href}>{then.name}</Link> : "No calls due"}</h3>
       {then?.what && <p className={s.line}>{then.what}</p>}
       <div className={s.acts}>
         {then && <Link href={then.href} className="btn primary">Open</Link>}
-        <Link href="/companies/past" className={then ? "btn" : "btn primary"}>Call a past client</Link>
+        <Link href="/companies/past" className={then ? "btn" : "btn primary"}>Call a past customer</Link>
       </div>
     </BandPart>
   );
 }
-
-const hour = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit" }).format(d);
 
 function Call({ next }: { next: NextUp }) {
   const { lead, href } = next;

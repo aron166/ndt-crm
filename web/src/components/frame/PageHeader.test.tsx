@@ -7,6 +7,8 @@ import { PageHeader } from "./PageHeader";
 
 const html = (props: Parameters<typeof PageHeader>[0]) => renderToStaticMarkup(<PageHeader {...props} />);
 const h1 = (out: string) => [...out.matchAll(/<h1[^>]*>(.*?)<\/h1>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+/** Where the first link leads and what it says. */
+const back = (out: string) => { const m = /<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/.exec(out)!; return [m[1], m[2].replace(/<[^>]+>/g, "")]; };
 
 describe("PageHeader", () => {
   it("a list: the room and its list in one h1, the lists as tabs, the current one marked", () => {
@@ -26,12 +28,12 @@ describe("PageHeader", () => {
   it("a record: the way back and its name, no tabs", () => {
     const out = html({ at: "/companies", record: "Minta Kft." });
     expect(h1(out)).toEqual(["Minta Kft."]);
-    expect(out).toMatch(/href="\/companies"[^>]*>Companies</);
+    expect(back(out)).toEqual(["/companies", "Companies"]);
     expect(out).not.toContain("<nav");
   });
 
   it("the way back can keep the list as it was", () => {
-    expect(html({ at: "/leads", record: "Minta", back: "/", backLabel: "Dashboard" })).toMatch(/href="\/"[^>]*>Dashboard</);
+    expect(back(html({ at: "/leads", record: "Minta", back: "/", backLabel: "Dashboard" }))).toEqual(["/", "Dashboard"]);
   });
 
   it("facts and buttons are there only when given", () => {

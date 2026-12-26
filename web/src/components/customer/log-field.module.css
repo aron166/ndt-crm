@@ -11,3 +11,5 @@
   .buttons { flex: 1 0 100%; }
   .buttons > * { flex: 1 1 0; }
 }
+/* The band has it, but not on a phone (who.module.css). */
+@media (min-width: 640px) { .buttons .call { display: none; } }

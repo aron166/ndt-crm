@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { setCampaignOutreach } from "@/app/actions/campaigns";
 import { Field } from "@/components/frame/Field";
 import f from "@/components/frame/form.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 /** Who the emails are from and which wave is on. Each saves by itself. */
 export function SendingForm({ id, senders, sender, wave }: { id: number; senders: { id: number; name: string }[]; sender: number | null; wave: number | null }) {
   const router = useRouter();
-  const [busy, run] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [busy, run] = useBusy(() => setError(NOT_SAVED));
   function save(input: { senderUserId?: number | null; currentWave?: number | null }) {
     setError(null);
     run(async () => {

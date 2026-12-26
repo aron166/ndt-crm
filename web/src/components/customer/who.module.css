@@ -6,6 +6,7 @@
 .sub a { text-decoration-color: var(--ui-border-strong); }
 .sub a:hover { text-decoration-color: currentColor; }
 .who a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+@media (pointer: coarse) { .name a { padding-block: 6px; } .sub a { padding-block: 13px; } } /* inline: more to tap, nothing moves */
 .sub { margin: 0; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); }
 .reach { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 16px; }
 @container sheet (max-width: 899px) { .reach > * + * svg { display: none; } } /* the words are enough: one line of buttons */

@@ -9,7 +9,7 @@ describe("menu", () => {
     expect(MORE.map((r) => r.label)).toEqual(["Marketing", "Report", "Import", "What's new", "Settings"]);
     expect([...ROOMS, ...MORE].flatMap((r) => r.tabs).map((t) => t.href).sort()).toEqual([
       "/", "/campaigns", "/companies", "/companies/past", "/import", "/invoices", "/leads", "/marketing", "/marketing/decisions", "/marketing/live",
-      "/patchnotes", "/persons", "/quotes", "/reports/weekly", "/settings", "/settings/issuer", "/settings/profile", "/settings/sales", "/settings/suppressions",
+      "/patchnotes", "/persons", "/quotes", "/reports/weekly", "/settings/issuer", "/settings/profile", "/settings/sales", "/settings/suppressions",
       "/settings?tab=apikeys", "/settings?tab=integrations", "/tasks", "/work",
     ]);
   });
@@ -23,7 +23,7 @@ describe("menu", () => {
   });
 
   it("the longest address wins", () => {
-    expect(placeOf("/companies/past")?.tab.label).toBe("Past clients");
+    expect(placeOf("/companies/past")?.tab.label).toBe("Past customers");
     expect(placeOf("/marketing/decisions")?.tab.label).toBe("Decisions");
     expect(placeOf("/settings/issuer")?.tab.label).toBe("Issuer");
   });
@@ -35,8 +35,13 @@ describe("menu", () => {
 
   it("a tab that is a filter is met by its whole address, any other filter by the page", () => {
     expect(placeOf("/settings?tab=apikeys")?.tab.label).toBe("API keys");
-    expect(placeOf("/settings?gcal=ok")?.tab.label).toBe("General");
     expect(placeOf("/leads?view=board")?.tab.label).toBe("Pipeline");
+  });
+
+  it("Settings opens on the rules, and the old address still has its place", () => {
+    expect(MORE.find((r) => r.key === "settings")!.tabs[0]).toEqual({ href: "/settings/sales", label: "Rules and fields" });
+    expect(placeOf("/settings")?.room.label).toBe("Settings");
+    expect(placeOf("/settings?gcal=ok")?.tab.label).toBe("Integrations"); // what Google answered stands there
   });
 
   it("an unknown address has no place", () => expect(placeOf("/login")).toBeNull());

@@ -16,7 +16,7 @@ import { opportunitiesOf } from "@/lib/opportunities/list";
 import { familyFirst } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 
-interface Props { params: Promise<{ id: string }> }
+interface Props { params: Promise<{ id: string }>; /** ?edit=email from the page of a company: the details are open on that field. */ searchParams: Promise<{ edit?: string }> }
 
 /** Their name in the tab. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: familyFirst(person) ?? "Person" };
 }
 
-export default async function PersonDetailPage({ params }: Props) {
+export default async function PersonDetailPage({ params, searchParams }: Props) {
   const tenantId = await currentTenantId();
   const { id } = await params;
   const personId = parseInt(id, 10);
@@ -69,6 +69,7 @@ export default async function PersonDetailPage({ params }: Props) {
   ]);
 
   if (!person) notFound();
+  const startAt = (await searchParams).edit === "email" && !person.deletedAt ? "email" as const : undefined;
 
   const open = opportunities.filter((o) => !o.closed);
   return (
@@ -80,6 +81,7 @@ export default async function PersonDetailPage({ params }: Props) {
       conversations={serializeDates(conversations)}
       initialTags={initialTags}
       auditEntries={serializeDates(auditEntries)}
+      startAt={startAt}
       open={{ count: open.length, value: open.reduce((sum, o) => sum + (o.value ?? 0), 0) }}
       money={money}
       main={!person.deletedAt && <NewOpportunity person={{ id: person.id, name: familyFirst(person) ?? "No name" }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />}

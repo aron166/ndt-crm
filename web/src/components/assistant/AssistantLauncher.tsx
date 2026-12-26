@@ -11,14 +11,15 @@ const AssistantDrawer = dynamic(() => import("./AssistantDrawer").then((m) => m.
 
 const ITEM_RE = /^\/marketing\/(\d+)$/;
 
-const MARGIN = 12;
+/** From the edge of the window: on a desktop as far in as the content of the sheet. */
+const margin = () => (window.matchMedia("(max-width: 1023px)").matches ? 16 : 40);
 const PULSE_KEY = "assistant.launcher.pulsed";
 
 function insets() {
   const phone = window.matchMedia("(max-width: 767px)").matches;
   // Measured, so the notch space is in it; 0 on a desktop, where the bar is not shown.
   const menuBar = document.querySelector("[data-bottom-nav]")?.getBoundingClientRect().height ?? 0;
-  return launcherInsets(phone, menuBar, MARGIN);
+  return launcherInsets(phone, menuBar, margin());
 }
 
 export function AssistantLauncher({ userId, pending }: { userId: number | null; pending: number }) {
@@ -56,7 +57,7 @@ export function AssistantLauncher({ userId, pending }: { userId: number | null; 
     const size = { w: r?.width ?? 44, h: r?.height ?? 44 };
     const vp = { w: window.innerWidth, h: window.innerHeight };
     const c = clampPosition(p, vp, size, insets());
-    return snap ? clampPosition(snapToEdge(c, vp, size, MARGIN), vp, size, insets()) : c;
+    return snap ? clampPosition(snapToEdge(c, vp, size, margin()), vp, size, insets()) : c;
   }, []);
 
   // Restore the saved spot and re-fit it on resize.
@@ -125,22 +126,23 @@ export function AssistantLauncher({ userId, pending }: { userId: number | null; 
   return (
     <>
       <style>{`
-        .assistant-launcher { position: fixed; z-index: 30; right: 16px; bottom: calc(var(--bottom-nav-h, 0px) + 12px + var(--safe-bottom, 0px));
-          min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: var(--ui-radius-pill); display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-          font-size: 14px; font-weight: 500; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+        .assistant-launcher { position: fixed; z-index: 30; right: 40px; bottom: 32px;
+          box-sizing: border-box; min-height: var(--ui-control-h); padding: 0 14px; border-radius: var(--ui-radius-control); display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          font: inherit; font-size: var(--ui-text-md); font-weight: 600; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
           background: var(--ui-surface-overlay); color: var(--ui-text); border: 1px solid var(--ui-border-strong); box-shadow: var(--ui-shadow-overlay); }
         .assistant-launcher[data-placed="true"] { right: auto; bottom: auto; transition: left 200ms ease, top 200ms ease; }
         .assistant-launcher[data-dragging="true"] { transition: none; cursor: grabbing; }
         .assistant-launcher:hover { border-color: var(--ui-mark); }
         .assistant-launcher-label { display: none; }
-        .assistant-launcher-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
-          background: var(--ui-accent); color: var(--ui-on-accent); }
+        .assistant-launcher-badge { font-variant-numeric: tabular-nums; color: var(--ui-text-muted); }
+        @media (max-width: 1023px) { .assistant-launcher { right: 16px; bottom: calc(var(--bottom-nav-h, 0px) + 16px + var(--safe-bottom, 0px)); } }
+        @media (pointer: coarse) { .assistant-launcher { min-width: 44px; min-height: 44px; } }
         .assistant-launcher[data-pulse="true"] { animation: assistantPulse 1.6s ease-out 2; }
         @keyframes assistantPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-mark) 40%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
         @media (min-width: 768px) { .assistant-launcher-label { display: inline; } }
         @media (max-width: 767px) {
           /* clear the fixed review action bar (about 64px plus safe area) */
-          .assistant-launcher { bottom: calc(80px + var(--bottom-nav-h, 0px) + var(--safe-bottom, 0px)); right: 12px; }
+          .assistant-launcher { bottom: calc(80px + var(--bottom-nav-h, 0px) + var(--safe-bottom, 0px)); }
         }
         @media (prefers-reduced-motion: reduce) {
           .assistant-launcher, .assistant-launcher[data-placed="true"] { transition: none; animation: none; }
@@ -163,7 +165,7 @@ export function AssistantLauncher({ userId, pending }: { userId: number | null; 
         onClick={onClick}
         onDoubleClick={resetPosition}
       >
-        <MessageSquare size={18} aria-hidden="true" />
+        <MessageSquare size={16} aria-hidden="true" />
         <span className="assistant-launcher-label">{A.launcher}</span>
         {pending > 0 && <span className="assistant-launcher-badge" aria-hidden="true">{pending > 99 ? "99+" : pending}</span>}
       </button>

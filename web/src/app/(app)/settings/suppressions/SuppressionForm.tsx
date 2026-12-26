@@ -5,11 +5,11 @@ import { addSuppression } from "@/app/actions/suppressions";
 import { Field } from "@/components/frame/Field";
 import { FormEnd } from "@/components/frame/FormEnd";
 import f from "@/components/frame/form.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export function SuppressionForm({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

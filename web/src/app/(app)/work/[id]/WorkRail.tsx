@@ -8,11 +8,13 @@ import { Pick } from "@/components/frame/Pick";
 import { Section } from "@/components/frame/Section";
 import { visitLabel } from "@/lib/leads/next-move";
 import { formatDate } from "@/lib/utils";
-import { ACCEPTED_VIA_LABEL, WORK_KIND_LABEL, type AcceptedVia, type WorkFacts } from "@/lib/work/work";
+import { ACCEPTED_VIA_LABEL, type AcceptedVia, type WorkFacts } from "@/lib/work/work";
 import type { WorkView } from "./work-types";
 
-/** The facts of the job, whose it is, and what was agreed. */
+/** What the band and the history do not say: whose job it is, where it is, and what was agreed. */
 export function WorkRail({ work, facts, users, pending, onOwner }: { work: WorkView; facts: WorkFacts; users: { id: number; name: string }[]; pending: boolean; onOwner: (id: number) => void }) {
+  // One that was moved here from before has no history of its steps: then its days stand here.
+  const told = (...events: string[]) => work.events.some((e) => events.includes(e.event));
   return (
     <>
       <Section title="Details">
@@ -23,24 +25,22 @@ export function WorkRail({ work, facts, users, pending, onOwner }: { work: WorkV
               {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </Pick></span>
           </Fact>
-          <Fact label="Kind">{WORK_KIND_LABEL[facts.kind]}</Fact>
-          <Fact label="Booked for">{facts.visitAt && !facts.doneAt && visitLabel({ id: 0, at: facts.visitAt.getTime() })}</Fact>
+          {/* The band has the next visit, but not once the work has started. */}
+          <Fact label="Booked for">{facts.visitAt && facts.startedAt && !facts.doneAt && visitLabel({ id: 0, at: facts.visitAt.getTime() })}</Fact>
           <Fact label="Site">{!facts.doneAt && work.site}</Fact>
-          <Fact label="Handed over">{facts.startedAt && formatDate(facts.startedAt)}</Fact>
-          <Fact label="Done">{facts.doneAt && formatDate(facts.doneAt)}</Fact>
-          <Fact label="Invoiced">{facts.invoicedAt && formatDate(facts.invoicedAt)}</Fact>
-          <Fact label="Invoice">{work.invoiceNumber}</Fact>
-          <Fact label="Payment due">{facts.paymentDue && !facts.paidAt && formatDate(facts.paymentDue)}</Fact>
-          <Fact label="Paid">{facts.paidAt && formatDate(facts.paidAt)}</Fact>
-          <Fact label="Phone">{work.phone && <a href={`tel:${work.phone.replace(/[^\d+]/g, "")}`}>{work.phone}</a>}</Fact>
+          <Fact label="Handed over">{facts.startedAt && !told("started") && formatDate(facts.startedAt)}</Fact>
+          <Fact label="Done">{facts.doneAt && !told("done", "signed") && formatDate(facts.doneAt)}</Fact>
+          <Fact label="Invoiced">{facts.invoicedAt && !told("invoiced") && formatDate(facts.invoicedAt)}</Fact>
+          <Fact label="Invoice">{!told("invoiced") && work.invoiceNumber}</Fact>
+          <Fact label="Paid">{facts.paidAt && !told("paid") && formatDate(facts.paidAt)}</Fact>
           <Fact label="Email">{work.email && <a href={`mailto:${work.email}`}>{work.email}</a>}</Fact>
         </Facts>
       </Section>
       <Section title="What was agreed">
         <Facts>
-          <Fact label="Accepted">{formatDate(work.acceptedAt)}</Fact>
+          <Fact label="Accepted">{!told("accepted") && formatDate(work.acceptedAt)}</Fact>
           <Fact label="How">{ACCEPTED_VIA_LABEL[work.acceptedVia as AcceptedVia | "before"] ?? work.acceptedVia}</Fact>
-          <Fact label="Confirmed by">{work.acceptedBy}</Fact>
+          <Fact label="Confirmed by">{!told("accepted") && work.acceptedBy}</Fact>
           <Fact label="Opportunity"><Link href={`/leads/${work.leadId}`}>{topicOf(work.leadTitle) ?? "Open"}</Link></Fact>
         </Facts>
         {work.acceptedNote && <p className={t.text}>{work.acceptedNote}</p>}

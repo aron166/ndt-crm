@@ -41,7 +41,8 @@ export function Review({ data, current, canReview, mine, busy, error, start, onJ
         </div>
       )}
       {error && <p className={f.error} role="alert">{error}</p>}
-      {canReview && asking && <SendBack key={asking} verdict={asking} busy={busy} onSend={(comment, reason) => onJudge(asking, comment, reason, () => setAsking(null))} onCancel={() => setAsking(null)} />}
+      {/* Out of sight while an older version is open: what is written in it stays. */}
+      {asking && <div hidden={!canReview}><SendBack key={asking} verdict={asking} busy={busy} onSend={(comment, reason) => onJudge(asking, comment, reason, () => setAsking(null))} onCancel={() => setAsking(null)} /></div>}
     </Section>
   );
 }

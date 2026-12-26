@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveContentVersion } from "@/app/actions/content";
 import { Field } from "@/components/frame/Field";
@@ -8,8 +8,9 @@ import { Section } from "@/components/frame/Section";
 import f from "@/components/frame/form.module.css";
 import { UI } from "@/lib/content/labels";
 import { en } from "@/lib/en";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { AddLink } from "./AddLink";
+import { clearDraft, readDraft, writeDraft } from "./draft";
 import { EditorFile } from "./EditorFile";
 import { fileNameOf, type Version } from "./parts";
 import { useUploads } from "./use-uploads";
@@ -17,44 +18,53 @@ import s from "./review.module.css";
 
 const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,application/pdf";
 
-/** The newest version as a form: its text, its files, and a word on what changed. Saving makes the next version. */
-export function Editor({ itemId, current, signedUrls, onDone }: { itemId: number; current: Version; signedUrls: Record<string, string>; onDone: () => void }) {
+/** The newest version as a form: its text, its files, and a word on what changed. Saving makes the next version. What is written here is
+ *  kept until it is saved or thrown away on purpose: while another version is looked at (`hidden`), over a reload, and when a newer version comes in. */
+export function Editor({ itemId, current, signedUrls, hidden, onDone }: { itemId: number; current: Version; signedUrls: Record<string, string>; hidden?: boolean; onDone: () => void }) {
   const router = useRouter();
-  const [busy, start] = useBusy();
-  const [body, setBody] = useState(current.body);
-  const [note, setNote] = useState("");
-  const [keep, setKeep] = useState(() => current.assets.map((a) => a.id));
-  const [links, setLinks] = useState<{ url: string; caption: string }[]>([]);
+  const [before] = useState(() => readDraft(itemId));
+  const [base, setBase] = useState<Pick<Version, "id" | "number" | "body" | "assets">>(() => (before && before.baseId !== current.id ? { ...current, id: before.baseId, number: 0 } : current));
+  const [body, setBody] = useState(before?.body ?? current.body);
+  const [note, setNote] = useState(before?.note ?? "");
+  const [keep, setKeep] = useState(() => before?.keep ?? current.assets.map((a) => a.id));
+  const [links, setLinks] = useState(before?.links ?? []);
   const [linking, setLinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const files = useUploads(itemId);
-  const uploading = files.going.some((x) => !x.failed);
+  const [busy, start] = useBusy(() => setError(NOT_SAVED));
+  const files = useUploads(itemId, before?.uploads);
+  const { uploads } = files, uploading = files.going.some((x) => !x.failed);
+  const newer = base.id !== current.id;
+  const changed = body !== base.body || note.trim() !== "" || links.length > 0 || uploads.length > 0 || uploading || keep.length !== base.assets.length;
+  useEffect(() => { if (changed) writeDraft(itemId, { baseId: base.id, body, note, keep, links, uploads }); else clearDraft(itemId); }, [itemId, changed, base, body, note, keep, links, uploads]);
 
+  const close = () => { clearDraft(itemId); onDone(); };
+  function goOn() {
+    setBase(current);
+    setKeep(current.assets.map((a) => a.id)); // the files of the version it now goes on from
+    setError(null);
+  }
   function save() {
     if (!confirm(UI.resetWarning)) return;
     setError(null);
     start(async () => {
       const caption = (c: string) => c.trim() || undefined;
-      try {
-        const res = await saveContentVersion({
-          itemId, basedOnVersionId: current.id, body, changeNote: note.trim() || undefined, keepAssetIds: keep,
-          uploads: files.uploads.map((u) => ({ path: u.path, caption: caption(u.caption) })), links: links.map((l) => ({ url: l.url, caption: caption(l.caption) })),
-        });
-        if (!res.ok) return setError(res.error);
-        // A version that breaks a rule is saved, but goes back to the AI queue: said before the page moves on.
-        if (res.violations.length > 0) window.alert(`${UI.ruleViolations} ${res.violations.map((v) => en(v.message)).join(" ")}`);
-        onDone();
-        router.refresh();
-      } catch {
-        setError("Something went wrong. Try again.");
-      }
+      const res = await saveContentVersion({
+        itemId, basedOnVersionId: base.id, body, changeNote: note.trim() || undefined, keepAssetIds: keep,
+        uploads: uploads.map((u) => ({ path: u.path, caption: caption(u.caption) })), links: links.map((l) => ({ url: l.url, caption: caption(l.caption) })),
+      });
+      if (!res.ok) return setError(res.error);
+      // A version that breaks a rule is saved, but goes back to the AI queue: said before the page moves on.
+      if (res.violations.length > 0) window.alert(`${UI.ruleViolations} ${res.violations.map((v) => en(v.message)).join(" ")}`);
+      close();
+      router.refresh();
     });
   }
 
-  const kept = current.assets.filter((a) => keep.includes(a.id));
+  const kept = base.assets.filter((a) => keep.includes(a.id));
   return (
-    <Section title={`${UI.edit} version ${current.number}`}>
+    <Section title={base.number ? `${UI.edit} version ${base.number}` : UI.edit} hidden={hidden}>
       <div className={f.form}>
+        {newer && <p className={s.warn} role="status">Version {current.number} came in while you were writing. Your text is safe here. <button type="button" className="btn-text" onClick={goOn}>Go on from version {current.number}</button></p>}
         <Field label="Text"><textarea className={`input-ds ${s.write}`} rows={20} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
         <div className={f.field}>
           <span className={f.label}>{UI.files}</span>
@@ -75,8 +85,8 @@ export function Editor({ itemId, current, signedUrls, onDone }: { itemId: number
         <Field label={UI.changeNote}><input className="input-ds" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         {error && <p className={f.error} role="alert">{error} <button type="button" className="btn-text" onClick={() => router.refresh()}>Refresh</button></p>}
         <div className={f.actions}>
-          <button type="button" className="btn primary" disabled={busy || !body.trim() || uploading} onClick={save}>{UI.saveAsVersion}</button>
-          <button type="button" className="btn" disabled={busy} onClick={onDone}>{UI.cancel}</button>
+          <button type="button" className="btn primary" disabled={busy || newer || !body.trim() || uploading} onClick={save}>{UI.saveAsVersion}</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => { if (!changed || confirm("Discard your changes?")) close(); }}>{UI.cancel}</button>
           <span className={f.muted}>{UI.resetWarning}</span>
         </div>
       </div>

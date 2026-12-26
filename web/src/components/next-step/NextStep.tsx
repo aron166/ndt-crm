@@ -12,7 +12,7 @@ import { dueLabel } from "@/lib/due";
 import { en } from "@/lib/en";
 import { STEP_TYPE_LABEL, STEP_TYPES } from "@/lib/next-step-types";
 import type { NextStepInput, NextStepRow, StepOf } from "@/lib/next-steps";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import s from "./next-step.module.css";
 
 const KEYS = ["title", "type", "day", "ownerId"] as const;
@@ -34,7 +34,7 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
   const router = useRouter();
   const [form, setForm] = useState<"new" | "change" | "after" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
   const { complete, logModal } = useTaskCompletion();
   const [now] = useState(() => new Date());
   const step = steps[0];
@@ -49,7 +49,7 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
     start(async () => {
       const names = "companyId" in of ? { companyName: name } : { personName: name };
       const res = await complete({ id: step.id, title: step.title, type: step.type, companyId: step.companyId, personId: step.personId, ...names });
-      if (res && "error" in res) { setError(res.error ?? "Could not save. Try again."); return; }
+      if (res && "error" in res) { setError(res.error ?? NOT_SAVED); return; }
       if (steps.length === 1) setForm("after");
     });
   }
@@ -64,12 +64,10 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
     if (Object.keys(sent).length === 0) { setForm(null); return; }
     setError(null);
     start(async () => {
-      try {
-        const res = await saveNextStepAction(of, sent, change?.id ?? null);
-        if ("error" in res) { setError(res.error); return; }
-        setForm(null);
-        router.refresh();
-      } catch { setError("Could not save. Try again."); }
+      const res = await saveNextStepAction(of, sent, change?.id ?? null);
+      if ("error" in res) { setError(res.error); return; }
+      setForm(null);
+      router.refresh();
     });
   }
 

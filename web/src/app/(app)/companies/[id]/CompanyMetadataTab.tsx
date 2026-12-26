@@ -10,9 +10,10 @@ import {
   setPrimaryCompanyAttribute, addSecondaryCompanyAttribute, endCompanyAttribute,
 } from "@/app/actions/company-attributes";
 import { formatDate } from "@/lib/utils";
+import { InPage } from "@/components/customer/InPage";
 import { groupOf, type CompanyData } from "./profile";
 import s from "./attributes.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 interface Props {
   company: CompanyData;
@@ -74,8 +75,9 @@ function AttrSection({ company, type, attributes, fresh, onCancel }: { company: 
   const [newLabel, setNewLabel] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
 
+  const leave = () => { setEditing(false); setError(null); if (fresh) onCancel(); }, leaveAdd = () => { setAdding(false); setError(null); };
   function savePrimary() {
     setError(null);
     start(async () => {
@@ -95,6 +97,7 @@ function AttrSection({ company, type, attributes, fresh, onCancel }: { company: 
     });
   }
   function removeSecondary(id: number) {
+    setError(null);
     start(async () => {
       const res = await endCompanyAttribute(id);
       if (res?.error) { setError(res.error); return; }
@@ -107,11 +110,13 @@ function AttrSection({ company, type, attributes, fresh, onCancel }: { company: 
       <dt>{def.label}</dt>
       <dd>
         {editing ? (
-          <form className={s.edit} onSubmit={(e) => { e.preventDefault(); savePrimary(); }}>
-            <AttrValueInput def={def} val={value} onVal={setValue} lbl={label} onLbl={setLabel} />
-            <button type="submit" className="btn primary" disabled={pending}>Save</button>
-            <button type="button" className="btn" onClick={() => { setEditing(false); setError(null); if (fresh) onCancel(); }} disabled={pending}>Cancel</button>
-          </form>
+          <InPage label={`Change: ${def.label}`} busy={pending} onClose={leave}>
+            <form className={s.edit} onSubmit={(e) => { e.preventDefault(); savePrimary(); }}>
+              <AttrValueInput def={def} val={value} onVal={setValue} lbl={label} onLbl={setLabel} />
+              <button type="submit" className="btn primary" disabled={pending}>Save</button>
+              <button type="button" className="btn" data-close onClick={leave} disabled={pending}>Cancel</button>
+            </form>
+          </InPage>
         ) : (
           <div className={s.line}>
             <span className={primary ? undefined : s.muted}>{primary ? sayGroup(type, primary) : "Not set"}{def.multi && secondaries.length > 0 && <span className={s.muted}> (main)</span>}</span>
@@ -127,11 +132,13 @@ function AttrSection({ company, type, attributes, fresh, onCancel }: { company: 
           </div>
         ))}
         {adding && (
-          <form className={s.edit} onSubmit={(e) => { e.preventDefault(); addSecondary(); }}>
-            <AttrValueInput def={def} val={newVal} onVal={setNewVal} lbl={newLabel} onLbl={setNewLabel} />
-            <button type="submit" className="btn primary" disabled={pending}>Add</button>
-            <button type="button" className="btn" onClick={() => { setAdding(false); setError(null); }} disabled={pending}>Cancel</button>
-          </form>
+          <InPage label={`Another ${def.label}`} busy={pending} onClose={leaveAdd}>
+            <form className={s.edit} onSubmit={(e) => { e.preventDefault(); addSecondary(); }}>
+              <AttrValueInput def={def} val={newVal} onVal={setNewVal} lbl={newLabel} onLbl={setNewLabel} />
+              <button type="submit" className="btn primary" disabled={pending}>Add</button>
+              <button type="button" className="btn" data-close onClick={leaveAdd} disabled={pending}>Cancel</button>
+            </form>
+          </InPage>
         )}
         {error && <p className={s.error} role="alert">{error}</p>}
         {showHistory && history.map((h) => <p key={h.id} className={s.muted}>{sayGroup(type, h)}, {formatDate(h.validFrom)} to {h.validTo ? formatDate(h.validTo) : "now"}</p>)}

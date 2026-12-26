@@ -9,7 +9,7 @@ const lead = (id: number, due: string, nextAction: string | null = "Első hívá
   id, name: `Minta ${id}`, personName: null, role: null, town: null, phone: "+36 30 000 0000", tier: null, attempts: 0, nextAction, nextDue: new Date(due), status: "new", asked: null,
 });
 const call = (taskId: number, due: string, booked: boolean): TodayCallback => ({ taskId, due: new Date(due), lead: lead(taskId, due), leadId: null, booked, title: `Visszahívás: Minta ${taskId}`, href: `/companies/${taskId}` });
-const job = (id: number, due: string, step: string): WorkRow => ({ id, leadId: 1, title: "Födém", kind: "service", customer: `Cég ${id}`, person: null, owner: null, ownerId: null, net: 390_000, place: "done", label: "", step, due: new Date(due), finished: false, acceptedAt: now, endedAt: null });
+const job = (id: number, due: string, step: string): WorkRow => ({ id, leadId: 1, title: "Födém", kind: "service", customer: `Cég ${id}`, person: null, owner: null, ownerId: null, net: 390_000, place: "done", label: "", step, due: new Date(due), finished: false, acceptedAt: now, endedAt: null, invoicedAt: null, invoiceNumber: null, paymentDue: null, paidAt: null });
 const task = (id: number, due: string, t: Partial<TodayTask> = {}): TodayTask => ({ id, title: `Levél ${id}`, type: "email", due: new Date(due), startsAt: null, context: null, href: `/tasks/${id}`, leadId: null, companyId: null, personId: null, ...t });
 const keys = (rows: Need[]) => rows.map((r) => r.key);
 
@@ -37,6 +37,21 @@ describe("needsOf", () => {
     const m = needsOf({ leads: [lead(1, "2026-11-10T08:00:00Z")], callbacks: [call(5, "2026-11-10T09:00:00Z", true)], jobs: [], tasks: [] }, new Map(), now);
     expect([keys(m.calls), keys(m.booked)]).toEqual([["c5"], []]);
   });
+  it("what is late for more than a week stands in its own group, after this week's calls; alone it is the next call", () => {
+    const old = [lead(1, "2026-10-20T09:00:00Z"), lead(2, "2026-11-01T09:00:00Z")];
+    const m = needsOf({ leads: [...old, lead(3, "2026-11-08T09:00:00Z"), lead(4, "2026-11-10T00:00:00Z")], callbacks: [call(5, "2026-11-07T09:00:00Z", false)], jobs: [], tasks: [] }, new Map(), now);
+    expect([m.next?.key, keys(m.calls), keys(m.old)]).toEqual(["c5", ["l3", "l4"], ["l1", "l2"]]);
+    const only = needsOf({ leads: old, callbacks: [], jobs: [], tasks: [] }, new Map(), now);
+    expect([only.next?.key, keys(only.calls), keys(only.old)]).toEqual(["l1", [], ["l2"]]);
+  });
+  it("a call nobody agreed an hour for is not late on its own day, and still says the hour", () => {
+    const at = "2026-11-10T09:00:00Z", m = needsOf({ leads: [], callbacks: [call(5, at, false), call(6, at, true), call(7, "2026-11-09T09:00:00Z", false)], jobs: [], tasks: [] }, new Map(), now);
+    expect([m.next!, ...m.calls].map((r) => [r.key, r.when, r.late])).toEqual([["c7", "1 day late", true], ["c6", "10:00, late", true], ["c5", "10:00", false]]);
+  });
+  it("the bill of a job that is not done yet is a payment to check", () => {
+    const m = needsOf({ leads: [], callbacks: [], jobs: [job(8, "2026-11-06T00:00:00Z", "Check the payment, book a time tomorrow")], tasks: [] }, new Map(), now);
+    expect(m.also[0]).toMatchObject({ when: "4 days late", late: true, verb: { label: "Mark paid" } });
+  });
   it("the next step of a customer is done on their page", () => {
     const m = needsOf({ leads: [], callbacks: [], jobs: [], tasks: [task(1, "2026-11-10T09:00:00Z", { href: "/companies/3", context: "Cég 3" })] }, new Map(), now);
     expect(m.also[0].verb).toEqual({ do: "open", label: "Open" });
@@ -44,7 +59,7 @@ describe("needsOf", () => {
   });
 });
 
-it.each([[null, "call"], ["Ajánlat készítés", "offer"], ["Ajánlat utánkövetés (2. nap)", "call"], ["Demó", "visit"], ["Demó utánkövetés (3. nap)", "call"], ["Helyszíni munka", "visit"], ["Valami saját lépés", "call"]] as const)("%s is a %s", (step, type) => expect(stepType(step)).toBe(type));
+it.each([[null, "call"], ["Ajánlat készítés", "offer"], ["Ajánlat összeállítása és kiküldése", "offer"], ["Demó előkészítés", "task"], ["Elfogadta az ajánlatot", "task"], ["Ajánlat utánkövetés (2. nap)", "call"], ["Demó", "visit"], ["Demó utánkövetés (3. nap)", "call"], ["Helyszíni munka", "visit"], ["Valami saját lépés", "call"]] as const)("%s is a %s", (step, type) => expect(stepType(step)).toBe(type));
 it("does not say a name twice", () => {
   expect(withoutName("Visszahívás: Minta Kft.", "Minta Kft.")).toBe("Visszahívás");
   expect(withoutName("Kérdés: ár", "Minta Kft.", null)).toBe("Kérdés: ár");
@@ -56,6 +71,10 @@ describe("shownOf", () => {
   it.each([[60, 0, 60, 0], [60, 12, 68, 4], [0, 9, 9, 0], [0, 10, 8, 2]])("%i late and %i others: %i shown, %i more", (l, o, shown, more) => {
     const r = shownOf(rows(l, o), false);
     expect([r.rows.length, r.more]).toEqual([shown, more]);
+  });
+  it("of an old backlog the first eight: it does not bury what comes after it", () => {
+    const r = shownOf(rows(60, 0), false, true);
+    expect([r.rows.length, r.more]).toEqual([8, 52]);
   });
   it("all when asked", () => expect(shownOf(rows(2, 30), true)).toMatchObject({ more: 0, rows: { length: 32 } }));
 });

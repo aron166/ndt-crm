@@ -10,7 +10,7 @@ import type { BookingKind } from "@/lib/booking/priority";
 import { en } from "@/lib/en";
 import { bookingEvent, bookingFor, offerLabel, type DealFacts, type Move } from "@/lib/leads/next-move";
 import { callOutcomeLabel, callResultsFor, type CallOutcomeKey, type LeadOutcome } from "@/lib/leads/outcomes";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import type { AcceptedVia } from "@/lib/work/work";
 import { useCallNote } from "../useCallNote";
 import type { CallAnswer } from "./CallMode";
@@ -43,7 +43,7 @@ export function useLead({ lead, deal, email, backHref }: { lead: Lead; deal: Dea
   const [accepting, setAccepting] = useState<{ via?: AcceptedVia; note?: string } | null>(null);
   const lock = useRef(false);
   const [moving, startMove] = useBusy(), [savingCall, startCall] = useBusy(), [savingNote, startNote] = useBusy();
-  const [assigning, startAssign] = useBusy(), [ending, startOutcome] = useBusy(), [deleting, startDelete] = useBusy();
+  const [assigning, startAssign] = useBusy(), [ending, startOutcome] = useBusy(() => say({ error: NOT_SAVED })), [deleting, startDelete] = useBusy(() => say({ error: NOT_SAVED }));
 
   const quickLog = useQuickCall(lead.id, { say, noteLogged });
   const logBookedCall = useBookedCall(lead.id, () => { noteLogged(); setMode(null); router.refresh(); });
@@ -182,9 +182,10 @@ export function useLead({ lead, deal, email, backHref }: { lead: Lead; deal: Dea
   // Controlled so a failed assign visibly reverts (an uncontrolled select keeps the DOM value the server never took).
   function assign(v: string) {
     const was = assignedTo;
+    say(null);
     setAssignedTo(v);
     startAssign(async () => {
-      const res = await assignLeadAction(lead.id, v === "" ? null : Number(v));
+      const res = await assignLeadAction(lead.id, v === "" ? null : Number(v)).catch(() => ({ error: NOT_SAVED }));
       if ("error" in res) { say({ error: res.error }); setAssignedTo(was); }
       router.refresh();
     });

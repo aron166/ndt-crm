@@ -15,10 +15,13 @@ function Target({ goal, met }: { goal: string; met: boolean }) {
   return <span className={f.muted}>, goal {goal}, {met ? "met" : "not yet"}</span>;
 }
 
+/** Where the newest version stands. The approved one goes on being sent until the next is approved. */
+const stateOf = (t: { status: string; live: boolean }) => `${STATUS_LABELS[t.status as ContentStatus] ?? t.status}${t.live && t.status !== "live" ? ", live version in use" : ""}`;
+
 /** What went out in one campaign and what came back. */
 export function Sending({ stats, steps }: { stats: CampaignStats | null; steps: CampaignStepTemplate[] }) {
   const cols: Col<CampaignStepTemplate>[] = [
-    { key: "state", label: "Template", width: 160, phone: "state", cell: (t) => (t.template ? STATUS_LABELS[t.template.status as ContentStatus] ?? t.template.status : "") },
+    { key: "state", label: "Template", width: 290, phone: "state", cell: (t) => (t.template ? stateOf(t.template) : "") },
     ...(stats ? [
       { key: "sent", label: "Sent", width: 72, num: true, cell: (t: CampaignStepTemplate) => <Count n={stats.sentByStep[t.step - 1] ?? 0} /> },
       { key: "replies", label: "Replies", width: 80, num: true, cell: (t: CampaignStepTemplate) => <Count n={stats.repliesByStep[t.step - 1] ?? 0} /> },

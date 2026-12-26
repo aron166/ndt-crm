@@ -1,4 +1,5 @@
 // Pure rules of the Régi ügyfelek list. No DB import.
+import { budapestDay } from "@/lib/day";
 import { firstPhone } from "@/lib/phone";
 import { isSuppressed, splitAddresses, type SuppressionSet } from "@/lib/suppression/match";
 import { familyFirst } from "@/lib/utils";
@@ -38,10 +39,10 @@ export interface PastCompany {
   id: number; name: string; city: string | null; website: string | null; pipelineStatus: string | null;
   industryCode: string | null; teaorCode: string | null; contacts: PastContact[];
 }
-export interface InvoiceStat { count: number; lastYear: number | null }
+export interface InvoiceStat { count: number; lastYear: number | null; /** Net, in forints. Null: no price is known. */ bought?: number | null }
 export interface PastRow {
   id: number; name: string; city: string | null; contact: string | null; phone: string | null;
-  invoices: number; lastYear: number | null; group: PastGroup;
+  invoices: number; lastYear: number | null; bought: number | null; group: PastGroup;
   personId: number | null; contactId: number | null; lastCall: LastCall | null; resting: boolean;
 }
 export interface LastCall { outcome: string | null; at: Date }
@@ -63,6 +64,10 @@ export function isResting(call: LastCall | null, now: Date): boolean {
   return now.getTime() - call.at.getTime() < (call.outcome === "no_answer" ? 3 : 90) * DAY;
 }
 
+/** PURE: called since 1 January, by the calendar in Budapest. */
+export const calledThisYear = (call: LastCall | null, now: Date) => call != null && yearOf(call.at) === yearOf(now);
+const yearOf = (d: Date) => new Date(budapestDay(d) * DAY).getUTCFullYear();
+
 /** "nem vette fel" for the row, from the stored interaction outcome. */
 export function lastCallLabel(outcome: string | null): string {
   if (outcome === "no_answer") return "no answer";
@@ -73,9 +78,9 @@ export function lastCallLabel(outcome: string | null): string {
 
 /**
  * Real jobs per company. A credit note is not a job, and it cancels one invoice of the same amount (the latest
- * one not after it), so a company whose only invoice was cancelled never bought. A partial credit cancels nothing.
+ * one not after it), so a company whose only invoice was cancelled never bought. A partial credit cancels no job, only its part of the sum.
  */
-export function invoiceStats(rows: { companyId: number; net: number | null; year: number | null }[]): Map<number, InvoiceStat> {
+export function invoiceStats(rows: { companyId: number; net: number | null; year: number | null; /** Not in forints: a job, but not in the sum. */ foreign?: boolean }[]): Map<number, InvoiceStat> {
   const jobs = new Map<number, { net: number | null; year: number | null }[]>();
   for (const r of rows) if (r.net == null || r.net >= 0) jobs.set(r.companyId, [...(jobs.get(r.companyId) ?? []), r]);
   for (const list of jobs.values()) list.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
@@ -85,8 +90,10 @@ export function invoiceStats(rows: { companyId: number; net: number | null; year
     const i = list?.findIndex((j) => j.net === -c.net! && (c.year == null || j.year == null || j.year <= c.year)) ?? -1;
     if (i >= 0) list!.splice(i, 1);
   }
+  const sums = new Map<number, number>();
+  for (const r of rows) if (r.net != null && !r.foreign) sums.set(r.companyId, (sums.get(r.companyId) ?? 0) + r.net);
   const out = new Map<number, InvoiceStat>();
-  for (const [id, list] of jobs) if (list.length > 0) out.set(id, { count: list.length, lastYear: list.find((j) => j.year != null)?.year ?? null });
+  for (const [id, list] of jobs) if (list.length > 0) out.set(id, { count: list.length, lastYear: list.find((j) => j.year != null)?.year ?? null, bought: sums.get(id) ?? null });
   return out;
 }
 
@@ -140,7 +147,7 @@ export function pastCustomers(companies: PastCompany[], stats: Map<number, Invoi
     const name = best ? familyFirst(best.x.person) : null;
     rows.push({
       id: c.id, name: c.name, city: c.city, contact: name, phone: best?.phone ?? null,
-      invoices: stat.count, lastYear: stat.lastYear, group: pastGroup(c.industryCode, c.teaorCode),
+      invoices: stat.count, lastYear: stat.lastYear, bought: stat.bought ?? null, group: pastGroup(c.industryCode, c.teaorCode),
       personId: best?.x.person.id ?? null, contactId: best?.x.id ?? null, lastCall, resting: isResting(lastCall, now),
     });
   }

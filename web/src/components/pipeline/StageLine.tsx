@@ -10,7 +10,7 @@ export interface Stage { key: string; label: string; count: number; value: numbe
 export function StageLine({ stages, current }: { stages: Stage[]; current: string | null }) {
   const priced = stages.filter((st) => st.value > 0);
   return (
-    <nav className={s.root} aria-label="Stages" style={{ "--n": stages.length } as CSSProperties}>
+    <div className={s.fit}><nav className={s.root} aria-label="Stages" data-n={stages.length} style={{ "--n": stages.length } as CSSProperties}>
       <span className={s.line} aria-hidden>
         {priced.map((st) => <i key={st.key} data-tone={st.tone} data-off={(current != null && st.key !== current) || undefined} style={{ flexGrow: st.value }} />)}
       </span>
@@ -21,6 +21,6 @@ export function StageLine({ stages, current }: { stages: Stage[]; current: strin
           <span className={s.sum}>{st.value > 0 && moneyShort(st.value).replace(" Ft", "")}</span>
         </Link>
       ))}
-    </nav>
+    </nav></div>
   );
 }

@@ -23,7 +23,7 @@ describe("loading pages", () => {
 
   it("the parent of another tab marks the tab that was clicked, without its own button", () => {
     const { out, on } = show("/companies/past", list);
-    expect(on).toBe("Past clients");
+    expect(on).toBe("Past customers");
     expect(out).not.toContain("New company");
     expect(show("/settings/sales", <FormSkeleton at="/settings" />)).toMatchObject({ on: "Rules and fields", h1: "Settings: Rules and fields" });
     expect(show("/settings?tab=apikeys", <FormSkeleton at="/settings" />).on).toBe("API keys");
@@ -33,7 +33,7 @@ describe("loading pages", () => {
     const { out, h1 } = show("/companies/12", list);
     expect(h1).toBe("Loading");
     expect(out).not.toContain("New company");
-    expect(out).toMatch(/href="\/companies"[^>]*>Companies</);
+    expect(out).toMatch(/href="\/companies"[^>]*>.*?Companies</);
   });
 
   it("an address from another room changes nothing", () => expect(show("/tasks", list).on).toBe("Companies"));

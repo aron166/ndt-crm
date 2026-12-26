@@ -8,7 +8,8 @@
 .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .choices:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choices button { box-sizing: border-box; min-height: 40px; padding: 8px 12px; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-control); background: var(--ui-surface); font: inherit; font-size: 14.5px; line-height: 20px; font-weight: 600; color: var(--ui-text); cursor: pointer; transition: background-color var(--ui-dur-fast) ease-out; }
-.choices button:hover:not(:disabled) { background: var(--ui-hover); }
+/* Not under a finger, where it would stay after the tap, and never on the chosen one: its white word needs the dark. */
+@media (hover: hover) { .choices button:hover:not(:disabled, [aria-expanded="true"], [aria-pressed="true"]) { background: var(--ui-hover); } }
 .choices button:is([aria-expanded="true"], [aria-pressed="true"]) { border-color: var(--ui-accent); background: var(--ui-accent); color: var(--ui-on-accent); }
 .choices button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .choices button:disabled { cursor: not-allowed; opacity: 0.5; }

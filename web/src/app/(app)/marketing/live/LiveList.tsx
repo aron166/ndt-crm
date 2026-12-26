@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Table, type Col } from "@/components/frame/Table";
 import { CATEGORY_LABEL } from "@/lib/content/labels";
 import type { LibraryRow } from "@/lib/content/queries";
@@ -15,6 +16,6 @@ const COLS: Col<LibraryRow>[] = [
 ];
 
 /** What is approved and can be used, by type. */
-export function LiveList({ rows, empty }: { rows: LibraryRow[]; empty: string }) {
+export function LiveList({ rows, empty }: { rows: LibraryRow[]; empty: ReactNode }) {
   return <Table label="Live content" rows={rows} cols={COLS.filter((c) => c.key !== "files" || rows.some((r) => r.assets.length > 0))} rowKey={(r) => r.id} nameLabel="Content" name={(r) => r.title} about={(r) => r.purpose} phone={(r) => [typeOf(r), r.purpose].filter(Boolean).join(", ")} href={(r) => `/marketing/${r.id}`} empty={empty} />;
 }

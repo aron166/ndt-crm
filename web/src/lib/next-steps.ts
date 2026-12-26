@@ -2,8 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { worksInTenant } from "@/lib/access/membership";
-import { budapestDay, isDayOnly } from "@/lib/day";
+import { budapestDay, isDayOnly, wholeDay } from "@/lib/day";
 import { db } from "@/lib/db";
+import { whenOfTask } from "@/lib/due";
 import { atBudapest, budapestParts } from "@/lib/leads/lifecycle";
 import { STEP_TYPES } from "./next-step-types";
 
@@ -26,21 +27,21 @@ export async function nextStepsOf(tenantId: number, of: StepOf): Promise<NextSte
   return rows.map((t) => ({ id: t.id, title: t.title, type: t.type, due: t.dueDate, ownerId: t.assignedToId, owner: t.assignedTo?.name ?? null, companyId: t.companyId, personId: t.personId }));
 }
 
-export interface ListedStep { title: string; due: Date }
+export interface ListedStep { title: string; /** With its hour only when that was agreed: the rule for late in lib/due.ts. */ due: Date }
 /** What comes next with each of them, for the lists: their own step or that of an open opportunity, whichever is sooner. */
 export async function nextStepIn(tenantId: number, kind: "company" | "person", ids: number[]): Promise<Map<number, ListedStep>> {
   if (ids.length === 0) return new Map();
   const key = kind === "company" ? "companyId" as const : "personId" as const;
   const open = { tenantId, outcome: "open", convertedDealId: null, nextDue: { not: null } } satisfies Prisma.LeadWhereInput;
   const [tasks, leads] = await Promise.all([
-    db.task.findMany({ where: { tenantId, ...OWN, [key]: { in: ids }, dueDate: { not: null } }, select: { title: true, dueDate: true, companyId: true, personId: true } }),
+    db.task.findMany({ where: { tenantId, ...OWN, [key]: { in: ids }, dueDate: { not: null } }, select: { title: true, type: true, dueDate: true, startsAt: true, setMembership: true, companyId: true, personId: true } }),
     db.lead.findMany({
       where: kind === "company" ? { ...open, companyId: { in: ids } } : { ...open, people: { some: { personId: { in: ids }, isMain: true } } },
       select: { nextAction: true, nextDue: true, companyId: true, people: { where: { isMain: true }, select: { personId: true } } },
     }),
   ]);
   const all = [
-    ...tasks.map((t) => ({ id: t[key]!, title: t.title, due: t.dueDate! })),
+    ...tasks.map((t) => { const { at, agreed } = whenOfTask(t); return { id: t[key]!, title: t.title, due: agreed ? at! : wholeDay(at!) }; }),
     ...leads.map((l) => ({ id: (kind === "company" ? l.companyId : l.people[0]?.personId)!, title: l.nextAction ?? "Next step", due: l.nextDue! })),
   ].sort((a, b) => a.due.getTime() - b.due.getTime());
   const first = new Map<number, ListedStep>();

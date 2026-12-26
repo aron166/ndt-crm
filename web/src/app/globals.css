@@ -479,6 +479,13 @@
   }
 
   input[type="checkbox"] { accent-color: var(--indigo); }
+  /* The browser paints an empty radio grey on a dark sheet: ours is a ring, and a dot when it is chosen. */
+  input[type="radio"] {
+    appearance: none; flex: none; box-sizing: border-box; width: 16px; height: 16px; margin: 0;
+    border: 1px solid var(--ui-control-border); border-radius: 50%; background: transparent;
+  }
+  input[type="radio"]:checked { border-color: var(--ui-mark); background: radial-gradient(closest-side, var(--ui-mark) calc(55% - 0.5px), transparent calc(55% + 0.5px)); }
+  input[type="radio"]:disabled { opacity: 0.5; }
 }
 
 /* ── Utilities ───────────────────────────────────────────────── */
@@ -604,6 +611,9 @@ select.input-ds {
 @media (max-width: 1023px) {
   :root { --bottom-nav-bar: 64px; --bottom-nav-h: calc(64px + env(safe-area-inset-bottom, 0px)); --safe-bottom: 0px; }
 }
+/* The bar a record page fixes above it on a phone (customer/PhoneBar): messages stand over both. */
+:root { --page-bar: 0px; }
+@media (max-width: 639px) { :root:has(:is(#main, aside[data-pane]) > [role="group"]) { --page-bar: 69px; } }
 
 /* ── Page ────────────────────────────────────────────────────── */
 /* The window scrolls down and never sideways (Áron's prod report 2026-11-10); the frame itself is components/layout/shell.module.css. */

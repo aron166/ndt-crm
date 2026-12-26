@@ -40,15 +40,16 @@ function Finder({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ q: string; groups: Group[] }>({ q: "", groups: [] });
   const [active, setActive] = useState(0);
-  const [, run] = useBusy();
+  const [broken, setBroken] = useState<string | null>(null); // the word that got no answer
   const asked = query.trim();
+  const [, run] = useBusy(() => {}); // said below, not as a failed save
   const groups = asked ? found.groups : [], hits = groups.flatMap((g) => g.hits);
 
   useEffect(() => {
     if (!asked) return;
     let current = true; // the answer to an older word may come later than the newer one
     const wait = setTimeout(() => run(async () => {
-      const r = await globalSearch(asked);
+      const r = await globalSearch(asked).catch((e) => { if (current) setBroken(asked); throw e; });
       if (current) { setFound({ q: asked, groups: groupsOf(r) }); setActive(0); }
     }), 150);
     return () => { current = false; clearTimeout(wait); };
@@ -93,7 +94,7 @@ function Finder({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       )}
-      <div role="status">{asked && found.q === asked && hits.length === 0 && <p className={s.none}>Nothing found for “{asked}”.</p>}</div>
+      <div role="status">{asked && broken === asked && found.q !== asked ? <p className={s.none}>No connection. Try again.</p> : asked && found.q === asked && hits.length === 0 && <p className={s.none}>Nothing found for “{asked}”.</p>}</div>
       <div className={s.keys} aria-hidden><span>↑↓ choose</span><span>Enter open</span><span>Esc close</span></div>
     </div>
   );

@@ -7,5 +7,3 @@
 .group:last-child { padding-block-end: 16px; }
 .group > :first-child { padding-inline: var(--ui-pad); }
 .quiet { color: var(--ui-text-muted); }
-.empty { display: grid; justify-items: start; gap: 12px; padding: 28px var(--ui-pad); font-size: 14.5px; line-height: 21px; }
-.empty p { margin: 0; color: var(--ui-text-muted); }

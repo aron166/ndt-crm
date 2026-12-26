@@ -64,6 +64,16 @@ describe.skipIf(!enabled)("next steps (integration)", () => {
     expect((await lib.nextStepsOf(tenantId, { companyId })).map((x) => x.title)).toEqual(["Later"]);
   });
 
+  it("in a list an hour nobody agreed is only its day, an agreed one keeps it", async () => {
+    const at = new Date(day(2)); at.setUTCHours(8);
+    const other = (await db.company.create({ data: { tenantId, name: "IT hour" } })).id;
+    const task = await db.task.create({ data: { tenantId, companyId: other, title: "Ring them", type: "call", status: "created", dueDate: at } });
+    const due = async () => (await lib.nextStepIn(tenantId, "company", [other])).get(other)?.due;
+    expect(await due()).toEqual(new Date(day(2)));
+    await db.task.update({ where: { id: task.id }, data: { setMembership: ["callback"] } });
+    expect(await due()).toEqual(at);
+  });
+
   it("is changed in place, and not once it is done", async () => {
     const r = await save({ personId }) as { taskId: number };
     expect(await save({ personId }, { title: "Other words", day: day(3) }, r.taskId)).toEqual(r);

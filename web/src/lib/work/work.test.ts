@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueAfter, dueOf, isFinished, lastStep, placeLabel, placeOf, stepOf, whatIs, workMoves, WORK_KINDS, type WorkFacts } from "./work";
+import { dueAfter, dueOf, isFinished, isOverdue, isOwed, lastStep, placeLabel, placeOf, stepOf, whatIs, workMoves, WORK_KINDS, type WorkFacts } from "./work";
 
 const at = (d: number) => new Date(Date.UTC(2027, 0, d, 9));
 const job = (o: Partial<WorkFacts> = {}): WorkFacts => ({
@@ -10,7 +10,7 @@ const DONE = { doneAt: at(10) }, INVOICED = { ...DONE, invoicedAt: at(11), payme
 
 describe("where a job stands follows from its dates", () => {
   it.each<[Partial<WorkFacts>, string, string]>([
-    [{}, "todo", "To do"], [{ visitAt: at(8) }, "booked", "Booked"], [DONE, "done", "Done"], [INVOICED, "invoiced", "Invoiced"], [PAID, "paid", "Paid"],
+    [{}, "todo", "To do"], [{ visitAt: at(8) }, "booked", "Booked"], [DONE, "done", "To invoice"], [INVOICED, "invoiced", "To collect"], [PAID, "paid", "Paid"],
     [{ kind: "rental", startedAt: at(6) }, "booked", "Out with the customer"], [{ net: 0, ...DONE }, "done", "Done, free"],
     [{ invoicedAt: at(6) }, "todo", "To do, already invoiced"], [{ invoicedAt: at(6), paidAt: at(7) }, "todo", "To do, already paid"],
     [{ ...DONE, cancelledAt: at(11) }, "cancelled", "Cancelled"],
@@ -31,6 +31,30 @@ describe("the day of the next step", () => {
     expect(dueAfter(job(DONE), at(12))).toEqual(at(12));
     expect(dueAfter(job({ nextDue: null }), at(12))).toEqual(at(12));
     expect(dueAfter(job(PAID), at(12))).toBeNull();
+  });
+});
+
+describe("a bill that went out before the work is done", () => {
+  const now = new Date("2026-12-26T10:00:00Z"), d = (s: string) => new Date(s);
+  const early = (o: Partial<WorkFacts> = {}) => job({ nextDue: d("2027-01-10"), invoicedAt: d("2026-12-01T09:00:00Z"), paymentDue: d("2026-12-09T09:00:00Z"), ...o });
+  const said = (o: Partial<WorkFacts> = {}) => [dueOf(early(o), now)?.toISOString().slice(0, 10), stepOf(early(o), now)];
+
+  it("is owed until it is paid, and late from the day after its payment day", () => {
+    expect([early(), early({ invoicedAt: null }), early({ paidAt: now }), early({ net: 0 }), early({ net: null }), job(INVOICED)].map(isOwed)).toEqual([true, false, false, false, true, true]);
+    expect([early(), early({ paymentDue: d("2026-12-26T01:00:00Z") }), early({ paymentDue: null }), early({ paidAt: now })].map((w) => isOverdue(w, now))).toEqual([true, false, false, false]);
+  });
+  it("once late the payment comes before a later step of the work", () => expect(said()).toEqual(["2026-12-09", "Check the payment"]));
+  it("a booked time and a step of today are still said", () => {
+    expect(said({ visitAt: d("2026-12-26T13:00:00Z") })).toEqual(["2026-12-09", "Check the payment, on site today 14:00"]);
+    expect(said({ visitAt: d("2026-12-28T08:00:00Z") })).toEqual(["2026-12-09", "Check the payment, on site 28 Dec 09:00"]);
+    expect(said({ nextDue: d("2026-12-26") })).toEqual(["2026-12-09", "Check the payment, book a time today"]);
+  });
+  it("changes nothing while it is not late, for a step that waits longer, and once it is paid", () => {
+    expect(said({ paymentDue: d("2026-12-30") })).toEqual(["2027-01-10", "Book a time"]);
+    expect(said({ nextDue: d("2026-12-05") })).toEqual(["2026-12-05", "Book a time"]);
+    expect(said({ paidAt: now })).toEqual(["2027-01-10", "Book a time"]);
+    expect(said({ doneAt: now, nextDue: d("2026-12-09") })).toEqual(["2026-12-09", "Check the payment"]);
+    expect(said({ doneAt: now, paidAt: now, nextDue: null })).toEqual([undefined, null]);
   });
 });
 

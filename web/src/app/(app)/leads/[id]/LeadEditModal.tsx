@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EntitySearch } from "@/components/EntitySearch";
 import { updateLead } from "@/app/actions/leads";
 import { FormField } from "@/components/ui/FormField";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export interface LeadEditInitial {
   id: number;
@@ -35,8 +35,8 @@ interface LeadEditModalProps {
 
 export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useBusy(() => setError(NOT_SAVED));
   const [company, setCompany] = useState<{ id: number; label: string } | null>(
     initial.companyId ? { id: initial.companyId, label: initial.companyName ?? "" } : null
   );
@@ -57,6 +57,7 @@ export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModal
     // Empty = no company: the action allows it only when a main contact is named.
     data.set("companyId", company ? String(company.id) : "");
 
+    setError(null);
     startTransition(async () => {
       const result = await updateLead(initial.id, data);
       if (result?.error) setError(result.error);
@@ -110,7 +111,7 @@ export function LeadEditModal({ open, onClose, onSaved, initial }: LeadEditModal
             <Input name="campaign" defaultValue={initial.campaign ?? ""} placeholder="e.g. BirdsView Q3" />
           </FormField>
 
-          {error && <p className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
+          {error && <p role="alert" className="text-sm" style={{ color: "var(--ui-danger-text)" }}>{error}</p>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Cancel</Button>

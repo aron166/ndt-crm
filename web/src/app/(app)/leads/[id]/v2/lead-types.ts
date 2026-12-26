@@ -9,7 +9,7 @@ import type { Colleague } from "./People";
 import type { OpenTask } from "./Tasks";
 
 type When = string | Date;
-export interface Row { label: string; value: string; /** Said when it is pointed at. */ hint?: string }
+export interface Row { label: string; value: string; /** Said when it is pointed at. */ hint?: string; /** Tapped, it dials or writes. */ href?: string }
 
 export interface Interaction {
   id: number; type: string | null; direction: string | null; notes: string | null; outcome: string | null; occurredAt: When; leadId?: number | null;

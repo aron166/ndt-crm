@@ -17,6 +17,7 @@ import { FormError } from "@/components/ui/FormError";
 import { FormField } from "@/components/ui/FormField";
 import { useBusy } from "@/lib/use-busy";
 import { cn } from "@/lib/utils";
+import { dateValue } from "./days";
 
 interface TaskFormData {
   id?: number;
@@ -122,10 +123,6 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
     });
   }
 
-  const dueDateValue = initial?.dueDate
-    ? new Date(initial.dueDate).toISOString().split("T")[0]
-    : "";
-
   const contextLocked = !!(initial?.companyId || initial?.personId);
 
   return (
@@ -155,7 +152,7 @@ function TaskForm({ onClose, onSaving, initial }: Omit<TaskModalProps, "open"> &
               </Select>
             </FormField>
             <FormField label="Due">
-              <Input type="date" name="dueDate" defaultValue={dueDateValue} />
+              <Input type="date" name="dueDate" defaultValue={dateValue(initial?.dueDate)} />
             </FormField>
             <FormField label="Planned minutes">
               <Input

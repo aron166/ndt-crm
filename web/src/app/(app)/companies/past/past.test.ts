@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupToShow, invoiceStats, isResting, paidSales, pastCustomers, pastGroup, searchPast, type PastCompany, type PastContact } from "./past";
+import { calledThisYear, groupToShow, invoiceStats, isResting, paidSales, pastCustomers, pastGroup, searchPast, type PastCompany, type PastContact } from "./past";
 
 const now = new Date("2026-11-10T11:00:00Z");
 const none = { emails: new Set<string>(), domains: new Set<string>() };
@@ -132,5 +132,27 @@ describe("pastCustomers after a call", () => {
     expect(isResting({ outcome: "bad_number", at: ago(4) }, now)).toBe(true);
     expect(isResting({ outcome: "note", at: ago(91) }, now)).toBe(false);
     expect(isResting(null, now)).toBe(false);
+  });
+});
+
+describe("what a past customer bought for", () => {
+  const row = (net: number | null, o: object = {}) => ({ companyId: 1, net, year: 2025, ...o });
+  const bought = (...rows: ReturnType<typeof row>[]) => invoiceStats(rows).get(1)?.bought;
+  it("adds up the net sums, a partial credit takes its part away", () => {
+    expect(bought(row(100_000), row(480_000), row(-80_000))).toBe(500_000);
+    expect(bought(row(100_000), row(480_000), row(-100_000))).toBe(480_000);
+  });
+  it("only forints add up; without a known price there is no sum", () => {
+    expect(bought(row(100_000), row(900, { foreign: true }))).toBe(100_000);
+    expect(bought(row(900, { foreign: true }))).toBeNull();
+    expect(bought(row(null))).toBeNull();
+  });
+});
+
+describe("calledThisYear", () => {
+  const at = (s: string) => calledThisYear({ outcome: null, at: new Date(s) }, new Date("2026-01-02T09:00:00Z"));
+  it("goes by the calendar year in Budapest", () => {
+    expect([at("2025-12-31T22:30:00Z"), at("2025-12-31T23:30:00Z"), at("2026-01-02T08:00:00Z")]).toEqual([false, true, true]);
+    expect(calledThisYear(null, now)).toBe(false);
   });
 });

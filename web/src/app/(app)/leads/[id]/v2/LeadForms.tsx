@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import s from "@/components/customer/form.module.css";
+import { InPage } from "@/components/customer/InPage";
 import { Section } from "@/components/frame/Section";
 import { AcceptForm } from "../AcceptForm";
 import { OfferForm } from "../OfferForm";
@@ -17,21 +18,18 @@ export function LeadForms({ x, form, lead, deal, guide }: { x: LeadState; form: 
   // On a phone the band fills the screen, so what was asked for opens out of sight.
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { if (window.matchMedia?.("(max-width: 1023px)").matches) top.current?.scrollIntoView({ block: "start" }); }, [form]);
+  const title = form === "call" ? (x.calling === "log" ? "Log a call" : "Call") : form === "accept" ? "They accepted" : x.offering === "demo" ? "Offer a demo" : "Create an offer";
+  const close = form === "call" ? () => x.setMode(null) : form === "accept" ? () => { x.say(null); x.setAccepting(null); } : () => x.setOffering(null);
   return (
     <div ref={top} className={s.top}>
-      {form === "call" ? (
-        <Section title={x.calling === "log" ? "Log a call" : "Call"}>
-          <CallMode guide={x.calling === "call" && guide} stage={x.status} accepts={deal.out && offerLabel(deal.out)} note={x.callNote} pending={x.savingCall} onNote={x.setCallNote} onAnswer={x.answer} onCancel={() => x.setMode(null)} />
+      {/* The note of a call stands in the history field when this closes. */}
+      <InPage key={form} label={title} keeps={form === "call"} busy={x.savingCall || x.moving} onClose={close}>
+        <Section title={title}>
+          {form === "call" ? <CallMode guide={x.calling === "call" && guide} stage={x.status} accepts={deal.out && offerLabel(deal.out)} note={x.callNote} pending={x.savingCall} onNote={x.setCallNote} onAnswer={x.answer} onCancel={close} />
+            : form === "accept" ? <AcceptForm offers={deal.outs} via={x.accepting!.via} note={x.accepting!.note} pending={x.moving} onSave={x.accept} onCancel={close} />
+            : <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} demo={x.offering === "demo"} needsCompany={lead.companyId == null && !lead.contact?.person} onCancel={close} onDone={() => { x.setOffering(null); x.refresh(); }} />}
         </Section>
-      ) : form === "accept" ? (
-        <Section title="They accepted">
-          <AcceptForm offers={deal.outs} via={x.accepting!.via} note={x.accepting!.note} pending={x.moving} onSave={x.accept} onCancel={() => { x.say(null); x.setAccepting(null); }} />
-        </Section>
-      ) : (
-        <Section title={x.offering === "demo" ? "Offer a demo" : "Create an offer"}>
-          <OfferForm leadId={lead.id} offerType={lead.offerType ?? null} demo={x.offering === "demo"} needsCompany={lead.companyId == null && !lead.contact?.person} onCancel={() => x.setOffering(null)} onDone={() => { x.setOffering(null); x.refresh(); }} />
-        </Section>
-      )}
+      </InPage>
     </div>
   );
 }

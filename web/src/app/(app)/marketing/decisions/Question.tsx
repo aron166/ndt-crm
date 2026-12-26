@@ -9,7 +9,7 @@ import { A } from "@/lib/assistant/labels";
 import { UI } from "@/lib/content/labels";
 import type { DecisionRow } from "@/lib/content/queries";
 import { en } from "@/lib/en";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import c from "../content.module.css";
 import s from "./question.module.css";
 
@@ -21,7 +21,7 @@ export function Question({ row }: { row: DecisionRow }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, run] = useBusy();
+  const [busy, run] = useBusy(() => setError(NOT_SAVED));
   const disabled = busy || text.trim().length < 2;
 
   function submit(state: "resolved" | "waived") {

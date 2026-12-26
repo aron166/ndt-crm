@@ -1,4 +1,5 @@
 import { Mail, MapPin, NotebookText, Phone, Users, type LucideIcon } from "lucide-react";
+import { QuietLink } from "@/components/QuietLink";
 import { en } from "@/lib/en";
 import { interactionDirectionLabel, interactionOutcomeLabel, interactionTypeLabel } from "@/lib/interactions";
 import { callOutcomeLabel } from "@/lib/leads/outcomes";
@@ -18,5 +19,5 @@ export const historyOf = (items: HistoryItem[]): TimelineEntry[] => items.map((r
     [interactionTypeLabel(r.type), r.direction === "inbound" && interactionDirectionLabel(r.direction).toLowerCase()].filter(Boolean).join(", "),
     r.outcome && en(interactionOutcomeLabel(callOutcomeLabel(r.outcome))),
   ].filter(Boolean).join(": "),
-  by: familyFirst(r.person), at: r.occurredAt, body: en(r.notes),
+  by: r.person && <QuietLink href={`/persons/${r.person.id}`}>{familyFirst(r.person) ?? "No name"}</QuietLink>, at: r.occurredAt, body: en(r.notes),
 }));

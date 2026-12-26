@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { archiveContentBulk, checkContentDeletable, deleteContent, restoreContentBulk } from "@/app/actions/content";
 import { useCan } from "@/components/access/Access";
 import { UI } from "@/lib/content/labels";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { Toast, type ToastMessage } from "./Toast";
 import s from "./content.module.css";
 
@@ -20,9 +21,9 @@ export function BulkBar({
   /** Called after a bulk action actually changed data, so the caller can clear selection + refresh. */
   onDone: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
   const canDelete = useCan("records.delete");
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [busy, start] = useBusy(() => setToast({ text: NOT_SAVED }));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
    * The delete that is waiting out its undo window. One at a time: a second
@@ -38,33 +39,29 @@ export function BulkBar({
     if (pendingDelete.current) { pendingDelete.current.cancelled = true; pendingDelete.current = null; }
   }
 
-  async function handleArchive() {
+  const handleArchive = () => start(async () => {
     clearTimer(); // never leave an earlier pending delete armed
-    setBusy(true);
     const res = await archiveContentBulk(ids);
-    setBusy(false);
     if (!res.ok) { setToast({ text: res.error }); return; }
     onDone();
     setToast({
       text: UI.archivedToast(res.archived.length),
-      undo: async () => {
+      undo: () => start(async () => {
         clearTimer();
         setToast(null);
         const restored = await restoreContentBulk(res.archived);
         if (restored.ok) setToast({ text: UI.restoredToast(restored.restored.length) });
         onDone();
-      },
+      }),
     });
     timer.current = setTimeout(() => setToast(null), UNDO_MS);
-  }
+  });
 
-  async function handleDelete() {
+  const handleDelete = () => start(async () => {
     clearTimer(); // never leave an earlier pending delete armed
-    setBusy(true);
     const checks = await checkContentDeletable(ids);
     const deletable = checks.filter((c) => c.deletable).map((c) => c.itemId);
     const blocked = checks.filter((c) => !c.deletable);
-    setBusy(false);
     if (deletable.length === 0) {
       setToast({ text: UI.deleteBlocked });
       return;
@@ -80,7 +77,7 @@ export function BulkBar({
       text: UI.deleteConfirm(deletable.length),
       undo: () => { clearTimer(); setToast(null); },
     });
-    timer.current = setTimeout(async () => {
+    timer.current = setTimeout(() => start(async () => {
       if (token.cancelled) return;
       pendingDelete.current = null;
       const res = await deleteContent(deletable);
@@ -91,8 +88,8 @@ export function BulkBar({
       } else {
         setToast({ text: UI.deletedToast(res.deleted.length) });
       }
-    }, UNDO_MS);
-  }
+    }), UNDO_MS);
+  });
 
   return (
     <>

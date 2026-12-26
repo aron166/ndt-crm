@@ -1,4 +1,7 @@
 import type { Revenue, RevenueKeyed } from "@/lib/campaigns/analytics";
+import type { DotDay } from "@/components/frame/DotDays";
+import { budapestDay } from "@/lib/day";
+import { moneyShort } from "@/lib/money";
 import type { ReportWindow, WeeklyReport } from "./weekly";
 
 // The report on screen: one table of this period, the one before it, and the difference. Pure.
@@ -29,7 +32,7 @@ function merge(prefix: string, now: [string, number, string?][], before: [string
   return [...rows.values()].sort((a, b) => b.now! - a.now! || b.before! - a.before!);
 }
 
-/** Every number of the report once, in groups. A group with nothing in either period is left out, except the first two, and so is a row without a number. */
+/** Every number of the report once, in groups. A row with nothing in either period is left out, and so is a group without rows. */
 export function compareReports(a: WeeklyReport, b: WeeklyReport, names: CompareNames): CompareGroup[] {
   const row = (key: string, label: string, now: number | null, before: number | null, unit: Unit = "count", about?: string): CompareRow => ({ key, label, about, unit, now, before });
   const of = (r: WeeklyReport) => ({
@@ -39,15 +42,14 @@ export function compareReports(a: WeeklyReport, b: WeeklyReport, names: CompareN
   });
   const x = of(a), y = of(b), t = a.tierA, u = b.tierA, v = a.revenue.total, w = b.revenue.total;
   const groups: CompareGroup[] = [
-    { key: "money", label: "Money", rows: [
-      row("jobs", "Became a job", v.converted, w.converted), row("jobs-value", "Value of those jobs", v.convertedValue, w.convertedValue, "money"),
-      row("won", "Won", v.won, w.won), row("won-value", "Value won", v.wonValue, w.wonValue, "money"),
+    { key: "money", label: "Money, net", rows: [
+      row("won", "Opportunities won", v.won, w.won), row("won-value", "Value won", v.wonValue, w.wonValue, "money"),
     ] },
     { key: "work", label: "Activity", rows: [
       row("leads", "New sales", a.leadsTotal, b.leadsTotal), row("calls", "Calls", a.callsTotal, b.callsTotal), row("booked", "Demos booked", a.demos.booked, b.demos.booked),
       row("scheduled", "Demos in the calendar", a.demos.scheduled, b.demos.scheduled), row("held", "Demos held", a.demos.held, b.demos.held),
     ] },
-    { key: "tier-a", label: "Tier A, until the first call", rows: t.total + u.total === 0 ? [] : [
+    { key: "tier-a", label: "Tier A, until the first call", rows: [
       row("a-total", "Tier A sales", t.total, u.total), row("a-called", "Called", t.contacted, u.contacted), row("a-waiting", "Waiting for a call", t.awaitingCall, u.awaitingCall),
       row("a-no-task", "No call task", t.withoutTask, u.withoutTask), row("a-median", "Median wait", t.medianMinutes, u.medianMinutes, "minutes"),
       row("a-p90", "Nine of ten within", t.p90Minutes, u.p90Minutes, "minutes"),
@@ -55,24 +57,57 @@ export function compareReports(a: WeeklyReport, b: WeeklyReport, names: CompareN
     { key: "sources", label: "New sales by source", rows: merge("source", x.sources, y.sources) },
     { key: "outcomes", label: "Calls by result", rows: merge("outcome", x.calls, y.calls) },
     { key: "stages", label: "Moves between stages", rows: merge("stage", x.stages, y.stages) },
-    { key: "suppression", label: "Do not contact", rows: a.suppression.added + a.suppression.draftsCancelled + b.suppression.added + b.suppression.draftsCancelled === 0 ? [] : [
+    { key: "suppression", label: "Do not contact", rows: [
       row("s-added", "New addresses", a.suppression.added, b.suppression.added), row("s-drafts", "Drafts cancelled", a.suppression.draftsCancelled, b.suppression.draftsCancelled),
     ] },
   ];
-  return groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.now != null || r.before != null) })).filter((g) => g.rows.length > 0);
+  return groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.now || r.before) })).filter((g) => g.rows.length > 0);
 }
 
 /** This period minus the one before. Null where one side has no number (no call in tier A). */
 export const change = (r: Pick<CompareRow, "now" | "before">): number | null => (r.now == null || r.before == null ? null : r.now - r.before);
 
-export interface MoneyLine { key: string; label: string; by: string; won: number; wonValue: number; jobs: number; jobsValue: number }
+export interface MoneyLine { key: string; label: string; by: string; won: number; wonValue: number }
 
-/** Where the money came from: each channel, source, campaign and segment with a job or a win. A cut that knows nothing but "unknown" says nothing. */
+/** Where the money came from: each source, campaign and segment with a win, two keys of one name as one line. A cut that knows nothing but "unknown" says nothing. */
 export function moneyBy(r: Revenue, names: Pick<CompareNames, "source"> & { segment: (key: string) => string }): MoneyLine[] {
   const cut = (by: string, rows: RevenueKeyed[], label: (key: string) => string, none = "Unknown") => {
-    const with_ = rows.filter((x) => x.won > 0 || x.converted > 0);
-    if (!with_.some((x) => x.key)) return [];
-    return with_.map((x) => ({ key: `${by}:${x.key ?? ""}`, by, label: x.key ? label(x.key) : none, won: x.won, wonValue: x.wonValue, jobs: x.converted, jobsValue: x.convertedValue }));
+    const won = rows.filter((x) => x.won > 0);
+    if (!won.some((x) => x.key)) return [];
+    const lines = new Map<string, MoneyLine>();
+    for (const x of won) {
+      const name = x.key ? label(x.key) : none;
+      const line = lines.get(name) ?? { key: `${by}:${name}`, by, label: name, won: 0, wonValue: 0 };
+      lines.set(name, { ...line, won: line.won + x.won, wonValue: line.wonValue + x.wonValue });
+    }
+    return [...lines.values()].sort((a, b) => b.wonValue - a.wonValue);
   };
-  return [...cut("channel", r.byChannel, names.source), ...cut("source", r.bySource, names.source), ...cut("campaign", r.byCampaign, (k) => k, "No campaign"), ...cut("segment", r.bySegment, names.segment)];
+  return [...cut("source", r.byOrigin, names.source), ...cut("campaign", r.byCampaign, (k) => k, "No campaign"), ...cut("segment", r.bySegment, names.segment)];
+}
+
+/** What was won in the period, and the change against the one before it, in words. */
+export function wonOf(a: WeeklyReport, b: WeeklyReport, days: number): { value: number; count: number; change: string } {
+  const now = a.revenue.total, before = b.revenue.total, diff = now.wonValue - before.wonValue, then = `the ${days} days before`;
+  return {
+    value: now.wonValue, count: now.won,
+    change: before.won === 0 ? `Nothing in ${then}${now.won === 0 ? " either" : ""}` : diff === 0 ? `The same as ${then}` : `${moneyShort(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${then}`,
+  };
+}
+
+const DAY = 86_400_000;
+const dayName = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric" });
+const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+
+/** When the wins of the period fell: its days, or its weeks when there are more than fit beside each other. A period begins in the middle of a day: that half day shows only with a win in it. */
+export function wonDays(wonAt: Date[], days: number, now: Date): DotDay[] {
+  const today = budapestDay(now);
+  if (days > 7) {
+    const ago = wonAt.map((d) => Math.min(days / 7 - 1, Math.floor((now.getTime() - d.getTime()) / (7 * DAY))));
+    return Array.from({ length: days / 7 }, (_, i) => days / 7 - 1 - i)
+      .map((n) => ({ key: String(n), label: `to ${n === 0 ? "today" : dayMonth.format((today - n * 7) * DAY)}`, count: ago.filter((x) => x === n).length }));
+  }
+  const at = wonAt.map(budapestDay);
+  return Array.from({ length: days + 1 }, (_, i) => today - days + i)
+    .map((d) => ({ key: String(d), label: d === today ? "Today" : dayName.format(d * DAY).replace(",", ""), count: at.filter((x) => x === d).length }))
+    .filter((d, i) => i > 0 || d.count > 0);
 }

@@ -22,6 +22,7 @@ import { Sheet } from "@/components/frame/Sheet";
 import f from "@/components/frame/form.module.css";
 import { CompareTable } from "./CompareTable";
 import { MoneyBy } from "./MoneyBy";
+import { WonBand } from "./WonBand";
 
 export const metadata = { title: "Report" };
 
@@ -51,6 +52,7 @@ export default async function WeeklyReportPage({ searchParams }: { searchParams:
     <>
       <PageHeader at="/reports/weekly" />
       <Sheet>
+        <WonBand now={now} before={before} days={days} />
         <FilterRow label="Period" views={VIEWS} current={String(days)} />
         <Columns label="Lists" side={<>
           <Section title={REPORT_UI.topCompanies}>

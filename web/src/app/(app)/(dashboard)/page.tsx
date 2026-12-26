@@ -8,11 +8,11 @@ export const metadata = { title: "Dashboard" };
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const tenantId = await currentTenantId();
-  const [{ userId }, { all, checks }] = await Promise.all([getActor(tenantId), searchParams]);
+  const [{ userId }, { all, checks, who }] = await Promise.all([getActor(tenantId), searchParams]);
   return (
     <>
       <RefreshOnFocus />
-      <Dashboard d={await loadDashboard(tenantId, userId, new Date(), checks === "all")} all={all} />
+      <Dashboard d={await loadDashboard(tenantId, userId, new Date(), checks === "all", who === "all" || who === "mine" ? who : undefined)} all={all} />
     </>
   );
 }

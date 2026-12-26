@@ -16,7 +16,8 @@ const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", day:
 export function nextOf(r: LeadRow): string | null {
   if (r.held || r.saidNo) return "Reply to check";
   if (isClosed(r)) return r.lostReason;
-  return r.pausedUntil ? `Paused until ${day.format(r.pausedUntil)}` : en(r.nextAction) ?? "No next step";
+  if (r.paused) return r.pausedUntil ? `Paused until ${day.format(r.pausedUntil)}` : "Paused, no date";
+  return en(r.nextAction) ?? "No next step";
 }
 
 function Due({ r, now }: { r: LeadRow; now: Date }) {
@@ -39,15 +40,15 @@ export const sortOf = (query: TableQuery, sort: Sort) =>
 export function leadColumns(query: TableQuery, now: Date): Col<LeadRow>[] {
   const sort = (by: Sort) => sortOf(query, by), over = query.show === "closed";
   return [
-    { key: "stage", label: "Stage", width: 160, phone: "state", sort: sort("kind"), cell: (r) => (
+    { key: "stage", label: "Stage", width: 144, phone: "state", sort: sort("kind"), cell: (r) => (
       <StageCell marks={!r.conflict && !r.saidNo && <StageMarks kind={r.kind} />} quiet={r.kind === "lost"}>{r.conflict ? "Check the stage" : r.saidNo ? "Said no?" : KIND_LABEL[r.kind]}</StageCell>
     ) },
     // Beside an open lead its next step is there to read: the names need the room.
-    ...(query.lead != null ? [] : [{ key: "next", label: over ? "Reason" : "Next step", width: over ? 190 : 152, cell: (r: LeadRow) => { const next = nextOf(r); return next && <span title={next}>{over ? next : next.replace(/ \([^)]*\)$/, "")}</span>; } }]),
+    ...(query.lead != null ? [] : [{ key: "next", label: over ? "Reason" : "Next step", width: over ? 190 : 150, cell: (r: LeadRow) => { const next = nextOf(r); return next && <span title={next}>{over ? next : next.replace(/ \([^)]*\)$/, "")}</span>; } }]),
     over
       ? { key: "due", label: "Closed", width: 110, sort: sort("closed"), cell: (r) => r.closed && <span className={s.muted}>{formatRelativeTime(r.closed)}</span> }
-      : { key: "due", label: "Due", width: 122, sort: sort("next"), cell: (r) => !isClosed(r) && <Due r={r} now={now} /> },
-    { key: "value", label: "Value, Ft", width: 98, num: true, phone: "value", sort: sort("value"), cell: (r) => (
+      : { key: "due", label: "Due", width: 120, sort: sort("next"), cell: (r) => !isClosed(r) && <Due r={r} now={now} /> },
+    { key: "value", label: "Net, Ft", width: 92, num: true, phone: "value", sort: sort("value"), cell: (r) => (
       r.value == null ? <span className={s.muted}>no price</span> : <span title={r.offered ? "The price on the offer" : "Our estimate"}>{Math.round(r.value).toLocaleString("en-GB")}</span>
     ) },
     { key: "source", label: "Source", width: 126, drop: 1, sort: sort("source"), cell: (r) => <span className={s.muted} title={r.campaign ? `${r.source}, ${r.campaign}` : undefined}>{r.source}</span> },

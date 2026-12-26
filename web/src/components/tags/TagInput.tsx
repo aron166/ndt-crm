@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DEFAULT_STAGE_COLORS as PRESET_COLORS, DEFAULT_DATA_COLOR } from "@/lib/data-colors";
 import { TagChip } from "./TagChip";
 import { addTag, removeTag, type TaggableType } from "@/app/actions/tags";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 interface Tag { id: number; name: string; color: string; }
 
@@ -22,13 +22,23 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
   const [suggestions, setSuggestions] = useState<Tag[]>([]);
   const [open, setOpen] = useState(false);
   const [pendingColor, setPendingColor] = useState<string>(DEFAULT_DATA_COLOR);
+  const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useBusy();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  /** One change: what it says is on the page at once, and `undo` takes it back when it was not saved. */
+  function save(work: () => Promise<{ error?: string }>, undo: () => void) {
+    setError(null);
+    startTransition(async () => {
+      const res = await work().catch(() => ({ error: NOT_SAVED }));
+      if (res.error) { undo(); setError(res.error); }
+    });
+  }
+
   async function fetchSuggestions(q: string) {
-    const res = await fetch(`/api/search/tags?q=${encodeURIComponent(q)}`);
-    const data: Tag[] = await res.json();
+    // Without the list a tag can still be typed and made.
+    const data: Tag[] = await fetch(`/api/search/tags?q=${encodeURIComponent(q)}`).then((r) => r.json()).catch(() => []);
     // filter out already-applied tags
     setSuggestions(data.filter((t) => !tags.some((ex) => ex.id === t.id)));
     setOpen(true);
@@ -48,7 +58,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
     setSuggestions([]);
     setOpen(false);
     setTags((prev) => [...prev, tag]);
-    startTransition(async () => { await addTag(taggableType, taggableId, tag.name, tag.color); });
+    save(() => addTag(taggableType, taggableId, tag.name, tag.color), () => setTags((prev) => prev.filter((t) => t.id !== tag.id)));
   }
 
   function createAndApply() {
@@ -57,17 +67,17 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
     setQuery("");
     setSuggestions([]);
     setOpen(false);
-    startTransition(async () => {
-      const result = await addTag(taggableType, taggableId, name, pendingColor);
-      if (result.success && result.tag) {
-        setTags((prev) => [...prev, result.tag!]);
-      }
-    });
+    save(async () => {
+      const res = await addTag(taggableType, taggableId, name, pendingColor);
+      if (res.tag) setTags((prev) => [...prev, res.tag]);
+      return res;
+    }, () => setQuery(name));
   }
 
   function handleRemove(tagId: number) {
+    const was = tags;
     setTags((prev) => prev.filter((t) => t.id !== tagId));
-    startTransition(async () => { await removeTag(taggableType, taggableId, tagId); });
+    save(() => removeTag(taggableType, taggableId, tagId), () => setTags(was));
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -93,6 +103,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
           onKeyDown={handleKeyDown}
           onFocus={() => { if (query) fetchSuggestions(query); }}
           placeholder="Add a tag"
+          aria-label="Add a tag"
           disabled={isPending}
         />
 
@@ -150,6 +161,7 @@ export function TagInput({ taggableType, taggableId, initialTags }: TagInputProp
           </div>
         )}
       </div>
+      {error && <p role="alert" className="text-[var(--ui-danger-text)]">{error}</p>}
     </div>
   );
 }

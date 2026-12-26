@@ -37,8 +37,25 @@ describe.skipIf(!enabled)("the task list (integration)", () => {
     expect((await lateCounts(tenantId, now))["/tasks"]).toBe(open.counts.late);
   });
 
-  it("a page past the end is the last page, and the board has the same tasks", async () => {
+  it("a page past the end is the last page, and what is done stands ready for the board", async () => {
     expect(await load.loadTasks(tenantId, { view: "open", due: null, owner: "" }, 9, now)).toMatchObject({ page: 1, total: 4 });
-    expect(await load.loadBoard(tenantId)).toHaveLength(6);
+    expect((await load.newestDone(tenantId, "")).map((t) => t.status)).toEqual(["done"]);
+  });
+
+  it("everything a business ever did: counted in the database, the last one first, page by page", async () => {
+    const big = (await db.tenant.create({ data: { name: "IT Tasks C", slug: `it-tasks-c-${Date.now()}` } })).id;
+    const { id: me } = await db.user.create({ data: { name: "IT Done", email: `it-tasks-${Date.now()}@x.test`, passwordHash: "x", tenantId: big } });
+    const many = (n: number, o: (i: number) => object) => db.task.createMany({ data: Array.from({ length: n }, (_, i) => ({ tenantId: big, title: `IT ${i}`, status: "created", ...o(i) })) });
+    await many(30, () => ({ dueDate: at(1) }));
+    await many(250, (i) => ({ status: "done", completedAt: at(-i - 1), assignedToId: i < 5 ? me : null }));
+    await many(20, () => ({ status: "cancelled" }));
+    const ask = (view: "open" | "done" | "all", page: number, owner = "") => load.loadTasks(big, { view, due: null, owner }, page, now);
+    const first = await ask("done", 1), last = await ask("done", 3);
+    expect(first).toMatchObject({ total: 250, counts: { open: 30, done: 250, all: 300 }, groups: { done: 250 }, owners: [{ value: String(me), label: "IT Done" }] });
+    expect([first.tasks.length, first.tasks[0].completedAt, last.tasks.length, last.tasks.at(-1)!.completedAt]).toEqual([100, at(-1), 50, at(-250)]);
+    const all = [...(await ask("all", 1)).tasks, ...(await ask("all", 2)).tasks, ...(await ask("all", 3)).tasks];
+    expect([all.length, new Set(all.map((t) => t.id)).size, all[0].status, all[30].status, all.at(-1)!.status]).toEqual([300, 300, "created", "done", "cancelled"]);
+    expect(await ask("done", 1, String(me))).toMatchObject({ total: 5, counts: { open: 0, done: 5, all: 5 } });
+    await db.task.deleteMany({ where: { tenantId: big } });
   });
 });

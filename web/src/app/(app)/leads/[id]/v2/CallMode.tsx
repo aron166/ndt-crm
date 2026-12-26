@@ -81,7 +81,7 @@ export function CallMode({ stage, accepts, guide, note, pending, onNote, onAnswe
           </div>
         </div>
       )}
-      <div><button type="button" className="btn-text" onClick={onCancel}>I did not call</button></div>
+      <div><button type="button" className="btn-text" data-close onClick={onCancel}>I did not call</button></div>
     </div>
   );
 }

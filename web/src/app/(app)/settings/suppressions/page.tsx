@@ -1,3 +1,4 @@
+import { Empty } from "@/components/frame/Empty";
 import { PageHeader } from "@/components/frame/PageHeader";
 import { Sheet } from "@/components/frame/Sheet";
 import { Table, type Col } from "@/components/frame/Table";
@@ -27,9 +28,9 @@ export default async function SuppressionsPage() {
     <>
       <PageHeader at="/settings/suppressions" main={<AddSuppression />} />
       <Sheet>
-        <p className={f.note}>Nobody here gets an email or a call: every send and list leaves them out. An entry cannot be taken back.</p>
+        {rows.length > 0 && <p className={f.note}>Nobody here gets an email or a call: every send and list leaves them out. An entry cannot be taken back.</p>}
         <Table label="Suppression list" rows={rows} cols={cols} rowKey={(r) => r.id} nameLabel="Address or domain" name={(r) => r.email ?? `@${r.domain}`} about={(r) => r.note}
-          phone={(r) => [r.source, r.note].filter(Boolean).join(", ") || "No source"} empty="Nobody asked to be left alone yet." />
+          phone={(r) => [r.source, r.note].filter(Boolean).join(", ") || "No source"} empty={<Empty action={<AddSuppression quiet />}>Nobody is on the list. Whoever you add gets no email and no call, for good.</Empty>} />
       </Sheet>
     </>
   );

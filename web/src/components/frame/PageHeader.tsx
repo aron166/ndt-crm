@@ -36,8 +36,7 @@ export function PageHeader({ at, title, record, named, back, backLabel, facts, q
     <header className={s.head} data-tabs={tabs ? "" : undefined}>
       {record ? (
         <div className={s.crumbs} data-named={named || undefined}>
-          {named && <ChevronLeft className={s.chevron} aria-hidden />}
-          {place && <><Link href={back ?? place.tab.href} className={s.crumb}>{backLabel ?? listName(place)}</Link><span className={s.slash} aria-hidden>/</span></>}
+          {place && <><Link href={back ?? place.tab.href} className={s.crumb}><ChevronLeft className={s.chevron} aria-hidden /><span>{backLabel ?? listName(place)}</span></Link><span className={s.slash} aria-hidden>/</span></>}
           {named ? <span className={s.name}>{record}</span> : <h1 className={s.title}>{record}</h1>}
         </div>
       ) : (

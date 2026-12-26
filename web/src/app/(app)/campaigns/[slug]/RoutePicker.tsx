@@ -8,7 +8,7 @@ import { Field } from "@/components/frame/Field";
 import f from "@/components/frame/form.module.css";
 import { ROUTE_LABELS, SEND_ROUTES, type SendRoute } from "@/lib/campaigns/send-route";
 import s from "../campaigns.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 export function RoutePicker({ slug, route, prospectEmail, mailbox, status }: {
   slug: string; route: SendRoute; prospectEmail: boolean; status: string;
@@ -16,7 +16,7 @@ export function RoutePicker({ slug, route, prospectEmail, mailbox, status }: {
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
   function pick(v: string) {
     setError(null);
     start(async () => {

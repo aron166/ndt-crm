@@ -1,5 +1,7 @@
 /* A quiet ground, one coloured line and a name over each column, white cards: the look of the sales board. */
-.board { display: grid; flex: 1 0 auto; grid-auto-flow: column; grid-auto-columns: minmax(min(264px, 82vw), 1fr); gap: 16px; align-items: stretch; box-sizing: border-box; min-width: 0; padding: 16px var(--ui-pad) 20px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--ui-pad); border-radius: 0 0 var(--ui-radius-surface) var(--ui-radius-surface); background: var(--ui-page); }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(264px, 82vw), 1fr); gap: 16px; align-items: stretch; box-sizing: border-box; min-width: 0; padding: 16px var(--ui-pad) 20px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--ui-pad); background: var(--ui-page); }
+/* Down to the foot of the sheet, however few cards there are. */
+div.board:last-child { flex: 1 0 auto; border-radius: 0 0 var(--ui-radius-surface) var(--ui-radius-surface); }
 .col { min-width: 0; min-height: 240px; scroll-snap-align: start; border-radius: var(--ui-radius-small); transition: background-color var(--ui-dur-fast) ease-out; }
 .col[data-hover] { background: var(--ui-hover); outline: 2px dashed var(--ui-control-border); outline-offset: 4px; }
 .colHead { box-sizing: content-box; --c: var(--ui-stage-new); display: flex; align-items: center; gap: 8px; min-height: 32px; margin-block-end: 8px; padding-block-start: 7px; background: linear-gradient(var(--c), var(--c)) 0 0 / 100% 3px no-repeat; font-size: 14.5px; line-height: 20px; font-variant-numeric: tabular-nums; color: var(--ui-text-muted); }

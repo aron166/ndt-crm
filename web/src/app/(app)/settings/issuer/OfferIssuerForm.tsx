@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { saveOfferIssuer } from "@/app/actions/offer-issuer";
+import { Fact } from "@/components/frame/Fact";
+import { Facts } from "@/components/frame/Facts";
 import { Field } from "@/components/frame/Field";
 import { FormEnd, type FormResult } from "@/components/frame/FormEnd";
 import { Section } from "@/components/frame/Section";
 import f from "@/components/frame/form.module.css";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 
 type Vals = Parameters<typeof saveOfferIssuer>[0];
 type Key = keyof Vals;
@@ -35,10 +37,10 @@ const GROUPS: { title: string; hint: string; fields: { key: Key; label: string; 
   },
 ];
 
-export function OfferIssuerForm({ initial }: { initial: Vals }) {
+export function OfferIssuerForm({ business, initial }: { /** The name of the business in the menu. It is not changed here. */ business: string; initial: Vals }) {
   const [vals, setVals] = useState<Vals>(initial);
   const [msg, setMsg] = useState<FormResult>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setMsg({ error: NOT_SAVED }));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,6 +53,7 @@ export function OfferIssuerForm({ initial }: { initial: Vals }) {
 
   return (
     <form onSubmit={submit}>
+      <Section title="Business"><Facts><Fact label="Name">{business}</Fact></Facts></Section>
       {GROUPS.map((g, i) => (
         <Section key={g.title} title={g.title} count={g.hint}>
           <div className={f.form}>

@@ -14,7 +14,7 @@ export function Tasks({ tasks }: { tasks: OpenTask[] }) {
         const due = t.dueDate ? dueLabel(new Date(t.dueDate), now) : null;
         return (
           <li key={t.id}>
-            <Link href="/tasks">{en(t.title)}</Link>
+            <Link href={`/tasks/${t.id}`}>{en(t.title)}</Link>
             <span>{t.assignedTo && `${t.assignedTo.name}, `}<span className={due?.late ? s.late : undefined}>{due?.text ?? "no date"}</span></span>
           </li>
         );

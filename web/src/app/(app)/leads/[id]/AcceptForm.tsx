@@ -46,7 +46,7 @@ export function AcceptForm({ offers, via: first, note: said, pending, onSave, on
       <p className={s.hint}>{offer.demo ? "This makes a demo job. The opportunity stays open until you know what they decide after it." : "This closes the opportunity as accepted and makes the job."}</p>
       <div className={s.end}>
         <Button type="submit" disabled={pending || !via || note.trim().length < PROOF_MIN}>{pending ? "Saving…" : offer.demo ? "Confirm the demo" : "Confirm, make the job"}</Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>Back</Button>
+        <Button type="button" variant="outline" data-close disabled={pending} onClick={onCancel}>Back</Button>
       </div>
     </form>
   );

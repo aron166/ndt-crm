@@ -17,14 +17,16 @@ const COLUMNS = [
   { key: "done", label: "Done", kind: "accepted" },
   { key: "cancelled", label: "Deleted", kind: "lost" },
 ] as const;
-type Column = (typeof COLUMNS)[number]["key"];
+export type Column = (typeof COLUMNS)[number]["key"];
 
 const columnOf = (t: TaskRow) => (t.status === "not_started" ? "created" : t.status);
 /** "3h 20m", or nothing. */
 const hours = (min: number) => [min >= 60 && `${Math.floor(min / 60)}h`, min % 60 > 0 && `${min % 60}m`].filter(Boolean).join(" ");
 
 /** The same tasks as columns: drag one to move it. */
-export function TasksKanban({ tasks: fromServer, now }: { tasks: TaskRow[]; now: Date }) {
+export function TasksKanban({ tasks: fromServer, totals, deleted, now }: {
+  tasks: TaskRow[]; /** How many each column has over all pages. */ totals: Record<Column, number>; /** Only with everything: a task is deleted from its own page. */ deleted: boolean; now: Date;
+}) {
   const router = useRouter();
   const [tasks, setTasks] = useState(fromServer);
   const [sent, setSent] = useState(fromServer);
@@ -58,13 +60,15 @@ export function TasksKanban({ tasks: fromServer, now }: { tasks: TaskRow[]; now:
       {logModal}
       {error && <p role="alert" className={s.error}>{error}</p>}
       <div className={s.board}>
-        {COLUMNS.map((c) => {
-          const cards = tasks.filter((t) => columnOf(t) === c.key), time = hours(cards.reduce((n, t) => n + (t.estimatedMinutes ?? 0), 0));
+        {COLUMNS.filter((c) => deleted || c.key !== "cancelled").map((c) => {
+          const at = (all: TaskRow[]) => all.filter((t) => columnOf(t) === c.key), cards = at(tasks), total = totals[c.key] + cards.length - at(fromServer).length;
+          // The planned time only of a column that is here as a whole.
+          const time = cards.length === total && hours(cards.reduce((n, t) => n + (t.estimatedMinutes ?? 0), 0));
           return (
             <section key={c.key} className={s.col} aria-label={c.label} data-hover={over === c.key || undefined}
               onDragOver={(e) => { e.preventDefault(); setOver(c.key); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }} onDrop={() => drop(c.key)}>
               <header className={s.colHead} data-kind={c.kind}>
-                <h2>{c.label}</h2><span>{cards.length}</span>{time && <span className={s.time}>{time}</span>}
+                <h2>{c.label}</h2><span>{total.toLocaleString("en-GB")}</span>{time && <span className={s.time}>{time}</span>}
                 {/* A new task is always one to do. */}
                 {c.key === "created" && <button type="button" className={`btn sm icon ghost ${s.add}`} aria-label="Add task" title="Add task" onClick={() => setAdding(true)}><Plus aria-hidden /></button>}
               </header>

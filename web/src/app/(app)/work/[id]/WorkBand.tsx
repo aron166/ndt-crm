@@ -8,10 +8,10 @@ import { Band } from "@/components/frame/Band";
 import { BandPart } from "@/components/frame/BandPart";
 import { Sum } from "@/components/frame/Sum";
 import { WorkStages } from "@/components/sale-line/WorkStages";
-import { budapestDay } from "@/lib/day";
+import { budapestDay, wholeDay } from "@/lib/day";
 import { shortDate } from "@/lib/short-date";
 import { familyFirst } from "@/lib/utils";
-import { dueOf, isFinished, isFree, stepOf, whatIs, type WorkFacts } from "@/lib/work/work";
+import { dueOf, isFinished, isFree, isOwed, stepOf, whatIs, type WorkFacts } from "@/lib/work/work";
 import type { WorkView } from "./work-types";
 import value from "@/components/customer/value.module.css";
 
@@ -23,15 +23,16 @@ export function WorkBand({ work, facts, next, onChange }: {
   /** Another day or time for the next step; missing when there is nothing to move. */
   onChange?: () => void;
 }) {
-  const now = new Date(), day = (d: Date) => shortDate(d, now);
+  const now = new Date(), due = dueOf(facts, now), pay = isOwed(facts) ? facts.paymentDue : null;
   const person = work.person && <Link href={`/persons/${work.person.id}`}>{familyFirst(work.person) ?? "No name"}</Link>;
-  const late = facts.invoicedAt && !facts.paidAt && facts.paymentDue ? Math.max(0, budapestDay(now) - budapestDay(facts.paymentDue)) : 0;
+  // Said here only while something else comes first: otherwise the step says it.
+  const bill = pay && wholeDay(pay).getTime() !== due?.getTime() ? pay : null, late = bill ? budapestDay(now) - budapestDay(bill) : 0;
   return (
     <Band label="The job and the next step">
       <BandPart>
         <Who
           step={next || (isFinished(facts) ? <StepLine label={null} what={facts.cancelledAt ? "Cancelled, nothing left to do" : "Finished, nothing left to do"} due={null} /> : (
-            <StepLine what={stepOf(facts)} due={dueOf(facts)}>{onChange && <button type="button" className="btn sm" onClick={onChange}>Change</button>}</StepLine>
+            <StepLine what={stepOf(facts, now)} due={due}>{onChange && <button type="button" className="btn sm" onClick={onChange}>Change</button>}</StepLine>
           ))}
           name={work.company ? <Link href={`/companies/${work.company.id}`}>{work.company.name}</Link> : person || work.title}
           sub={<>{whatIs(work.title, facts.kind)}{work.company && person && <>, {person}</>}{work.company?.city && `, ${work.company.city}`}</>}
@@ -42,15 +43,10 @@ export function WorkBand({ work, facts, next, onChange }: {
       </BandPart>
       <BandPart>
         <div className={value.value}>
-          <h2 className={value.title}>Price</h2>
+          <h2 className={value.title}>Price, net</h2>
           {facts.net == null ? <p className={t.empty}>Not known</p> : isFree(facts) ? <Sum size="m" value="Free" unit={null} /> : <Sum size="m" value={Math.round(facts.net).toLocaleString("en-GB")} />}
         </div>
-        {!isFree(facts) && (
-          <ul className={`${t.lines} ${value.lines}`} data-phone>
-            {facts.paidAt ? <li>Paid {day(facts.paidAt)}</li> : !facts.invoicedAt ? <li>Not invoiced</li> : <li className={late ? t.late : undefined}>{facts.paymentDue ? `Payment due ${day(facts.paymentDue)}${late ? `, ${late} ${late === 1 ? "day" : "days"} late` : ""}` : "Not paid"}</li>}
-            {facts.invoicedAt && <li>Invoice {work.invoiceNumber ?? "sent"}</li>}
-          </ul>
-        )}
+        {bill && <ul className={`${t.lines} ${value.lines}`}><li className={late > 0 ? t.late : undefined}>To collect, {late > 0 ? `${late} ${late === 1 ? "day" : "days"} late` : `due ${shortDate(bill, now)}`}</li></ul>}
       </BandPart>
       <BandPart wide><WorkStages facts={facts} reason={work.cancelReason} /></BandPart>
     </Band>

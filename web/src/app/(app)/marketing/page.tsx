@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { LayoutGrid, List } from "lucide-react";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
+import { Empty } from "@/components/frame/Empty";
 import { FilterRow } from "@/components/frame/FilterRow";
 import { PageHeader } from "@/components/frame/PageHeader";
 import { Sheet } from "@/components/frame/Sheet";
@@ -40,22 +42,29 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
   const mine = sp.mine ? sp.mine !== "0" : sections.isReviewer;
   const forMe = shownRows(sections, true), all = shownRows(sections, false), rows = mine ? forMe : all;
   const href = (next: Record<string, string>) => contentHref("/marketing", { ...sp }, next);
+  const on = [sp.category, sp.campaign, sp.format, sp.status].filter(Boolean).length;
+  const nothing = all.length === 0 && on === 0 && sections.page === 1 && !sections.hasMore, noReviewers = sections.reviewers.length === 0;
   const count = (n: number) => (sections.page > 1 || sections.hasMore ? undefined : n); // a part of the items is no count
   return (
     <>
       <RefreshOnFocus />
-      <PageHeader at="/marketing" quiet={<ReviewerSettings />} />
+      <PageHeader at="/marketing" quiet={!noReviewers && <ReviewerSettings />} />
       <Sheet>
+        {nothing ? (noReviewers
+          ? <Empty action={<ReviewerSettings label="Set reviewers" />}>{UI.noReviewers}</Empty>
+          : <Empty action={<Link href="/campaigns" className="btn">Open campaigns</Link>}>No content yet. It comes in with a campaign.</Empty>) : <>
         <FilterRow label="Whose" current={mine ? "mine" : "all"}
           views={[{ key: "mine", label: "For me", href: href({ mine: "1" }), count: count(forMe.length) }, { key: "all", label: "All", href: href({ mine: "0" }), count: count(all.length) }]}
-          active={[sp.category, sp.campaign, sp.format, sp.status].filter(Boolean).length} filters={<ContentFilters path="/marketing" {...options} status />}
+          active={on} filters={<ContentFilters path="/marketing" {...options} status />}
           end={<Switch label="Layout" current={list ? "list" : "board"} items={[
             { key: "board", label: UI.boardView, href: href({ view: "board" }), icon: <LayoutGrid aria-hidden /> },
             { key: "list", label: UI.listView, href: href({ view: "list" }), icon: <List aria-hidden /> },
           ]} />} />
-        {sections.reviewers.length < 2 && <p className={f.note}>{sections.reviewers.length === 0 ? UI.noReviewers : "One reviewer is set, so content that needs two cannot go live."}</p>}
+        {noReviewers ? <Empty action={<ReviewerSettings label="Set reviewers" />}>{UI.noReviewers}</Empty>
+          : sections.reviewers.length < 2 && <p className={f.note}>One reviewer is set, so content that needs two cannot go live.</p>}
         {list ? <ContentList rows={rows} grouped={!mine} empty={mine ? UI.nothingForYou : "No content here."} /> : <ContentBoard rows={rows} />}
         <Pages page={sections.page} hasMore={sections.hasMore} href={(n) => href({ page: String(n) })} />
+        </>}
       </Sheet>
     </>
   );

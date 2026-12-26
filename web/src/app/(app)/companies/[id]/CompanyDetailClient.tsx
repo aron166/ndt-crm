@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { MailPlus } from "lucide-react";
 import { deleteCompany, geocodeCompany, restoreCompany, updateCompany } from "@/app/actions/companies";
 import { personLeftCompany } from "@/app/actions/contacts";
 import { AuditLogEntries } from "@/components/AuditLogTab";
@@ -65,11 +67,12 @@ export function CompanyDetailClient({ company, contacts, interactions, tasks, ap
       <Sheet>
         {gone && <Gone pending={x.pending} onRestore={() => x.run(() => restoreCompany(company.id))}>This company is deleted: it shows in no list, and nothing can be saved on it until you restore it.</Gone>}
         <CustomerBand label="The company and the next step" name={company.name} next={next} phone={phone} email={email} open={open} money={money} onLog={gone ? undefined : startLog} onMail={gone ? undefined : mail}
-          sub={[first && [nameOf(first), first.role].filter(Boolean).join(", "), company.city].filter(Boolean).join(", ")} />
+          sub={[first && nameOf(first), company.city].filter(Boolean).join(", ")}
+          addEmail={!gone && first && <Link href={`/persons/${first.personId}?edit=email`} className="btn"><MailPlus aria-hidden />Add email</Link>} />
         <Columns label="About the company" side={(
           <>
-            <CompanyPeople contacts={contacts} locked={gone} onAdd={() => setModal("person")} onLog={setLog} onLeave={setLeaving} />
-            <EditDetails fields={[...DETAILS] as DetailField<DetailKey>[]} values={Object.fromEntries(DETAILS.map((f) => [f.key, company[f.key] ?? ""])) as Record<DetailKey, string>} locked={gone} onSave={async (v) => (Object.keys(v).length > 0 ? updateCompany(company.id, v) : undefined)}>
+            <CompanyPeople contacts={contacts} said={phone} locked={gone} onAdd={() => setModal("person")} onLog={setLog} onLeave={setLeaving} />
+            <EditDetails fields={DETAILS.map((f) => (f.key === "city" ? { ...f, onPage: true } : f)) as DetailField<DetailKey>[]} values={Object.fromEntries(DETAILS.map((f) => [f.key, company[f.key] ?? ""])) as Record<DetailKey, string>} locked={gone} onSave={async (v) => (Object.keys(v).length > 0 ? updateCompany(company.id, v) : undefined)}>
               {(placed || (maps && !gone)) && (
                 <Fact label="Map">
                   {placed && <><a href={`https://www.google.com/maps?q=${company.lat},${company.lng}`} target="_blank" rel="noopener noreferrer">Open</a>{" "}</>}
@@ -95,7 +98,7 @@ export function CompanyDetailClient({ company, contacts, interactions, tasks, ap
           </Changes>
         </Columns>
       </Sheet>
-      {!gone && <CustomerBar phone={phone} onLog={startLog} onMail={mail} />}
+      {!gone && <CustomerBar phone={phone} onLog={startLog} onMail={email ? mail : undefined} />}
 
       {log && <LogInteractionModal open defaultNotes={x.note} onSaved={() => x.setNote("")} onClose={() => { setLog(null); x.refresh(); }} companyId={company.id} personId={log === "company" ? null : log.personId} companyName={company.name} personName={log === "company" ? undefined : nameOf(log)} />}
       <SendEmailModal open={modal === "mail"} onClose={close} companyId={company.id} personId={first?.personId} defaultTo={email ?? undefined} contextLabel={company.name} />

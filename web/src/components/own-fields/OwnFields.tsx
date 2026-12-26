@@ -10,6 +10,7 @@ import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/input";
 import { cleanValue, showValue, TEXT_MAX, type FieldOn, type OwnField, type OwnValues } from "@/lib/own-fields";
 import { useBusy } from "@/lib/use-busy";
+import { InPage } from "@/components/customer/InPage";
 import s from "@/components/customer/form.module.css";
 
 /** The fields this business added for itself. Nothing at all while it has none. */
@@ -37,18 +38,21 @@ export function OwnFields({ on, id, fields, values, locked }: { on: FieldOn; id:
     });
   }
 
+  const close = () => { setEditing(false); setError(null); };
   const known = Object.keys(values).length > 0;
   return (
     <Section title="Your fields" action={!locked && !editing && <button type="button" className="btn-text" onClick={() => setEditing(true)}>{known ? "Change" : "Fill in"}</button>}>
       {editing ? (
-        <form onSubmit={save} className={s.form}>
-          {fields.map((f, i) => <FormField key={f.key} label={f.beforeOffer ? `${f.label} (before an offer)` : f.label}><Field f={f} value={values[f.key] ?? ""} autoFocus={i === 0} /></FormField>)}
-          {error && <p role="alert" className={s.error}>{error}</p>}
-          <div className={s.end}>
-            <button type="submit" className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
-            <button type="button" className="btn" disabled={pending} onClick={() => { setEditing(false); setError(null); }}>Cancel</button>
-          </div>
-        </form>
+        <InPage label="Your fields" busy={pending} onClose={close}>
+          <form onSubmit={save} className={s.form}>
+            {fields.map((f, i) => <FormField key={f.key} label={f.beforeOffer ? `${f.label} (before an offer)` : f.label}><Field f={f} value={values[f.key] ?? ""} autoFocus={i === 0} /></FormField>)}
+            {error && <p role="alert" className={s.error}>{error}</p>}
+            <div className={s.end}>
+              <button type="submit" className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+              <button type="button" className="btn" data-close disabled={pending} onClick={close}>Cancel</button>
+            </div>
+          </form>
+        </InPage>
       ) : (
         <Facts>
           {fields.map((f) => <Fact key={f.key} label={f.label}>{values[f.key] ? showValue(f, values[f.key]) : <span className={s.empty}>{f.beforeOffer ? "Needed before an offer" : "Not known"}</span>}</Fact>)}

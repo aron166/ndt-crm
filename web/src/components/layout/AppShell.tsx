@@ -9,6 +9,7 @@ import { BottomBar } from "./BottomBar";
 import { Drawer } from "./Drawer";
 import { Menu } from "./Menu";
 import type { Late } from "./nav-items";
+import { SaveFailed } from "./SaveFailed";
 import { ShellActionsProvider } from "./ShellActions";
 import { CommandPalette } from "@/components/CommandPalette";
 import { AccessProvider } from "@/components/access/Access";
@@ -77,8 +78,9 @@ export function AppShell({
   return (
     <AccessProvider permissions={permissions}>
     <AstryxProviders>
-      {/* Toasts and menus stay clear of the phone bar; Astryx adds the notch space itself. */}
-      <LayerProvider inset={{ blockEnd: "var(--bottom-nav-bar, 0px)" }}>
+      {/* Toasts and menus stay clear of the phone bar and of a bar the page fixes above it; Astryx adds the notch space itself. */}
+      <LayerProvider inset={{ blockEnd: "calc(var(--bottom-nav-bar, 0px) + var(--page-bar, 0px))" }}>
+      <SaveFailed />
       <ShellActionsProvider value={actions}>
         <div className={s.shell}>
           <a href="#main" className={s.skip}>Skip to the page</a>

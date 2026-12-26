@@ -1,6 +1,6 @@
-.band { border-radius: var(--ui-radius-surface) var(--ui-radius-surface) 0 0; background: var(--ui-panel-scene); }
+.band { composes: band from "./band.module.css"; }
 .listBand { height: var(--h); }
-.tools { display: flex; align-items: center; gap: 24px; height: 52px; box-sizing: border-box; padding-inline: 24px; border-block-end: 1px solid var(--ui-border); }
+.tools { display: flex; align-items: center; gap: 24px; height: 52px; box-sizing: border-box; padding-inline: var(--ui-pad); border-block-end: 1px solid var(--ui-border); }
 .head { height: 34px; }
 .row { display: flex; align-items: center; gap: 7%; height: 40px; margin-inline: var(--ui-pad); border-block-start: 1px solid var(--ui-border); }
 .lines { display: grid; gap: 22px; padding-block: 14px; }

@@ -11,19 +11,22 @@ import s from "./need-list.module.css";
 export interface More { href: string; text: string }
 
 /** One group of what is due: when, who, what, how much, and the one thing to do about it. The row opens the record. */
-export function NeedList({ id, title, rows, all, link, more = [], count }: {
+export function NeedList({ id, title, rows, all, allHref, backlog, more = [], count }: {
   /** Names the group in the address: ?all=<id> shows every row of it. */
   id: string;
-  title: string; rows: Need[]; all: boolean; link?: { href: string; label: string };
+  title: string; rows: Need[]; all: boolean; allHref: string;
+  /** Late for long: only the first few, so it does not bury what comes after it. */
+  backlog?: boolean;
   /** What is not in the rows: past a limit, or without a date. */
   more?: More[];
   count: number;
 }) {
   if (rows.length === 0 && more.length === 0) return null;
-  const shown = shownOf(rows, all), links = [...(shown.more > 0 ? [{ href: `/?all=${id}#${id}`, text: `${shown.more} more` }] : []), ...more];
+  const shown = shownOf(rows, all, backlog), links = [...(shown.more > 0 ? [{ href: allHref, text: `${shown.more} more` }] : []), ...more];
   return (
     <section className={s.group} aria-labelledby={id}>
-      <SectionHead id={id} title={title} count={count || null} link={link} />
+      <SectionHead id={id} title={title} count={count || null} />
+      {shown.rows.some((r) => r.amount != null) && <span className={s.net}>Net</span>}
       {shown.rows.length > 0 && <ul className={s.list}>{shown.rows.map((r) => <Row key={r.key} r={r} />)}</ul>}
       {links.length > 0 && <p className={s.more}>{links.map((l) => <Link key={l.text} href={l.href} className="btn-text">{l.text}</Link>)}</p>}
     </section>

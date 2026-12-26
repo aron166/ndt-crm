@@ -15,14 +15,17 @@ import { Who } from "@/components/customer/Who";
 import { Mark, type MarkTone } from "@/components/Mark";
 import { EntityTags } from "@/components/tags/EntityTags";
 import { currentTenantId } from "@/lib/access/current";
+import { isDayOnly } from "@/lib/day";
+import { whenOfTask, type TaskWhen } from "@/lib/due";
 import { en } from "@/lib/en";
-import { familyFirst, formatDateTime } from "@/lib/utils";
+import { familyFirst, formatDate, formatDateTime } from "@/lib/utils";
 import { CATEGORY_LABEL, isOver, STATUS_LABEL, TYPE_LABEL } from "../labels";
 import { loadTask } from "../load";
 import { wordsOf } from "../task-row";
 import { whenDue } from "../days";
 import { SubTasks } from "./SubTasks";
 import { EditTask, FinishTask } from "./TaskActions";
+import { TaskMenu } from "./TaskMenu";
 import s from "../tasks.module.css";
 
 type Props = { params: Promise<{ id: string }> };
@@ -34,22 +37,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: task ? en(task.title) : "Task" };
 }
 
-const due = (at: Date, now: Date) => { const d = whenDue(at, now); return <span className={d.late ? s.late : undefined}>{d.text}</span>; };
+const due = (task: TaskWhen, now: Date) => { const d = whenDue(task, now); return d && <span className={d.late ? s.late : undefined}>{d.text}</span>; };
 
 export default async function TaskPage({ params }: Props) {
   const task = await read((await params).id);
   if (!task) notFound();
   const now = new Date();
-  const person = familyFirst(task.person);
+  const person = familyFirst(task.person), { at } = whenOfTask(task);
   const { subTasks, parentTask, actualMinutes, work, lead } = task;
   return (
     <>
-      <PageHeader at="/tasks" named record={wordsOf(task)} quiet={<EditTask task={task} />} main={<FinishTask task={task} />} />
+      <PageHeader at="/tasks" named record={wordsOf(task)} quiet={<><EditTask task={task} /><TaskMenu id={task.id} /></>} main={<FinishTask task={task} />} />
       <Sheet>
         <Band label="The task" cols="minmax(0, 1fr)">
           <BandPart>
             <Who
-              step={<p className={s.state}><Mark tone={TONE[task.status]}>{STATUS_LABEL[task.status] ?? task.status}</Mark>{isOver(task.status) ? task.completedAt && <span>{formatDateTime(task.completedAt)}</span> : task.dueDate && due(task.dueDate, now)}</p>}
+              step={<p className={s.state}><Mark tone={TONE[task.status]}>{STATUS_LABEL[task.status] ?? task.status}</Mark>{isOver(task.status) ? task.completedAt && <span>{formatDateTime(task.completedAt)}</span> : due(task, now)}</p>}
               name={wordsOf(task)}
               sub={(task.company || person) && <>{task.company && <Link href={`/companies/${task.company.id}`}>{task.company.name}</Link>}{task.company && person && ", "}{person && <Link href={`/persons/${task.person!.id}`}>{person}</Link>}</>}
             />
@@ -59,7 +62,7 @@ export default async function TaskPage({ params }: Props) {
           <>
             <Section title="About">
               <Facts>
-                {task.dueDate && <Fact label="Due">{formatDateTime(task.dueDate)}</Fact>}
+                {at && <Fact label="Due">{isDayOnly(at) ? formatDate(at) : formatDateTime(at)}</Fact>}
                 <Fact label="Type">{TYPE_LABEL[task.type ?? "internal"] ?? task.type}</Fact>
                 {task.category && <Fact label="Category">{CATEGORY_LABEL[task.category] ?? task.category}</Fact>}
                 {task.assignedTo && <Fact label="Owner">{task.assignedTo.name}</Fact>}

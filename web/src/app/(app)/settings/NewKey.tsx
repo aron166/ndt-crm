@@ -7,7 +7,7 @@ import { FormEnd } from "@/components/frame/FormEnd";
 import f from "@/components/frame/form.module.css";
 import type { AppKeyScope } from "@/lib/app-key-auth";
 import { CORVID_PRESET } from "@/lib/app-key-scopes";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import { CopyLine } from "./CopyLine";
 import { ScopePicker } from "./ScopePicker";
 
@@ -18,7 +18,7 @@ export function NewKey({ onClose }: { onClose: () => void }) {
   const [scopes, setScopes] = useState<AppKeyScope[]>([]);
   const [error, setError] = useState("");
   const [created, setCreated] = useState<string | null>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setError(NOT_SAVED));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();

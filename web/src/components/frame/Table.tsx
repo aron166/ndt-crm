@@ -1,6 +1,7 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, isValidElement, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { Empty } from "./Empty";
 import s from "./table.module.css";
 
 export interface Col<R> {
@@ -59,7 +60,7 @@ export function Table<R>({ label, rows, cols, rowKey, name, about, nameLabel, na
   head?: boolean;
   empty?: ReactNode;
 }) {
-  if (rows.length === 0 && empty) return <div className={s.empty}>{empty}</div>;
+  if (rows.length === 0 && empty) return isValidElement(empty) && empty.type === Empty ? empty : <Empty>{empty}</Empty>;
   return (
     <div className={s.wrap}>
       {/* Roles are written out: a phone shows the rows as grids, and that takes the table away from a screen reader. */}

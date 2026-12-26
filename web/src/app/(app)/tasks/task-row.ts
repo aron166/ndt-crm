@@ -14,6 +14,7 @@ export interface TaskRow {
   startsAt?: Date | null;
   completedAt?: Date | null;
   bookingKind?: string | null;
+  setMembership?: string[];
   estimatedMinutes: number | null;
   description: string | null;
   companyId: number | null;

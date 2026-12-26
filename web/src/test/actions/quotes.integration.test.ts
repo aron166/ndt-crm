@@ -30,6 +30,21 @@ describe.skipIf(!enabled)("getQuotes (integration)", () => {
   });
   afterAll(async () => { await db?.$disconnect(); });
 
+  it("what waits for an answer here is what waits on the dashboard, in net", async () => {
+    const of = (await db.tenant.create({ data: { name: "IT Offers C", slug: `it-off-c-${mark}` } })).id;
+    const companyId = (await db.company.create({ data: { tenantId: of, name: "Minta Kft." } })).id;
+    const sent = async (n: number, outcome: string | null, o: object = {}) => {
+      const lead = outcome && await db.lead.create({ data: { tenantId: of, companyId, subject: "IT", status: outcome === "open" ? "offer_sent" : outcome, outcome } });
+      return db.quote.create({ data: { tenantId: of, companyId, leadId: lead ? lead.id : null, template: lead ? "big_service" : null, quoteNumber: `IT-${mark}-C${n}`, title: "IT", status: "sent", netAmount: n * 1000, grossAmount: n * 1270, sentAt: new Date(Date.now() - n * 86_400_000), ...o } });
+    };
+    await sent(1, "open"); await sent(2, "lost"); await sent(3, "won"); await sent(4, null); await sent(5, "open", { status: "draft" }); await sent(6, "lost", { template: null });
+    current = of;
+    const { waitingOffers } = await import("@/lib/quotes/waiting"), dashboard = await import("@/lib/dashboard/queries");
+    const here = waitingOffers(await getQuotes(), new Date()).rows.map((r) => [r.id, r.sum, r.days]);
+    expect(here).toHaveLength(2);
+    expect(here).toEqual((await dashboard.offersOut(of, new Date())).map((o) => [o.id, o.sum, o.days]));
+  });
+
   it("gives this business's offers, with the number to call and the job made from it", async () => {
     current = tenantId;
     const rows = await getQuotes();

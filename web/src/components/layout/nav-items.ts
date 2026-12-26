@@ -16,7 +16,7 @@ export const ROOMS: Room[] = [
     { href: "/quotes", label: "Offers" },
     { href: "/companies", label: "Companies" },
     { href: "/persons", label: "People" },
-    { href: "/companies/past", label: "Past clients" },
+    { href: "/companies/past", label: "Past customers" },
   ] },
   one("tasks", "Tasks", ListChecks, "/tasks"),
   one("work", "Work", HardHat, "/work"),
@@ -35,12 +35,11 @@ export const MORE: Room[] = [
   one("import", "Import", Upload, "/import"),
   one("news", "What's new", ScrollText, "/patchnotes"),
   { key: "settings", label: "Settings", icon: Settings, tabs: [
-    { href: "/settings", label: "General" },
-    { href: "/settings?tab=integrations", label: "Integrations" },
-    { href: "/settings?tab=apikeys", label: "API keys" },
     { href: "/settings/sales", label: "Rules and fields" },
     { href: "/settings/profile", label: "Sender" },
     { href: "/settings/issuer", label: "Issuer" },
+    { href: "/settings?tab=integrations", label: "Integrations" },
+    { href: "/settings?tab=apikeys", label: "API keys" },
     { href: "/settings/suppressions", label: "Suppression list" },
   ] },
 ];
@@ -53,13 +52,12 @@ export function isActive(pathname: string, href: string) {
 export interface Place { room: Room; tab: RoomTab }
 
 /** Where a page belongs. The longest address wins: /companies/past is not "Companies". A tab that is a filter of its page
- *  (/settings?tab=apikeys) is met only by its whole address. */
+ *  (/settings?tab=apikeys) is met by its whole address; the bare page belongs to the first of them. */
 export function placeOf(address: string): Place | null {
-  let best: Place | null = null;
-  for (const room of [...ROOMS, ...MORE]) for (const tab of room.tabs) {
-    if (isActive(address, tab.href) && (!best || tab.href.length > best.tab.href.length)) best = { room, tab };
-  }
-  return best ?? (address.includes("?") ? placeOf(address.split("?")[0]) : null);
+  const all = [...ROOMS, ...MORE].flatMap((room) => room.tabs.map((tab): Place => ({ room, tab })));
+  const best = all.filter((p) => isActive(address, p.tab.href)).sort((a, b) => b.tab.href.length - a.tab.href.length)[0];
+  if (best) return best;
+  return address.includes("?") ? placeOf(address.split("?")[0]) : all.find((p) => p.tab.href.startsWith(`${address}?`)) ?? null;
 }
 
 /** What the first part of a breadcrumb says: the list a record came from. The first list of a room goes by the name of the room. */

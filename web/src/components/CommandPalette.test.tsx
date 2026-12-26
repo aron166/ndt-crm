@@ -61,3 +61,18 @@ it("says so when there is nothing", async () => {
   await userEvent.setup().keyboard("zzz");
   expect(await screen.findByText(/Nothing found for/)).toBeInTheDocument();
 });
+
+it("no connection: says so and keeps the word, and the next letter asks again", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  search.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const user = userEvent.setup();
+  render(<CommandPalette open onClose={() => {}} />);
+  await user.keyboard("min");
+  expect(await screen.findByText(/No connection/)).toBeInTheDocument();
+  expect(screen.getByRole("combobox")).toHaveValue("min");
+  search.mockResolvedValue(town(7, "Minta Kft."));
+  await user.keyboard("t");
+  await screen.findByRole("option", { name: /Minta Kft/ });
+  expect(screen.queryByText(/No connection/)).toBeNull();
+  log.mockRestore();
+});

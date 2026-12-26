@@ -3,7 +3,7 @@
 .line:empty { background: radial-gradient(circle, var(--ui-border-strong) 1.2px, transparent 1.6px) 0 50% / 7px 4px repeat-x; }
 .line i { flex: 1 1 0; min-width: 6px; border-radius: 2px; background: var(--c); transform-origin: left; animation: ui-draw 520ms var(--ui-ease-out) backwards; }
 .stages { margin: 0 -8px -8px; padding: 0; list-style: none; }
-.stages a { display: flex; align-items: center; gap: 8px; min-height: 27px; padding-inline: 8px; border-radius: var(--ui-radius-small); font-size: 14.5px; line-height: 20px; color: var(--ui-text); text-decoration: none; }
+.stages a { display: flex; align-items: center; gap: 8px; min-height: clamp(27px, 27px + (100vh - 900px) * 0.06, 38px); padding-inline: 8px; border-radius: var(--ui-radius-small); font-size: 14.5px; line-height: 20px; color: var(--ui-text); text-decoration: none; }
 .stages a:hover { background: var(--ui-hover); }
 .stages a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 .stages i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }

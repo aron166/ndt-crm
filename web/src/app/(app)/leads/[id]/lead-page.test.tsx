@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const act = vi.hoisted(() => ({ moveLead: vi.fn(), logLeadCall: vi.fn(), createLeadOfferAction: vi.fn(), setLeadOutcomeAction: vi.fn(), acceptOfferAction: vi.fn() }));
+const act = vi.hoisted(() => ({ moveLead: vi.fn(), logLeadCall: vi.fn(), createLeadOfferAction: vi.fn(), setLeadOutcomeAction: vi.fn(), acceptOfferAction: vi.fn(), assignLeadAction: vi.fn() }));
 const push = vi.hoisted(() => vi.fn());
 const query = vi.hoisted(() => ({ value: "" }));
 vi.mock("next/navigation", () => ({
@@ -17,17 +17,17 @@ import { CallMode } from "./v2/CallMode";
 import { OfferForm } from "./OfferForm";
 
 const none = { out: null, outs: [], draft: null, visits: [], demos: [], demoWorkId: null };
-const page = (status: string, deal: object) => {
+const page = (status: string, deal: object, lead: object = {}, more: object = {}) => {
   const props = {
     lead: {
       id: 1, status, message: null, lostReason: null, outcome: "open", assignedToId: 1, estimatedValue: null, receivedDate: null, createdAt: "2026-12-01T08:00:00Z",
       convertedDealId: null, customFields: null, offerType: "service", intent: null, companyId: 1, campaign: null, source: null, sourceApp: null, subject: null,
       serviceInterest: null, tier: null, nextAction: null, nextDue: null, attempts: 0, company: { id: 1, name: "Minta Kft.", city: null, website: null },
-      contact: { id: 1, role: null, email: "anna@example.test", phone: "+36300000001", person: null },
+      contact: { id: 1, role: null, email: "anna@example.test", phone: "+36300000001", person: null }, ...lead,
     },
     firstContactMin: null, interactions: [], auditEntries: [], statusHistory: [], datedTasks: [], offers: [], documents: [],
     statuses: [{ key: "won", label: "Accepted" }], users: [], everyone: [], openTasks: [], questions: [], qualification: {}, answerSources: {}, questionSets: [],
-    scriptVariants: [], callTypeCounts: [], offersPanel: null, keyFacts: [], leadOpen: true, deal: { ...none, ...deal },
+    scriptVariants: [], callTypeCounts: [], offersPanel: null, keyFacts: [], leadOpen: true, deal: { ...none, ...deal }, ...more,
   } as unknown as React.ComponentProps<typeof LeadDetailClient>;
   return render(<LeadDetailClient {...props} />);
 };
@@ -145,8 +145,8 @@ describe("they said yes", () => {
 
   it("the board cannot say yes for them", () => {
     const board = {
-      statuses: [{ key: "offer_sent", label: "Offer sent" }], columnTotals: {}, columnLimit: 50, scriptVariants: [],
-      leads: [{ id: 1, status: "offer_sent", outcome: "open", company: { id: 1, name: "Minta Kft." }, contact: null, createdAt: "2026-12-01T08:00:00Z", attempts: 0, tasks: [] }],
+      columns: [{ kind: "offer", label: "Offer sent", count: 1, value: 0, all: "/leads", about: [], order: false }], stages: [], scriptVariants: [],
+      leads: [{ id: 1, status: "offer_sent", kind: "offer", moves: [], outcome: "open", company: { id: 1, name: "Minta Kft." }, contact: null, createdAt: "2026-12-01T08:00:00Z", attempts: 0, tasks: [] }],
     } as unknown as React.ComponentProps<typeof LeadsKanban>;
     render(<LeadsKanban {...board} />);
     fireEvent.click(button("More: Minta Kft."));
@@ -224,5 +224,40 @@ describe("the offer form", () => {
     expect(make.disabled).toBe(true);
     fireEvent.change(ui.getByLabelText(/Company name/), { target: { value: "Minta Kft." } });
     expect(make.disabled).toBe(false);
+  });
+});
+
+describe("a lost one, and the ways to reach them", () => {
+  const group = (name: string) => within(screen.getByRole("group", { name }));
+  it("without a company and a person it plans nothing: no step line with a 'Set' that schedules a call", () => {
+    page("lost", {}, { outcome: "lost", company: null, companyId: null, contact: null });
+    expect(screen.queryByRole("button", { name: "Set" })).toBeNull();
+    expect(screen.queryByText("Next step")).toBeNull();
+  });
+
+  it("the second number is a link too: it is the one to try when the first does not answer", () => {
+    page("contacting", {}, { contact: { id: 1, role: null, email: "anna@example.test", phone: "+36300000001; +36 30 000 0002", person: null } });
+    expect(screen.getByRole("link", { name: "+36 30 000 0002" }).getAttribute("href")).toBe("tel:+36300000002");
+    expect(screen.getByRole("link", { name: "anna@example.test" }).getAttribute("href")).toBe("mailto:anna@example.test");
+  });
+
+  it("the number of the Call button is not said again under Details", () => {
+    page("contacting", {});
+    expect(screen.queryAllByText("+36300000001").filter((el) => !el.closest('a[href^="tel:"].btn'))).toEqual([]);
+    expect(group("Actions").getByRole("link").textContent).toBe("Call +36300000001");
+  });
+
+  it("one button of the band moves the next step, not two", () => {
+    page("contacting", {}, { nextAction: "Call again", nextDue: "2027-01-12T09:00:00Z" });
+    expect(screen.getAllByRole("button", { name: /^(Change|Schedule)$/ }).map((b) => b.textContent)).toEqual(["Change", "Change"]); // the other one changes the details
+  });
+
+  it("an owner that was not saved goes back, and the page says so", async () => {
+    act.assignLeadAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    page("contacting", {}, {}, { users: [{ id: 1, name: "Anna" }, { id: 2, name: "Béla" }] });
+    const owner = screen.getByRole<HTMLSelectElement>("combobox", { name: "Owner" });
+    fireEvent.change(owner, { target: { value: "2" } });
+    expect(await screen.findByText("Could not save. Try again.")).toBeTruthy();
+    expect(owner.value).toBe("1");
   });
 });

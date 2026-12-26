@@ -6,13 +6,13 @@ import { FormEnd, type FormResult } from "@/components/frame/FormEnd";
 import { Section } from "@/components/frame/Section";
 import f from "@/components/frame/form.module.css";
 import type { SalesRules } from "@/lib/sales-rules";
-import { useBusy } from "@/lib/use-busy";
+import { NOT_SAVED, useBusy } from "@/lib/use-busy";
 import s from "./sales.module.css";
 
 /** Each rule reads as the sentence it is. */
 export function SalesRulesForm({ initial }: { initial: SalesRules }) {
   const [msg, setMsg] = useState<FormResult>(null);
-  const [pending, start] = useBusy();
+  const [pending, start] = useBusy(() => setMsg({ error: NOT_SAVED }));
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -20,13 +20,11 @@ export function SalesRulesForm({ initial }: { initial: SalesRules }) {
     const n = (key: string) => { const v = String(fd.get(key) ?? "").trim(); return v === "" ? NaN : Number(v); };
     setMsg(null);
     start(async () => {
-      try {
-        const res = await saveSalesRules({
-          firstCallHours: n("firstCallHours"), offerDays: n("offerDays"), paymentDays: n("paymentDays"),
-          followUpDays: String(fd.get("followUpDays") ?? "").split(/[\s,;]+/).filter(Boolean).map(Number), deciderBeforeOffer: fd.get("deciderBeforeOffer") === "on",
-        });
-        setMsg("error" in res ? { error: res.error } : { saved: true });
-      } catch { setMsg({ error: "Could not save. Try again." }); }
+      const res = await saveSalesRules({
+        firstCallHours: n("firstCallHours"), offerDays: n("offerDays"), paymentDays: n("paymentDays"),
+        followUpDays: String(fd.get("followUpDays") ?? "").split(/[\s,;]+/).filter(Boolean).map(Number), deciderBeforeOffer: fd.get("deciderBeforeOffer") === "on",
+      });
+      setMsg("error" in res ? { error: res.error } : { saved: true });
     });
   }
   const rule = (before: string, name: keyof SalesRules, unit: string, value = String(initial[name])) => (
