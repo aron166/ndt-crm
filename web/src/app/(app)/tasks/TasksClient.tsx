@@ -1,7 +1,7 @@
 "use client";
 
 import { TYPE_LABEL } from "./labels";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { TaskModal } from "./TaskModal";

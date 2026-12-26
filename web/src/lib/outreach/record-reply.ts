@@ -8,6 +8,7 @@ import { canMarkReplied, type ReplyType } from "@/lib/outreach/campaign";
 import { ingestLead } from "@/lib/leads/ingest";
 import { startLeadLifecycle } from "@/lib/leads/lifecycle-sweep";
 import { leadIntakeSchema } from "@/lib/leads/schema";
+import { familyFirst } from "@/lib/utils";
 
 type Fail = { ok: false; error: string };
 
@@ -52,7 +53,7 @@ export async function recordDraftReply(
 
   const intake = leadIntakeSchema.safeParse({
     company_name: row.company.name,
-    contact_name: row.person ? `${row.person.firstName} ${row.person.lastName}`.trim() : undefined,
+    contact_name: familyFirst(row.person) ?? undefined,
     contact_email: email ?? undefined,
     contact_phone: phone ?? undefined,
     message: note,
@@ -67,7 +68,7 @@ export async function recordDraftReply(
 
   try {
     const res = await db.$transaction((tx) =>
-      ingestLead(intake.data, { tenantId, appSlug, draftId }, tx),
+      ingestLead(intake.data, { tenantId, appSlug, draftId, ...(row.person ? { personName: { firstName: row.person.firstName, lastName: row.person.lastName } } : {}) }, tx),
     );
     if (!res.deduped) {
       audit("email_draft", draftId, "update", { status: row.status }, { status: "replied", replyType, leadId: res.leadId }, { tenantId, actor: "user" as const });

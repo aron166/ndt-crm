@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import Link from "next/link";
 import { PersonsSearch } from "./PersonsSearch";
 import { CreatePersonButton } from "@/components/CreatePersonButton";

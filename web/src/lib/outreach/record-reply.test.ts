@@ -74,7 +74,7 @@ describe("recordDraftReply", () => {
 
     expect(mockIngestLead).toHaveBeenCalledTimes(1);
     const [intakeData, ctx, passedTx] = mockIngestLead.mock.calls[0];
-    expect(ctx).toEqual({ tenantId: 1, appSlug: "crm-ui", draftId: 1 });
+    expect(ctx).toEqual({ tenantId: 1, appSlug: "crm-ui", draftId: 1, personName: { firstName: "Anna", lastName: "Kiss" } });
     expect(passedTx).toBe(tx);
     const draftKey = threadKeyFor("cold-email-v0", 10);
     expect(intakeData.thread_key).toBe(`manual:${draftKey}`.toLowerCase());

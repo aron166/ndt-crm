@@ -1,7 +1,6 @@
 "use client";
 
 import { TYPE_LABEL } from "./labels";
-import { familyFirst } from "@/lib/names";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -9,7 +8,7 @@ import { Plus, Clock } from "lucide-react";
 import { moveTask } from "@/app/actions/tasks";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
 import { TaskModal } from "./TaskModal";
-import { formatDate } from "@/lib/utils";
+import { formatDate, familyFirst } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { BOOKING_KIND_LABEL, isBookingKind } from "@/lib/booking/priority";
 import { en } from "@/lib/en";

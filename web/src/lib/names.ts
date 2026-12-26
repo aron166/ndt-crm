@@ -1,6 +1,6 @@
-// Which part of a typed name is the family name, and how a stored name is written. No DB import.
+// Which part of a typed name is the family name. No DB import. Writing a stored name: familyFirst and fullName in lib/utils.
 
-// Common given names in Hungary, without accents. A name that is missing here is read the way the form was before: given name first.
+// Common given names in Hungary and a few foreign ones, without accents. With no known word the given name counts as first.
 const GIVEN = new Set(`
 abel adam adel adelheid adorjan adrian adrienn agnes agota akos aladar alajos albert alex alexa alexander alexandra alfred aliz almos amalia ambrus
 anasztazia andor andras andrea andrej angela angelika aniko anita anna annamaria antal antonia arnold aron arpad arthur artur attila auguszta aurel aurelia
@@ -16,7 +16,16 @@ nandor nandi natalia nelli nikolett nikoletta nimrod noel noemi nora norbert nor
 pal panna patricia patrik paula paulina peter petra philip piroska polla rafael ramona rajmund rebeka regina rege reka renata renato rene richard rita robert roland roman rozalia roza rozsa rudolf
 sandor sara sarolta sebestyen simon stefan stefania szabina szabolcs szandra szebasztian szidonia szilard szilvia szilveszter szonja szofia sztella
 tamas tamara tas teodora terezia terez tibor tiborc tihamer timea timoteus timur titusz tivadar tunde ubul valentin valeria vanda vanessza vazul veronika vencel vera viktor viktoria vilma vilmos vince viola virag viran virginia vivien
+anett armin henriett lorand zeteny zsuzsanna
+john james michael thomas william george paul mary sarah susan christian stefano giovanni marco hans klaus jan
 xenia zalan zita zoe zoltan zorka zsanett zselyke zsofia zsolt zsombor zsuzsa zsuzsanna zsuzsi zsigmond
+`.trim().split(/\s+/));
+
+// Given names that are common family names as well: "Anna Simon" is Simon's Anna, not Anna's Simon.
+const ALSO_FAMILY = new Set(`
+abel adam adorjan agoston albert ambrus andor andras antal aron balazs balint barna barnabas bela benedek beni bence bernat boldizsar botond daniel david demeter denes domonkos elek emil endre erdos fabian ferenc fulop
+gabor gaspar gellert gergely gergo geza gyorgy gyula henrik illes imre istvan ivan jakab janos jeno jonas jozsef kalman karoly kelemen kornel kristof lajos laszlo lazar lorinc lukacs marton martin mate matyas mihaly miklos mor
+orban oszkar pal paul peter philip roman rozsa sandor sebestyen simon tamas thomas tibor tivadar george james vince vida viola virag viktor zsigmond
 `.trim().split(/\s+/));
 
 const TITLE = /^(dr|prof|ifj|id|özv|ing)\.?$/i;
@@ -26,25 +35,26 @@ const isGiven = (word: string) => fold(word).split("-").every((w) => GIVEN.has(w
 
 /**
  * A name typed in one field. People here write the family name first ("Szabó Márton"), others last ("Márton Szabó"),
- * so the given name is recognised. When every word could be one ("László Péter"), the family name stands first.
+ * so the given name is recognised. When both words could be either ("László Péter"), the family name stands first.
  */
 export function splitPersonName(typed: string | null | undefined): { firstName: string; lastName: string } | null {
   const words = (typed ?? "").trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
-  const at = words.findIndex((w) => !TITLE.test(w));
-  const titles = at < 0 ? [] : words.slice(0, at);
-  const rest = at < 0 ? [] : words.slice(at);
-  if (rest.length < 2) return { firstName: words.join(" "), lastName: "-" };
+  const titles = words.filter((w) => TITLE.test(w));
+  const name = words.filter((w) => !TITLE.test(w));
+  if (name.length < 2) return { firstName: words.join(" "), lastName: "-" };
+  const cut = (at: number, familyIsFirst: boolean) => {
+    const [a, b] = [name.slice(0, at), name.slice(at)];
+    const [family, given] = familyIsFirst ? [a, b] : [b, a];
+    return { firstName: given.join(" "), lastName: [...titles, ...family].join(" ") };
+  };
 
-  let given = 0;
-  while (given < rest.length - 1 && isGiven(rest[rest.length - 1 - given])) given++;
-  if (given > 0) return { firstName: rest.slice(-given).join(" "), lastName: [...titles, ...rest.slice(0, -given)].join(" ") };
-  given = 1; // given name first, also when no word is known
-  while (given < rest.length - 1 && isGiven(rest[given])) given++;
-  return { firstName: rest.slice(0, given).join(" "), lastName: [...titles, ...rest.slice(given)].join(" ") };
-}
-
-/** "Szabó Márton": the order on Hungarian papers and mails. A part nobody gave is stored as "-" and never written out; null when no name is left. */
-export function familyFirst(p: { firstName: string | null; lastName: string | null } | null | undefined): string | null {
-  return [p?.lastName, p?.firstName].filter((x) => x && x.trim() !== "-").join(" ").trim() || null;
+  const first = name.findIndex(isGiven);
+  if (first > 0) return cut(first, true);
+  if (first < 0) return cut(1, false);
+  const other = name.findIndex((w) => !isGiven(w));
+  if (other > 0) return cut(other, false);
+  // Every word is a given name.
+  const last = name.length - 1;
+  return ALSO_FAMILY.has(fold(name[last])) && !ALSO_FAMILY.has(fold(name[0])) ? cut(last, false) : cut(1, true);
 }

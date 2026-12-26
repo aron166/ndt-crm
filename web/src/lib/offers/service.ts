@@ -1,5 +1,5 @@
 import { en } from "@/lib/en";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";

@@ -1,8 +1,7 @@
 import { db } from "@/lib/db";
-import { familyFirst } from "@/lib/names";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatDate, formatDateTime, familyFirst } from "@/lib/utils";
 import { TaskStatusBadge } from "@/components/TaskStatusBadge";
 import { TaskDetailClient } from "./TaskDetailClient";
 import { serializeTaskCost } from "@/lib/tasks/costing";

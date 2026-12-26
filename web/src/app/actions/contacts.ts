@@ -7,6 +7,7 @@ import { createCompany } from "@/app/actions/companies";
 import { recomputeCloseness } from "@/lib/enrichment/recompute";
 import { requireCrmUser } from "@/lib/actor";
 import { currentTenantId } from "@/lib/access/current";
+import { familyFirst } from "@/lib/utils";
 
 export async function addContact(formData: FormData) {
   const tenantId = await currentTenantId();
@@ -198,7 +199,7 @@ export async function personLeftCompany(contactId: number, companyId: number, pe
   await audit("contact", contactId, "update", { endedAt: null }, { endedAt: leaveDate.toISOString() });
 
   // Auto-create follow-up task linked to the person
-  const personName = [contact.person.lastName, contact.person.firstName].filter(Boolean).join(" ");
+  const personName = familyFirst(contact.person) ?? "-";
   const followUpDate = new Date();
   followUpDate.setDate(followUpDate.getDate() + 14); // 2 weeks
 

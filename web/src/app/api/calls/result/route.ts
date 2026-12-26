@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";

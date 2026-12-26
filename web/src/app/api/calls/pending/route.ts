@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { validateAppKey, rateLimit } from "@/lib/app-key-auth";
 import { reportError } from "@/lib/report-error";

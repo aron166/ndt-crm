@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { audit, type AuditOptions } from "@/lib/audit";

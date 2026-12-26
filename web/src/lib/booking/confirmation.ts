@@ -2,7 +2,7 @@
 // .ics invite. OFF unless tenants.settings.bookingConfirmationEmail === true (nothing sets it; flip it
 // by hand). Hungarian text here is PROPOSAL until Áron approves it. Automatic text: it says so.
 import { db } from "@/lib/db";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { MAIN_PERSON } from "@/lib/opportunities/main-contact";
 import { sendEmail } from "@/lib/integrations/resend";
 import { BOOKING_TZ, localDay, localMinuteOfDay } from "./time";

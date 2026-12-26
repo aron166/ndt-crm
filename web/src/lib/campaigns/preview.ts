@@ -4,7 +4,7 @@
 // Hungarian copy is PROPOSAL until Áron approves it.
 
 import { db } from "@/lib/db";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { getResendConfig } from "@/lib/integrations/resend";
 import { isEmailAddress } from "./members";
 import {

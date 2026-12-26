@@ -1,5 +1,5 @@
 import "server-only";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";

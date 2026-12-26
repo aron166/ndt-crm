@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { familyFirst, splitPersonName } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
+import { splitPersonName } from "@/lib/names";
 // Campaigns slice 1: the DB side. Rules live in ./rules.ts (pure, tested); this file loads,
 // checks tenant and permission, and writes. Every function takes the tenant from its ctx and
 // scopes every query by it. Who may call what is decided here, not in the routes:

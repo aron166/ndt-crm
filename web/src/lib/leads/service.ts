@@ -1,5 +1,5 @@
 import { salesRules } from "@/lib/sales-setup";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit, type AuditOptions } from "@/lib/audit";

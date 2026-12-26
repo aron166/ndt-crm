@@ -1,5 +1,5 @@
 import "server-only";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/report-error";
 import { getResendConfig, sendEmail } from "@/lib/integrations/resend";

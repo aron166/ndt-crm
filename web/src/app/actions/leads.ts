@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";

@@ -57,6 +57,8 @@ export interface LeadTx {
   };
 }
 
+type PersonName = { firstName: string; lastName: string };
+
 export interface IngestCtx {
   tenantId: number;
   /** App slug from the authenticated key — the canonical source app. */
@@ -70,6 +72,8 @@ export interface IngestCtx {
   draftId?: number;
   /** The signed-in person, when somebody typed the lead in. */
   userId?: number | null;
+  /** The name in its two parts when we already know it, so `contact_name` is not guessed again. */
+  personName?: PersonName;
 }
 
 export interface IngestResult {
@@ -131,7 +135,7 @@ const isNoCompany = (name: string) => /^\((magán)?érdeklődő\)/i.test(name.tr
 
 /** Dedupe Person by email within the tenant (Person is the permanent entity). */
 async function resolvePerson(
-  input: Pick<LeadIntake, "contact_name" | "contact_email" | "contact_phone">, tenantId: number, tx: Pick<LeadTx, "person">,
+  input: Pick<LeadIntake, "contact_name" | "contact_email" | "contact_phone">, tenantId: number, tx: Pick<LeadTx, "person">, known?: PersonName,
 ): Promise<{ personId: number; personReused: boolean }> {
   let person: { id: number } | null = null;
   if (input.contact_email) {
@@ -142,7 +146,7 @@ async function resolvePerson(
   }
   const personReused = Boolean(person);
   if (!person) {
-    const { firstName, lastName } = splitName(input.contact_name, input.contact_email);
+    const { firstName, lastName } = known ?? splitName(input.contact_name, input.contact_email);
     person = await tx.person.create({
       data: {
         tenantId,
@@ -163,6 +167,7 @@ async function resolveParty(
   tenantId: number,
   tx: Pick<LeadTx, "company" | "person" | "contact">,
   knownCompanyId?: number,
+  knownName?: PersonName,
 ): Promise<{ companyId: number; personId: number; contactId: number; companyReused: boolean; personReused: boolean }> {
   // 1. Dedupe Company by exact name (case-insensitive) within the tenant —
   // unless the thread key already told us the company for certain.
@@ -184,7 +189,7 @@ async function resolveParty(
       select: { id: true },
     }));
 
-  const { personId, personReused } = await resolvePerson(input, tenantId, tx);
+  const { personId, personReused } = await resolvePerson(input, tenantId, tx, knownName);
 
   // 3. Ensure a current Contact linking person ↔ company (time-bounded state).
   let contact = await tx.contact.findFirst({
@@ -302,8 +307,8 @@ export async function ingestLead(
   // A private person gets no made-up company: the opportunity is theirs. A cold mail went to a company, so its reply always has one.
   const privatePerson = draft == null && !isColdEmailReply && isNoCompany(input.company_name);
   const { companyId, personId, contactId, companyReused, personReused } = privatePerson
-    ? { companyId: null, contactId: null, companyReused: false, ...(await resolvePerson(input, tenantId, tx)) }
-    : await resolveParty(input, tenantId, tx, draft?.companyId);
+    ? { companyId: null, contactId: null, companyReused: false, ...(await resolvePerson(input, tenantId, tx, ctx.personName)) }
+    : await resolveParty(input, tenantId, tx, draft?.companyId, ctx.personName);
 
   // 4. Create the Lead at the tenant's INITIAL status (the configurable entry
   //    column of the lead pipeline; falls back to "new"). Marketing passthrough

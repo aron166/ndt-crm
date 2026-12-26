@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { globalSearch, type SearchResults } from "@/app/actions/search";
 import { Building2, Users, CheckSquare, Tag, Search, X } from "lucide-react";

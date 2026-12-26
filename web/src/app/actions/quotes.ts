@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import type { QuoteDiscount } from "@/lib/quotes/calc";
 import { readQuoteMeta } from "@/lib/quotes/document";
 import type { QuoteStatus } from "@/lib/quotes/status";

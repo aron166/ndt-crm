@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { loadSuppressionSet, isSuppressed } from "@/lib/suppression";
 import { applyEvent, isClaimStale, type ItemState } from "./transitions";

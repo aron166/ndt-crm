@@ -1,7 +1,6 @@
 "use client";
 
 import { writeCallNote } from "@/lib/leads/call-note";
-import { familyFirst } from "@/lib/names";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { boardParams } from "./view";
@@ -21,7 +20,7 @@ import { en } from "@/lib/en";
 import { kindOf } from "@/lib/leads/kinds";
 import { sourceLabel } from "@/lib/leads/sources";
 import { moneyShort } from "@/lib/money";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, familyFirst } from "@/lib/utils";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import {
   callbackTone, daysSince,

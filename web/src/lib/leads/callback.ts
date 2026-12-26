@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { familyFirst } from "@/lib/names";
+import { familyFirst } from "@/lib/utils";
 import { asActor, SYSTEM } from "./actor-stamp";
 import { setNextCall } from "./next-call";
 import { withdrawProposals } from "./proposals";

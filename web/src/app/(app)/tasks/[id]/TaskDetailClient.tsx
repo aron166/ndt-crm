@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { familyFirst } from "@/lib/names";
 import { useRouter } from "next/navigation";
 import { Plus, CheckCircle2, Pencil } from "lucide-react";
 import k from "@/components/astryx/page.module.css";
@@ -9,7 +8,7 @@ import { TaskModal } from "../TaskModal";
 import { TaskStatusBadge } from "@/components/TaskStatusBadge";
 import { reopenTask } from "@/app/actions/tasks";
 import { useTaskCompletion } from "@/components/useTaskCompletion";
-import { formatDate } from "@/lib/utils";
+import { formatDate, familyFirst } from "@/lib/utils";
 import Link from "next/link";
 import { en } from "@/lib/en";
 
