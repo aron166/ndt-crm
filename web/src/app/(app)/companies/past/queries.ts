@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { NOT_FA } from "@/lib/companies/filters";
 import { loadSuppressionSet } from "@/lib/suppression";
-import { invoiceStats, pastCustomers } from "./past";
+import { invoiceStats, paidSales, pastCustomers } from "./past";
 import { currentTenantId } from "@/lib/access/current";
 
 // ponytail: every invoice is read and ranked in memory, because pairing a cancelled invoice with its credit
@@ -15,16 +15,17 @@ export async function getPastCustomers(now: Date) {
       where: { tenantId, companyId: { not: null } },
       select: { companyId: true, netAmount: true, year: true, invoiceNumber: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
     }),
-    // What was sold and paid in the CRM itself. Its invoice may be imported too: one number is one sale.
+    // What was sold, done and paid in the CRM itself.
     db.work.findMany({
-      where: { tenantId, companyId: { not: null }, paidAt: { not: null }, cancelledAt: null },
+      where: { tenantId, companyId: { not: null }, doneAt: { not: null }, paidAt: { not: null } },
       select: { companyId: true, netAmount: true, paidAt: true, invoiceNumber: true }, orderBy: { id: "desc" }, take: INVOICE_CAP,
     }),
   ]);
-  const imported = new Set(invoices.map((i) => i.invoiceNumber?.trim()).filter(Boolean));
-  const jobs = paid.filter((w) => Number(w.netAmount ?? 1) !== 0 && !imported.has(w.invoiceNumber?.trim()));
-  const byId = invoiceStats([...invoices, ...jobs.map((w) => ({ ...w, year: w.paidAt!.getFullYear() }))]
-    .map((i) => ({ companyId: i.companyId!, net: i.netAmount == null ? null : Number(i.netAmount), year: i.year })));
+  const net = (r: { netAmount: unknown }) => (r.netAmount == null ? null : Number(r.netAmount));
+  const byId = invoiceStats([
+    ...invoices.map((i) => ({ companyId: i.companyId!, net: net(i), year: i.year })),
+    ...paidSales(paid.map((w) => ({ companyId: w.companyId!, net: net(w), paidAt: w.paidAt!, invoiceNumber: w.invoiceNumber })), invoices.map((i) => i.invoiceNumber)),
+  ]);
   // The latest word counts: no transcript waiting to be read, no row a later one corrected.
   const spoken = { tenantId, type: "call", companyId: { in: [...byId.keys()] }, supersededBy: { none: {} } };
   const latest = { distinct: ["companyId" as const], orderBy: [{ companyId: "asc" as const }, { occurredAt: "desc" as const }, { id: "desc" as const }] };

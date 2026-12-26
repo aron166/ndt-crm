@@ -78,6 +78,22 @@ export function invoiceStats(rows: { companyId: number; net: number | null; year
   return out;
 }
 
+const numberOf = (n: string | null) => n?.replace(/\s/g, "").toUpperCase() ?? "";
+
+/** Jobs paid in the CRM itself, as rows for invoiceStats. One invoice number is one sale: left out when that invoice was imported too. */
+export function paidSales(jobs: { companyId: number; net: number | null; paidAt: Date; invoiceNumber: string | null }[], imported: (string | null)[]): { companyId: number; net: number | null; year: number }[] {
+  const known = new Set(imported.map(numberOf));
+  const sales = new Map<string, { companyId: number; net: number | null; year: number }>();
+  jobs.forEach((j, i) => {
+    const number = numberOf(j.invoiceNumber);
+    if (j.net === 0 || (number && known.has(number))) return;
+    const key = number ? `${j.companyId} ${number}` : `job ${i}`;
+    const same = sales.get(key);
+    sales.set(key, { companyId: j.companyId, net: same ? (same.net == null || j.net == null ? null : same.net + j.net) : j.net, year: Math.max(same?.year ?? 0, j.paidAt.getFullYear()) });
+  });
+  return [...sales.values()];
+}
+
 /** "https://www.ceg.hu/x" as an address on that domain, so the one suppression rule judges it. */
 function siteAddress(website: string | null): string | null {
   const host = website?.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#:]/)[0];
