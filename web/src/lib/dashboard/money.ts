@@ -18,7 +18,8 @@ export interface Money {
   later: number;
 }
 
-const BEFORE = 5, AFTER = 1;
+/** At most five months back and one ahead; at least four in all. */
+const BEFORE = 5, AFTER = 1, FEWEST = 4;
 const ym = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Budapest", year: "numeric", month: "2-digit" });
 const long = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
 const monthOf = (d: Date) => ym.format(d).slice(0, 7);
@@ -51,8 +52,10 @@ export function moneyOf(jobs: MoneyJob[], now: Date): Money {
     else if (isOverdue(j)) months[BEFORE].overdue += net;
     else { const x = at.get(monthOf(j.paymentDue)); if (x) x.coming += net; else later += net; }
   }
+  // Months before the first money say nothing.
+  const first = months.findIndex((x) => x.paid + x.overdue + x.coming > 0), start = Math.min(first < 0 ? months.length : first, months.length - FEWEST);
   return {
-    months, undated, later, toCollect: figure(unpaid), overdue: figure(unpaid.filter(isOverdue)),
+    months: months.slice(start), undated, later, toCollect: figure(unpaid), overdue: figure(unpaid.filter(isOverdue)),
     toInvoice: figure(live.filter((j) => j.place === "done" && j.net !== 0)),
   };
 }

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { budapestDay } from "@/lib/day";
 import { FACTS, factsOf } from "@/lib/work/read";
 import { placeOf } from "@/lib/work/work";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { moneyOf, type Money } from "./money";
 
 /** The money of every job of this business, read by the same rule as /work. */
@@ -23,7 +23,7 @@ export async function waitingOffers(tenantId: number, now: Date): Promise<Waitin
     select: { id: true, leadId: true, title: true, netAmount: true, currency: true, sentAt: true, createdAt: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } },
   });
   return rows.map((q) => ({
-    id: q.id, name: q.company?.name ?? (q.person ? fullName(q.person.firstName, q.person.lastName) : q.title), href: q.leadId != null ? `/leads/${q.leadId}` : `/quotes/${q.id}`,
+    id: q.id, name: q.company?.name ?? familyFirst(q.person) ?? q.title, href: q.leadId != null ? `/leads/${q.leadId}` : `/quotes/${q.id}`,
     days: Math.max(0, budapestDay(now) - budapestDay(q.sentAt ?? q.createdAt)), net: q.currency === "HUF" && Number(q.netAmount) > 0 ? Number(q.netAmount) : null,
   })).sort((a, b) => b.days - a.days || b.id - a.id);
 }

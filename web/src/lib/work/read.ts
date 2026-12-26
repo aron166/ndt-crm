@@ -3,7 +3,7 @@ import { en } from "@/lib/en";
 import type { Prisma } from "@prisma/client";
 import { budapestDay } from "@/lib/day";
 import { MAIN_PERSON } from "@/lib/opportunities/main-contact";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { dueOf, isFinished, placeLabel, placeOf, stepOf, type Place, type WorkFacts, type WorkKind } from "./work";
 
 const VISITS = {
@@ -42,12 +42,14 @@ export interface WorkRow {
   endedAt: Date | null;
 }
 
+type NameOf = (p: { firstName: string; lastName: string }) => string | null;
+
 /** Every job of this business that fits, read the same way for every screen. Open ones by their date, then the newest finished. */
-export async function works(tenantId: number, where: Prisma.WorkWhereInput = {}, now: Date = new Date(), take = 500): Promise<WorkRow[]> {
+export async function works(tenantId: number, where: Prisma.WorkWhereInput = {}, now: Date = new Date(), take = 500, nameOf: NameOf = familyFirst): Promise<WorkRow[]> {
   const rows = await db.work.findMany({ where: { AND: [{ tenantId }, where] }, select: ROW, orderBy: [{ nextDue: { sort: "asc", nulls: "last" } }, { id: "desc" }], take });
   return rows.map((w): WorkRow => {
     const f = factsOf(w, now);
-    const person = w.person ? fullName(w.person.firstName, w.person.lastName) : null;
+    const person = w.person && nameOf(w.person);
     return {
       id: w.id, leadId: w.leadId, title: en(w.title), kind: f.kind, customer: w.company?.name ?? person ?? en(w.title), person: w.company ? person : null, owner: w.assignedTo?.name ?? null, ownerId: w.assignedToId,
       net: f.net, place: placeOf(f), label: placeLabel(f), step: stepOf(f), due: dueOf(f), finished: isFinished(f), acceptedAt: w.acceptedAt,

@@ -12,8 +12,11 @@
   .band [data-dark] > :nth-child(2) { border-inline-start: 0; }
   .band [data-dark] > :not(:first-child) { border-block-start: 1px solid var(--ui-border); }
 }
-/* On a phone the band starts at the same left edge as the rows under it. */
-@media (max-width: 639px) { .band [data-dark] { --ui-pad: 16px; } }
+/* A phone shows no months: their title and legend go with them, for the eye only. */
+@container sheet (max-width: 639px) { .band [data-dark] > :nth-child(2) > :first-child { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); } }
+
+/* A short day: the rows under the band take a little more of the empty sheet. */
+@container sheet (min-width: 850px) { .band[data-roomy] + * { --need-row: 46px; --side-row: 34px; } }
 
 /* loading.tsx: the same heights, empty. */
 .boneBand { height: 234px; border-radius: var(--ui-radius-surface) var(--ui-radius-surface) 0 0; background: var(--ui-panel-scene); }
@@ -22,5 +25,5 @@
 :is(.bone, .boneShort) > :nth-child(2) { margin-inline-end: auto; }
 .boneShort { height: 28px; }
 @container sheet (max-width: 1080px) { .boneBand { height: 288px; } }
-@container sheet (max-width: 849px) { .boneBand { height: 520px; } .bone { height: 64px; } }
-@container sheet (max-width: 639px) { .boneBand { height: 765px; } .bone { height: 64px; } .boneShort { height: 44px; } }
+@container sheet (max-width: 849px) { .boneBand { height: 500px; } .bone { height: 64px; } }
+@container sheet (max-width: 639px) { .boneBand { height: 389px; } .bone { height: 64px; } .boneShort { height: 44px; } }

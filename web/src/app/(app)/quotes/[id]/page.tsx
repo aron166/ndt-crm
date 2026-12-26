@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getQuote } from "@/app/actions/quotes";
 import { OldQuote } from "./OldQuote";
 
-export const metadata = { title: "Offer: Helm CRM" };
+export const metadata = { title: "Offer" };
 export const dynamic = "force-dynamic";
 
 /** An offer lives on its opportunity. Only the ones once built by hand still have a page here, to read. */

@@ -1,5 +1,5 @@
 import { salesRules } from "@/lib/sales-setup";
-import { familyFirst } from "@/lib/utils";
+import { familyFirst, fullName } from "@/lib/utils";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -271,7 +271,8 @@ export async function getDailyDigest(tenantId: number, now: Date = new Date()): 
     orderBy: { nextDue: { sort: "asc", nulls: "first" } },
     take: 500,
   });
-  const jobs = (await works(tenantId, OPEN_WORK, now)).filter((w) => w.due && budapestDay(w.due) <= budapestDay(now));
+  // Other programs read this over the API: a person keeps the order it always had there.
+  const jobs = (await works(tenantId, OPEN_WORK, now, undefined, (p) => fullName(p.firstName, p.lastName))).filter((w) => w.due && budapestDay(w.due) <= budapestDay(now));
   const leads: DigestLead[] = rows.map(withMain).map((r) => ({
     id: r.id, name: who(r), status: r.status, ownerName: r.assignedTo?.name ?? null, attempts: r.attempts,
     nextAction: r.nextAction, nextDue: r.nextDue, statusEnteredAt: r.statusEnteredAt, recallDate: r.recallDate,

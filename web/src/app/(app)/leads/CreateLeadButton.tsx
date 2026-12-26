@@ -101,7 +101,7 @@ export function CreateLeadDialog({ open, onClose }: { open: boolean; onClose: ()
                   </select>
                 </FormField>
                 <FormField label="Note or subject" full>
-                  <Textarea name="note" rows={2} className="min-h-16" />
+                  <Textarea name="note" rows={2} />
                 </FormField>
               </div>
 

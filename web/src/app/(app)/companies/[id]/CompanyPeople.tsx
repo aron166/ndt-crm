@@ -3,13 +3,13 @@ import t from "@/components/customer/record.module.css";
 import { PersonRows } from "@/components/customer/PersonRows";
 import { Section } from "@/components/frame/Section";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { formatDate, fullName } from "@/lib/utils";
+import { familyFirst, formatDate } from "@/lib/utils";
 
 export interface Contact {
   id: number; personId: number; role: string | null; email: string | null; phone: string | null; endedAt: string | Date | null;
   person: { firstName: string | null; lastName: string | null; email: string | null; phone: string | null };
 }
-export const nameOf = (x: Contact) => fullName(x.person.firstName, x.person.lastName);
+export const nameOf = (x: Contact) => familyFirst(x.person) ?? "No name";
 
 /** Who works there now, and who did before. */
 export function CompanyPeople({ contacts, locked, onAdd, onLog, onLeave }: { contacts: Contact[]; locked: boolean; onAdd: () => void; onLog: (x: Contact) => void; onLeave: (x: Contact) => void }) {

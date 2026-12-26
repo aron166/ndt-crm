@@ -13,15 +13,17 @@ import { Lately } from "./Lately";
 import { MoneyMonths } from "./MoneyMonths";
 import { NeedList, type More } from "./NeedList";
 import { NextCall } from "./NextCall";
+import { shownOf } from "./needs";
+import { planOf } from "./plan";
 import { PipelineSum } from "./PipelineSum";
 import { ReplyChecks } from "./ReplyChecks";
 import { Waiting } from "./Waiting";
 import s from "./dashboard.module.css";
 
-export const BAND_COLS = "clamp(310px, 31.7cqi, 380px) minmax(0, 1fr) clamp(256px, 27.5cqi, 330px)";
+/** From a 1440 window up the pipeline is as wide as the side column: one line runs down through both. */
+const BAND_COLS = "clamp(310px, 30cqi, 360px) minmax(0, 1fr) clamp(256px, 47cqi - 164px, 400px)";
 const OFFERS_SHOWN = 6, OFFERS = "/quotes?status=sent";
-/** With this few rows the coming days stand under them, not beside a half-empty column. */
-const SHORT = 6;
+const SIDE = 400;
 const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", weekday: "long", day: "numeric", month: "long" });
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -35,22 +37,29 @@ export function Dashboard({ d, all }: { d: DashboardData; all?: string }) {
     ...(d.undated > 0 ? [{ href: "/leads", text: `${d.undated} without a date` }] : []),
     ...(d.undatedParked > 0 ? [{ href: "/leads?view=recall&owner=all", text: `${d.undatedParked} paused without a date` }] : []),
   ];
-  const quiet = d.total === 0, short = needs.calls.length + needs.booked.length + needs.also.length + d.checks.length * 2 <= SHORT;
-  const coming = <ComingDays days={d.coming} />;
+  const quiet = d.total === 0, shown = (id: "calls" | "booked" | "also") => shownOf(needs[id], all === id).rows.length;
+  const plan = planOf({ groups: [shown("calls"), shown("booked"), shown("also")], checks: d.checks.length, offers: Math.min(d.waiting.length, OFFERS_SHOWN), events: d.lately.length });
+  const coming = <Section title="Coming days"><ComingDays days={d.coming} /></Section>;
+  const offers = d.waiting.length > 0 && (
+    <Section title="Offers waiting for an answer" count={d.waiting.length} link={{ href: OFFERS, label: "All offers" }}>
+      <Waiting offers={d.waiting.slice(0, OFFERS_SHOWN)} wide={plan === "offers"} />
+      {d.waiting.length > OFFERS_SHOWN && <Link href={OFFERS} className="btn-text">{d.waiting.length - OFFERS_SHOWN} more</Link>}
+    </Section>
+  );
   return (
     <>
       <PageHeader at="/" facts={<Facts d={d} />} quiet={<AddTask />} main={<CreateLeadButton />} />
       <Sheet>
-        <div className={s.band}><Band label="At a glance" cols={BAND_COLS}>
+        <div className={s.band} data-roomy={plan !== "beside" || undefined}><Band label="At a glance" cols={BAND_COLS}>
           <NextCall next={needs.next} booked={needs.booked} coming={d.coming} fresh={d.fresh} />
           <MoneyMonths m={d.money} />
           <PipelineSum {...d.pipeline} />
         </Band></div>
         {d.fresh ? <FirstSteps /> : (
-          <Columns label="Coming up" sideWidth={408} side={
+          <Columns label="Coming up" sideWidth={SIDE} side={
             <>
-              {!short && <Section title="Coming days">{coming}</Section>}
-              {d.waiting.length > 0 && <Section title="Offers waiting for an answer" count={d.waiting.length} link={{ href: OFFERS, label: "All offers" }}><Waiting offers={d.waiting.slice(0, OFFERS_SHOWN)} />{d.waiting.length > OFFERS_SHOWN && <Link href={OFFERS} className="btn-text">{d.waiting.length - OFFERS_SHOWN} more</Link>}</Section>}
+              {plan !== "days" && coming}
+              {plan !== "offers" && offers}
               {d.lately.length > 0 && <Section title="Lately"><Lately events={d.lately} now={d.now} /></Section>}
             </>
           }>
@@ -61,7 +70,7 @@ export function Dashboard({ d, all }: { d: DashboardData; all?: string }) {
             <NeedList id="booked" title="Booked today" rows={needs.booked} count={needs.booked.length} all={all === "booked"} />
             <NeedList id="also" title="Also due" rows={needs.also} count={needs.also.length + cut.tasks} all={all === "also"} more={cut.tasks > 0 ? [{ href: "/tasks", text: n(cut.tasks, "more late task", "more late tasks") }] : []} />
             <ReplyChecks rows={d.checks} more={d.moreChecks} />
-            {short && <Section title="Coming days">{coming}</Section>}
+            {plan === "days" ? coming : plan === "offers" && offers}
           </Columns>
         )}
       </Sheet>

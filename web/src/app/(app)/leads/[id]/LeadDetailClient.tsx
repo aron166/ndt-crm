@@ -21,7 +21,7 @@ import { isTier, TIER_LABEL } from "@/lib/leads/tier";
 import { buildTimeline } from "@/lib/leads/timeline";
 import { customerName } from "@/lib/opportunities/customer";
 import { money as huf } from "@/lib/money";
-import { familyFirst, formatDate, fullName } from "@/lib/utils";
+import { familyFirst, formatDate } from "@/lib/utils";
 import { withoutName } from "../../tasks/days";
 import { boardHref } from "../view";
 import { Answers } from "./v2/Answers";
@@ -50,7 +50,7 @@ export function LeadDetailClient(p: LeadProps) {
   const back = closeHref ? { href: closeHref } : from === "ma" ? { href: "/", label: "Dashboard" } : { href: from === "board" ? boardHref(params) : "/leads" };
 
   const cf = lead.customFields ?? {}, person = lead.contact?.person ?? null;
-  const personName = person ? fullName(person.firstName, person.lastName) : null;
+  const personName = familyFirst(person);
   const contactName = personName || (cf.contact_name as string | undefined) || null;
   const email = lead.contact?.email ?? person?.email ?? (cf.contact_email as string | undefined) ?? null;
   const [phone = null, otherPhone = null] = leadPhones(lead);
@@ -97,7 +97,7 @@ export function LeadDetailClient(p: LeadProps) {
   const history = timeline.map((it) => {
     const parsed = auto.get(it.id);
     return {
-      id: it.id, icon: KIND_ICON[it.kind], title: withoutName(it.title, [lead.company?.name, familyFirst(person), personName]), by: whoIn(it.meta), at: it.at, body: it.id === "form" && it.body === asked ? null : it.body,
+      id: it.id, icon: KIND_ICON[it.kind], title: withoutName(it.title, [lead.company?.name, personName, person && `${person.firstName} ${person.lastName}`]), by: whoIn(it.meta), at: it.at, body: it.id === "form" && it.body === asked ? null : it.body,
       extra: parsed && (
         <>
           {AUTO_OUTCOME_LABELS.autoBadge}

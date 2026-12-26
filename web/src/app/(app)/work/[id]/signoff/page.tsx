@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/frame/PageHeader";
 import { Sheet } from "@/components/frame/Sheet";
 import { currentTenantId } from "@/lib/access/current";
 import { visitLabelHu } from "@/lib/leads/next-move";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { factsOf, loadWork } from "@/lib/work/read";
 import { SignOffForm } from "./SignOffForm";
 
@@ -22,7 +22,7 @@ export default async function SignOffPage({ params }: { params: Promise<{ id: st
   if ((work.doneAt && !paper) || work.cancelledAt) redirect(`/work/${work.id}`);
   const { visitAt } = factsOf(work, new Date());
   const order = work.documents.findLast((d) => d.kind === "order");
-  const contactName = work.person ? fullName(work.person.firstName, work.person.lastName) : "";
+  const contactName = familyFirst(work.person);
 
   return (
     <>

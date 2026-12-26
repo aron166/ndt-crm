@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { splitPersonName } from "./names";
 import { familyFirst, fullName } from "./utils";
@@ -58,4 +60,11 @@ describe("a person who gave one name", () => {
     expect(fullName("Márton", "-")).toBe("Márton");
     expect(fullName("-", "-")).toBe("-");
   });
+});
+
+it("only what other programs read still has the given name first: every screen goes through familyFirst", () => {
+  const root = path.resolve(__dirname, "..");
+  const users = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== "lib/utils.ts" && /import \{[^}]*\bfullName\b[^}]*\} from "@\/lib\/utils"/.test(readFileSync(path.join(root, f), "utf8")));
+  expect(users.sort()).toEqual(["app/(app)/leads/queue/queue-data.ts", "app/api/outreach/targets/route.ts", "lib/leads/lifecycle-sweep.ts"]);
 });

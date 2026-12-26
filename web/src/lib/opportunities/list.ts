@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { openChecks } from "@/lib/leads/do-not-call";
 import { isClosed, PAUSED } from "@/lib/leads/kinds";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { MAIN_PERSON } from "./main-contact";
 import { cleanRoles, type PersonRole } from "./roles";
 import { standings, type Standing } from "./standing";
@@ -39,7 +39,7 @@ export async function opportunitiesOf(tenantId: number, of: { companyId: number 
     const step = !waits.has(l.id) && !isClosed(st);
     return {
       ...st, id: l.id, title: titleOf(l) ?? "Enquiry", closed: isClosed(st),
-      company: l.company?.name ?? null, mainContact: main ? fullName(main.firstName, main.lastName) : null, owner: l.assignedTo?.name ?? null,
+      company: l.company?.name ?? null, mainContact: familyFirst(main), owner: l.assignedTo?.name ?? null,
       roles: cleanRoles(on?.roles ?? []), isMain: on?.isMain ?? false,
       value: st.offer ?? (l.estimatedValue == null ? null : Number(l.estimatedValue)),
       nextAction: step ? l.nextAction : null, nextDue: step ? l.nextDue : null,

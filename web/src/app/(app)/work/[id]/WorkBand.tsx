@@ -10,7 +10,7 @@ import { Sum } from "@/components/frame/Sum";
 import { WorkStages } from "@/components/sale-line/WorkStages";
 import { budapestDay } from "@/lib/day";
 import { shortDate } from "@/lib/short-date";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { dueOf, isFinished, isFree, stepOf, whatIs, type WorkFacts } from "@/lib/work/work";
 import type { WorkView } from "./work-types";
 import value from "@/components/customer/value.module.css";
@@ -24,7 +24,7 @@ export function WorkBand({ work, facts, next, onChange }: {
   onChange?: () => void;
 }) {
   const now = new Date(), day = (d: Date) => shortDate(d, now);
-  const person = work.person && <Link href={`/persons/${work.person.id}`}>{fullName(work.person.firstName, work.person.lastName)}</Link>;
+  const person = work.person && <Link href={`/persons/${work.person.id}`}>{familyFirst(work.person) ?? "No name"}</Link>;
   const late = facts.invoicedAt && !facts.paidAt && facts.paymentDue ? Math.max(0, budapestDay(now) - budapestDay(facts.paymentDue)) : 0;
   return (
     <Band label="The job and the next step">

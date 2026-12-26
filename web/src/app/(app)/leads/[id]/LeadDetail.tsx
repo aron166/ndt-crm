@@ -26,7 +26,7 @@ import { NextStepOf } from "@/components/next-step/NextStepOf";
 import { OwnFields } from "@/components/own-fields/OwnFields";
 import { ownValues } from "@/lib/own-fields";
 import { ownFields } from "@/lib/sales-setup";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 import { everInTenant, worksInTenant } from "@/lib/access/membership";
 
@@ -199,7 +199,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         own={fields.opportunity.length > 0 && <OwnFields on="opportunity" id={leadId} fields={fields.opportunity} values={ownValues(lead.customFields)} />}
         next={lead.outcome === "lost" && (lead.company
           ? <NextStepOf of={{ companyId: lead.company.id }} name={lead.company.name} />
-          : personId != null && <NextStepOf of={{ personId }} name={fullName(lead.contact!.person!.firstName, lead.contact!.person!.lastName)} />)}
+          : personId != null && <NextStepOf of={{ personId }} name={familyFirst(lead.contact!.person) ?? "No name"} />)}
         jobs={<Jobs rows={jobs} />}
         documents={serializeDates(documents)}
         // The booking API refuses a lead that is not open (409), so a closed lead gets the note, not the search.

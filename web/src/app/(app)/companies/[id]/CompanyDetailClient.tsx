@@ -85,7 +85,7 @@ export function CompanyDetailClient({ company, contacts, interactions, tasks, ap
           {x.error && <p className={t.error} role="alert">{x.error}</p>}
           {children}
           <Section title="History" count={interactions.length || null}>
-            {!gone && <LogField value={x.note} onChange={x.setNote} onCall={startLog} onNote={x.addNote} pending={x.pending} />}
+            {!gone && <LogField value={x.note} onChange={x.setNote} onNote={x.addNote} pending={x.pending} />}
             <Timeline items={historyOf(interactions)} />
           </Section>
           <ContextTasksTab tasks={tasks} companyId={company.id} companyName={company.name} />

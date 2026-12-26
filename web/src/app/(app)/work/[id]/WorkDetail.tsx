@@ -17,7 +17,7 @@ import type { BookingKind } from "@/lib/booking/priority";
 import { DOCUMENT_TITLE, type DocumentKind } from "@/lib/documents/document";
 import { en } from "@/lib/en";
 import { shortDate } from "@/lib/short-date";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { dueOf, EVENT_LABEL, isFinished, workMoves, type WorkFacts } from "@/lib/work/work";
 import { BookingDrawer } from "../../leads/[id]/v2/BookingDrawer";
 import { AddPaper } from "./AddPaper";
@@ -48,7 +48,7 @@ export function WorkDetail({ work, facts, users, next, paymentDays }: {
   const backToSale = facts.kind === "demo" && work.leadOpen && (facts.doneAt != null || facts.cancelledAt != null);
   // Another time for what is booked, else another day for what is planned.
   const change = all.find((m) => m.key === "book" && facts.visitAt) ?? all.find((m) => m.key === "date");
-  const name = work.company?.name ?? (work.person ? fullName(work.person.firstName, work.person.lastName) : work.title);
+  const name = work.company?.name ?? familyFirst(work.person) ?? work.title;
   const step = moves.main && <button type="button" className={`btn ${backToSale ? "" : "primary"}`} disabled={x.pending} onClick={() => x.go(moves.main!)}><span>{moves.main.label}</span></button>;
   const ask = backToSale && <Link href={`/leads/${work.leadId}`} className="btn primary"><span>Ask what they decided</span></Link>;
   return (

@@ -17,7 +17,7 @@ import { EntityTags } from "@/components/tags/EntityTags";
 import { currentTenantId } from "@/lib/access/current";
 import { en } from "@/lib/en";
 import { familyFirst, formatDateTime } from "@/lib/utils";
-import { isOver, STATUS_LABEL, TYPE_LABEL } from "../labels";
+import { CATEGORY_LABEL, isOver, STATUS_LABEL, TYPE_LABEL } from "../labels";
 import { loadTask } from "../load";
 import { wordsOf } from "../task-row";
 import { whenDue } from "../days";
@@ -61,7 +61,7 @@ export default async function TaskPage({ params }: Props) {
               <Facts>
                 {task.dueDate && <Fact label="Due">{formatDateTime(task.dueDate)}</Fact>}
                 <Fact label="Type">{TYPE_LABEL[task.type ?? "internal"] ?? task.type}</Fact>
-                {task.category && <Fact label="Category">{task.category === "revenue_generating" ? "Brings in money" : task.category === "non_revenue" ? "Other" : task.category}</Fact>}
+                {task.category && <Fact label="Category">{CATEGORY_LABEL[task.category] ?? task.category}</Fact>}
                 {task.assignedTo && <Fact label="Owner">{task.assignedTo.name}</Fact>}
                 {lead && <Fact label="Opportunity"><Link href={`/leads/${lead.id}`}>{lead.subject ? en(lead.subject) : "Open"}</Link></Fact>}
                 {work && <Fact label="Job"><Link href={`/work/${work.id}`}>{en(work.title)}</Link></Fact>}

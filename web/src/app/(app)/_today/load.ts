@@ -8,7 +8,7 @@ import { en } from "@/lib/en";
 import { CALLBACK_TAG } from "@/lib/integrations/google-calendar";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { notHeldContact } from "@/lib/leads/reply-check";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { works, type WorkRow } from "@/lib/work/read";
 import { whatIs } from "@/lib/work/work";
 import { loadLeadRows } from "../leads/table/load";
@@ -90,7 +90,7 @@ async function taskItems(tenantId: number, userId: number | null, now: Date): Pr
   });
   return rows.map((t): ComingItem => {
     const meeting = t.type === "meeting", at = (meeting && t.startsAt) || t.dueDate!;
-    const name = t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : t.person ? fullName(t.person.firstName, t.person.lastName) : null);
+    const name = t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : familyFirst(t.person));
     return {
       key: `t${t.id}`, leadId: t.leadId, at, booked: !isDayOnly(at) && (meeting ? t.startsAt != null : (t.setMembership?.includes(CALLBACK_TAG) ?? false)), type: meeting ? "visit" : t.type === "call" ? "call" : "task",
       name: name ? en(name) : en(t.title), what: name && en(withoutName(t.title, name)), href: t.leadId != null ? `/leads/${t.leadId}?from=ma` : `/tasks/${t.id}`, amount: null,

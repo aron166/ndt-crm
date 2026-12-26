@@ -29,7 +29,7 @@ import { SendEmailModal } from "@/components/SendEmailModal";
 import { TagInput } from "@/components/tags/TagInput";
 import { employerState } from "@/lib/persons/employer";
 import { firstPhone } from "@/lib/phone";
-import { formatDate, fullName } from "@/lib/utils";
+import { familyFirst, formatDate } from "@/lib/utils";
 import type { CustomerMoney } from "@/lib/work/customer-money";
 import { Conversations, type Conversation } from "./Conversations";
 import { SetEmployerModal } from "./SetEmployerModal";
@@ -68,7 +68,7 @@ export function PersonDetailClient({ person, contacts, interactions, tasks, conv
   const job = contacts.find((x) => !x.endedAt) ?? null, before = contacts.filter((x) => x !== job);
   const x = useCustomer({ personId: person.id, companyId: job?.companyId });
   const [modal, setModal] = useState<"log" | "mail" | "move" | "leave" | null>(null);
-  const name = fullName(person.firstName, person.lastName), phone = firstPhone(person.phone), gone = person.deletedAt != null;
+  const name = familyFirst(person) ?? "No name", phone = firstPhone(person.phone), gone = person.deletedAt != null;
   const close = () => { setModal(null); x.refresh(); }, startLog = () => setModal("log"), mail = () => setModal("mail");
   const remove = () => confirm(`Delete ${name}? They disappear from every list. You can restore them from their own page.`) && x.run(() => deletePerson(person.id), () => x.go("/persons"));
 
@@ -98,7 +98,7 @@ export function PersonDetailClient({ person, contacts, interactions, tasks, conv
           {x.error && <p className={t.error} role="alert">{x.error}</p>}
           {children}
           <Section title="History" count={interactions.length || null}>
-            {!gone && <LogField value={x.note} onChange={x.setNote} onCall={startLog} onNote={x.addNote} pending={x.pending} />}
+            {!gone && <LogField value={x.note} onChange={x.setNote} onNote={x.addNote} pending={x.pending} />}
             <Timeline items={historyOf(interactions)} />
           </Section>
           <ContextTasksTab tasks={tasks} personId={person.id} personName={name} companyId={job?.companyId} companyName={job?.company.name} />

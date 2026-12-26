@@ -2,12 +2,13 @@ import { getEntityHistory } from "@/app/actions/audit";
 import { formatDateTime } from "@/lib/utils";
 import type { AuditEntityType } from "@/lib/audit";
 import { en } from "@/lib/en";
+import { wordOf } from "./audit-words";
 import s from "./audit-log.module.css";
 
 const ACTION_LABEL: Record<string, string> = { create: "Created", update: "Changed", delete: "Deleted" };
 
 const FIELD_LABELS: Record<string, string> = {
-  title: "Title", status: "Status", type: "Type",
+  title: "Title", status: "Status", type: "Type", category: "Category",
   dueDate: "Due", estimatedMinutes: "Planned minutes",
   description: "Description", endedAt: "Closed", role: "Role",
   direction: "Direction", occurredAt: "Time",
@@ -26,7 +27,7 @@ type AuditEntry = Awaited<ReturnType<typeof getEntityHistory>>[number];
 const NONE = "nothing";
 const shown = (v: unknown) => (v === null || v === undefined || v === "" ? NONE : en(String(v)));
 /** The fields that say something, in one line. */
-const listOf = (v: Record<string, unknown>) => Object.entries(v).filter(([, x]) => x !== null && x !== undefined && x !== "").map(([k, x]) => `${FIELD_LABELS[k] ?? k}: ${x}`).join(", ");
+const listOf = (type: string, v: Record<string, unknown>) => Object.entries(v).filter(([, x]) => x !== null && x !== undefined && x !== "").map(([k, x]) => `${FIELD_LABELS[k] ?? k}: ${wordOf(type, k, x)}`).join(", ");
 
 /** Pure display, safe in client components: what was changed, from what to what, and when. */
 export function AuditLogEntries({ entries }: { entries: AuditEntry[] }) {
@@ -40,9 +41,9 @@ export function AuditLogEntries({ entries }: { entries: AuditEntry[] }) {
           <li key={e.id}>
             <span className={s.what}>
               <strong>{ACTION_LABEL[e.action] ?? ACTION_LABEL.update}</strong>
-              {e.action === "create" && after && <span>{listOf(after)}</span>}
-              {e.action === "delete" && before && <span>{listOf(before)}</span>}
-              {e.action === "update" && Object.keys(after ?? {}).map((k) => <span key={k}>{FIELD_LABELS[k] ?? k}: {shown(before?.[k])} to <b>{shown(after?.[k])}</b></span>)}
+              {e.action === "create" && after && <span>{listOf(e.entityType, after)}</span>}
+              {e.action === "delete" && before && <span>{listOf(e.entityType, before)}</span>}
+              {e.action === "update" && Object.keys(after ?? {}).map((k) => <span key={k}>{FIELD_LABELS[k] ?? k}: {shown(wordOf(e.entityType, k, before?.[k]))} to <b>{shown(wordOf(e.entityType, k, after?.[k]))}</b></span>)}
             </span>
             <span className={s.when}>{formatDateTime(e.occurredAt)}</span>
           </li>

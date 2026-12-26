@@ -2,7 +2,7 @@ import { Mail, MapPin, NotebookText, Phone, Users, type LucideIcon } from "lucid
 import { en } from "@/lib/en";
 import { interactionDirectionLabel, interactionOutcomeLabel, interactionTypeLabel } from "@/lib/interactions";
 import { callOutcomeLabel } from "@/lib/leads/outcomes";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import type { TimelineEntry } from "./Timeline";
 
 export interface HistoryItem {
@@ -18,5 +18,5 @@ export const historyOf = (items: HistoryItem[]): TimelineEntry[] => items.map((r
     [interactionTypeLabel(r.type), r.direction === "inbound" && interactionDirectionLabel(r.direction).toLowerCase()].filter(Boolean).join(", "),
     r.outcome && en(interactionOutcomeLabel(callOutcomeLabel(r.outcome))),
   ].filter(Boolean).join(": "),
-  by: r.person ? fullName(r.person.firstName, r.person.lastName) : null, at: r.occurredAt, body: en(r.notes),
+  by: familyFirst(r.person), at: r.occurredAt, body: en(r.notes),
 }));

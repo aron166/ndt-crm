@@ -15,7 +15,7 @@ export default function Loading() {
       <PageHeader at="/" quiet={<AddTask />} main={<CreateLeadButton />} />
       <Sheet>
         <div className={s.boneBand} />
-        <Columns label="Loading" sideWidth={408} side={<div className={s.bones}><Rows n={9} side /></div>}><div className={s.bones} role="status" aria-label="Loading"><Rows n={12} /></div></Columns>
+        <Columns label="Loading" sideWidth={400} side={<div className={s.bones}><Rows n={9} side /></div>}><div className={s.bones} role="status" aria-label="Loading"><Rows n={12} /></div></Columns>
       </Sheet>
     </>
   );

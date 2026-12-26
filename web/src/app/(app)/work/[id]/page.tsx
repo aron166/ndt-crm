@@ -12,7 +12,7 @@ import { whoToReach } from "@/lib/work/reach";
 import { PAPER_EVENT, paperName } from "@/lib/work/papers";
 import { isFinished } from "@/lib/work/work";
 import { NextStepOf } from "@/components/next-step/NextStepOf";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { salesRules } from "@/lib/sales-setup";
 import { WorkDetail } from "./WorkDetail";
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const work = /^\d{1,9}$/.test(id) && await db.work.findFirst({
     where: { id: Number(id), tenantId: await currentTenantId() }, select: { title: true, company: { select: { name: true } }, person: { select: { firstName: true, lastName: true } } },
   });
-  return { title: work ? work.company?.name ?? (work.person ? fullName(work.person.firstName, work.person.lastName) : en(work.title)) : "Job" };
+  return { title: work ? work.company?.name ?? familyFirst(work.person) ?? en(work.title) : "Job" };
 }
 
 export default async function WorkPage({ params }: Props) {
@@ -60,7 +60,7 @@ export default async function WorkPage({ params }: Props) {
         paymentDays={(await salesRules(tenantId)).paymentDays}
         next={isFinished(facts) && !(facts.kind === "demo" && work.lead.outcome === "open") && (work.company
           ? <NextStepOf of={{ companyId: work.company.id }} name={work.company.name} />
-          : work.person && <NextStepOf of={{ personId: work.person.id }} name={fullName(work.person.firstName, work.person.lastName)} />)}
+          : work.person && <NextStepOf of={{ personId: work.person.id }} name={familyFirst(work.person) ?? "No name"} />)}
     />
   );
 }

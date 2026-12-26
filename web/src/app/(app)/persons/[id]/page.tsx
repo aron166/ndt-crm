@@ -13,7 +13,7 @@ import { Jobs } from "@/components/work/Jobs";
 import { works } from "@/lib/work/read";
 import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
 import { opportunitiesOf } from "@/lib/opportunities/list";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 
 interface Props { params: Promise<{ id: string }> }
@@ -22,7 +22,7 @@ interface Props { params: Promise<{ id: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = parseInt((await params).id, 10);
   const person = isNaN(id) ? null : await db.person.findFirst({ where: { id, tenantId: await currentTenantId() }, select: { firstName: true, lastName: true } });
-  return { title: person ? fullName(person.firstName, person.lastName) : "Person" };
+  return { title: familyFirst(person) ?? "Person" };
 }
 
 export default async function PersonDetailPage({ params }: Props) {
@@ -82,8 +82,8 @@ export default async function PersonDetailPage({ params }: Props) {
       auditEntries={serializeDates(auditEntries)}
       open={{ count: open.length, value: open.reduce((sum, o) => sum + (o.value ?? 0), 0) }}
       money={money}
-      main={!person.deletedAt && <NewOpportunity person={{ id: person.id, name: fullName(person.firstName, person.lastName) }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />}
-      next={!person.deletedAt && <NextStepOf of={{ personId }} name={fullName(person.firstName, person.lastName)} busy={open.length > 0 || jobs.some((j) => !j.finished)} />}
+      main={!person.deletedAt && <NewOpportunity person={{ id: person.id, name: familyFirst(person) ?? "No name" }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />}
+      next={!person.deletedAt && <NextStepOf of={{ personId }} name={familyFirst(person) ?? "No name"} busy={open.length > 0 || jobs.some((j) => !j.finished)} />}
     >
       <Opportunities rows={opportunities} of="person" />
       <Jobs rows={jobs} />

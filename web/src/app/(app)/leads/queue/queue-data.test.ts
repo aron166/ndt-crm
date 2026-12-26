@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupQueue, queueWhere } from "./queue-data";
+import { groupQueue, queueWhere, toQueueRow } from "./queue-data";
 
 // 2026-11-10 12:00 Budapest (CET, UTC+1) = 11:00Z
 const now = new Date("2026-11-10T11:00:00Z");
@@ -52,5 +52,16 @@ describe("queueWhere", () => {
     expect(w.OR).toContainEqual({ status: null });
     const notIn = (w.OR[1] as { status: { notIn: string[] } }).status.notIn;
     expect(notIn).toEqual(expect.arrayContaining(["recall", "lost"]));
+  });
+});
+
+describe("who a row is about", () => {
+  const row = (firstName: string, lastName: string) => toQueueRow({
+    id: 1, tier: null, attempts: null, nextAction: null, nextDue: null, status: "new", subject: "Slab", serviceInterest: null, qualification: null, customFields: null, sourceApp: null,
+    company: null, contact: null, people: [{ person: { id: 1, firstName, lastName, phone: null, email: null } }],
+  } as never);
+  it("a person stands with the family name first; without a name it goes by its subject", () => {
+    expect(row("Márton", "Szabó")).toMatchObject({ name: "Szabó Márton", personName: "Szabó Márton" });
+    expect(row("-", "-")).toMatchObject({ name: "Slab", personName: null });
   });
 });

@@ -1,6 +1,6 @@
 /* The short lists of the side column: names, then what is short, sums at the right edge. */
 .list { margin: 0; padding: 0; list-style: none; }
-.row { display: grid; gap: 0 10px; align-items: center; min-height: 28px; margin-inline: -8px; padding-inline: 8px; border-radius: 6px; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); text-decoration: none; }
+.row { display: grid; gap: 0 10px; align-items: center; min-height: var(--side-row, 28px); margin-inline: -8px; padding-inline: 8px; border-radius: 6px; font-size: 14.5px; line-height: 20px; color: var(--ui-text-muted); text-decoration: none; }
 .offer { grid-template-columns: minmax(0, 1fr) 44px 50px 84px; }
 .event { grid-template-columns: 64px minmax(0, 1fr) auto 64px; }
 .row:hover { background: var(--ui-hover); }
@@ -15,5 +15,18 @@
   .offer { grid-template-columns: minmax(0, 1fr) auto auto; }
   .event { grid-template-columns: 64px minmax(0, 1fr) auto; }
   .row .wait, .event .sum { display: none; }
+}
+/* Under the list of what is due: the same rows and columns as there. */
+.verb { display: none; }
+@container sheet (min-width: 850px) {
+  .wide li + li { border-block-start: 1px solid var(--ui-border); }
+  .wide .row { grid-template-columns: 74px minmax(0, 1.2fr) minmax(0, 1fr) 142px; min-height: var(--need-row, 40px); border-radius: var(--ui-radius-small); }
+  .wide .days { grid-area: 1 / 1; }
+  .wide .row b { font-weight: 600; }
+  .wide .wait { display: block; max-width: 144px; }
+}
+@container sheet (min-width: 1081px) {
+  .wide .row { grid-template-columns: 88px minmax(0, 1.05fr) minmax(0, 1fr) 88px 144px; gap: 0 12px; }
+  .wide .verb { display: block; padding-inline-start: 31px; font-weight: 600; color: var(--ui-text-link); }
 }
 @media (pointer: coarse) { .row { min-height: 44px; } }

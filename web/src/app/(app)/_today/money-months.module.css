@@ -27,6 +27,7 @@
 .col:hover { background: linear-gradient(var(--ui-hover), var(--ui-hover)); }
 .col:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .bar { position: relative; display: flex; flex-direction: column-reverse; gap: 2px; width: 18px; min-height: 2px; transform-origin: bottom; animation: grow 520ms var(--ui-ease-out) backwards; }
+.chart[data-few] .bar { width: 28px; }
 .bar:not(:has(i)) { min-height: 0; }
 .bar i { flex: 1 1 0; min-height: 2px; }
 .bar i:last-child { border-start-start-radius: 4px; border-start-end-radius: 4px; }
@@ -50,6 +51,11 @@
   .figures { flex-direction: row; justify-content: flex-start; gap: 8px; }
   .figures li { flex: 1 1 0; }
   .plot { height: 104px; }
+}
+/* A phone: the three sums on one line. The months stay out, Finance has every sum with its job. */
+@container sheet (max-width: 639px) {
+  .body { margin: -6px 0 -8px; }
+  .chart, .outside { display: none; }
 }
 /* Then the legend does not fit beside the title either. */
 @container sheet (min-width: 640px) and (max-width: 1080px) {

@@ -18,7 +18,7 @@ import { works } from "@/lib/work/read";
 import { NewOpportunity } from "@/components/opportunities/NewOpportunity";
 import { opportunitiesOf } from "@/lib/opportunities/list";
 import { isConnected } from "@/lib/integrations/google_maps";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { currentTenantId } from "@/lib/access/current";
 
 interface Props { params: Promise<{ id: string }> }
@@ -89,7 +89,7 @@ export default async function CompanyDetailPage({ params }: Props) {
       maps={maps}
       open={{ count: open.length, value: open.reduce((sum, o) => sum + (o.value ?? 0), 0) }}
       money={money}
-      main={!company.deletedAt && <NewOpportunity company={{ id: company.id, name: company.name }} people={contacts.filter((c) => !c.endedAt && !c.person.deletedAt).map((c) => ({ id: c.personId, name: fullName(c.person.firstName, c.person.lastName) }))} />}
+      main={!company.deletedAt && <NewOpportunity company={{ id: company.id, name: company.name }} people={contacts.filter((c) => !c.endedAt && !c.person.deletedAt).map((c) => ({ id: c.personId, name: familyFirst(c.person) ?? "No name" }))} />}
       next={!company.deletedAt && <NextStepOf of={{ companyId }} name={company.name} busy={open.length > 0 || jobs.some((j) => !j.finished)} />}
       own={fields.company.length > 0 && <OwnFields on="company" id={companyId} fields={fields.company} values={ownValues(company.customFields)} locked={company.deletedAt != null} />}
     >

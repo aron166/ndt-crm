@@ -564,8 +564,12 @@
 .input-ds::placeholder { color: var(--ui-text-muted); }
 .input-ds[aria-invalid="true"] { border-color: var(--ui-danger); }
 textarea.input-ds { padding-block: 8px; min-height: 80px; }
-/* The same small arrow as <Pick>. */
-select.input-ds { appearance: none; padding-right: 32px; text-overflow: ellipsis; background: linear-gradient(45deg, transparent 50%, var(--ui-text-muted) 50%) calc(100% - 17px) 52% / 4px 4px no-repeat, linear-gradient(-45deg, transparent 50%, var(--ui-text-muted) 50%) calc(100% - 13px) 52% / 4px 4px no-repeat, var(--ui-surface); }
+/* The same thin mark as on a <Pick>: a select has no room for an icon of its own, so two strokes make it. */
+select.input-ds {
+  --mark: transparent calc(50% - 0.95px), var(--ui-text-muted) calc(50% - 0.45px) calc(50% + 0.45px), transparent calc(50% + 0.95px);
+  appearance: none; padding-right: 32px; text-overflow: ellipsis;
+  background: linear-gradient(45deg, var(--mark)) calc(100% - 17px) 50% / 5px 5px no-repeat, linear-gradient(-45deg, var(--mark)) calc(100% - 13px) 50% / 5px 5px no-repeat, var(--ui-surface);
+}
 
 
 .badge-ds {

@@ -194,7 +194,7 @@ export function CallOutcomeModal({
           )}
 
           <FormField label="Note" required>
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} className="min-h-20" required
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} required
               placeholder="What was said? What is the next step?" />
           </FormField>
 

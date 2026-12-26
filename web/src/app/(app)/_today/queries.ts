@@ -5,7 +5,7 @@ import { firstPhone } from "@/lib/phone";
 import { budapestMidnight } from "@/lib/reports/weekly";
 import { openChecks, type OpenCheck } from "@/lib/leads/do-not-call";
 import { notHeldContact, replyText } from "@/lib/leads/reply-check";
-import { fullName } from "@/lib/utils";
+import { familyFirst } from "@/lib/utils";
 import { getQueueTotal, toQueueRow, QUEUE_SELECT } from "../leads/queue/queue-data";
 import { askedText, buildToday, type TodayLead } from "./today";
 import { currentTenantId } from "@/lib/access/current";
@@ -120,7 +120,7 @@ export async function getToday(userId: number | null, now: Date, allChecks = fal
   return {
     ...built, jobs, checks: allChecks ? checks : checks.slice(0, CHECK_LIMIT), moreChecks: allChecks ? 0 : Math.max(0, checks.length - CHECK_LIMIT), everyone, undated, undatedParked,
     tasks: tasks.map((t) => ({
-      id: t.id, title: t.title, type: t.type, due: t.dueDate!, startsAt: t.startsAt, leadId: t.leadId, companyId: t.companyId, personId: t.personId, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : t.person ? fullName(t.person.firstName, t.person.lastName) : null),
+      id: t.id, title: t.title, type: t.type, due: t.dueDate!, startsAt: t.startsAt, leadId: t.leadId, companyId: t.companyId, personId: t.personId, context: t.company?.name ?? (t.lead ? toQueueRow(t.lead).name : familyFirst(t.person)),
       href: customerHref(t) ?? `/tasks/${t.id}`,
     })),
     checkTotal: checks.length, moreTasks: taskTotal - tasks.length,
@@ -143,7 +143,7 @@ function toCall(t: CallTask) {
   const here = t.person?.contacts.filter((c) => c.companyId === t.companyId) ?? [];
   const elsewhere = t.person?.contacts.filter((c) => c.companyId !== t.companyId) ?? [];
   const p = t.person ?? contact?.person;
-  const personName = p ? fullName(p.firstName, p.lastName) : null;
+  const personName = familyFirst(p);
   const lead: TodayLead = {
     id: t.id, name: t.company?.name ?? personName ?? t.title, personName, role: null, town: t.company?.city ?? null,
     phone: t.person ? firstPhone(...here.map((c) => c.phone), t.person.phone, ...elsewhere.map((c) => c.phone)) : firstPhone(contact?.phone, contact?.person.phone),

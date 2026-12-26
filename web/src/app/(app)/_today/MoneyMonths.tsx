@@ -10,7 +10,7 @@ const SERIES = [["paid", "Paid"], ["overdue", "Overdue"], ["coming", "Coming"]] 
 /** What came in and what is still to come, month by month. Drawn with plain boxes: the numbers keep their size at every width. */
 export function MoneyMonths({ m }: { m: Money }) {
   const total = (x: Money["months"][number]) => x.paid + x.overdue + x.coming;
-  const ticks = axisOf(Math.max(...m.months.map(total))), top = ticks.at(-1) || 1;
+  const last = m.months.length - 1, ticks = axisOf(Math.max(...m.months.map(total))), top = ticks.at(-1) || 1;
   const outside = [m.undated > 0 && `${moneyShort(m.undated)} has no due date`, m.later > 0 && `${moneyShort(m.later)} is due later`].filter(Boolean).join(", ");
   return (
     <BandPart title="Money by month" note={<Legend />}>
@@ -20,14 +20,14 @@ export function MoneyMonths({ m }: { m: Money }) {
           <Row label="To collect" f={m.toCollect} />
           <Row label="To invoice" f={m.toInvoice} />
         </ul>
-        <div className={s.chart} role="group" aria-label="Money by month, in forints">
+        <div className={s.chart} data-few={last < 5 || undefined} role="group" aria-label="Money by month, in forints">
           <div className={s.plot}>
             {ticks.map((t) => <span key={t} className={s.tick} style={{ bottom: `${(t / top) * 100}%` }} aria-hidden><b>{short(t).replace(/^0 Ft$/, "0")}</b></span>)}
             {m.months.map((x, i) => {
               const sum = total(x), parts = SERIES.filter(([k]) => x[k] > 0);
               const words = parts.length ? parts.map(([k, label]) => `${label} ${money(x[k])}`) : ["Nothing"];
               return (
-                <div key={x.key} className={s.col} data-now={x.now || undefined} data-side={i < 2 ? "start" : i > 4 ? "end" : undefined} tabIndex={0} role="img" aria-label={`${x.name}: ${words.join(", ")}`}>
+                <div key={x.key} className={s.col} data-now={x.now || undefined} data-side={i < 2 ? "start" : i >= last - 1 ? "end" : undefined} tabIndex={0} role="img" aria-label={`${x.name}: ${words.join(", ")}`}>
                   <span className={s.bar} style={{ height: `${(sum / top) * 100}%` }}>
                     {sum > 0 && <b>{short(sum)}</b>}
                     {parts.map(([k]) => <i key={k} data-s={k} style={{ flexGrow: x[k] }} />)}

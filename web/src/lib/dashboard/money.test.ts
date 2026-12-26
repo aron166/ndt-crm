@@ -8,11 +8,20 @@ const job = (j: Partial<MoneyJob>): MoneyJob => ({ id: ++id, place: "invoiced", 
 const month = (m: ReturnType<typeof moneyOf>, label: string) => m.months.find((x) => x.label === label)!;
 
 describe("money by month", () => {
-  it("shows five months back, this one and the next, over a new year", () => {
-    const m = moneyOf([], now);
-    expect(m.months.map((x) => x.label)).toEqual(["Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan"]);
-    expect(m.months.filter((x) => x.now).map((x) => x.key)).toEqual(["2026-12"]);
-    expect(m.toCollect).toMatchObject({ sum: 0, count: 0 });
+  const labels = (m: ReturnType<typeof moneyOf>) => m.months.map((x) => x.label);
+  it("starts at the first month with money, at most five back, and ends with the next one", () => {
+    const paid = (day: string) => job({ place: "paid", paidAt: d(day) });
+    expect(labels(moneyOf([paid("2026-07-10"), paid("2026-12-02")], now))).toEqual(["Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan"]);
+    expect(labels(moneyOf([paid("2026-06-30"), paid("2026-09-10")], now))).toEqual(["Sep", "Oct", "Nov", "Dec", "Jan"]);
+    expect(labels(moneyOf([paid("2026-07-10")], new Date("2027-01-05T10:00:00Z")))).toEqual(["Nov", "Dec", "Jan", "Feb"]);
+  });
+  it("never shows fewer than four months, with money or without", () => {
+    for (const jobs of [[], [job({ place: "paid", paidAt: d("2026-12-02") })], [job({ paymentDue: d("2027-01-10") })], [job({ place: "paid", net: 0, paidAt: d("2026-08-02") })]]) {
+      const m = moneyOf(jobs, now);
+      expect(labels(m)).toEqual(["Oct", "Nov", "Dec", "Jan"]);
+      expect(m.months.filter((x) => x.now).map((x) => x.key)).toEqual(["2026-12"]);
+    }
+    expect(moneyOf([], now).toCollect).toMatchObject({ sum: 0, count: 0 });
   });
   it("puts paid money in the month it came, by the Budapest day, and leaves older money out", () => {
     const m = moneyOf([

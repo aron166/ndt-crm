@@ -40,6 +40,7 @@ export function formatHUFHu(amount: number | null | undefined): string {
   }).format(amount);
 }
 
+/** "Márton Szabó". Only for what other programs read, which must not change; people on a screen go through familyFirst. */
 export function fullName(
   firstName: string | null,
   lastName: string | null
@@ -47,7 +48,7 @@ export function fullName(
   return [firstName, lastName].filter((x) => x && x !== "-").join(" ") || "-"; // "-" is stored for a part nobody gave
 }
 
-/** "Szabó Márton": the order on Hungarian papers and mails. A part nobody gave is stored as "-" and never written out; null when no name is left. */
+/** "Szabó Márton": the order on every screen, and on Hungarian papers and mails. A part nobody gave is stored as "-" and never written out; null when no name is left. */
 export function familyFirst(p: { firstName: string | null; lastName: string | null } | null | undefined): string | null {
   return [p?.lastName, p?.firstName].filter((x) => x && x.trim() !== "-").join(" ").trim() || null;
 }
