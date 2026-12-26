@@ -14,7 +14,7 @@ vi.mock("@/app/actions/tags", () => ({ addTag: gone, removeTag: gone }));
 vi.mock("@/app/actions/contacts", () => ({ addContact: gone, createPersonAndLink: gone }));
 vi.mock("@/app/actions/company-attributes", () => ({ setPrimaryCompanyAttribute: gone, addSecondaryCompanyAttribute: gone, endCompanyAttribute: gone }));
 vi.mock("@/app/actions/next-steps", () => ({ saveNextStepAction: gone }));
-vi.mock("@/components/useTaskCompletion", () => ({ useTaskCompletion: () => ({ complete: gone, logModal: null }) }));
+vi.mock("@/components/useTaskCompletion", () => ({ useTaskCompletion: () => ({ complete: gone }) }));
 vi.mock("@/app/actions/leads", async (orig) => Object.fromEntries(Object.keys(await orig<object>()).map((k) => [k, gone])));
 
 import { AddContactModal } from "@/app/(app)/companies/[id]/AddContactModal";

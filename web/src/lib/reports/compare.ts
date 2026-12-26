@@ -46,15 +46,15 @@ export function compareReports(a: WeeklyReport, b: WeeklyReport, names: CompareN
       row("won", "Opportunities won", v.won, w.won), row("won-value", "Value won", v.wonValue, w.wonValue, "money"),
     ] },
     { key: "work", label: "Activity", rows: [
-      row("leads", "New sales", a.leadsTotal, b.leadsTotal), row("calls", "Calls", a.callsTotal, b.callsTotal), row("booked", "Demos booked", a.demos.booked, b.demos.booked),
+      row("leads", "New opportunities", a.leadsTotal, b.leadsTotal), row("calls", "Calls", a.callsTotal, b.callsTotal), row("booked", "Demos booked", a.demos.booked, b.demos.booked),
       row("scheduled", "Demos in the calendar", a.demos.scheduled, b.demos.scheduled), row("held", "Demos held", a.demos.held, b.demos.held),
     ] },
     { key: "tier-a", label: "Tier A, until the first call", rows: [
-      row("a-total", "Tier A sales", t.total, u.total), row("a-called", "Called", t.contacted, u.contacted), row("a-waiting", "Waiting for a call", t.awaitingCall, u.awaitingCall),
+      row("a-total", "Tier A opportunities", t.total, u.total), row("a-called", "Called", t.contacted, u.contacted), row("a-waiting", "Waiting for a call", t.awaitingCall, u.awaitingCall),
       row("a-no-task", "No call task", t.withoutTask, u.withoutTask), row("a-median", "Median wait", t.medianMinutes, u.medianMinutes, "minutes"),
       row("a-p90", "Nine of ten within", t.p90Minutes, u.p90Minutes, "minutes"),
     ] },
-    { key: "sources", label: "New sales by source", rows: merge("source", x.sources, y.sources) },
+    { key: "sources", label: "New opportunities by source", rows: merge("source", x.sources, y.sources) },
     { key: "outcomes", label: "Calls by result", rows: merge("outcome", x.calls, y.calls) },
     { key: "stages", label: "Moves between stages", rows: merge("stage", x.stages, y.stages) },
     { key: "suppression", label: "Do not contact", rows: [

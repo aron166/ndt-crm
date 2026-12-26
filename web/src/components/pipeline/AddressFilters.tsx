@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { AskedAddress, onLinkPressed } from "@/components/asked-address";
 import { FilterRow } from "@/components/frame/FilterRow";
 import { Pick } from "@/components/frame/Pick";
 import { SearchField } from "@/components/frame/SearchField";
@@ -38,11 +39,16 @@ export function AddressFilters({ path, params, views, current, search, picks, ch
   // The address may lose its word elsewhere ("Clear the filters", a saved view): the field follows, but never under somebody who types.
   const field = useRef<HTMLInputElement>(null), asked = params.q ?? "";
   useEffect(() => { if (field.current && field.current !== document.activeElement) field.current.value = asked; }, [asked]);
+  const [address] = useState(() => new AskedAddress()), live = new URLSearchParams(params).toString();
+  useEffect(() => { address.arrived(path, live); }, [address, path, live]);
+  useEffect(() => onLinkPressed(() => {
+    if (address.waiting && field.current) field.current.value = asked;
+    address.forget();
+  }), [address, asked]);
   function go(change: Record<string, string>) {
     clearTimeout(timer.current);
-    const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries({ q: field.current?.value.trim() ?? asked, ...change })) { if (v) next.set(k, v); else next.delete(k); }
-    start(() => router.replace(next.size ? `${path}?${next}` : path, { scroll: false }));
+    const query = address.next({ q: field.current?.value.trim() ?? asked, ...change });
+    start(() => router.replace(query ? `${path}?${query}` : path, { scroll: false }));
   }
   return (
     <div aria-busy={pending || undefined}>

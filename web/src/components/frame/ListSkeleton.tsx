@@ -14,7 +14,7 @@ export function ListSkeleton({ at, band, bandPhone = band, rows = 14, main, reco
   /** Its height on a phone, when it is another one. */
   bandPhone?: number;
   rows?: number;
-  /** The real main button of the page: it works while the list loads. */
+  /** The main button of the page as <MainOff>. A link may be the real one: it leaves the page anyway. */
   main?: ReactNode;
   /** The band of the records under this list (see RecordSkeleton). */
   recordBand?: number;

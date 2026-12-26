@@ -35,7 +35,7 @@ export function TasksKanban({ tasks: fromServer, totals, deleted, now }: {
   const [over, setOver] = useState<Column | null>(null);
   const [adding, setAdding] = useState(false);
   const { save, said } = useRowSave();
-  const { promptLog, logModal } = useTaskCompletion();
+  const { ask } = useTaskCompletion();
 
   const put = (id: number, status: string) => setTasks((was) => was.map((t) => (t.id === id ? { ...t, status } : t)));
   function drop(to: Column) {
@@ -48,14 +48,13 @@ export function TasksKanban({ tasks: fromServer, totals, deleted, now }: {
       if (res?.error) return res;
       router.refresh();
       // A call or a mail that was just done can be written down on the customer.
-      if (to === "done") promptLog(completable(task));
+      if (to === "done") ask(completable(task));
     }, () => put(task.id, task.status));
   }
 
   return (
     <>
       <TaskModal open={adding} onClose={() => { setAdding(false); router.refresh(); }} />
-      {logModal}
       <div className={s.board}>
         {COLUMNS.filter((c) => deleted || c.key !== "cancelled").map((c) => {
           const at = (all: TaskRow[]) => all.filter((t) => columnOf(t) === c.key), cards = at(tasks), total = totals[c.key] + cards.length - at(fromServer).length;

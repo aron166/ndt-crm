@@ -19,6 +19,7 @@ import type { TaskRow } from "@/app/(app)/tasks/task-row";
 import { TasksKanban } from "@/app/(app)/tasks/TasksKanban";
 import { SubTasks } from "@/app/(app)/tasks/[id]/SubTasks";
 import { FinishTask } from "@/app/(app)/tasks/[id]/TaskActions";
+import { TaskMenu } from "@/app/(app)/tasks/[id]/TaskMenu";
 import { ContextTasksTab } from "@/components/ContextTasksTab";
 
 const now = new Date("2027-01-12T09:00:00Z");
@@ -76,6 +77,15 @@ describe.each([
     render(<FinishTask task={two[0]} />);
     press("Done");
     await says();
+  });
+  it("a task deleted from its own page: said under the menu, gone with the next try", async () => {
+    render(<TaskMenu id={1} />);
+    const remove = async () => { press("Task actions"); fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" })); };
+    await remove();
+    await says();
+    save.mockImplementation(async () => undefined);
+    await remove();
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
   it("a row of the dashboard", async () => {
     render(<TickDone task={two[0]} />);

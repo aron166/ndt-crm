@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2 } from "lucide-react";
 import { deleteTask, reopenTask } from "@/app/actions/tasks";
@@ -21,14 +21,17 @@ import { Tick } from "./Tick";
 import s from "./tasks.module.css";
 
 /** The tasks day by day. The circle finishes one; edit and delete show on the row that is meant. */
-export function TaskGroups({ tasks, now: at, totals }: { tasks: TaskRow[]; now?: Date; /** How many each group has over all pages. */ totals?: Record<string, number> }) {
+export function TaskGroups({ tasks, now: at, totals, empty }: {
+  tasks: TaskRow[]; now?: Date; /** How many each group has over all pages. */ totals?: Record<string, number>;
+  /** In place of the groups when there are none: the edit window is part of this list, so the list itself stays on the page. */ empty?: ReactNode;
+}) {
   const router = useRouter();
   const [now] = useState(() => at ?? new Date());
   const [edit, setEdit] = useState<TaskRow | null>(null);
   const [open, setOpen] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const { save, said } = useRowSave();
-  const { complete, logModal } = useTaskCompletion();
+  const { complete } = useTaskCompletion();
 
   const mark = (id: number, on: boolean) => setTicked((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next; });
   const refreshAfter = (id: number, work: () => Promise<{ error?: string } | void>) => save(id, async () => { const res = await work(); if (!res?.error) router.refresh(); return res; });
@@ -74,8 +77,7 @@ export function TaskGroups({ tasks, now: at, totals }: { tasks: TaskRow[]; now?:
   return (
     <>
       <TaskModal open={open} onClose={() => { setOpen(false); setEdit(null); router.refresh(); }} initial={edit ? editable(edit) : undefined} />
-      {logModal}
-      <div className={s.groups}>
+      {groups.length === 0 ? empty : <div className={s.groups}>
         {groups.map((g) => (
           <section key={g.key} aria-labelledby={`g-${g.key}`} className={s.group} data-late={g.key === "late" || undefined}>
             <SectionHead id={`g-${g.key}`} title={g.title} count={totals?.[g.key] ?? g.rows.length} />
@@ -86,7 +88,7 @@ export function TaskGroups({ tasks, now: at, totals }: { tasks: TaskRow[]; now?:
             />
           </section>
         ))}
-      </div>
+      </div>}
     </>
   );
 }

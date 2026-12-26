@@ -66,5 +66,5 @@ it("only what other programs read still has the given name first: every screen g
   const root = path.resolve(__dirname, "..");
   const users = readdirSync(root, { recursive: true, encoding: "utf8" })
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== "lib/utils.ts" && /import \{[^}]*\bfullName\b[^}]*\} from "@\/lib\/utils"/.test(readFileSync(path.join(root, f), "utf8")));
-  expect(users.sort()).toEqual(["app/(app)/leads/queue/queue-data.ts", "app/api/outreach/targets/route.ts", "lib/leads/lifecycle-sweep.ts"]);
+  expect(users.sort()).toEqual(["app/(app)/leads/queue/queue-data.ts", "app/api/outreach/targets/route.ts", "lib/work/digest-jobs.ts"]);
 });

@@ -18,7 +18,7 @@ const typeOf = (r: InboxRow) => CATEGORY_LABEL[r.category as ContentCategory] ??
 /** Content as rows: one table of what waits for me, or everything in groups by where it stands. */
 export function ContentList({ rows, grouped, empty }: { rows: InboxRow[]; grouped: boolean; empty: string }) {
   const router = useRouter(), now = new Date();
-  const { picked, clear, toggle, toggleAll } = usePicked();
+  const { picked, clear, toggle, toggleAll } = usePicked(rows);
   const waiting = (r: InboxRow) => r.status !== "live" && <span className={r.overdue ? s.late : undefined}>{waitingWords(r.waitingSince, now)}</span>;
   const cols: Col<InboxRow>[] = [
     { key: "campaign", label: "Campaign", width: 190, drop: 1, cell: (r) => <span title={r.campaign?.name}>{r.campaign?.name}</span> },

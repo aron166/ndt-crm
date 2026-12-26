@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuoteListItem } from "@/app/actions/quotes";
-import { shownState, waitingOffers, waitShare } from "./waiting";
+import { isStale, shownState, waitingOffers, waitShare } from "./waiting";
 
 const now = new Date("2026-12-26T10:00:00Z");
 const offer = (over: Partial<QuoteListItem>) => ({ id: 1, companyName: "Minta Kft.", status: "sent", currency: "HUF", netAmount: 100_000, validUntil: null, lastAt: now, leadId: 1, outcome: "open", workId: null, ...over }) as QuoteListItem;
@@ -24,6 +24,13 @@ describe("offers waiting for an answer", () => {
     expect(waitingOffers(offers, now).rows.map((r) => r.id).sort()).toEqual([1, 4]);
     expect(waitingOffers(offers, now).sum).toBe(200_000);
     expect(offers.map(shownState)).toEqual(["sent", "lost", "won", "sent", "rejected", "accepted"]);
+  });
+
+  it("an offer from before the sale was lost and opened again was refused with it", () => {
+    const offers = [offer({ id: 1, pastRound: true, lastAt: new Date("2026-11-01T09:00:00Z"), validUntil: new Date("2026-11-15") }), offer({ id: 2 }), offer({ id: 3, pastRound: true, outcome: "won" }), offer({ id: 4, pastRound: true, status: "accepted", workId: 9 })];
+    expect(offers.map(shownState)).toEqual(["lost", "sent", "lost", "accepted"]);
+    expect(waitingOffers(offers, now)).toMatchObject({ rows: [{ id: 2 }], sum: 100_000 });
+    expect(isStale(offers[0], now)).toBe(false);
   });
 
   it("an offer in another money or without a price is listed and not summed", () => {

@@ -62,8 +62,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           ]}
         />
         {board ? <TasksKanban tasks={[...list.tasks, ...done]} totals={list.columns} deleted={view === "all"} now={now} />
-          : list.tasks.length === 0 ? <p className={s.empty}>{due || owner || view === "done" ? <>No tasks here. <Link href="/tasks" className="btn-text">Show all open</Link></> : "Nothing to do. New task adds one."}</p>
-          : <TaskGroups tasks={list.tasks} now={now} totals={list.groups} />}
+          : <TaskGroups tasks={list.tasks} now={now} totals={list.groups}
+              empty={<p className={s.empty}>{due || owner || view === "done" ? <>No tasks here. <Link href="/tasks" className="btn-text">Show all open</Link></> : "Nothing to do. New task adds one."}</p>} />}
         <Pager page={list.page} size={PAGE_SIZE} total={list.total} href={(page) => href({ ...here, page: String(page) })} />
       </Sheet>
     </>

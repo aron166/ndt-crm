@@ -43,6 +43,9 @@ describe("every call entry point reaches the one call-outcome writer", () => {
     const s = src("app/actions/interactions.ts");
     for (const w of ["logLeadCallOutcome", "recordOutcome", "advanceMembersForCall", "completeOpenLeadCallTasks"]) expect(s).not.toContain(w);
     expect(src("components/LogInteractionModal.tsx")).toMatch(/logInteraction/);
-    expect(src("components/useTaskCompletion.tsx")).toMatch(/LogInteractionModal/);
+    expect(src("components/AfterDoneWindow.tsx")).toMatch(/LogInteractionModal/);
+    // A ticked task only asks; the shell shows the window. Without it the tick would ask nothing at all.
+    expect(src("components/useTaskCompletion.tsx")).toMatch(/useAfterDone\(/);
+    expect(src("components/layout/AppShell.tsx")).toMatch(/<AfterDone>\{children\}<\/AfterDone>/);
   });
 });

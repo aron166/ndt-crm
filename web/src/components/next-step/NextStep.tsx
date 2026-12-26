@@ -35,7 +35,7 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
   const [form, setForm] = useState<"new" | "change" | "after" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useBusy(() => setError(NOT_SAVED));
-  const { complete, logModal } = useTaskCompletion();
+  const { complete } = useTaskCompletion();
   const [now] = useState(() => new Date());
   const step = steps[0];
 
@@ -48,9 +48,8 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
     setError(null);
     start(async () => {
       const names = "companyId" in of ? { companyName: name } : { personName: name };
-      const res = await complete({ id: step.id, title: step.title, type: step.type, companyId: step.companyId, personId: step.personId, ...names });
-      if (res && "error" in res) { setError(res.error ?? NOT_SAVED); return; }
-      if (steps.length === 1) setForm("after");
+      const res = await complete({ id: step.id, title: step.title, type: step.type, companyId: step.companyId, personId: step.personId, ...names }, steps.length === 1 ? () => setForm("after") : undefined);
+      if (res && "error" in res) setError(res.error ?? NOT_SAVED);
     });
   }
 
@@ -75,7 +74,6 @@ export function NextStep({ of, name, steps, users, me, busy }: NextStepProps) {
   const [next, ...later] = steps;
   return (
     <div className={s.step}>
-      {logModal}
       <StepLine what={next ? en(next.title) : busy ? "On what is open below" : null} due={next?.due ?? null} more={next?.owner}>
         {next && <button type="button" className="btn sm" disabled={pending} onClick={() => done(next)}>Done</button>}
         <button type="button" className="btn sm" disabled={pending} aria-label={next ? undefined : "Set a next step"} onClick={() => setForm(next ? "change" : "new")}>{next ? "Change" : "Set"}</button>

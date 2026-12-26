@@ -55,6 +55,21 @@ describe("buildToday", () => {
     expect([r.leads.map((l) => l.id), r.callbacks.map((c) => c.taskId)]).toEqual([[1], [22]]);
   });
 
+  // 12:00 in Budapest; an agreed call at 11:59 and at 12:01.
+  const other = (due: string, step = "Ajánlat összeállítása és kiküldése") => ({ ...lead(1, due), nextAction: step });
+  it.each([["2026-11-10T11:01:00Z", "still ahead"], ["2026-11-10T10:59:00Z", "missed by a minute"]])("an agreed call (%s, %s) stands beside a step that is no call, late or not", (at) => {
+    for (const l of [other("2026-11-09T00:00:00Z"), other("2026-11-10T00:00:00Z"), other("2026-11-10T14:00:00Z", "Demó")]) {
+      const r = buildToday({ leads: [l], callbacks: [callback(21, 1, at)] }, now);
+      expect([r.leads.map((x) => x.id), r.callbacks.map((c) => c.taskId)]).toEqual([[1], [21]]);
+    }
+  });
+
+  it("nor does a call to make that nobody agreed an hour for; two of them are one row, the agreed one", () => {
+    const l = other("2026-11-09T00:00:00Z"), free = callback(20, 1, "2026-11-08T09:00:00Z", false), agreed = callback(21, 1, "2026-11-10T09:00:00Z");
+    expect(buildToday({ leads: [l], callbacks: [free] }, now).callbacks.map((c) => c.taskId)).toEqual([20]);
+    expect(buildToday({ leads: [l], callbacks: [free, agreed] }, now).callbacks.map((c) => c.taskId)).toEqual([21]);
+  });
+
   it("a call booked for today without an hour is still ahead, not missed", () => {
     const r = buildToday({ leads: [lead(1, "2026-11-10T00:00:00Z")], callbacks: [callback(21, 1, "2026-11-10T00:00:00Z")] }, now);
     expect(r).toMatchObject({ leads: [], callbacks: [{ taskId: 21 }] });

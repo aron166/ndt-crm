@@ -1,6 +1,6 @@
 import { ListSkeleton } from "@/components/frame/ListSkeleton";
-import { AddSuppression } from "./AddSuppression";
+import { MainOff } from "@/components/frame/MainOff";
 
 export default function Loading() {
-  return <ListSkeleton at="/settings/suppressions" rows={8} main={<AddSuppression />} />;
+  return <ListSkeleton at="/settings/suppressions" rows={8} main={<MainOff>Add</MainOff>} />;
 }

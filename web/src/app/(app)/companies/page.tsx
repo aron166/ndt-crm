@@ -90,7 +90,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
           filters={<>
             <CompanyFilterBar facets={facets} />
             <TagFilter activeTagName={filters.tags?.join(", ")} />
-            <SavedViewsDropdown entityType="company" basePath="/companies" currentParams={serialized} views={savedViews} />
+            <SavedViewsDropdown entityType="company" basePath="/companies" currentParams={current} views={savedViews} />
           </>}
         />
         <CompanyActiveFilters chips={chips} query={new URLSearchParams(current).toString()} />

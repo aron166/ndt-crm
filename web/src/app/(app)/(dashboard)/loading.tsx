@@ -11,7 +11,7 @@ const Rows = ({ n, side }: { n: number; side?: boolean }) => <>{Array.from({ len
 export default function Loading() {
   return (
     <>
-      <PageHeader at="/" main={<AddNew />} />
+      <PageHeader at="/" main={<AddNew off />} />
       <Sheet>
         <div className={s.boneBand} />
         <Columns label="Loading" sideWidth={400} side={<div className={s.bones}><Rows n={9} side /></div>}><div className={s.bones} role="status" aria-label="Loading"><Rows n={12} /></div></Columns>

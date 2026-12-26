@@ -26,7 +26,7 @@ export function ComingDays({ days }: { days: ComingDay[] }) {
 function Line({ i, hour }: { i: ComingItem; hour?: string }) {
   return (
     <Link href={i.href} className={s.line} title={[i.name, i.what].filter(Boolean).join(", ")}>
-      {hour && <time>{hour}</time>}<b>{i.name}</b>{i.what && <span>{i.what}</span>}{i.type === "payment" && i.amount != null && <span className={s.amount}>{money(i.amount)}</span>}
+      {hour && <time>{hour}</time>}<b>{i.name}</b>{i.what && <span>{i.what}</span>}{i.type === "payment" && i.amount != null && <span>{money(i.amount)}</span>}
     </Link>
   );
 }

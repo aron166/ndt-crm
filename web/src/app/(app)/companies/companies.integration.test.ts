@@ -66,4 +66,14 @@ describe.skipIf(!enabled)("company list (integration)", () => {
     expect(steps.get(id.job)).toMatchObject({ title: "Check the payment" });
     expect(steps.get(id.nobody)).toMatchObject({ title: "First call" });
   });
+
+  it("a saved view with a part of the band on is the same companies as the audience of a campaign", async () => {
+    const { audienceWhere, listAudience } = await import("@/lib/marketing/audience-query");
+    const names = async (filters: object) => (await listAudience(await audienceWhere(filters, tenantId))).map((c) => c.name);
+    expect(await names({ step: "late" })).toEqual(["job", "nobody"]);
+    expect(await names({ step: "late", search: "nob" })).toEqual(["nobody"]);
+    expect(await names({ step: "none" })).toEqual(["lead", "old", "own", "person"]);
+    expect(await names({ step: "later" })).toEqual([]);
+    expect(await names({})).toHaveLength(6);
+  });
 });

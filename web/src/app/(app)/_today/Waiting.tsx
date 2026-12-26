@@ -13,7 +13,7 @@ export function Waiting({ offers }: { offers: WaitingOffer[] }) {
           <Link href={offerHref(o)} className={`${s.row} ${s.offer}`} title={o.name}>
             <b>{o.name}</b>
             <span className={s.wait} aria-hidden><i style={{ width: `${waitShare(o.days) * 100}%` }} /></span>
-            <span className={s.days}>{o.days === 0 ? "today" : `${o.days} ${o.days === 1 ? "day" : "days"}`}</span>
+            <span>{o.days === 0 ? "today" : `${o.days} ${o.days === 1 ? "day" : "days"}`}</span>
             <span className={s.sum}>{o.sum != null ? money(o.sum) : "No price"}</span>
           </Link>
         </li>

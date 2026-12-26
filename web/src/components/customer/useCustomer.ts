@@ -24,9 +24,10 @@ export function useCustomer(who: { companyId?: number | null; personId?: number 
   }
 
   function addNote() {
+    const sent = note;
     const fd = new FormData();
-    for (const [k, v] of Object.entries({ type: "note", notes: note.trim(), occurredAt: new Date().toISOString(), ...who })) if (v != null) fd.set(k, String(v));
-    run(() => logInteraction(fd), () => { setNote(""); router.refresh(); });
+    for (const [k, v] of Object.entries({ type: "note", notes: sent.trim(), occurredAt: new Date().toISOString(), ...who })) if (v != null) fd.set(k, String(v));
+    run(() => logInteraction(fd), () => { setNote((now) => (now === sent ? "" : now)); router.refresh(); });
   }
   return { error, pending, run, note, setNote, addNote, go: router.push, refresh: router.refresh };
 }

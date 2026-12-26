@@ -1,8 +1,10 @@
 import { useState } from "react";
 
-/** Which items are ticked. */
-export function usePicked() {
+/** Which of the items shown are ticked. One that leaves the list (another page, a filter) is let go: nobody deletes what they cannot see. */
+export function usePicked(rows: { id: number }[]) {
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const kept = rows.filter((r) => picked.has(r.id));
+  if (kept.length < picked.size) setPicked(new Set(kept.map((r) => r.id)));
   const change = (fn: (next: Set<number>) => void) => setPicked((prev) => { const next = new Set(prev); fn(next); return next; });
   return {
     picked,

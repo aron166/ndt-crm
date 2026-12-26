@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { waitingOffers, type WaitingOffer } from "@/lib/quotes/waiting";
+import { pastRounds } from "@/lib/opportunities/standing";
 import type { QuoteStatus } from "@/lib/quotes/status";
 import { familyFirst } from "@/lib/utils";
 import { OPEN_WORK, works, type WorkRow } from "@/lib/work/read";
@@ -24,9 +25,10 @@ export async function offersOut(tenantId: number, now: Date): Promise<WaitingOff
     },
     orderBy: { createdAt: "desc" },
   });
+  const isPast = await pastRounds(tenantId, rows);
   return waitingOffers(rows.map((q) => ({
     id: q.id, quoteNumber: q.quoteNumber, title: q.title, status: q.status as QuoteStatus, leadId: q.template ? q.leadId : null, companyId: q.companyId,
     companyName: q.company?.name ?? familyFirst(q.person) ?? q.title, netAmount: Number(q.netAmount ?? 0), currency: q.currency, validUntil: q.validUntil,
-    outcome: q.lead?.outcome ?? null, lastAt: q.sentAt ?? q.createdAt, phone: null, workId: q.work?.id ?? null,
+    outcome: q.lead?.outcome ?? null, pastRound: isPast(q), lastAt: q.sentAt ?? q.createdAt, phone: null, workId: q.work?.id ?? null,
   })), now).rows;
 }

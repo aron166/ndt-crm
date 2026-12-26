@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import type { Lead } from "./LeadCard";
 
@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock("@/app/actions/leads", () => ({ deleteLead: vi.fn() }));
 vi.mock("@/components/access/Access", () => ({ useCan: () => true }));
 vi.mock("@/components/DeleteCardDialog", () => ({ DeleteCardDialog: () => null }));
-vi.mock("./CallOutcomeModal", () => ({ CallOutcomeModal: () => null }));
+vi.mock("./CallOutcomeModal", () => ({ CallOutcomeModal: (p: { open: boolean; leadId: number; stage: string; title: string }) => (p.open ? <p role="note">{`${p.leadId}: ${p.stage}, ${p.title}`}</p> : null) }));
 vi.mock("@/components/LeadMoveDialog", () => ({ LeadMoveDialog: (p: { leadId: number; from: string; targetLabel: string }) => <p role="alert">{`${p.leadId}: ${p.from} to ${p.targetLabel}`}</p> }));
 import { LeadsKanban, type BoardColumn } from "./LeadsKanban";
 
@@ -18,7 +18,8 @@ const card = (over: Partial<Lead>): Lead => ({
   createdAt: "2026-12-01T09:00:00.000Z", attempts: 0, recallDate: null, lostReason: null, held: false, nextAction: null, nextDue: null, callbackDueAt: null, firstContactMin: null, tierFlag: null, lastContactAt: null,
   moves: [{ stage: "contacting", kind: "working", label: "Calling" }, { stage: "discovery_booked", kind: "working", label: "Meeting booked" }, { stage: "lost", kind: "lost", label: "Lost" }], ...over,
 });
-const show = (lead: Lead) => render(<LeadsKanban columns={[col("new", "New", 70), col("working", "Working"), col("qualified", "Qualified"), col("lost", "Lost")]} leads={[lead]} stages={stages} scriptVariants={[]} />);
+const board = (leads: Lead[]) => <LeadsKanban columns={[col("new", "New", 70), col("working", "Working"), col("qualified", "Qualified"), col("lost", "Lost")]} leads={leads} stages={stages} scriptVariants={[]} />;
+const show = (lead: Lead) => render(board([lead]));
 const drop = (on: string) => { fireEvent.dragStart(screen.getByRole("article")); const to = screen.getByRole("region", { name: on }); fireEvent.dragOver(to); fireEvent.drop(to); };
 
 it("a column with two stages asks which one, a column with one asks nothing more", () => {
@@ -47,4 +48,25 @@ it("the menu of a card has every one of these moves, also inside its column", as
 it("a head counts them all, and past the last card a link leads to the list", () => {
   show(card({}));
   expect(within(screen.getByRole("region", { name: "New" })).getByRole("link", { name: "All 70 in the list" }).getAttribute("href")).toBe("/leads?kind=new");
+});
+describe("an open window keeps its card when a refresh takes it off the board", () => {
+  it("the choice of a stage", () => {
+    const { rerender } = show(card({}));
+    drop("Working");
+    rerender(board([]));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Meeting booked" }));
+    expect(screen.getByRole("alert").textContent).toBe("1: new to Meeting booked");
+  });
+  it("a move", () => {
+    const { rerender } = show(card({ status: "lost", kind: "lost", outcome: "lost", moves: [{ stage: "new", kind: "new", label: "New" }] }));
+    drop("New");
+    rerender(board([]));
+    expect(screen.getByRole("alert").textContent).toBe("1: lost to New");
+  });
+  it("the result of a call", () => {
+    const { rerender } = show(card({}));
+    fireEvent.click(screen.getByRole("button", { name: "Log a call: Minta Kft." }));
+    rerender(board([]));
+    expect(screen.getByRole("note").textContent).toBe("1: new, Minta Kft.");
+  });
 });

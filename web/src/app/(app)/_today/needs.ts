@@ -4,7 +4,9 @@ import { dueLabel, isLongOverdue } from "@/lib/due";
 import { en } from "@/lib/en";
 import type { WorkRow } from "@/lib/work/read";
 import { whatIs } from "@/lib/work/work";
-import { callOrder, type TodayCallback, type TodayLead } from "./today";
+import { callOrder, stepType, type TodayCallback, type TodayLead } from "./today";
+
+export { stepType } from "./today";
 
 export interface TodayTask {
   id: number; title: string; type: string | null; due: Date; startsAt: Date | null; context: string | null; href: string;
@@ -18,15 +20,6 @@ export interface Need {
 /** The call on the large place says more: whom to ask for, where, and what they wrote. */
 export interface NextUp extends Need { lead: TodayLead }
 export interface Needs { next: NextUp | null; calls: Need[]; /** Calls late for more than a week. */ old: Need[]; booked: Need[]; also: Need[] }
-
-/** Steps of an opportunity nobody has to phone for: an offer to write, a demo to prepare or a yes to confirm, a demo or a visit to hold. The stored words are Hungarian. */
-const OFFER = /^ajánlat (összeállítás|készítés)/i;
-const DESK = /^(demó előkészítés|elfogadta az ajánlatot)/i;
-const VISIT = /^(demó|helyszíni munka)$/i;
-export const stepType = (step: string | null): "offer" | "task" | "visit" | "call" => {
-  const t = step?.trim() ?? "";
-  return OFFER.test(t) ? "offer" : DESK.test(t) ? "task" : VISIT.test(t) ? "visit" : "call";
-};
 
 /** "Visszahívás: Minta Kft." beside "Minta Kft." says the name twice. */
 export function withoutName(title: string, ...names: (string | null)[]): string {

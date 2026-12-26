@@ -55,7 +55,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           : <Empty action={<Link href="/campaigns" className="btn">Open campaigns</Link>}>No content yet. It comes in with a campaign.</Empty>) : <>
         <FilterRow label="Whose" current={mine ? "mine" : "all"}
           views={[{ key: "mine", label: "For me", href: href({ mine: "1" }), count: count(forMe.length) }, { key: "all", label: "All", href: href({ mine: "0" }), count: count(all.length) }]}
-          active={on} filters={<ContentFilters path="/marketing" {...options} status />}
+          active={on} filters={<ContentFilters {...options} status />}
           end={<Switch label="Layout" current={list ? "list" : "board"} items={[
             { key: "board", label: UI.boardView, href: href({ view: "board" }), icon: <LayoutGrid aria-hidden /> },
             { key: "list", label: UI.listView, href: href({ view: "list" }), icon: <List aria-hidden /> },

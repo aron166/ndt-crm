@@ -4,7 +4,7 @@ import { budapestDay } from "@/lib/day";
 export type ComingType = "visit" | "call" | "offer" | "payment" | "job" | "task";
 export interface ComingItem {
   key: string;
-  /** One opportunity is on a day once, whatever of it falls there. */
+  /** One opportunity is on a day once, or with each hour agreed for it. Its bills and the steps of its jobs stand beside that. */
   leadId: number | null;
   at: Date;
   /** Somebody agreed this hour. */
@@ -30,11 +30,13 @@ export function comingDays(items: ComingItem[], now: Date): ComingDay[] {
   const byDay = Map.groupBy(sorted, (i) => budapestDay(i.at) - today);
   return Array.from({ length: DAYS_AHEAD }, (_, i): ComingDay => {
     const date = new Date((today + i + 1) * 86_400_000);
-    const seen = new Set<number>();
+    const seen = new Set<string>();
+    // The agreed ones come first: such an hour stands for the step and the tasks of its opportunity, and for the same hour from another record.
     const own = (byDay.get(i + 1) ?? []).filter((x) => {
-      if (x.leadId == null) return true;
-      if (seen.has(x.leadId)) return false;
-      seen.add(x.leadId);
+      if (x.leadId == null || (!x.booked && (x.type === "payment" || x.type === "job"))) return true;
+      const lead = String(x.leadId), hour = `${lead} ${x.at.getTime()}`;
+      if (seen.has(x.booked ? hour : lead)) return false;
+      seen.add(lead).add(hour);
       return true;
     });
     const rest = own.filter((x) => !x.booked);

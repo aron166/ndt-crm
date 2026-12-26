@@ -15,6 +15,8 @@ import { INTENT_LABEL, callWindowLabel } from "@/lib/leads/intake-notify";
 import { LazyLeadDetailClient, LazyLeadOffersPanel } from "./LazyLead";
 import { loadDeal } from "@/lib/leads/deal";
 import { offerTypeOf } from "@/lib/leads/lifecycle";
+import { stepDues } from "@/lib/leads/step-due";
+import { standings } from "@/lib/opportunities/standing";
 import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 import { colleagues, peopleOn } from "@/lib/opportunities/people";
 import { getActor } from "@/lib/actor";
@@ -50,7 +52,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
 
   const personId = lead.contact?.person?.id ?? null;
 
-  const [interactions, auditEntries, statuses, users, everyone, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits, people, others, jobs, money] = await Promise.all([
+  const [interactions, auditEntries, statuses, users, everyone, openTasks, questionModel, scriptVariants, callTypeGroups, offers, documents, statusHistory, datedTasks, deal, checks, actor, proposal, edits, people, others, jobs, money, dueOf, won] = await Promise.all([
     // Per-lead touches first-class (leadId), plus the person/company timeline
     // so older/company-level history still shows. Newest first, bounded.
     db.interaction.findMany({
@@ -79,7 +81,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     db.user.findMany({ where: everInTenant(tenantId), select: { id: true, name: true } }),
     db.task.findMany({
       where: { tenantId, leadId, status: { in: ["created", "in_progress"] } },
-      select: { id: true, title: true, dueDate: true, startsAt: true, type: true, assignedTo: { select: { name: true } } },
+      select: { id: true, title: true, dueDate: true, startsAt: true, type: true, setMembership: true, assignedTo: { select: { name: true } } },
       orderBy: { dueDate: "asc" },
       take: 20,
     }),
@@ -125,6 +127,8 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
     colleagues(tenantId, lead.companyId, leadId),
     works(tenantId, { leadId }),
     lead.companyId ? customerMoney(tenantId, { companyId: lead.companyId }, new Date()) : null,
+    stepDues(tenantId, [leadId]),
+    lead.outcome === "won" ? standings(tenantId, [{ id: leadId, status: "won", outcome: "won" }]) : null,
   ]);
   const check = checks.find((c) => c.id === leadId);
   const held = check != null && check.proposalId == null;
@@ -150,8 +154,6 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
   const fields = await ownFields(tenantId);
   const papers = offers.map(({ work, ...o }) => ({ ...o, hasJob: work != null, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
 
-  const signed = papers.filter((o) => o.acceptedAt && o.hasJob && o.netAmount != null);
-
   return (
     <LazyLeadDetailClient
         key={leadId}
@@ -171,10 +173,11 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
           </section>
         )}
         keyFacts={keyFacts}
-        agreed={lead.outcome === "won" && signed.length > 0 ? signed.reduce((sum, o) => sum + o.netAmount!, 0) : null}
+        agreed={won?.get(leadId)?.offer ?? null}
         firstContactMin={firstContactMin}
         lead={serializeDates({
           ...lead,
+          nextDue: dueOf(lead),
           ...(check ? { nextAction: null, nextDue: null } : {}), // no call is owed before the check
           offerType: offerTypeOf(lead),
           estimatedValue: lead.estimatedValue != null ? Number(lead.estimatedValue) : null,

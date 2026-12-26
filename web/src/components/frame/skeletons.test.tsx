@@ -6,19 +6,20 @@ vi.mock("next/navigation", () => ({ usePathname: () => at.path, useSearchParams:
 
 import { FormSkeleton } from "./FormSkeleton";
 import { ListSkeleton } from "./ListSkeleton";
+import { MainOff } from "./MainOff";
 
 const show = (path: string, el: React.ReactElement) => {
   [at.path, at.query = ""] = path.split("?");
   const out = renderToStaticMarkup(el);
   return { out, h1: out.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, ""), on: out.match(/<a[^>]*aria-current="page"[^>]*>([^<]*)/)?.[1] };
 };
-const list = <ListSkeleton at="/companies" main={<button>New company</button>} />;
+const list = <ListSkeleton at="/companies" main={<MainOff>New company</MainOff>} />;
 
 describe("loading pages", () => {
-  it("a list shows its real main button", () => {
+  it("a list shows its main button, off", () => {
     const { out, on } = show("/companies", list);
     expect(on).toBe("Companies");
-    expect(out).toContain("New company");
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>.*New company/);
   });
 
   it("the parent of another tab marks the tab that was clicked, without its own button", () => {

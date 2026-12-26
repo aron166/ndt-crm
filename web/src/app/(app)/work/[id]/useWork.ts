@@ -37,7 +37,8 @@ export function useWork(workId: number, facts: WorkFacts) {
       try {
         const res = await workStepAction(workId, what);
         if ("error" in res) { setError(res.error); return; }
-        if (what.do === "note") setNote(""); else setAsking(null);
+        // Words typed since it was sent stay.
+        if (what.do === "note") setNote((now) => (now === what.note ? "" : now)); else setAsking(null);
         if (what.do === "paid" && here.current) {
           closeUndo.current = toast({ body: "Marked as paid", autoHideDuration: UNDO_MS, endContent: createElement(Button, { variant: "ghost", size: "sm", label: "Undo", onClick: () => step({ do: "undo" }) }) });
         }

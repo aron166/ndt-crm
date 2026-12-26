@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { LayerProvider } from "@astryxdesign/core/Layer";
+import { AfterDone } from "@/components/AfterDone";
 import { AstryxProviders } from "./AstryxProviders";
 import { BottomBar } from "./BottomBar";
 import { Drawer } from "./Drawer";
@@ -85,7 +86,7 @@ export function AppShell({
         <div className={s.shell}>
           <a href="#main" className={s.skip}>Skip to the page</a>
           <aside className={s.side} aria-label="Menu"><Menu {...menu} /></aside>
-          <main id="main" tabIndex={-1} className={s.main}>{children}</main>
+          <main id="main" tabIndex={-1} className={s.main}><AfterDone>{children}</AfterDone></main>
           <BottomBar late={late} open={drawerOpen} onMore={() => setDrawerOpen(true)} />
           <Drawer open={drawerOpen} onClose={closeDrawer} {...menu} />
         </div>

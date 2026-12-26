@@ -34,6 +34,11 @@ describe("compareReports", () => {
     const g = compareReports(report({ callsTotal: 4 }), report({ demos: { booked: 2, scheduled: 0, held: 0 } }), names);
     expect(g.map((x) => [x.key, x.rows.map((r) => [r.key, r.now, r.before])])).toEqual([["work", [["calls", 4, 0], ["booked", 0, 2]]]]);
   });
+  it("counts opportunities, in the word the app has for them", () => {
+    const g = compareReports(report({ leadsTotal: 2, tierA: { ...summarizeTierA([]), total: 1 }, leadsBySourceTier: [{ source: "web", tier: "A", count: 2 }] }), report(), names);
+    expect([g.flatMap((x) => x.rows).find((r) => r.key === "leads")?.label, g.flatMap((x) => x.rows).find((r) => r.key === "a-total")?.label, g.find((x) => x.key === "sources")?.label])
+      .toEqual(["New opportunities", "Tier A opportunities", "New opportunities by source"]);
+  });
   it("shows no number twice", () => {
     const keys = compareReports(report({ callOutcomes: [{ outcome: "x", count: 1 }], suppression: { added: 1, draftsCancelled: 0 } }), report(), names).flatMap((g) => g.rows.map((r) => r.key));
     expect(new Set(keys).size).toBe(keys.length);

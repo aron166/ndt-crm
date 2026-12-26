@@ -14,7 +14,7 @@ export function RecordSkeleton({ at, band = 241, bandPhone = band, main }: {
   band?: number;
   /** Its height on a phone, when it is another one. */
   bandPhone?: number;
-  /** The main button of the page. What it does depends on the record, so pass it disabled, with the same icon and words. */
+  /** The main button of the page as <MainOff>, with the same icon and words. */
   main?: ReactNode;
 }) {
   return (

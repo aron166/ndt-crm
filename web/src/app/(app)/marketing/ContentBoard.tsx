@@ -14,7 +14,7 @@ import s from "./board.module.css";
 /** Content by where it stands. A card can only be dragged to "Needs changes": the review page then asks for the reason. */
 export function ContentBoard({ rows }: { rows: InboxRow[] }) {
   const router = useRouter();
-  const { picked, clear, toggle, toggleAll } = usePicked();
+  const { picked, clear, toggle, toggleAll } = usePicked(rows);
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<ColumnKey | null>(null);
   const [note, setNote] = useState<string | null>(null);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WorkRow } from "@/lib/work/read";
 import { needsOf, shownOf, stepType, whenOf, withoutName, type Need, type TodayTask } from "./needs";
-import type { TodayCallback, TodayLead } from "./today";
+import { buildToday, type TodayCallback, type TodayLead } from "./today";
 
 // 2026-11-10 12:00 Budapest
 const now = new Date("2026-11-10T11:00:00Z");
@@ -36,6 +36,12 @@ describe("needsOf", () => {
   it("a missed booking is a call to make, not a booked one", () => {
     const m = needsOf({ leads: [lead(1, "2026-11-10T08:00:00Z")], callbacks: [call(5, "2026-11-10T09:00:00Z", true)], jobs: [], tasks: [] }, new Map(), now);
     expect([keys(m.calls), keys(m.booked)]).toEqual([["c5"], []]);
+  });
+  it("a missed agreed call stays the next call, with its number, beside a late offer of the same opportunity", () => {
+    const callback = { ...call(5, "2026-11-10T10:59:00Z", true), leadId: 1 };
+    const m = needsOf({ ...buildToday({ leads: [lead(1, "2026-11-09T00:00:00Z", "Ajánlat összeállítása és kiküldése")], callbacks: [callback] }, now), jobs: [], tasks: [] }, new Map(), now);
+    expect(m.next).toMatchObject({ key: "c5", when: "11:59, late", verb: { do: "call", phone: "+36 30 000 0000" } });
+    expect(keys(m.also)).toEqual(["l1"]);
   });
   it("what is late for more than a week stands in its own group, after this week's calls; alone it is the next call", () => {
     const old = [lead(1, "2026-10-20T09:00:00Z"), lead(2, "2026-11-01T09:00:00Z")];

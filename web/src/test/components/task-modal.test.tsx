@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 const updateTask = vi.hoisted(() => vi.fn<(id: number, data: FormData) => Promise<object>>(async () => ({ success: true })));
 vi.mock("@/app/actions/tasks", () => ({ updateTask, createTask: vi.fn(async () => ({ success: true })), reopenTask: vi.fn(), deleteTask: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock("@/components/useTaskCompletion", () => ({ useTaskCompletion: () => ({ complete: vi.fn(), logModal: null }) }));
+vi.mock("@/components/useTaskCompletion", () => ({ useTaskCompletion: () => ({ complete: vi.fn() }) }));
 import type { ComponentProps } from "react";
 import { TaskModal } from "@/app/(app)/tasks/TaskModal";
 import { TaskGroups } from "@/app/(app)/tasks/TaskGroups";

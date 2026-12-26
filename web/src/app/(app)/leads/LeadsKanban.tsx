@@ -38,10 +38,11 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [hoverCol, setHoverCol] = useState<Kind | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Lead | null>(null);
-  const [callingId, setCallingId] = useState<number | null>(null);
-  const [moving, setMoving] = useState<{ id: number; target: string } | null>(null);
+  // An open window keeps the card it was opened with: a refresh may take that card off the board.
+  const [calling, setCalling] = useState<Lead | null>(null);
+  const [moving, setMoving] = useState<{ lead: Lead; target: string } | null>(null);
   /** Dropped on a column with more than one stage in it: which one. */
-  const [choosing, setChoosing] = useState<{ id: number; kind: Kind } | null>(null);
+  const [choosing, setChoosing] = useState<{ lead: Lead; moves: Lead["moves"] } | null>(null);
   const { save, said } = useRowSave();
 
   const lead = (id: number | null) => (id == null ? null : leads.find((l) => l.id === id) ?? null);
@@ -53,7 +54,7 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
     const to = targets(dragging, kind);
     setDraggingId(null); setHoverCol(null);
     if (!dragging || to.length === 0) return;
-    if (to.length === 1) setMoving({ id: dragging.id, target: to[0].stage }); else setChoosing({ id: dragging.id, kind });
+    if (to.length === 1) setMoving({ lead: dragging, target: to[0].stage }); else setChoosing({ lead: dragging, moves: to });
   }
 
   function handleDelete(id: number) {
@@ -73,14 +74,13 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
   }
 
   const pendingPersonName = pendingDelete ? personNameOf(pendingDelete) ?? "" : "";
-  const calling = lead(callingId);
 
   return (
     <>
     {moving && (
       <LeadMoveDialog
-        leadId={moving.id}
-        from={lead(moving.id)?.status ?? null}
+        leadId={moving.lead.id}
+        from={moving.lead.status}
         target={moving.target}
         targetLabel={en(stages.find((x) => x.key === moving.target)?.label) ?? moving.target}
         onClose={() => setMoving(null)}
@@ -88,8 +88,8 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
       />
     )}
     {choosing && (
-      <StageChoice moves={targets(lead(choosing.id), choosing.kind)} onClose={() => setChoosing(null)}
-        onPick={(target) => { setMoving({ id: choosing.id, target }); setChoosing(null); }} />
+      <StageChoice moves={choosing.moves} onClose={() => setChoosing(null)}
+        onPick={(target) => { setMoving({ lead: choosing.lead, target }); setChoosing(null); }} />
     )}
     <DeleteCardDialog
       open={pendingDelete !== null}
@@ -101,13 +101,13 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
       onClose={() => setPendingDelete(null)}
     />
     <CallOutcomeModal
-      open={callingId !== null}
-      onClose={() => setCallingId(null)}
-      leadId={callingId ?? 0}
+      open={calling !== null}
+      onClose={() => setCalling(null)}
+      leadId={calling?.id ?? 0}
       stage={calling?.status ?? null}
       title={calling ? [personNameOf(calling), calling.company?.name].filter(Boolean).join(", ") : null}
       stageDescription={stages.find((x) => x.key === calling?.status)?.description ?? null}
-      onLogged={() => { if (callingId !== null) writeCallNote(callingId, ""); router.refresh(); }} // a note left on the lead page is spent
+      onLogged={() => { if (calling) writeCallNote(calling.id, ""); router.refresh(); }} // a note left on the lead page is spent
       scriptVariants={scriptVariants}
     />
     <div className={s.board} data-one={columns.length === 1 || undefined}>
@@ -145,8 +145,8 @@ export function LeadsKanban({ columns, leads: initialLeads, stages, scriptVarian
                   onDragStart={setDraggingId}
                   onDragEnd={() => { setDraggingId(null); setHoverCol(null); }}
                   onDelete={handleDelete}
-                  onCall={setCallingId}
-                  onMove={(id, target) => setMoving({ id, target })}
+                  onCall={() => setCalling(l)}
+                  onMove={(_, target) => setMoving({ lead: l, target })}
                   dragging={draggingId === l.id}
                   said={said(l.id)}
                 />

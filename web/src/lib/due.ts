@@ -19,6 +19,12 @@ export function whenOfTask(t: TaskWhen): { at: Date | null; agreed: boolean } {
   return { at: t.dueDate, agreed: t.type === "call" && (t.setMembership?.includes(AGREED_TAG) ?? false) };
 }
 
+/** That moment as one date: with its hour only when it was agreed, else the day alone. */
+export function dueOfTask(t: TaskWhen): Date | null {
+  const { at, agreed } = whenOfTask(t);
+  return at && (agreed ? at : wholeDay(at));
+}
+
 export interface StepOn { status: string | null; nextDue: Date | null; recallDate: Date | null }
 /**
  * When the next step of an opportunity falls. A paused one waits for the day it is taken up again. The hour stays only when it was

@@ -1,5 +1,6 @@
 .plus { flex: none; display: inline-grid; place-items: center; width: var(--ui-control-h-sm); height: var(--ui-control-h-sm); padding: 0; border: 0; border-radius: var(--ui-radius-small); background: var(--ui-panel-raised); color: var(--ui-on-panel); cursor: pointer; anchor-name: --new; }
-.plus:hover, .plus:has(+ .pop:popover-open) { background: var(--ui-panel-line); }
+.plus:disabled { cursor: not-allowed; opacity: 0.5; }
+.plus:hover:not(:disabled), .plus:has(+ .pop:popover-open) { background: var(--ui-panel-line); }
 .plus:focus-visible { outline: 2px solid var(--ui-on-panel); outline-offset: -2px; }
 /* The menu stands in the same corner on every screen, so the fixed place is the fallback where a browser has no anchors. */
 .pop { position: fixed; inset: 108px auto auto 16px; width: 184px; box-sizing: border-box; margin: 0; padding: 4px; border: 0; border-radius: var(--ui-radius-popup); background: var(--ui-surface-overlay); color: var(--ui-text); box-shadow: var(--ui-shadow-overlay); }

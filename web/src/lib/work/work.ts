@@ -53,15 +53,19 @@ export function placeOf(w: WorkFacts): Place {
   return w.startedAt || w.visitAt ? "booked" : "todo";
 }
 
-/** What is said beside the name of a job: what has to happen with it now. The money is told only when it says more than the place does. */
-export function placeLabel(w: WorkFacts): string {
+/** How a job stands, in the words other programs read (digest-jobs.ts). The money is told only when it says more than the place does. */
+export function placeName(w: WorkFacts): string {
   const place = placeOf(w);
   if (place === "booked" && w.startedAt) return w.kind === "rental" ? "Out with the customer" : "In progress";
   if (place === "done" && isFree(w)) return "Done, free";
-  if (place === "done") return "To invoice";
-  if (place === "invoiced") return "To collect";
   const early = !w.doneAt && (w.paidAt ? ", already paid" : w.invoicedAt ? ", already invoiced" : "");
   return PLACE_LABEL[place] + (early || "");
+}
+
+/** What is said beside the name of a job on screen: once it is done, what has to happen with its money. */
+export function placeLabel(w: WorkFacts): string {
+  const place = placeOf(w);
+  return place === "invoiced" ? "To collect" : place === "done" && !isFree(w) ? "To invoice" : placeName(w);
 }
 
 /** To collect: a bill counts from the day it goes out until it is paid, also while the work is still to be done. */
@@ -70,7 +74,7 @@ export const isOverdue = (w: Pick<WorkFacts, "net" | "invoicedAt" | "paidAt" | "
   isOwed(w) && w.paymentDue != null && budapestDay(w.paymentDue) < budapestDay(now);
 
 /** The day of the work itself: a booked visit at its hour, whatever was planned before it was booked, else a whole day. */
-const ownDue = (w: WorkFacts): Date | null => (isFinished(w) ? null : !w.doneAt && !w.startedAt && w.visitAt ? w.visitAt : w.nextDue && wholeDay(w.nextDue));
+export const ownDue = (w: WorkFacts): Date | null => (isFinished(w) ? null : !w.doneAt && !w.startedAt && w.visitAt ? w.visitAt : w.nextDue && wholeDay(w.nextDue));
 /** The payment day of a late bill, when the work itself waits for a later one. */
 function lateBill(w: WorkFacts, now: Date): Date | null {
   if (isFinished(w) || !isOverdue(w, now)) return null;
@@ -142,7 +146,8 @@ export function workMoves(w: WorkFacts): WorkMoves {
 }
 
 const CHECK_PAYMENT = "Check the payment";
-function ownStep(w: WorkFacts): string | null {
+/** The step of the work itself, whatever bill is late. */
+export function ownStep(w: WorkFacts): string | null {
   if (isFinished(w)) return null;
   if (w.doneAt) return w.invoicedAt ? CHECK_PAYMENT : "Send the invoice";
   if (w.kind === "rental" && w.startedAt) return "The equipment comes back";

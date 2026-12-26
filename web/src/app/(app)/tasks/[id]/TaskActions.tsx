@@ -27,7 +27,7 @@ export function FinishTask({ task }: { task: TaskRow }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, run] = useBusy(() => setError(NOT_SAVED));
-  const { complete, logModal } = useTaskCompletion();
+  const { complete } = useTaskCompletion();
   const save = (work: () => Promise<{ error?: string } | void>) => { setError(null); run(async () => { const res = await work(); if (res?.error) setError(res.error); }); };
   const reopen = async () => { const res = await reopenTask(task.id); if (!res?.error) router.refresh(); return res; };
   return (
@@ -35,7 +35,6 @@ export function FinishTask({ task }: { task: TaskRow }) {
       {task.status === "done"
         ? <button type="button" className="btn primary" disabled={busy} onClick={() => save(reopen)}><RotateCcw aria-hidden />Reopen</button>
         : <button type="button" className="btn primary" disabled={busy} onClick={() => save(() => complete(completable(task)))}><Check aria-hidden />Done</button>}
-      {logModal}
     </HeaderSave>
   );
 }

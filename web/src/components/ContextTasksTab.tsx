@@ -29,7 +29,7 @@ export function ContextTasksTab({ tasks, companyId, companyName, personId, perso
   const [all, setAll] = useState(false);
   const [now] = useState(() => new Date());
   const { busy, save, said } = useRowSave();
-  const { complete, logModal } = useTaskCompletion();
+  const { complete } = useTaskCompletion();
   const open = tasks.filter((x) => !isOver(x.status)), done = tasks.filter((x) => isOver(x.status)), rows = all ? [...open, ...done] : open;
   const change = editing === "new" ? null : editing;
 
@@ -51,7 +51,6 @@ export function ContextTasksTab({ tasks, companyId, companyName, personId, perso
           estimatedMinutes: change.estimatedMinutes, description: change.description, companyId: change.companyId, companyName, personId: change.personId, personName,
         } : { companyId: companyId ?? null, companyName, personId: personId ?? null, personName }}
       />
-      {logModal}
       {tasks.length > 0 && (
         <div className={t.table}>
           {rows.length > 0 && <Table label="Tasks" nameLabel="Task" head={false} rows={rows} cols={cols} rowKey={(x) => x.id} name={(x) => en(x.title)} href={(x) => `/tasks/${x.id}`}

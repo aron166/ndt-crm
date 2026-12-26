@@ -29,7 +29,7 @@ export function factsOf(w: FactRow, now: Date): WorkFacts {
   };
 }
 
-const ROW = {
+export const ROW = {
   ...FACTS, title: true, leadId: true, invoiceNumber: true, acceptedAt: true, assignedToId: true,
   company: { select: { id: true, name: true } }, person: { select: { id: true, firstName: true, lastName: true } }, assignedTo: { select: { name: true } },
 } satisfies Prisma.WorkSelect;
@@ -43,11 +43,10 @@ export interface WorkRow {
   invoicedAt: Date | null; paymentDue: Date | null; paidAt: Date | null; invoiceNumber?: string | null;
 }
 
-type NameOf = (p: { firstName: string; lastName: string }) => string | null;
 type Found = Prisma.WorkGetPayload<{ select: typeof ROW }>;
 
-function rowOf(w: Found, now: Date, nameOf: NameOf): WorkRow {
-  const f = factsOf(w, now), finished = isFinished(f), person = w.person && nameOf(w.person);
+function rowOf(w: Found, now: Date): WorkRow {
+  const f = factsOf(w, now), finished = isFinished(f), person = familyFirst(w.person);
   return {
     id: w.id, leadId: w.leadId, title: en(w.title), kind: f.kind, customer: w.company?.name ?? person ?? en(w.title), person: w.company ? person : null, owner: w.assignedTo?.name ?? null, ownerId: w.assignedToId,
     net: f.net, place: placeOf(f), label: placeLabel(f), step: stepOf(f, now), due: dueOf(f, now), finished, acceptedAt: w.acceptedAt,
@@ -60,17 +59,17 @@ const time = (d: Date | null) => d?.getTime() ?? 0;
 const inOrder = (a: WorkRow, b: WorkRow) => Number(a.finished) - Number(b.finished) || (a.finished ? time(b.endedAt) - time(a.endedAt) : time(a.due) - time(b.due));
 
 /** Every job of this business that fits, read the same way for every screen. Every open one, however many; of the finished the newest `take`. */
-export async function works(tenantId: number, where: Prisma.WorkWhereInput = {}, now: Date = new Date(), take = 500, nameOf: NameOf = familyFirst): Promise<WorkRow[]> {
+export async function works(tenantId: number, where: Prisma.WorkWhereInput = {}, now: Date = new Date(), take = 500): Promise<WorkRow[]> {
   const find = (part: Prisma.WorkWhereInput, limit?: number) =>
     db.work.findMany({ where: { AND: [{ tenantId }, where, part] }, select: ROW, orderBy: [{ nextDue: { sort: "asc", nulls: "last" } }, { id: "desc" }], take: limit });
   const rows = await ("nextDue" in where ? find({}) : Promise.all([find(OPEN_WORK), find(FINISHED_WORK, take)]).then((parts) => parts.flat()));
-  return rows.map((w) => rowOf(w, now, nameOf)).sort(inOrder);
+  return rows.map((w) => rowOf(w, now)).sort(inOrder);
 }
 
 /** These ones, in the order asked for: a page that was cut in the database. */
 export async function worksById(tenantId: number, ids: number[], now: Date): Promise<WorkRow[]> {
   if (ids.length === 0) return [];
-  const rows = new Map((await db.work.findMany({ where: { tenantId, id: { in: ids } }, select: ROW })).map((w) => [w.id, rowOf(w, now, familyFirst)]));
+  const rows = new Map((await db.work.findMany({ where: { tenantId, id: { in: ids } }, select: ROW })).map((w) => [w.id, rowOf(w, now)]));
   return ids.flatMap((id) => rows.get(id) ?? []);
 }
 

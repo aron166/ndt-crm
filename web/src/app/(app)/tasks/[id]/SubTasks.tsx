@@ -20,7 +20,7 @@ export function SubTasks({ task, rows, now }: { task: TaskRow; rows: TaskRow[]; 
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const { busy, save, said } = useRowSave();
-  const { complete, logModal } = useTaskCompletion();
+  const { complete } = useTaskCompletion();
   const flip = (t: TaskRow) => save(t.id, async () => {
     if (!isOver(t.status)) return complete(completable(t));
     const res = await reopenTask(t.id);
@@ -31,7 +31,6 @@ export function SubTasks({ task, rows, now }: { task: TaskRow; rows: TaskRow[]; 
   return (
     <Section title="Subtasks" count={rows.length || null} action={<button type="button" className="btn-text" onClick={() => setOpen(true)}>Add</button>}>
       <TaskModal open={open} onClose={() => { setOpen(false); router.refresh(); }} initial={{ parentTaskId: task.id, companyId: task.companyId, companyName: task.company?.name, personId: task.personId, personName: familyFirst(task.person) }} />
-      {logModal}
       {rows.length > 0 && <Table label="Subtasks" nameLabel="Task" head={false} rows={rows} cols={cols} rowKey={(t) => t.id} name={wordsOf} href={(t) => `/tasks/${t.id}`}
         about={(t) => (t.status === "in_progress" ? "in progress" : t.status === "cancelled" ? "deleted" : null)}
         lead={(t) => <Tick done={isOver(t.status)} disabled={busy} title={wordsOf(t)} onClick={() => flip(t)} />}

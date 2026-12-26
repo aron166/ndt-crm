@@ -1,6 +1,6 @@
 import { ListSkeleton } from "@/components/frame/ListSkeleton";
-import { CreateLeadButton } from "../leads/CreateLeadButton";
+import { MainOff } from "@/components/frame/MainOff";
 
 export default function Loading() {
-  return <ListSkeleton at="/quotes" band={128} bandPhone={259} main={<CreateLeadButton />} recordBand={0} />;
+  return <ListSkeleton at="/quotes" band={128} bandPhone={259} main={<MainOff>New opportunity</MainOff>} recordBand={0} />;
 }

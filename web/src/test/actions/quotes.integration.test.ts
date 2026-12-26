@@ -45,6 +45,22 @@ describe.skipIf(!enabled)("getQuotes (integration)", () => {
     expect(here).toEqual((await dashboard.offersOut(of, new Date())).map((o) => [o.id, o.sum, o.days]));
   });
 
+  it("an offer made before the sale was lost and opened again waits for nobody, here and on the dashboard", async () => {
+    const of = (await db.tenant.create({ data: { name: "IT Offers D", slug: `it-off-d-${mark}` } })).id, at = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const companyId = (await db.company.create({ data: { tenantId: of, name: "Minta Kft." } })).id;
+    const lead = await db.lead.create({ data: { tenantId: of, companyId, subject: "IT", status: "offer_sent" } });
+    const move = (fromStatus: string, toStatus: string, event: string, days: number) => db.leadStatusHistory.create({ data: { tenantId: of, leadId: lead.id, fromStatus, toStatus, event, at: at(days) } });
+    await move("offer_sent", "lost", "lost", 20); await move("lost", "contacting", "reopened", 10);
+    const offer = (n: number, days: number) => db.quote.create({ data: { tenantId: of, companyId, leadId: lead.id, template: "big_service", quoteNumber: `IT-${mark}-D${n}`, title: "IT", status: "sent", netAmount: 480_000, createdAt: at(days), sentAt: at(days) } });
+    const [before, after] = [await offer(1, 55), await offer(2, 2)];
+    current = of;
+    const { shownState, waitingOffers } = await import("@/lib/quotes/waiting"), { offersOut } = await import("@/lib/dashboard/queries"), { standings } = await import("@/lib/opportunities/standing");
+    const list = await getQuotes(), { rows, sum } = waitingOffers(list, new Date());
+    expect(new Map(list.map((q) => [q.id, shownState(q)]))).toEqual(new Map([[before.id, "lost"], [after.id, "sent"]]));
+    expect([rows.map((r) => r.id), sum]).toEqual([[after.id], (await standings(of, [lead])).get(lead.id)!.offer]);
+    expect((await offersOut(of, new Date())).map((o) => o.id)).toEqual([after.id]);
+  });
+
   it("gives this business's offers, with the number to call and the job made from it", async () => {
     current = tenantId;
     const rows = await getQuotes();
