@@ -219,6 +219,18 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([OWED]);
   });
 
+  it("an old demo offer or a later follow-up day on the lead does not hide that a new offer is owed", async () => {
+    const { id } = await make({ status: "demo_done", offerType: "service", nextAction: "Demó utánkövetés" });
+    await db.quote.create({ data: { tenantId: 1, companyId, leadId: id, title: MARK, quoteNumber: `IT-D${id}`, status: "sent", sentAt: new Date(Date.now() - DAY), template: "demo" } });
+    await leads.logLeadCall(id, { outcome: "wants_offer", note: "Kérnek egy árat" });
+    const q = await draft(id, { template: "big_service", netHuf: 480_000 });
+    await offers.markLeadOfferSentAction(q.id);
+    await db.lead.update({ where: { id }, data: { nextAction: "Ajánlat utánkövetés (5. nap)" } }); // the day 2 call was moved past it
+    expect(await offers.takeBackOfferAction(q.id, "refused")).toEqual({ success: true });
+    expect(await get(id)).toMatchObject({ status: "demo_done", nextAction: OWED });
+    expect((await openTasks(id)).map((t) => t.title.split(": ")[0])).toEqual([OWED]);
+  });
+
   it("after a demo that waits for no offer, taking one back leaves the demo's own step", async () => {
     const { id } = await make({ status: "demo_done", offerType: "service", nextAction: "Demó utánkövetés" });
     const q = await draft(id, { template: "big_service", netHuf: 480_000 });
