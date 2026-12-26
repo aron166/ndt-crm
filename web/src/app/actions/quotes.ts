@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { familyFirst } from "@/lib/names";
 import type { QuoteDiscount } from "@/lib/quotes/calc";
 import { readQuoteMeta } from "@/lib/quotes/document";
 import type { QuoteStatus } from "@/lib/quotes/status";
@@ -72,8 +73,7 @@ export interface QuoteListItem {
 const num = (v: unknown): number => (v == null ? 0 : Number(v));
 
 function personName(p: { firstName: string; lastName: string } | null): string | null {
-  if (!p) return null;
-  return `${p.lastName} ${p.firstName}`.trim();
+  return familyFirst(p);
 }
 
 const quoteInclude = {

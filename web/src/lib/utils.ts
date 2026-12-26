@@ -44,7 +44,7 @@ export function fullName(
   firstName: string | null,
   lastName: string | null
 ): string {
-  return [firstName, lastName].filter(Boolean).join(" ") || "-";
+  return [firstName, lastName].filter((x) => x && x !== "-").join(" ") || "-"; // "-" is stored for a part nobody gave
 }
 
 export function formatRelativeTime(date: Date | string | null | undefined): string {

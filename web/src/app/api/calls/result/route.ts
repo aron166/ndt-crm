@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { familyFirst } from "@/lib/names";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
@@ -183,9 +184,7 @@ async function handleLeadOutcome(
     }));
     if (!lead) return json({ error: "Lead not found" }, 404);
     const personId = lead.contact?.personId ?? null;
-    const who = lead.contact?.person
-      ? `${lead.contact.person.lastName} ${lead.contact.person.firstName}`.trim()
-      : lead.company?.name ?? `Lead #${leadId}`;
+    const who = familyFirst(lead.contact?.person) ?? lead.company?.name ?? `Lead #${leadId}`;
 
     // Idempotency: call_id is unique per tenant. The schema requires it
     // whenever `parsed` is present; this guard is here because an undefined

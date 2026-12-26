@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { familyFirst } from "@/lib/names";
 import { useRouter } from "next/navigation";
 import { globalSearch, type SearchResults } from "@/app/actions/search";
 import { Building2, Users, CheckSquare, Tag, Search, X } from "lucide-react";
@@ -39,7 +40,7 @@ function iconFor(kind: ResultItem["kind"]) {
 function flattenResults(r: SearchResults): ResultItem[] {
   return [
     ...r.companies.map((c) => ({ kind: "company" as const, id: c.id, label: c.name, sub: c.city, status: c.pipelineStatus })),
-    ...r.persons.map((p)   => ({ kind: "person" as const,  id: p.id, label: `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim(), sub: p.company })),
+    ...r.persons.map((p)   => ({ kind: "person" as const,  id: p.id, label: familyFirst(p) ?? "-", sub: p.company })),
     ...r.tasks.map((t)     => ({ kind: "task" as const,    id: t.id, label: t.title, status: t.status })),
     ...r.tags.map((t)      => ({ kind: "tag" as const,     id: t.id, label: t.name, color: t.color, count: t.count })),
   ];

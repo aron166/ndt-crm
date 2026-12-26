@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { familyFirst } from "@/lib/names";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
@@ -623,7 +624,7 @@ export async function getLeadStagePrompt(taskId: number) {
   if (lead.outcome !== "open" || lead.convertedDealId) return null;
 
   const p = lead.contact?.person;
-  const who = p ? `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() : null;
+  const who = familyFirst(p);
   const statuses = await getLeadStatuses(tenantId);
   return {
     leadId: lead.id,

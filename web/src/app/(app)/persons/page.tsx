@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { familyFirst } from "@/lib/names";
 import Link from "next/link";
 import { PersonsSearch } from "./PersonsSearch";
 import { CreatePersonButton } from "@/components/CreatePersonButton";
@@ -157,7 +158,7 @@ export default async function PersonsPage({
                   <td>
                     <span className={k.nameLine}>
                       <Link href={`/persons/${p.id}`} className={s.name}>
-                        {p.lastName} {p.firstName}
+                        {familyFirst(p) ?? "-"}
                       </Link>
                       {state.kind === "current" && state.role && (
                         <span className={k.muted}>{state.role}</span>

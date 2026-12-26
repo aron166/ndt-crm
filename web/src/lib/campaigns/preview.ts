@@ -4,6 +4,7 @@
 // Hungarian copy is PROPOSAL until Áron approves it.
 
 import { db } from "@/lib/db";
+import { familyFirst } from "@/lib/names";
 import { getResendConfig } from "@/lib/integrations/resend";
 import { isEmailAddress } from "./members";
 import {
@@ -36,7 +37,7 @@ const ROLE_LOCAL = /^(info|iroda|office|titkarsag|titkárság|kapcsolat|contact|
 export const isRoleAddress = (email: string) => ROLE_LOCAL.test(email.split("@")[0] ?? "");
 
 const fullName = (p: { firstName: string; lastName: string } | null | undefined) =>
-  p ? `${p.lastName} ${p.firstName}`.split(/\s+/).filter((x) => x && x !== "-").join(" ") || null : null;
+  familyFirst(p);
 
 export interface StepEmail {
   position: number;

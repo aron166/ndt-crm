@@ -1,4 +1,5 @@
 import { salesRules } from "@/lib/sales-setup";
+import { familyFirst } from "@/lib/names";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -42,7 +43,7 @@ type SweepLead = {
 
 function who(l: SweepLead): string {
   const p = l.contact?.person;
-  return p ? `${p.lastName} ${p.firstName}`.trim() : l.company?.name ?? `Lead #${l.id}`;
+  return familyFirst(p) ?? l.company?.name ?? `Lead #${l.id}`;
 }
 
 const FIRST_CALL = "Első hívás (SLA)";

@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { splitPersonName } from "@/lib/names";
 import type { LeadIntake } from "./schema";
 import { stopTouchesAfterReply } from "@/lib/outreach/stop-touches";
 import { normalizeIntakeAnswers, withAnswers, effectiveAnswers } from "./qualification";
@@ -110,15 +111,8 @@ function splitName(name: string | undefined, emailFallback?: string): {
   firstName: string;
   lastName: string;
 } {
-  const trimmed = (name ?? "").trim();
-  if (trimmed) {
-    const parts = trimmed.split(/\s+/);
-    if (parts.length === 1) return { firstName: parts[0], lastName: "-" };
-    // Hungarian convention elsewhere stores lastName first, but inbound web
-    // forms are "First Last". Keep it simple and reversible: first token =
-    // first name, remainder = last name.
-    return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
-  }
+  const typed = splitPersonName(name);
+  if (typed) return typed;
   const local = emailFallback?.split("@")[0];
   return { firstName: local || "Lead", lastName: "-" };
 }

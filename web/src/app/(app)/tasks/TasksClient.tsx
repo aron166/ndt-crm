@@ -1,6 +1,7 @@
 "use client";
 
 import { TYPE_LABEL } from "./labels";
+import { familyFirst } from "@/lib/names";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { TaskModal } from "./TaskModal";
@@ -82,9 +83,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
   const { complete, logModal } = useTaskCompletion();
 
   function handleComplete(task: Task) {
-    const personName = task.person
-      ? `${task.person.lastName ?? ""} ${task.person.firstName ?? ""}`.trim()
-      : undefined;
+    const personName = familyFirst(task.person) ?? undefined;
     return complete({
       id: task.id,
       title: task.title,
@@ -174,7 +173,7 @@ export function TasksClient({ tasks }: TasksClientProps) {
                   <div className={k.cell}>
                     <div className={k.meta}>
                       {t.company && <Link href={`/companies/${t.company.id}`} className={k.strong}>{t.company.name}</Link>}
-                      {t.person && <Link href={`/persons/${t.person.id}`} className={k.muted}>{t.person.lastName} {t.person.firstName}</Link>}
+                      {t.person && <Link href={`/persons/${t.person.id}`} className={k.muted}>{familyFirst(t.person) ?? "-"}</Link>}
                       {!t.company && !t.person && <span className={k.muted}>-</span>}
                     </div>
                     <div className={k.meta}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { familyFirst } from "@/lib/names";
 import { useRouter } from "next/navigation";
 import { Plus, CheckCircle2, Pencil } from "lucide-react";
 import k from "@/components/astryx/page.module.css";
@@ -62,9 +63,7 @@ export function TaskDetailClient({ task }: { task: Task }) {
     company?: { name: string } | null;
     person?: { firstName: string | null; lastName: string | null } | null;
   }) {
-    const personName = t.person
-      ? `${t.person.lastName ?? ""} ${t.person.firstName ?? ""}`.trim()
-      : undefined;
+    const personName = familyFirst(t.person) ?? undefined;
     return complete({
       id: t.id,
       title: t.title,

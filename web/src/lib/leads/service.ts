@@ -1,4 +1,5 @@
 import { salesRules } from "@/lib/sales-setup";
+import { familyFirst } from "@/lib/names";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit, type AuditOptions } from "@/lib/audit";
@@ -404,7 +405,7 @@ async function offerToAccept(tenantId: number, leadId: number, quoteId?: number 
 
 function leadWho(lead: LeadRow, leadId: number): string {
   const p = lead.contact?.person;
-  return p ? `${p.lastName} ${p.firstName}`.trim() : lead.company?.name ?? `Lead #${leadId}`;
+  return familyFirst(p) ?? lead.company?.name ?? `Lead #${leadId}`;
 }
 
 /** Input a stage move may carry (board prompt, API, automations). */

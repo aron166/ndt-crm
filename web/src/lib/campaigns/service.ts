@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { familyFirst, splitPersonName } from "@/lib/names";
 // Campaigns slice 1: the DB side. Rules live in ./rules.ts (pure, tested); this file loads,
 // checks tenant and permission, and writes. Every function takes the tenant from its ctx and
 // scopes every query by it. Who may call what is decided here, not in the routes:
@@ -472,9 +473,9 @@ export async function addMembers(ctx: CampaignCtx, slug: string, input: { dry_ru
       let personId: number | null = typeof p.person === "number" ? p.person : null;
       let createdPerson = false;
       if (p.person === "create") {
-        const [first, ...rest] = (r.person_name ?? "").trim().split(/\s+/).filter(Boolean);
+        const typed = splitPersonName(r.person_name) ?? { firstName: "-", lastName: "-" };
         const pr = await tx.person.create({
-          data: { tenantId, firstName: first ?? "-", lastName: rest.join(" ") || "-", email: r.email ? normalizeEmail(r.email) : null, phone: r.phone ?? null },
+          data: { tenantId, ...typed, email: r.email ? normalizeEmail(r.email) : null, phone: r.phone ?? null },
           select: { id: true },
         });
         personId = pr.id;
@@ -775,7 +776,7 @@ export async function recordOutcome(ctx: CampaignCtx, slug: string, input: Outco
     const [y, mo, d] = input.followup_date.split("-").map(Number);
     followup = atLocal({ y, m: mo, d }, 9 * 60);
   }
-  const who = m.person ? `${m.person.lastName} ${m.person.firstName}`.trim() : m.company.name;
+  const who = familyFirst(m.person) ?? m.company.name;
 
   const res = await db.$transaction(async (tx) => {
     // One open lead per person: serialize promotions of the same company and re-check inside (Vanda #188-11).

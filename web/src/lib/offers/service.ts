@@ -1,4 +1,5 @@
 import { en } from "@/lib/en";
+import { familyFirst } from "@/lib/names";
 import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -171,7 +172,7 @@ export async function loadOfferPdfDoc(quoteId: number, tenantId: number): Promis
     currency: q.currency, vatRate, totals: offerTotals(lines, vatRate),
     customer: {
       company: q.company?.name ?? null,
-      contactName: p ? `${p.lastName} ${p.firstName}`.trim() : null,
+      contactName: familyFirst(p),
       email: p?.email ?? null, phone: p?.phone ?? null,
     },
     lines, meta: q.meta as unknown as OfferMeta,
@@ -316,7 +317,7 @@ export async function sendLeadOffer(quoteId: number, ctx: LeadCtx, opts: { again
 }
 
 const whoOf = (l: { company: { name: string } | null; contact: { person: { firstName: string; lastName: string } | null } | null }, leadId: number) =>
-  l.contact?.person ? `${l.contact.person.lastName} ${l.contact.person.firstName}`.trim() : l.company?.name ?? `Lead #${leadId}`;
+  familyFirst(l.contact?.person) ?? l.company?.name ?? `Lead #${leadId}`;
 
 /**
  * An offer sent from a stage that does not move: the owed offer is done, and the next step and its follow-up calls start,

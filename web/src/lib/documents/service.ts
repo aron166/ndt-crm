@@ -1,4 +1,5 @@
 import "server-only";
+import { familyFirst } from "@/lib/names";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -126,7 +127,7 @@ export async function signOffWork(workId: number, input: SignOffInput, ctx: Lead
         issuer: offerConfigFromSettings(tenant?.settings).issuer,
         customer: {
           company: work.company?.name ?? null,
-          contactName: p ? `${p.lastName} ${p.firstName}`.trim() : null,
+          contactName: familyFirst(p),
           email, phone,
         },
         orderNumber: (await papers("order"))?.number ?? null,

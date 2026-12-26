@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { familyFirst } from "@/lib/names";
 import { asActor, SYSTEM } from "./actor-stamp";
 import { setNextCall } from "./next-call";
 import { withdrawProposals } from "./proposals";
@@ -47,7 +48,7 @@ export async function scheduleCallback(
   });
 
   const p = lead.contact?.person;
-  const who = p ? `${p.lastName} ${p.firstName}`.trim() : null;
+  const who = familyFirst(p);
   const company = lead.company?.name ?? null;
   const phone = leadPhone(lead);
   const asked = lead.serviceInterest ?? lead.message

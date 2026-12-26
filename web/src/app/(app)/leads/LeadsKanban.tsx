@@ -1,6 +1,7 @@
 "use client";
 
 import { writeCallNote } from "@/lib/leads/call-note";
+import { familyFirst } from "@/lib/names";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { boardParams } from "./view";
@@ -82,7 +83,7 @@ const shortDate = (v: string) => day.format(new Date(v));
 
 function personNameOf(lead: Lead): string | null {
   const p = lead.contact?.person;
-  if (p) return `${p.lastName ?? ""} ${p.firstName ?? ""}`.trim() || null;
+  if (p) return familyFirst(p);
   return (lead.customFields?.contact_name as string | undefined) ?? null;
 }
 

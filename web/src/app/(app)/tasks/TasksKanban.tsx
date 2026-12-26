@@ -1,6 +1,7 @@
 "use client";
 
 import { TYPE_LABEL } from "./labels";
+import { familyFirst } from "@/lib/names";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -84,9 +85,7 @@ function KanbanCard({
 }) {
   const overdue = isOverdue(task.dueDate, task.status);
   const typeStyle = TYPE_COLOR[task.type ?? "internal"] ?? TYPE_COLOR.internal;
-  const personName = task.person
-    ? `${task.person.lastName ?? ""} ${task.person.firstName ?? ""}`.trim()
-    : null;
+  const personName = familyFirst(task.person);
 
   return (
     <div
@@ -268,9 +267,7 @@ export function TasksKanban({ tasks: initialTasks }: TasksKanbanProps) {
       }
       // Offer to log the interaction when a comms task is newly marked done.
       if (colKey === "done" && !wasDone) {
-        const personName = task.person
-          ? `${task.person.lastName ?? ""} ${task.person.firstName ?? ""}`.trim()
-          : undefined;
+        const personName = familyFirst(task.person) ?? undefined;
         promptLog({
           id: task.id,
           title: task.title,

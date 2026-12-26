@@ -11,6 +11,11 @@ export const PAST_GROUPS = [
 ] as const;
 export type PastGroup = (typeof PAST_GROUPS)[number]["key"];
 
+/** The asked group, else the first one with somebody in it. */
+export function groupToShow(rows: { group: PastGroup }[], asked: string | undefined) {
+  return PAST_GROUPS.find((g) => g.key === asked) ?? PAST_GROUPS.find((g) => rows.some((r) => r.group === g.key)) ?? PAST_GROUPS[0];
+}
+
 /** Construction (F, one import wrote the word out) or engineering design (TEÁOR 71), then manufacturing (C). */
 export function pastGroup(industryCode: string | null, teaorCode: string | null): PastGroup {
   const code = industryCode?.trim() ?? "";

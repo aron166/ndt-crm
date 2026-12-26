@@ -39,7 +39,8 @@ describe("a person who gave one name", () => {
   it("never gets the stored dash on paper or on screen", () => {
     expect(familyFirst({ lastName: "-", firstName: "Márton" })).toBe("Márton");
     expect(familyFirst({ lastName: "Szabó", firstName: "Márton" })).toBe("Szabó Márton");
-    expect(familyFirst({ lastName: null, firstName: "-" })).toBe("");
+    expect(familyFirst({ lastName: null, firstName: "-" })).toBeNull();
+    expect(familyFirst(null)).toBeNull();
     expect(fullName("Márton", "-")).toBe("Márton");
     expect(fullName("-", "-")).toBe("-");
   });

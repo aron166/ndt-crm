@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { familyFirst } from "@/lib/names";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { formatDate, formatDateTime } from "@/lib/utils";
@@ -109,7 +110,7 @@ export default async function TaskDetailPage({
           {task.person && (
             <div className={k.kv}>
               <span>Person</span>
-              <Link href={`/persons/${task.person.id}`} className={k.link}>{task.person.lastName} {task.person.firstName}</Link>
+              <Link href={`/persons/${task.person.id}`} className={k.link}>{familyFirst(task.person) ?? "-"}</Link>
             </div>
           )}
           {task.estimatedMinutes && (
