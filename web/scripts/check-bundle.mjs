@@ -9,6 +9,7 @@
 
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 
 const ROOT = join(import.meta.dirname, "..");
 const NEXT_DIR = join(ROOT, ".next");
@@ -54,15 +55,17 @@ function routeChunks(urlRoute) {
   if (!fsKey) return null;
   const manifestPath = join(NEXT_DIR, "server", "app", fsKey.replace(/\/page$/, "/page_client-reference-manifest.js"));
   if (!existsSync(manifestPath)) return null;
-  const src = readFileSync(manifestPath, "utf8");
-  const m = src.match(/globalThis\.__RSC_MANIFEST\["[^"]+"\]\s*=\s*(\{[\s\S]*\});?\s*$/);
-  if (!m) return null;
-  const json = JSON.parse(m[1]);
+  // The manifest is a script that fills globalThis.__RSC_MANIFEST. Since Next 16.5 it builds the object
+  // with helpers instead of writing plain JSON, so it is run (our own build output), not parsed.
+  const sandbox = {};
+  runInNewContext(readFileSync(manifestPath, "utf8"), sandbox);
+  const json = sandbox.__RSC_MANIFEST?.[fsKey];
+  if (!json) return null;
   const chunks = new Set();
   for (const mod of Object.values(json.clientModules ?? {})) {
     for (const c of mod.chunks ?? []) chunks.add(c);
   }
-  return chunks;
+  return chunks.size > 0 ? chunks : null; // nothing found is a broken reader, not a light page
 }
 
 const sharedKB = [...sharedChunkPaths].reduce((sum, p) => sum + chunkSize(p), 0) / 1024;
