@@ -7,10 +7,9 @@ import s from "./queue.module.css";
 
 export type LeadsViewName = "board" | "recall" | "lost" | "closed";
 
-/** The board and the closed list: the same top line as the list, then what is shown and whose. The address is the state. */
-export function LeadsHeader({ view, title, help, openCount, closedCount, owner, ownerHref, viewHref, tier, sideHref, actions }: {
+/** The board and the closed list: what is shown and whose, and the picture at the right end. The address is the state. */
+export function LeadsHeader({ view, help, openCount, closedCount, owner, ownerHref, viewHref, tier, sideHref }: {
   view: LeadsViewName;
-  title: string;
   help?: string;
   openCount: number;
   closedCount: number;
@@ -21,18 +20,11 @@ export function LeadsHeader({ view, title, help, openCount, closedCount, owner, 
   tier?: { current: LeadTier | null; href: (tier: LeadTier | null) => string };
   /** Keeps the owner and the tier. */
   sideHref?: (view: "recall" | "lost" | null) => string;
-  actions?: React.ReactNode;
 }) {
   const pill = (key: string, label: React.ReactNode, href: string, on: boolean, title?: string) => (
     <Link key={key} href={href} title={title} aria-current={on ? "page" : undefined} className={`${k.segItem} ${on ? k.segItemOn : ""}`}>{label}</Link>
   );
   return (
-    <header>
-      <h1 className={k.srOnly}>{title}</h1>
-      <div className={s.top}>
-        <ViewSwitch current={view === "closed" ? null : "board"} listHref={viewHref("queue")} boardHref={viewHref("board")} />
-        {actions}
-      </div>
       <div className={s.tools}>
         <nav className={k.seg} aria-label="Show">
           {pill("open", <>Open<span className={s.n}>{openCount}</span></>, sideHref?.(null) ?? viewHref("board"), view === "board")}
@@ -54,8 +46,8 @@ export function LeadsHeader({ view, title, help, openCount, closedCount, owner, 
           </nav>
         )}
         {tier && <Link href="/leads/setup" className={s.setup}><Settings2 size={16} aria-hidden />Stages</Link>}
-        {help && <p className={k.help}>{help}</p>}
+        <ViewSwitch current={view === "closed" ? null : "board"} listHref={viewHref("queue")} boardHref={viewHref("board")} />
+        {help && <p className={k.muted}>{help}</p>}
       </div>
-    </header>
   );
 }

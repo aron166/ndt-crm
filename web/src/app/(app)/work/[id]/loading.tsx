@@ -1,4 +1,5 @@
-import { DetailPageSkeleton } from "@/components/PageSkeleton";
+import { RecordSkeleton } from "@/components/frame/RecordSkeleton";
+
 export default function Loading() {
-  return <div data-canvas><DetailPageSkeleton /></div>;
+  return <RecordSkeleton at="/work" />;
 }

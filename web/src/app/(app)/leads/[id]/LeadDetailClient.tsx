@@ -3,9 +3,11 @@
 import { useCallNote } from "./useCallNote";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Maximize2, X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { boardHref } from "../view";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { LeadMoveDialog } from "@/components/LeadMoveDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -462,18 +464,18 @@ export function LeadDetailClient({
   }
 
   const from = params.get("from");
-  const back = closeHref ? { href: closeHref, label: "Close" }
-    : from === "ma" ? { href: "/", label: "Back to today" }
-    : { href: from === "board" ? boardHref(params) : "/leads", label: "Back to sales" };
+  const back: { href: string; label?: string } = closeHref ? { href: closeHref }
+    : from === "ma" ? { href: "/", label: "Dashboard" }
+    : { href: from === "board" ? boardHref(params) : "/leads" };
 
-  return (
+  const page = (
     <div className={s.page} data-panel={closeHref ? "" : undefined}>
-      {closeHref ? (
+      {closeHref && (
         <div className={s.panelBar}>
           <Link href={`/leads/${lead.id}`} className={s.back}><Maximize2 size={14} aria-hidden />Full page</Link>
           <Link href={closeHref} scroll={false} className={s.back}><X size={16} aria-hidden />Close</Link>
         </div>
-      ) : <Link href={back.href} className={s.back}><ArrowLeft size={14} aria-hidden />{back.label}</Link>}
+      )}
 
       {contradicts({ status, outcome: lead.outcome }) && <p className={s.error} role="note">The outcome and the stage disagree. Set the right stage.</p>}
 
@@ -665,4 +667,6 @@ export function LeadDetailClient({
       />
     </div>
   );
+  // Beside the list it is a pane without a header of its own.
+  return closeHref ? page : <><PageHeader at="/leads" record={displayName} back={back.href} backLabel={back.label} /><Sheet pad>{page}</Sheet></>;
 }

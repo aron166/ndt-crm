@@ -464,8 +464,6 @@
   body {
     background: var(--ui-atmosphere) var(--ui-ground);
     color: var(--fg);
-    height: 100vh;
-    overflow: hidden;
   }
 
   /* Scrollbars */
@@ -573,8 +571,6 @@
 
 /* ── Mockup CSS variable aliases ──────────────────────────── */
 :root {
-  --topbar-h: 60px; /* Topbar height */
-  --statusbar-h: 26px; /* StatusBar height; 0 on phones where it is hidden */
   --bg-0: var(--bg-page);
   --bg-1: var(--bg-panel);
   --bg-2: var(--bg-raised);
@@ -590,16 +586,16 @@
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  box-sizing: border-box; min-height: var(--ui-control-h); padding: 0 16px;
-  font-size: var(--ui-text-md); font-weight: 600;
+  box-sizing: border-box; min-height: var(--ui-control-h); padding: 0 14px;
+  font-family: inherit; font-size: var(--ui-text-md); font-weight: 600;
   border-radius: var(--ui-radius-control);
   border: 1px solid var(--ui-border-strong);
   background: var(--ui-surface);
   color: var(--ui-text);
-  transition: background var(--ui-dur-fast) var(--ui-ease-out);
-  white-space: nowrap;
+  line-height: 20px; text-decoration: none; white-space: nowrap;
   cursor: pointer;
 }
+.btn svg { flex: none; width: 16px; height: 16px; }
 .btn:hover { background: var(--ui-hover); }
 .btn:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .btn:disabled { cursor: not-allowed; opacity: 0.5; }
@@ -607,8 +603,19 @@
 .btn.primary:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--ui-text); }
 .btn.ghost:hover { background: var(--ui-hover); }
-.btn.sm { min-height: 36px; padding: 0 12px; font-size: var(--ui-text-sm); }
-@media (pointer: coarse) { .btn, .btn.sm { min-height: var(--ui-control-h-touch); } }
+.btn.sm { min-height: var(--ui-control-h-sm); padding: 0 10px; border-radius: var(--ui-radius-small); }
+/* A square for one icon; name it with aria-label. */
+.btn.icon { width: var(--ui-control-h); padding: 0; }
+.btn.icon.sm { width: var(--ui-control-h-sm); }
+/* An action that reads as a link: the one at the end of a section head, "Edit" beside a value. */
+.btn-text { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ui-control-h-sm); padding: 0; border: 0; background: none; font: inherit; font-size: var(--ui-text-md); font-weight: 600; white-space: nowrap; color: var(--ui-text-link); text-decoration: none; cursor: pointer; }
+.btn-text:hover { text-decoration: underline; text-underline-offset: 3px; }
+.btn-text:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 4px; }
+.btn-text:disabled { cursor: not-allowed; opacity: 0.5; }
+@media (pointer: coarse) {
+  .btn, .btn.sm, .btn-text { min-height: var(--ui-control-h-touch); }
+  .btn.icon, .btn.icon.sm { width: var(--ui-control-h-touch); }
+}
 
 .panel {
   background: var(--ui-surface);
@@ -636,7 +643,7 @@
   background: var(--ui-surface); color: var(--ui-text);
   border: 1px solid var(--ui-control-border); border-radius: var(--ui-radius-control);
 }
-@media (pointer: coarse) { .input-ds { font-size: 16px; } }
+@media (pointer: coarse) { .input-ds { min-height: var(--ui-control-h-touch); font-size: 16px; } }
 .input-ds::placeholder { color: var(--ui-text-muted); }
 .input-ds:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 0; }
 .input-ds[aria-invalid="true"] { border-color: var(--ui-danger); }
@@ -865,13 +872,12 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
 
 } /* end @layer components */
 
-@media (max-width: 767px) { :root { --statusbar-h: 0px; } }
 
-/* The phone menu bar (BottomNav): anything fixed to the bottom of the screen sits on top of it. */
+/* The phone menu bar (BottomBar): anything fixed to the bottom of the screen sits on top of it. */
 /* --bottom-nav-h already holds the notch space, so --safe-bottom is 0 where the bar is. */
 :root { --bottom-nav-bar: 0px; --bottom-nav-h: 0px; --safe-bottom: env(safe-area-inset-bottom, 0px); }
 @media (max-width: 1023px) {
-  :root { --bottom-nav-bar: 66px; --bottom-nav-h: calc(66px + env(safe-area-inset-bottom, 0px)); --safe-bottom: 0px; }
+  :root { --bottom-nav-bar: 64px; --bottom-nav-h: calc(64px + env(safe-area-inset-bottom, 0px)); --safe-bottom: 0px; }
 }
 
 /* ndt-crm "moved": the next-step strip text slides in once on a stage change. */
@@ -884,62 +890,7 @@ textarea.input-ds { padding-block: 8px; min-height: 80px; }
   .strip-moved { animation: none; }
 }
 
-/* ── Shell ───────────────────────────────────────────────────── */
-/* Overflow guard (Áron's prod report 2026-11-10): the page never scrolls sideways; a wide screen scrolls in its column. */
-html, body { overflow-x: hidden; }
-.astryx-app-shell { overflow: hidden; }
-.astryx-app-shell, .astryx-app-shell-main { background: transparent !important; }
-[data-astryx-theme] .astryx-app-shell { background: var(--ui-atmosphere) var(--ui-ground) !important; }
-.astryx-app-shell :has(> .astryx-side-nav) { border-color: transparent; background: transparent; }
-.astryx-layout-content { min-width: 0; overflow-x: auto; }
-
-/* The menu: one dark rounded panel, dark in both themes, so it sets its own ink for everything the kit draws in it. */
-.astryx-side-nav {
-  --color-text-primary: var(--ui-on-panel); --color-text-secondary: var(--ui-on-panel-muted); --color-text-accent: var(--ui-on-panel);
-  --color-icon-primary: var(--ui-on-panel); --color-icon-secondary: var(--ui-on-panel-muted); --color-icon-accent: var(--ui-on-panel);
-  --color-overlay-hover: var(--ui-panel-hover); --color-accent-muted: var(--ui-panel-raised); --color-border: var(--ui-panel-line);
-  --color-background-muted: var(--ui-panel-raised); --color-background-card: var(--ui-panel-raised);
-  --ui-focus: var(--ui-on-panel);
-  background: var(--ui-panel-fill) !important; color: var(--ui-on-panel);
-}
-/* Until the page is live the server cannot know it is a phone: never show the desktop menu there. */
-@media (max-width: 1023px) { .astryx-layout-panel:has(> .astryx-side-nav) { display: none; } }
-/* On a phone the same panel is a low bar across the top. */
-.astryx-app-shell-header { border: 0 !important; background: var(--ui-panel-fill) !important; }
-.astryx-app-shell-header .astryx-side-nav { background: none !important; }
-.astryx-app-shell-header button { color: var(--ui-on-panel) !important; }
-.astryx-app-shell-header .crm-brand { padding: 4px 0; }
-.astryx-app-shell-header .crm-brand svg { width: 34px; height: 34px; padding: 7px; border-radius: 12px; }
-.astryx-app-shell-header .crm-brand span span { display: none; }
-@media (min-width: 1024px) { .astryx-side-nav { height: calc(100% - 20px) !important; margin: 10px 0 10px 10px; border-radius: var(--ui-radius-tile); overflow: hidden; } }
-.astryx-side-nav-item { min-height: 46px; padding-inline: 14px !important; border-radius: var(--ui-radius-pill) !important; font-size: 16px; font-weight: 500; }
-.astryx-side-nav-item.crm-sub { min-height: 40px; font-size: 15px; }
-.astryx-side-nav-item[aria-current="page"], .astryx-side-nav-item[aria-current="page"]:hover { background: var(--ui-panel-raised); }
-.crm-brand { display: flex; align-items: center; gap: 12px; padding: 8px 6px 14px; color: var(--ui-on-panel); text-decoration: none; }
-.crm-brand svg { flex: none; width: 40px; height: 40px; padding: 8px; box-sizing: border-box; border-radius: 14px; background: var(--ui-on-panel); color: var(--ui-panel); }
-.crm-brand b { display: block; font-size: 18px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
-.crm-brand span span { font-size: 14px; color: var(--ui-on-panel-muted); }
-.crm-nav-top { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; }
-.crm-search, .crm-new { display: inline-flex; align-items: center; min-height: 42px; border: 0; border-radius: var(--ui-radius-pill); font: inherit; font-size: 15px; cursor: pointer; transition: background var(--ui-dur-fast) ease-out; }
-.crm-search { gap: 10px; padding: 0 14px; text-align: left; color: var(--ui-on-panel-muted); background: var(--ui-panel-hover); box-shadow: inset 0 0 0 1px var(--ui-panel-line); }
-.crm-search span { flex: 1; }
-.crm-search kbd { font: inherit; font-size: 13px; }
-.crm-new-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.crm-new { justify-content: center; gap: 6px; font-weight: 600; color: var(--ui-on-panel); background: var(--ui-panel-raised); }
-.crm-search:hover, .crm-new:hover { background: var(--ui-panel-line); }
-.crm-foot { display: flex; align-items: center; gap: 4px; padding: 8px 0 4px; }
-.crm-nav-email { flex: 1; min-width: 0; padding-inline-start: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--ui-on-panel-muted); }
-.crm-icon { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--ui-radius-pill); background: none; color: var(--ui-on-panel-muted); cursor: pointer; }
-.crm-icon:hover { background: var(--ui-panel-raised); color: var(--ui-on-panel); }
-:is(.crm-search, .crm-new, .crm-icon, .crm-brand):focus-visible { outline: 2px solid var(--ui-on-panel); outline-offset: 2px; }
-
-/* A page is one sheet on the atmosphere. A page that brings its own sheets (data-canvas) lies on the atmosphere itself. */
-.crm-page { min-height: 100%; background: var(--ui-page); padding-inline: max(16px, calc((100% - 1480px) / 2)); }
-.crm-page:has([data-canvas]) { background: none; }
-.crm-page > :first-child:not(nav) { padding-block-start: 24px; } /* a page without room tabs */
-@media (min-width: 1024px) {
-  .crm-page { min-height: calc(100dvh - 20px); margin: 10px; padding-inline: max(28px, calc((100% - 1480px) / 2)); border-radius: var(--ui-radius-tile); }
-  .crm-page:not(:has([data-canvas])) { padding-block-start: 4px; }
-  .crm-page:has([data-canvas]) { padding-inline: max(14px, calc((100% - 1480px) / 2)); }
-  .crm-page:has(aside[data-pane]) { margin-inline-end: 470px; }
-}
+/* ── Page ────────────────────────────────────────────────────── */
+/* The window scrolls down and never sideways (Áron's prod report 2026-11-10); the frame itself is components/layout/shell.module.css. */
+html { overflow-x: hidden; }
+body { overflow-x: clip; background-attachment: fixed; }

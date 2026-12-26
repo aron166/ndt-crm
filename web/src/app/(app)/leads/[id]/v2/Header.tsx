@@ -68,7 +68,7 @@ export function Header(p: {
           </DropdownMenu>
         </span>
       </div>
-      <h1 className={s.name}>{p.companyId ? <Link href={`/companies/${p.companyId}`}>{p.name}</Link> : p.name}</h1>
+      <h2 className={s.name}>{p.companyId ? <Link href={`/companies/${p.companyId}`}>{p.name}</Link> : p.name}</h2>
       {subParts.length > 0 && (
         <p className={s.sub}>{subParts.map((x, i) => <span key={i}>{i > 0 && ", "}{x}</span>)}</p>
       )}

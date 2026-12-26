@@ -5,9 +5,9 @@ import { listAppApiKeys, listAppKeyAudit } from "@/app/actions/app-keys";
 import { gcalRedirectUri, isCalendarConnected, GCAL_SCOPE } from "@/lib/integrations/google-calendar";
 import { currentTenantId } from "@/lib/access/current";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ gcal?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ gcal?: string; tab?: string }> }) {
   const tenantId = await currentTenantId();
-  const { gcal } = await searchParams;
+  const { gcal, tab } = await searchParams;
   const { userId } = await getActor(tenantId);
   const canManageKeys = (await requirePermission(tenantId, "api_keys.manage")) === null;
   const [tenant, credentials, appKeys, keyAudit, userConnected] = await Promise.all([
@@ -22,6 +22,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <SettingsClient
+      // Google sends the person back here with its answer, which stands on the integrations.
+      tab={tab === "integrations" || tab === "apikeys" ? tab : gcal ? "integrations" : "general"}
       tenant={tenant ? { id: tenant.id, name: tenant.name, slug: tenant.slug } : null}
       connectedIntegrations={Array.from(connectedSlugs)}
       appKeys={appKeys}

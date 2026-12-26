@@ -125,7 +125,7 @@ export function AssistantLauncher({ userId, pending }: { userId: number | null; 
   return (
     <>
       <style>{`
-        .assistant-launcher { position: fixed; z-index: 30; right: 16px; bottom: calc(var(--statusbar-h, 26px) + var(--bottom-nav-h, 0px) + 12px + var(--safe-bottom, 0px));
+        .assistant-launcher { position: fixed; z-index: 30; right: 16px; bottom: calc(var(--bottom-nav-h, 0px) + 12px + var(--safe-bottom, 0px));
           min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: var(--ui-radius-pill); display: inline-flex; align-items: center; justify-content: center; gap: 8px;
           font-size: 14px; font-weight: 500; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
           background: var(--ui-surface-overlay); color: var(--ui-text); border: 1px solid var(--ui-border-strong); box-shadow: var(--ui-shadow-overlay); }

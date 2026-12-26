@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
 import { CreateCompanyModal } from "@/components/CreateCompanyModal";
 
 export function CreateCompanyButton() {
@@ -9,7 +9,7 @@ export function CreateCompanyButton() {
   return (
     <>
       <CreateCompanyModal open={open} onClose={() => setOpen(false)} />
-      <Button type="button" onClick={() => setOpen(true)}>+ New company</Button>
+      <button type="button" className="btn primary" onClick={() => setOpen(true)}><Plus aria-hidden />New company</button>
     </>
   );
 }

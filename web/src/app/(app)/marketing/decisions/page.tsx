@@ -2,7 +2,8 @@ import { getActor } from "@/lib/actor";
 import { getDecisionQueue } from "@/lib/content/queries";
 import { getContentReviewers } from "@/lib/content/reviewers";
 import { UI } from "@/lib/content/labels";
-import { MarketingHeader } from "../MarketingTabs";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "../marketing.module.css";
 import { DecisionsClient } from "./DecisionsClient";
@@ -20,20 +21,20 @@ export default async function DecisionsPage() {
 
   if (userId == null || !reviewers.includes(userId)) {
     return (
-      <div className="mount">
-        <MarketingHeader active="decisions" title={UI.decisionsTitle} help={<>{UI.decisionsLead}<br />{UI.pipeline.join(" → ")}</>} />
-        <div className={`${k.empty} ${s.emptyC}`}>{UI.notReviewer}</div>
-      </div>
+      <>
+        <PageHeader at="/marketing/decisions" />
+        <Sheet pad><div className={`${k.empty} ${s.emptyC}`}>{UI.notReviewer}</div></Sheet>
+      </>
     );
   }
 
   const queue = await getDecisionQueue(tenantId);
 
   return (
-    <div className="mount">
+    <>
       <RefreshOnFocus />
-      <MarketingHeader active="decisions" title={UI.decisionsTitle} help={<>{UI.decisionsLead}<br />{UI.pipeline.join(" → ")}</>} />
-      <DecisionsClient queue={queue} />
-    </div>
+      <PageHeader at="/marketing/decisions" />
+      <Sheet pad><DecisionsClient queue={queue} /></Sheet>
+    </>
   );
 }

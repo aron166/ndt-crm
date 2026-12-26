@@ -1,0 +1,2 @@
+.pager { display: flex; align-items: center; gap: 8px; min-height: 52px; box-sizing: border-box; padding: 8px 16px 8px var(--ui-pad); border-block-start: 1px solid var(--ui-border); font-size: 14.5px; color: var(--ui-text-muted); }
+.pager > span { margin-inline-end: auto; font-variant-numeric: tabular-nums; }

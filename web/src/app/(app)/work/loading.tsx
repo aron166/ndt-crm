@@ -1,4 +1,5 @@
-import { TablePageSkeleton } from "@/components/PageSkeleton";
+import { ListSkeleton } from "@/components/frame/ListSkeleton";
+
 export default function Loading() {
-  return <div data-canvas><TablePageSkeleton cols={4} rows={6} /></div>;
+  return <ListSkeleton at="/work" band={250} />;
 }

@@ -149,8 +149,7 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
   const papers = offers.map(({ work, ...o }) => ({ ...o, hasJob: work != null, netAmount: o.netAmount != null ? Number(o.netAmount) : null }));
 
   return (
-    <div className="mount" data-canvas>
-      <LazyLeadDetailClient
+    <LazyLeadDetailClient
         key={leadId}
         closeHref={closeHref}
         caller={users.find((u) => u.id === actor.userId)?.name ?? null}
@@ -204,6 +203,5 @@ export async function LeadDetail({ leadId, closeHref }: { leadId: number; closeH
         leadOpen={lead.outcome === "open" && lead.convertedDealId == null}
         offersPanel={<LazyLeadOffersPanel leadId={leadId} offers={serializeDates(papers)} documents={serializeDates(documents)} open={lead.outcome === "open"} />}
       />
-    </div>
   );
 }

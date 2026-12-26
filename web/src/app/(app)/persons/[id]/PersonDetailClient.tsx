@@ -3,10 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Mail, MoreHorizontal, Phone } from "lucide-react";
+import { Mail, MoreHorizontal, Phone } from "lucide-react";
 import { personLeftCompany } from "@/app/actions/contacts";
 import { deletePerson, restorePerson, updatePerson } from "@/app/actions/persons";
 import { useCan } from "@/components/access/Access";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { AuditLogEntries } from "@/components/AuditLogTab";
 import { ContextTasksTab } from "@/components/ContextTasksTab";
 import { EditDetails, type DetailField } from "@/components/customer/EditDetails";
@@ -77,8 +79,10 @@ export function PersonDetailClient({ person, contacts, interactions, tasks, conv
   const remove = () => confirm(`Delete ${name}? They disappear from every list. You can restore them from their own page.`) && run(() => deletePerson(person.id), () => router.push("/persons"));
 
   return (
+    <>
+    <PageHeader at="/persons" record={name} />
+    <Sheet pad>
     <div className={s.page}>
-      <Link href="/persons" className={s.back}><ArrowLeft size={14} aria-hidden />Back to people</Link>
       {gone && (
         <div className={c.gone}>
           <span>This person is deleted: they show in no list, and nothing can be saved on them until you restore them.</span>
@@ -100,7 +104,7 @@ export function PersonDetailClient({ person, contacts, interactions, tasks, conv
               </span>
             </div>
           )}
-          <h1 className={s.name}>{name}</h1>
+          <h2 className={s.name}>{name}</h2>
           <p className={s.sub}>{job ? <>{job.role ? `${job.role}, ` : ""}<Link href={`/companies/${job.companyId}`}>{job.company.name}</Link></> : employerState(contacts).kind === "unknown" ? "We do not know where they work now" : "Private person"}</p>
           {(person.phone || person.email) && (
             <div className={s.reach}>
@@ -171,5 +175,7 @@ export function PersonDetailClient({ person, contacts, interactions, tasks, conv
       {leaving && job && <LeaveCompanyModal open personName={name} companyName={job.company.name} onClose={() => setLeaving(false)}
         onConfirm={(at) => { setLeaving(false); run(() => personLeftCompany(job.id, job.companyId, person.id, at), () => router.refresh()); }} />}
     </div>
+    </Sheet>
+    </>
   );
 }

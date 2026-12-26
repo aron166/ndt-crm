@@ -1,6 +1,4 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
-import k from "@/components/astryx/page.module.css";
 import { getActor } from "@/lib/actor";
 import { getReviewPage } from "@/lib/content/queries";
 import { signedViewUrls } from "@/lib/content/storage";
@@ -34,13 +32,9 @@ export default async function ContentReviewPage({
     data.item.category === "email" ? listOutreachCampaignKeys() : Promise.resolve([]),
   ]);
 
-  // No `mount` animation here: its transform would break the fixed phone action bar.
   return (
-    <div>
+    <>
       <RefreshOnFocus />
-      <Link href="/marketing" className={k.back}>
-        ← Content
-      </Link>
 
       <ReviewClient
         key={data.item.currentVersionId ?? "none"}
@@ -49,6 +43,6 @@ export default async function ContentReviewPage({
         signedUrls={signedUrls}
         outreachCampaigns={outreachCampaigns}
       />
-    </div>
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "../settings.module.css";
 import { SuppressionForm } from "./SuppressionForm";
@@ -18,11 +19,11 @@ export default async function SuppressionsPage() {
   });
 
   return (
-    <div className={`mount ${s.stack}`}>
-      <PageHeader
-        title="Suppression list"
-        help="People who asked not to be contacted. Every send and target list leaves them out. Entries can only be added."
-      />
+    <>
+      <PageHeader at="/settings/suppressions" />
+      <Sheet pad>
+      <div className={s.stack}>
+      <p className={k.muted}>People who asked not to be contacted. Every send and target list leaves them out. Entries can only be added.</p>
       <section className={k.card}>
         <SuppressionForm />
       </section>
@@ -58,6 +59,8 @@ export default async function SuppressionsPage() {
           </div>
         )}
       </section>
-    </div>
+      </div>
+      </Sheet>
+    </>
   );
 }

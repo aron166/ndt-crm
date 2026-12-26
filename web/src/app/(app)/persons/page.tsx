@@ -8,7 +8,8 @@ import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
 import { getSavedViews } from "@/app/actions/saved-views";
 import { employerState } from "@/lib/persons/employer";
 import { MoreFilters } from "@/components/MoreFilters";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "./persons.module.css";
 import { currentTenantId } from "@/lib/access/current";
@@ -92,14 +93,10 @@ export default async function PersonsPage({
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
-    <div>
-      <PageHeader
-        tab
-        title="People"
-        eyebrow={`${total.toLocaleString("en-GB")} ${total === 1 ? "person" : "people"}`}
-        actions={<CreatePersonButton />}
-        filters={
-          <>
+    <>
+      <PageHeader at="/persons" facts={`${total.toLocaleString("en-GB")} ${total === 1 ? "person" : "people"}`} main={<CreatePersonButton />} />
+      <Sheet pad>
+      <div className={k.tools}>
             <PersonsSearch search={search} />
             {/* An active tag stays in sight with its remove button: a short list must never look like the full one. */}
             {tagName && <TagFilter activeTagName={tagName} />}
@@ -115,9 +112,7 @@ export default async function PersonsPage({
                 views={savedViews}
               />
             </MoreFilters>
-          </>
-        }
-      />
+      </div>
 
       {/* Table */}
       <div className={`${k.tableWrap} ${s.list}`}>
@@ -220,6 +215,7 @@ export default async function PersonsPage({
           </div>
         </div>
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }

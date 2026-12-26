@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { QuoteListItem } from "@/app/actions/quotes";
 import { quoteStatusMeta } from "@/lib/quotes/status";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { SaleLine } from "@/components/sale-line/SaleLine";
 import k from "@/components/astryx/page.module.css";
 import q from "./quotes.module.css";
@@ -33,13 +34,10 @@ export function QuotesClient({ quotes, status }: { quotes: QuoteListItem[]; stat
   });
 
   return (
-    <div>
+    <>
+      <PageHeader at="/quotes" facts="Gross prices" />
+      <Sheet pad>
       {quotes.length > 0 && <SaleLine label="Offer states" current={filter} stations={stations} />}
-      <PageHeader
-        tab
-        title="Offers"
-        help="Gross prices."
-      />
 
       {shown.length === 0 ? (
         <div className={k.empty}>
@@ -65,6 +63,7 @@ export function QuotesClient({ quotes, status }: { quotes: QuoteListItem[]; stat
           ))}
         </ul>
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }

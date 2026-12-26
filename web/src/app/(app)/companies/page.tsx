@@ -15,7 +15,8 @@ import {
 } from "@/lib/companies/filters";
 import { resolveCompanyWhere } from "@/lib/companies/resolve";
 import { MoreFilters } from "@/components/MoreFilters";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "./companies.module.css";
 import { currentTenantId } from "@/lib/access/current";
@@ -164,19 +165,11 @@ export default async function CompaniesPage({
   }
 
   return (
-    <div className="mount">
-      {/* Active filter chips (removable) */}
+    <>
+      <PageHeader at="/companies" facts={`${total.toLocaleString("en-GB")} ${total === 1 ? "company" : "companies"}`} main={<CreateCompanyButton />} />
+      <Sheet pad>
       <CompanyActiveFilters chips={activeChips} />
-
-      <PageHeader
-        tab
-        title="Companies"
-        eyebrow={
-          `${total.toLocaleString("en-GB")} ${total === 1 ? "company" : "companies"}`
-        }
-        actions={<CreateCompanyButton />}
-        filters={
-          <>
+      <div className={k.tools}>
             <CompaniesSearch search={filters.search ?? ""} />
             <MoreFilters active={activeChips.filter((c) => c.param !== "search").length + (filters.includeFA ? 1 : 0)}>
               <CompanyFilterBar facets={facets} />
@@ -184,9 +177,7 @@ export default async function CompaniesPage({
               <SavedViewsDropdown entityType="company" basePath="/companies" currentParams={serialized} views={savedViews} />
               <IncludeFa includeFA={filters.includeFA ?? false} />
             </MoreFilters>
-          </>
-        }
-      />
+      </div>
 
       {/* Table: columns compare, so this stays a table. Rows float on the page, no outer card. */}
       <div className={k.tableWrap}>
@@ -287,6 +278,7 @@ export default async function CompaniesPage({
           </div>
         </div>
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }

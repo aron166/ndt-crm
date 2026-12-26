@@ -1,7 +1,10 @@
 import { db } from "@/lib/db";
 import { doNotCallIds } from "@/lib/leads/do-not-call";
 import { notHeldContact } from "@/lib/leads/reply-check";
-import { PageHeader, Seg } from "@/components/astryx/PageHeader";
+import { Seg } from "@/components/frame/Seg";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
+import k from "@/components/astryx/page.module.css";
 import { MoreFilters } from "@/components/MoreFilters";
 import { TasksClient } from "./TasksClient";
 import { TasksKanban } from "./TasksKanban";
@@ -99,26 +102,21 @@ export default async function TasksPage({
   ].map(({ key, label }) => ({ key, label, href: `/tasks?status=${statusFilter}&due=${key}&view=list` }));
 
   return (
-    <div>
-      <PageHeader
-        tab
-        title="Tasks"
-        eyebrow={<>{openCount} open{overdueCount > 0 && <span style={{ color: "var(--ui-danger-text)" }}> · {overdueCount} late</span>}</>}
-        actions={<NewTaskButton />}
-        filters={
-          <>
+    <>
+      <PageHeader at="/tasks" facts={<span>{openCount} open{overdueCount > 0 && <>, <strong style={{ color: "var(--ui-danger-text)" }}>{overdueCount} late</strong></>}</span>} main={<NewTaskButton />} />
+      <Sheet pad>
+      <div className={k.tools}>
             {view === "list" && <Seg label="Due" current={dueFilter} items={dueSeg} />}
             <MoreFilters active={statusFilter === "open" ? 0 : 1}>
               {view === "list" && <Seg label="Status" current={statusFilter} items={statusSeg} />}
               <ViewToggle view={view} statusFilter={statusFilter} dueFilter={dueFilter} />
             </MoreFilters>
-          </>
-        }
-      />
+      </div>
 
       {view === "list" && <TasksClient tasks={tasksForClient} />}
 
       {view === "kanban" && <TasksKanban tasks={tasksForClient} />}
-    </div>
+      </Sheet>
+    </>
   );
 }

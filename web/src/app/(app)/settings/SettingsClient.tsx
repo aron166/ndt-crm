@@ -10,7 +10,8 @@ import { disconnectMyCalendar } from "@/app/actions/callbacks";
 import { CheckCircle, Circle, ExternalLink, Zap, KeyRound, Copy, Check, Trash2, Plus, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { formatRelativeTime } from "@/lib/utils";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "./settings.module.css";
 import { SettingsFields, SettingsNote } from "@/components/access/Access";
@@ -92,6 +93,8 @@ const INTEGRATIONS: Integration[] = [
 export interface CalendarSetup { redirectUri: string; scope: string; userConnected: boolean; result: string | null }
 
 interface SettingsClientProps {
+  /** The tab, from the address. */
+  tab: "general" | "integrations" | "apikeys";
   tenant: { id: number; name: string; slug: string } | null;
   connectedIntegrations: string[];
   appKeys: AppKeyRow[];
@@ -504,39 +507,14 @@ function ApiKeysSection({ appKeys, canManageKeys, keyAudit }: { appKeys: AppKeyR
   );
 }
 
-export function SettingsClient({ tenant, connectedIntegrations, appKeys, canManageKeys, keyAudit, calendar }: SettingsClientProps) {
-  const [tab, setTab] = useState<"general" | "integrations" | "apikeys">("general");
-
+export function SettingsClient({ tab, tenant, connectedIntegrations, appKeys, canManageKeys, keyAudit, calendar }: SettingsClientProps) {
   const categories = Array.from(new Set(INTEGRATIONS.map((i) => i.category)));
 
-  const tabs = (
-    <div className={s.tabs}>
-      <button type="button" aria-pressed={tab === "general"} className={`${s.tab} ${tab === "general" ? s.tabOn : ""}`} onClick={() => setTab("general")}>
-        General
-      </button>
-      <button type="button" aria-pressed={tab === "integrations"} className={`${s.tab} ${tab === "integrations" ? s.tabOn : ""}`} onClick={() => setTab("integrations")}>
-        Integrations
-        {connectedIntegrations.length > 0 && (
-          <span className={s.count}>{connectedIntegrations.length}</span>
-        )}
-      </button>
-      <button type="button" aria-pressed={tab === "apikeys"} className={`${s.tab} ${tab === "apikeys" ? s.tabOn : ""}`} onClick={() => setTab("apikeys")}>
-        API keys
-        {appKeys.filter((ak) => ak.isActive).length > 0 && (
-          <span className={s.count}>{appKeys.filter((ak) => ak.isActive).length}</span>
-        )}
-      </button>
-    </div>
-  );
-
   return (
-    <div className={`mount ${s.stack}`}>
-      <PageHeader
-        title="Settings"
-        views={tabs}
-        actions={<><Link href="/settings/sales" className={k.btn}>Rules and fields</Link><Link href="/settings/profile" className={k.btn}>Sender profile</Link><Link href="/settings/issuer" className={k.btn}>Issuer details</Link><Link href="/settings/suppressions" className={k.btn}>Suppression list</Link></>}
-      />
-
+    <>
+      <PageHeader at={tab === "general" ? "/settings" : `/settings?tab=${tab}`} />
+      <Sheet pad>
+      <div className={s.stack}>
       {tab === "general" && (
         <section className={`${k.card} ${s.narrow}`}>
           <h2 className={k.h2}>Tenant</h2>
@@ -584,6 +562,8 @@ export function SettingsClient({ tenant, connectedIntegrations, appKeys, canMana
           ))}
         </div>
       )}
-    </div>
+      </div>
+      </Sheet>
+    </>
   );
 }

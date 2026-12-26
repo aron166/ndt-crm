@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { getSavedViews } from "@/app/actions/saved-views";
 import { SavedViewsDropdown } from "@/components/SavedViewsDropdown";
 import { Initials } from "@/components/ui/Initials";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { Pipeline } from "@/components/pipeline/Pipeline";
 import { Week } from "@/components/pipeline/Week";
 import { weekOf } from "@/components/pipeline/week";
@@ -56,12 +58,10 @@ export async function LeadTable({ tenantId, query }: { tenantId: number; query: 
   const week = weekOf(inScope(all, { ...query, show: "open", kind: null }, now).map((r) => r.nextDue), now);
 
   return (
-    <div className={`mount ${s.root}`} data-canvas data-open={open != null || undefined}>
-      <h1 className={s.sr}>Pipeline</h1>
-      <div className={s.top}>
-        <ViewSwitch current="list" listHref="/leads" boardHref="/leads?view=board" />
-        <CreateLeadButton />
-      </div>
+    <>
+      <PageHeader at="/leads" main={<CreateLeadButton />} />
+      <Sheet pad>
+      <div className={s.root}>
       <div className={s.overview}>
         <Pipeline label={PANEL_LABEL[query.show]} counts={counts} priced={scope.filter((r) => r.value != null).length} current={query.kind} href={(kind) => tableHref(query, { kind })} />
         {open == null && <Week days={week} href={tableHref(query, { show: "today", kind: null })} />}
@@ -77,9 +77,9 @@ export async function LeadTable({ tenantId, query }: { tenantId: number; query: 
         <LeadFilters query={query} sources={[...new Set(all.map((r) => r.source))].sort((a, b) => a.localeCompare(b, "hu"))} users={users}>
           <SavedViewsDropdown entityType="lead" basePath="/leads" currentParams={current} views={views} />
         </LeadFilters>
+        <ViewSwitch current="list" listHref="/leads" boardHref="/leads?view=board" />
       </div>
 
-      <div className={s.split} data-open={open != null || undefined}>
         <div className={s.wrap}>
           <table className={s.table}>
             <thead>
@@ -102,15 +102,16 @@ export async function LeadTable({ tenantId, query }: { tenantId: number; query: 
           {rows.length === 0 && <p className={s.empty}>No opportunity matches. <Link href="/leads">Clear the filters</Link></p>}
           <p className={s.foot}>{rows.length} {rows.length === 1 ? "opportunity" : "opportunities"}{total > LEAD_CAP && `, from the newest ${LEAD_CAP} (${total} in all)`}</p>
         </div>
-        {open != null && (
-          <Panel key={open}>
-            <Suspense key={open} fallback={<p className={s.empty}>Loading…</p>}>
-              <LeadDetail leadId={open} closeHref={tableHref(query, { lead: null })} />
-            </Suspense>
-          </Panel>
-        )}
       </div>
-    </div>
+      </Sheet>
+      {open != null && (
+        <Panel key={open}>
+          <Suspense key={open} fallback={<p className={s.empty}>Loading…</p>}>
+            <LeadDetail leadId={open} closeHref={tableHref(query, { lead: null })} />
+          </Suspense>
+        </Panel>
+      )}
+    </>
   );
 }
 

@@ -1,10 +1,12 @@
 // Campaigns: one hub for marketing and sales campaigns (mockup A, Áron 2026-11-11).
 import Link from "next/link";
-import { Seg } from "@/components/astryx/PageHeader";
+import { Plus } from "lucide-react";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Seg } from "@/components/frame/Seg";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import { db } from "@/lib/db";
 import { hubList } from "@/lib/campaigns/hub";
-import { MarketingHeader } from "../marketing/MarketingTabs";
 import { CampaignsClient } from "../marketing/campaigns/CampaignsClient";
 import CampaignDashboard from "./CampaignDashboard";
 import { listCampaignKeys, listSenders, getCampaignStats, getCampaignStepTemplates } from "@/app/actions/outreach-campaigns";
@@ -41,14 +43,12 @@ export default async function CampaignsHubPage({ searchParams }: { searchParams:
   const count = (key: string) => filterByType(rows, key).length;
 
   return (
-    <div className="mount">
-      <MarketingHeader
-        active="campaigns"
-        title="Campaigns"
-        help="Marketing and sales in one place. Only Áron can launch."
-        actions={<><Link href="/campaigns/new" className={`${k.btn} ${k.btnPrimary}`}>New campaign</Link></>}
-        filters={<Seg label="Type" current={type} items={TABS.map((t) => ({ key: t.key, label: typeTabLabel(t.key, t.label, count(t.key)), href: t.key === "all" ? "/campaigns" : `/campaigns?type=${t.key}` }))} />}
-      />
+    <>
+      <PageHeader at="/campaigns" main={<Link href="/campaigns/new" className="btn primary"><Plus aria-hidden />New campaign</Link>} />
+      <Sheet pad>
+      <div className={k.tools}>
+        <Seg label="Type" current={type} items={TABS.map((t) => ({ key: t.key, label: typeTabLabel(t.key, t.label, count(t.key)), href: t.key === "all" ? "/campaigns" : `/campaigns?type=${t.key}` }))} />
+      </div>
       <div className={s.strip} aria-label="Summary">
         <span className={s.stripItem}><b>{summary.running}</b> running</span>
         <span className={s.stripItem}><b>{summary.awaiting}</b> waiting for approval</span>
@@ -79,7 +79,8 @@ export default async function CampaignsHubPage({ searchParams }: { searchParams:
           </table>
         </div>
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }
 

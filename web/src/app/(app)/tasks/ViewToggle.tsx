@@ -1,6 +1,6 @@
 "use client";
 
-import { Seg } from "@/components/astryx/PageHeader";
+import { Seg } from "@/components/frame/Seg";
 
 interface ViewToggleProps {
   view: string;

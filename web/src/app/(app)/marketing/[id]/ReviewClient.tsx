@@ -21,7 +21,8 @@ import {
 import { publishContent, saveContentMetrics } from "@/app/actions/marketing";
 import { createClient } from "@/lib/supabase/client";
 import { MAX_STEP } from "@/lib/outreach/steps";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "../marketing.module.css";
 import "./review.css";
@@ -320,11 +321,10 @@ export function ReviewClient({
   const showLive = item.liveVersionId != null && !item.internal;
 
   return (
+    <>
+    <PageHeader at="/marketing" record={item.title} />
+    <Sheet pad>
     <div className={cx("review-wrap", showActionBar && "has-actionbar")}>
-      {/* Header */}
-      <PageHeader
-        title={item.title}
-        eyebrow={
           <span className="review-chips">
             <span className="badge-ds slate">{categoryLabel}</span>
             {item.format && <span className="badge-ds slate">{item.format.replace(/_/g, " ")}</span>}
@@ -337,8 +337,6 @@ export function ReviewClient({
               {STATUS_LABELS[item.status as keyof typeof STATUS_LABELS] ?? item.status}
             </span>
           </span>
-        }
-      />
       <div className="review-header">
 
         {item.category === "email" && (
@@ -971,5 +969,7 @@ export function ReviewClient({
         </div>
       )}
     </div>
+    </Sheet>
+    </>
   );
 }

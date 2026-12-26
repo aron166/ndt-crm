@@ -4,7 +4,8 @@ import { db } from "@/lib/db";
 import { getPatchnotes, type Issue, type RepoData } from "@/lib/patchnotes/github";
 import { PATCH_UI } from "@/lib/patchnotes/labels";
 import type { PatchState } from "@/lib/patchnotes/repos";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import m from "./patchnotes.module.css";
 import { StepChecklist } from "./StepChecklist";
@@ -65,8 +66,10 @@ export default async function PatchnotesPage() {
   }
 
   return (
-    <div className={`mount ${m.stack}`}>
-      <PageHeader title={PATCH_UI.title} />
+    <>
+      <PageHeader at="/patchnotes" />
+      <Sheet pad>
+      <div className={m.stack}>
 
       {!data.configured ? (
         <section className={k.card}>
@@ -111,6 +114,8 @@ export default async function PatchnotesPage() {
           ))}
         </>
       )}
-    </div>
+      </div>
+      </Sheet>
+    </>
   );
 }

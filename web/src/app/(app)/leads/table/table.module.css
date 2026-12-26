@@ -1,8 +1,6 @@
 /* The Sales workspace: pipeline panel, tools, one sheet per lead, the opened lead beside them. All of it lies on the atmosphere. */
 .root { container-type: inline-size; padding-inline: 0; }
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* On the line of the room tabs when there is room for both. */
-.top { display: flex; gap: 8px; align-items: center; justify-content: flex-end; height: 48px; margin-block: -64px 16px; }
 .overview { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 8px; }
 .overview > :only-child { grid-column: 1 / -1; }
 
@@ -37,10 +35,9 @@
 .pick option { background: var(--ui-surface-overlay); color: var(--ui-text); }
 .pick:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 
-.split { min-width: 0; }
 .wrap { container-type: inline-size; min-width: 0; }
 /* Its own sheet, top to bottom, beside the page (globals.css makes the room). */
-.panel { position: fixed; inset: 10px 10px 10px auto; width: 460px; overflow-y: auto; overscroll-behavior: contain; background: var(--ui-surface); border-radius: var(--ui-radius-tile); animation: open var(--ui-dur) var(--ui-ease-out); }
+.panel { position: fixed; inset: 8px 16px 8px auto; width: 444px; overflow-y: auto; overscroll-behavior: contain; background: var(--ui-surface); border-radius: var(--ui-radius-tile); animation: open var(--ui-dur) var(--ui-ease-out); }
 @keyframes open { from { opacity: 0; transform: translateX(12px); } }
 
 .table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0 5px; font-size: 16px; color: var(--ui-text); }
@@ -114,21 +111,16 @@
 @container (max-width: 640px) { .cValue { display: none; } }
 
 @container (max-width: 820px) {
-  .top { height: auto; margin-block: 0 12px; }
   .shows { flex-basis: 100%; }
   .overview { grid-template-columns: minmax(0, 1fr); }
 }
 @container (max-width: 1060px) and (min-width: 821px) { .overview { grid-template-columns: minmax(0, 1fr) 260px; } }
 
-/* A lead is open beside the list: the switch steps aside, so the button still fits on the line of the tabs. */
-@media (min-width: 1400px) { .root[data-open] .top { height: 48px; margin-block: -64px 16px; } .root[data-open] .top > nav { display: none; } }
-@media (max-width: 1023px) {
-  /* No room beside the list: the lead takes its place until it is closed. */
-  .root[data-open] :is(.top, .overview, .tools, .wrap) { display: none; }
-  .panel { position: static; width: auto; border-radius: 24px; animation: none; scroll-margin-top: 72px; }
+@media (max-width: 1359px) {
+  /* No room beside the list: the lead takes its place until it is closed (the frame hides the sheet). */
+  .panel { position: static; flex: 1 0 auto; width: auto; border-radius: var(--ui-radius-surface) var(--ui-radius-surface) 0 0; animation: none; }
 }
 @media (max-width: 760px) {
-  .top { justify-content: space-between; }
   .shows { margin-inline: -16px; padding-inline: 16px; }
   .show { min-height: 44px; }
   .filters { flex-wrap: wrap; flex-basis: 100%; }
@@ -147,5 +139,4 @@
   .name { font-size: 18px; }
   .name::after { border-radius: 22px; }
   .call { width: 48px; height: 48px; }
-  .panel { margin-inline: -8px; }
 }

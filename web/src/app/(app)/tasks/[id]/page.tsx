@@ -7,8 +7,8 @@ import { TaskDetailClient } from "./TaskDetailClient";
 import { serializeTaskCost } from "@/lib/tasks/costing";
 import { EntityTags } from "@/components/tags/EntityTags";
 import { AuditLogTab } from "@/components/AuditLogTab";
-import { ArrowLeft } from "lucide-react";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import { en } from "@/lib/en";
 import { currentTenantId } from "@/lib/access/current";
@@ -47,25 +47,9 @@ export default async function TaskDetailPage({
     subTasks: task.subTasks.map(serializeTaskCost),
   };
   return (
-    <div>
-      <Link href="/tasks" className={k.back}>
-        <ArrowLeft className="size-4" />
-        Back to tasks
-      </Link>
-
-      <PageHeader
-        title={en(task.title)}
-        eyebrow={
-          task.parentTask ? (
-            <>
-              Subtask of:{" "}
-              <Link href={`/tasks/${task.parentTask.id}`} className={k.link}>
-                {en(task.parentTask.title)}
-              </Link>
-            </>
-          ) : undefined
-        }
-      />
+    <>
+      <PageHeader at="/tasks" record={en(task.title)} />
+      <Sheet pad>
 
       <div className={k.split}>
         <div>
@@ -100,6 +84,7 @@ export default async function TaskDetailPage({
           <div className={k.kv}><span>Type</span><span>{(task.type ?? "internal").replace("_", " ")}</span></div>
           <div className={k.kv}><span>Category</span><span>{task.category ?? "-"}</span></div>
           {task.dueDate && <div className={k.kv}><span>Due</span><span>{formatDate(task.dueDate)}</span></div>}
+          {task.parentTask && <div className={k.kv}><span>Part of</span><Link href={`/tasks/${task.parentTask.id}`} className={k.link}>{en(task.parentTask.title)}</Link></div>}
           {task.company && (
             <div className={k.kv}>
               <span>Company</span>
@@ -124,6 +109,7 @@ export default async function TaskDetailPage({
           {task.completedAt && <div className={k.kv}><span>Completed</span><span>{formatDateTime(task.completedAt)}</span></div>}
         </aside>
       </div>
-    </div>
+      </Sheet>
+    </>
   );
 }

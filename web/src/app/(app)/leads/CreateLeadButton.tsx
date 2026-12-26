@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createLead } from "@/app/actions/leads";
 import { MANUAL_LEAD_SOURCES } from "@/lib/leads/schema";
+import { Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +21,7 @@ export function CreateLeadButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>+ New opportunity</Button>
+      <button type="button" className="btn primary" onClick={() => setOpen(true)}><Plus aria-hidden />New opportunity</button>
       <CreateLeadDialog open={open} onClose={() => setOpen(false)} />
     </>
   );

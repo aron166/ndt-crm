@@ -16,6 +16,8 @@ import { MAIN_PERSON, withMain } from "@/lib/opportunities/main-contact";
 import type { LeadStatusDef } from "@/lib/leads/statuses";
 import { isTier } from "@/lib/leads/tier";
 import { getActor } from "@/lib/actor";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { LeadsHeader } from "./queue/LeadsHeader";
 import { getQueueTotal } from "./queue/queue-data";
 import { LeadTable } from "./table/LeadTable";
@@ -69,7 +71,7 @@ export default async function LeadsPage({
 
   const viewHref = (v: string) => `/leads?view=${v}${explicitOwner || rawOwner === "me" ? `&owner=${ownerParam}` : ""}`;
   const header = (
-    props: Pick<React.ComponentProps<typeof LeadsHeader>, "view" | "title" | "help" | "owner" | "actions" | "tier" | "sideHref">,
+    props: Pick<React.ComponentProps<typeof LeadsHeader>, "view" | "help" | "owner" | "tier" | "sideHref">,
   ) => <LeadsHeader {...props} openCount={openTotal} ownerHref={ownerHref} viewHref={viewHref} closedCount={convertedCount} />;
   // Owner links keep the view and, on the board, the tier and side filters.
   const ownerHref = (key: string) => {
@@ -83,10 +85,13 @@ export default async function LeadsPage({
 
   if (showConverted) {
     return (
-      <div className="mount" data-canvas>
-        {header({ view: "closed", title: "Closed" })}
-        <ClosedList page={page} total={convertedCount} />
-      </div>
+      <>
+        <PageHeader at="/leads" main={<CreateLeadButton />} />
+        <Sheet pad>
+          {header({ view: "closed" })}
+          <ClosedList page={page} total={convertedCount} />
+        </Sheet>
+      </>
     );
   }
 
@@ -191,15 +196,15 @@ export default async function LeadsPage({
   };
 
   return (
-    <div className="mount" data-canvas>
+    <>
+      <PageHeader at="/leads" main={<CreateLeadButton />} />
+      <Sheet pad>
       {header({
         view: sideView ?? "board",
-        title: "Pipeline",
         help: ownerHelp,
         owner: { current: ownerParam, users },
         tier: { current: tier, href: (t) => hrefWith("tier", t) },
         sideHref: (v) => hrefWith("view", v),
-        actions: <CreateLeadButton />,
       })}
       <CallbackStrip userId={actor.userId} />
 
@@ -211,6 +216,7 @@ export default async function LeadsPage({
         columnLimit={COLUMN_LIMIT}
         scriptVariants={scriptVariants}
       />
-    </div>
+      </Sheet>
+    </>
   );
 }

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { QuoteListItem } from "@/app/actions/quotes";
 
-vi.mock("@/components/astryx/PageHeader", () => ({ PageHeader: () => null }));
+vi.mock("@/components/frame/PageHeader", () => ({ PageHeader: () => null }));
 
 import { QuotesClient } from "./QuotesClient";
 

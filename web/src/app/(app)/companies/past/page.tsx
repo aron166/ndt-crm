@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { PageHeader, Seg } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Seg } from "@/components/frame/Seg";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "../../_today/today.module.css";
 import { PastCallList } from "./PastCallList";
@@ -23,18 +25,16 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
   const href = (key: string, p = 1) => `/companies/past?group=${key}${p > 1 ? `&page=${p}` : ""}`;
 
   return (
-    <div className={`mount ${s.page}`}>
-      <PageHeader
-        tab
-        title="Past customers"
-        help={inGroup.length > 0 ? `${inGroup.length} ${inGroup.length === 1 ? "company" : "companies"} we have invoiced. ${withPhone} of them ${withPhone === 1 ? "has" : "have"} a phone number.` : undefined}
-        filters={
+    <>
+      <PageHeader at="/companies/past" facts={inGroup.length > 0 ? `${inGroup.length} ${inGroup.length === 1 ? "company" : "companies"}, ${withPhone} with a phone number` : undefined} />
+      <Sheet pad>
+      <div className={s.page}>
+      <div className={k.tools}>
           <Seg
             label="Customer group" current={group.key}
             items={PAST_GROUPS.map((g) => ({ key: g.key, label: `${g.label} · ${all.filter((r) => r.group === g.key).length}`, href: href(g.key) }))}
           />
-        }
-      />
+      </div>
       {newest > 0 && (
         <p className={s.note}>
           Year of the latest invoice in the CRM: {newest}. Names and phone numbers may have changed since.
@@ -55,6 +55,8 @@ export default async function PastCustomersPage({ searchParams }: { searchParams
           {page < pages ? <Link href={href(group.key, page + 1)} className={s.link}>Next</Link> : <span />}
         </nav>
       )}
-    </div>
+      </div>
+      </Sheet>
+    </>
   );
 }

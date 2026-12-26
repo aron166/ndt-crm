@@ -16,7 +16,8 @@ import {
   updateCampaign, setCampaignAudience, setCampaignArchived, setCampaignOutreach,
 } from "@/app/actions/campaigns";
 import { FormField } from "@/components/ui/FormField";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "../../marketing.module.css";
 import { useCan } from "@/components/access/Access";
@@ -94,25 +95,13 @@ export function CampaignDetailClient({
   }
 
   return (
-    <div className="mount">
-      <Link href="/campaigns?type=marketing" className={k.back}>
-        <ArrowLeft style={{ width: 14, height: 14 }} />
-        Back to campaigns
-      </Link>
-
+    <>
       <PageHeader
-        title={
-          <>
-            {campaign.name}
-            {campaign.isArchived && (
-              <span className="badge-ds slate" style={{ marginLeft: 12, verticalAlign: "middle" }}>
-                archived
-              </span>
-            )}
-          </>
-        }
-        eyebrow={campaign.description ?? undefined}
-        actions={
+        at="/campaigns"
+        record={campaign.name}
+        back="/campaigns?type=marketing"
+        facts={campaign.isArchived ? "Archived" : undefined}
+        quiet={
           <>
             <button type="button" className={k.btn} onClick={() => setEditOpen(true)} disabled={isPending}>
               <Pencil className="size-3.5" /> Edit
@@ -123,6 +112,8 @@ export function CampaignDetailClient({
           </>
         }
       />
+      <Sheet pad>
+      {campaign.description && <p className={k.muted}>{campaign.description}</p>}
 
       {error && <p className={k.error} style={{ marginBottom: 12 }}>{error}</p>}
 
@@ -310,6 +301,7 @@ export function CampaignDetailClient({
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+      </Sheet>
+    </>
   );
 }

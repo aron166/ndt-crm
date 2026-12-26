@@ -1,5 +1,6 @@
 import { getLibrary, getFilterOptions } from "@/lib/content/queries";
-import { MarketingHeader } from "../MarketingTabs";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { LibraryClient } from "./LibraryClient";
 import { currentTenantId } from "@/lib/access/current";
 
@@ -31,14 +32,16 @@ export default async function MarketingLivePage({
   ]);
 
   return (
-    <div className="mount">
-      <MarketingHeader active="live" title="Live content" />
+    <>
+      <PageHeader at="/marketing/live" />
+      <Sheet pad>
       <LibraryClient
         rows={library.rows}
         filterOptions={filterOptions}
         page={library.page}
         hasMore={library.hasMore}
       />
-    </div>
+      </Sheet>
+    </>
   );
 }

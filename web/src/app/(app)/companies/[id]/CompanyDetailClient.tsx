@@ -3,10 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Globe, Mail, MoreHorizontal, Phone } from "lucide-react";
+import { Globe, Mail, MoreHorizontal, Phone } from "lucide-react";
 import { deleteCompany, geocodeCompany, restoreCompany, updateCompany } from "@/app/actions/companies";
 import { personLeftCompany } from "@/app/actions/contacts";
 import { useCan } from "@/components/access/Access";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { AuditLogEntries } from "@/components/AuditLogTab";
 import { ContextTasksTab } from "@/components/ContextTasksTab";
 import { EditDetails, FactRow, type DetailField } from "@/components/customer/EditDetails";
@@ -112,8 +114,10 @@ export function CompanyDetailClient({ company, contacts, interactions, tasks, ap
   const remove = () => confirm(`Delete the company "${company.name}"? It disappears from every list. You can restore it from its own page.`) && run(() => deleteCompany(company.id), () => router.push("/companies"));
 
   return (
+    <>
+    <PageHeader at="/companies" record={company.name} />
+    <Sheet pad>
     <div className={s.page}>
-      <Link href="/companies" className={s.back}><ArrowLeft size={14} aria-hidden />Back to companies</Link>
       {gone && (
         <div className={c.gone}>
           <span>This company is deleted: it shows in no list, and nothing can be saved on it until you restore it.</span>
@@ -135,7 +139,7 @@ export function CompanyDetailClient({ company, contacts, interactions, tasks, ap
               </span>
             </div>
           )}
-          <h1 className={s.name}>{company.name}</h1>
+          <h2 className={s.name}>{company.name}</h2>
           <p className={s.sub}>{[company.zipCode, company.city, company.address].filter(Boolean).join(", ")}</p>
           {(first || site) && (
             <div className={s.reach}>
@@ -219,5 +223,7 @@ export function CompanyDetailClient({ company, contacts, interactions, tasks, ap
       {leaving && <LeaveCompanyModal open personName={nameOf(leaving)} companyName={company.name} onClose={() => setLeaving(null)}
         onConfirm={(at) => { const x = leaving; setLeaving(null); run(() => personLeftCompany(x.id, company.id, x.personId, at), () => router.refresh()); }} />}
     </div>
+    </Sheet>
+    </>
   );
 }

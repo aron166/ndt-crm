@@ -1,5 +1,6 @@
 // The rules this business sells by, and the fields it added for itself.
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { SettingsFields, SettingsNote } from "@/components/access/Access";
 import k from "@/components/astryx/page.module.css";
 import { currentTenantId } from "@/lib/access/current";
@@ -15,8 +16,10 @@ export default async function SalesSetupPage() {
   const tenantId = await currentTenantId();
   const [rules, fields] = await Promise.all([salesRules(tenantId), ownFields(tenantId)]);
   return (
-    <div className={`mount ${s.stack}`}>
-      <PageHeader title="Rules and fields" help="How fast you answer, what you want to know before an offer, and your own fields." />
+    <>
+      <PageHeader at="/settings/sales" />
+      <Sheet pad>
+      <div className={s.stack}>
       <SettingsNote />
       <SettingsFields>
         <div className={s.stack}>
@@ -25,6 +28,8 @@ export default async function SalesSetupPage() {
           <section className={k.card}><OwnFieldsForm on="company" title="Your fields on a company" fields={fields.company} /></section>
         </div>
       </SettingsFields>
-    </div>
+      </div>
+      </Sheet>
+    </>
   );
 }

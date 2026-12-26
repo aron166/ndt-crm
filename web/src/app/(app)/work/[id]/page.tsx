@@ -31,8 +31,7 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
   const visit = nextVisit(open, now);
   const at = visit && work.tasks.find((t) => t.id === visit.id);
   return (
-    <div className="mount" data-canvas>
-      <WorkDetail
+    <WorkDetail
         work={serializeDates({
           id: work.id, title: en(work.title), leadId: work.leadId, leadTitle: titleOf(work.lead), leadOpen: work.lead.outcome === "open",
           company: work.company, person: work.person, ownerId: work.assignedToId,
@@ -50,7 +49,6 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
         next={isFinished(facts) && !(facts.kind === "demo" && work.lead.outcome === "open") && (work.company
           ? <NextStepOf of={{ companyId: work.company.id }} name={work.company.name} />
           : work.person && <NextStepOf of={{ personId: work.person.id }} name={fullName(work.person.firstName, work.person.lastName)} />)}
-      />
-    </div>
+    />
   );
 }

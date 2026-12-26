@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Mail, MapPin, MoreHorizontal, Phone } from "lucide-react";
+import { Mail, MapPin, MoreHorizontal, Phone } from "lucide-react";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { WorkTrack } from "@/components/sale-line/SaleLine";
@@ -94,9 +96,10 @@ export function WorkDetail({ work, facts, users, next, paymentDays }: { /** Days
   const events = all ? work.events : work.events.slice(0, EVENTS_SHOWN);
 
   return (
+    <>
+    <PageHeader at="/work" record={work.company?.name ?? person ?? work.title} />
+    <Sheet pad>
     <div className={s.page}>
-      <Link href="/work" className={s.back}><ArrowLeft size={14} aria-hidden />Back to jobs</Link>
-
       <section className={s.top} aria-label="The job and the next step">
         <div className={s.who}>
           <div className={s.chips}>
@@ -112,7 +115,7 @@ export function WorkDetail({ work, facts, users, next, paymentDays }: { /** Days
               </DropdownMenu>
             </span>
           </div>
-          <h1 className={s.name}>{work.company ? <Link href={`/companies/${work.company.id}`}>{work.company.name}</Link> : work.person ? <Link href={`/persons/${work.person.id}`}>{person}</Link> : work.title}</h1>
+          <h2 className={s.name}>{work.company ? <Link href={`/companies/${work.company.id}`}>{work.company.name}</Link> : work.person ? <Link href={`/persons/${work.person.id}`}>{person}</Link> : work.title}</h2>
           <p className={s.sub}>{whatIs(work.title, facts.kind)}{work.company && work.person && <>, <Link href={`/persons/${work.person.id}`}>{person}</Link></>}</p>
           {(tel || work.email) && (
             <div className={s.reach}>
@@ -208,6 +211,8 @@ export function WorkDetail({ work, facts, users, next, paymentDays }: { /** Days
         onBooked={() => setBooking(false)}
       />
     </div>
+    </Sheet>
+    </>
   );
 }
 

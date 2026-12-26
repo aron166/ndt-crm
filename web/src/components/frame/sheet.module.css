@@ -1,0 +1,11 @@
+.sheet { container: sheet / inline-size; flex: 1 0 auto; min-width: 0; box-sizing: border-box; border-radius: var(--ui-radius-surface); background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); }
+.sheet:not([data-pad]) { display: flex; flex-direction: column; }
+.sheet:not([data-pad]) > * { flex: none; }
+.sheet[data-pad] { padding: var(--ui-pad); }
+.sheet[data-narrow] > * { max-width: 720px; }
+/* A box of an old screen is no box on a sheet: white on white, without its shadow. */
+.sheet[data-pad] > * { --ui-shadow-raised: none; }
+/* The sheet stands still while the page takes the place of its skeleton; only what is on it appears. No transform: a pane or a bar fixed to the window lives in here. */
+.sheet > * { animation: appear var(--ui-dur) ease-out backwards; }
+@keyframes appear { from { opacity: 0; } }
+@media (max-width: 1023px) { .sheet { border-end-start-radius: 0; border-end-end-radius: 0; box-shadow: none; } }

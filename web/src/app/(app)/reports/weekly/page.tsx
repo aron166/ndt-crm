@@ -10,7 +10,8 @@ import { formatMinutesEn } from "@/lib/leads/first-contact";
 import { REPORT_UI, revenueLines } from "@/lib/reports/labels";
 import { formatHUF } from "@/lib/utils";
 import { en } from "@/lib/en";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "./weekly.module.css";
 import { currentTenantId } from "@/lib/access/current";
@@ -139,15 +140,14 @@ export default async function WeeklyReportPage() {
   ]);
 
   return (
-    <div className="mount space-y-8">
-      <PageHeader
-        title={REPORT_UI.title}
-        eyebrow={REPORT_UI.assistantMonth(assistant.calls, assistant.tokens, assistant.costUsd)}
-      />
+    <>
+      <PageHeader at="/reports/weekly" facts={REPORT_UI.assistantMonth(assistant.calls, assistant.tokens, assistant.costUsd)} />
+      <Sheet pad>
       <div className={s.columns}>
         <Window title={REPORT_UI.last7} r={r7} statuses={statuses} />
         <Window title={REPORT_UI.last28} r={r28} statuses={statuses} />
       </div>
-    </div>
+      </Sheet>
+    </>
   );
 }

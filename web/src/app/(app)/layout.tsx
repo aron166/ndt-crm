@@ -35,7 +35,7 @@ export default async function AppLayout({
 
   // Replies waiting for a check are nobody's late call.
   const held = await doNotCallIds(tenantId);
-  const [overdueCount, overdueLeadCount, lateWork, marketingReviewCount, permissions, business] = await Promise.all([
+  const [overdueCount, overdueLeadCount, lateWork, marketingReviewCount, permissions, business, me] = await Promise.all([
     db.task.count({
       where: {
         tenantId,
@@ -47,7 +47,7 @@ export default async function AppLayout({
       },
     }),
     db.lead.count({
-      // Same calls as the Mai hívólista queue, which opens on "my leads": open, not converted, not parked in recall.
+      // Same calls as the calls of the Dashboard, which opens on "my leads": open, not converted, not parked in recall.
       where: {
         tenantId, id: { notIn: held }, assignedToId: userId, outcome: "open", convertedDealId: null, nextDue: { lt: new Date() },
         OR: [{ status: null }, { status: { notIn: [...SIDE_STAGES] } }],
@@ -57,11 +57,12 @@ export default async function AppLayout({
     countPendingForReviewer(tenantId, userId),
     userPermissions(tenantId, userId),
     db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
+    db.user.findUnique({ where: { id: userId }, select: { name: true } }),
   ]);
 
   return (
     <AppShell
-      email={claims.email ?? ""}
+      person={me?.name || (claims.email ?? "")}
       business={business?.name ?? ""}
       permissions={permissions}
       overdueCount={overdueCount}

@@ -1,5 +1,7 @@
 import k from "@/components/astryx/page.module.css";
 import o from "@/components/opportunities/opportunities.module.css";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
 import { Board } from "@/components/pipeline/Board";
 import b from "@/components/pipeline/pipeline.module.css";
@@ -25,9 +27,11 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const open = all.filter((w) => !w.finished && (!place || at(w) === place)), over = all.filter((w) => w.finished && (!place || at(w) === place));
 
   return (
-    <div className={`mount ${b.root}`} data-canvas>
+    <>
       <RefreshOnFocus />
-      <h1 className="sr-only">Jobs</h1>
+      <PageHeader at="/work" />
+      <Sheet pad>
+      <div className={b.root}>
       <Board label="Open jobs" value={toCome.reduce((n, w) => n + (w.net ?? 0), 0)} note={`${toCome.length} ${toCome.length === 1 ? "job" : "jobs"}, ${priced} with a price`} stages={stages} current={place} />
       {all.length === 0 ? <p className={k.empty}>No jobs yet. The first one is made when you press “Accepted” on an opportunity.</p> : (
         <section className={o.card} aria-label="Jobs">
@@ -36,6 +40,8 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
           {place === "paid" && over.length === 0 && <p className={o.sub}>No job stands here.</p>}
         </section>
       )}
-    </div>
+      </div>
+      </Sheet>
+    </>
   );
 }

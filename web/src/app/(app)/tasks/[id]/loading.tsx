@@ -1,4 +1,5 @@
-import { DetailPageSkeleton } from "@/components/PageSkeleton";
+import { RecordSkeleton } from "@/components/frame/RecordSkeleton";
+
 export default function Loading() {
-  return <DetailPageSkeleton />;
+  return <RecordSkeleton at="/tasks" band={0} />;
 }

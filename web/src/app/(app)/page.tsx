@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getActor } from "@/lib/actor";
 import { standings } from "@/lib/opportunities/standing";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import { RefreshOnFocus } from "@/components/RefreshOnFocus";
 import { CallLine, NextCall, type CallItem } from "./_today/NextCall";
 import { ReplyChecks } from "./_today/ReplyChecks";
@@ -39,10 +40,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   ].filter((m) => m !== false);
 
   return (
-    <div className={s.page}>
+    <>
       <RefreshOnFocus />
-      <PageHeader tab title="Calls" eyebrow={date} help={everyone && next ? "No opportunity is assigned to you, so you see everyone's." : undefined} />
-
+      <PageHeader at="/" facts={date} />
+      <Sheet pad>
+      <div className={s.page}>
+      {everyone && next && <p className={s.muted}>No opportunity is assigned to you, so you see everyone's.</p>}
+      
       <div className={s.day}>
         {next ? <NextCall key={next.key} item={next} /> : (
           <div className={s.clear}>
@@ -115,6 +119,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           </section>
         )}
       </div>
-    </div>
+      </div>
+      </Sheet>
+    </>
   );
 }

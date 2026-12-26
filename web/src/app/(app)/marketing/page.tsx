@@ -3,7 +3,8 @@ import { LayoutGrid, List } from "lucide-react";
 import { getActor } from "@/lib/actor";
 import { getInbox, getFilterOptions } from "@/lib/content/queries";
 import { UI } from "@/lib/content/labels";
-import { MarketingHeader } from "./MarketingTabs";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "./marketing.module.css";
 import { InboxClient } from "./InboxClient";
@@ -34,10 +35,10 @@ export default async function MarketingPage({
 
   if (userId == null) {
     return (
-      <div className="mount">
-        <MarketingHeader active="inbox" title="Anyagok" />
-        <div className={`${k.empty} ${s.emptyC}`}>{UI.notReviewer}</div>
-      </div>
+      <>
+        <PageHeader at="/marketing" />
+        <Sheet pad><div className={`${k.empty} ${s.emptyC}`}>{UI.notReviewer}</div></Sheet>
+      </>
     );
   }
 
@@ -73,13 +74,11 @@ export default async function MarketingPage({
   }
 
   return (
-    <div className="mount">
+    <>
       <RefreshOnFocus />
-      <MarketingHeader
-        active="inbox"
-        title="Anyagok"
-        filters={
-          <>
+      <PageHeader at="/marketing" />
+      <Sheet pad>
+      <div className={k.tools}>
             <nav className={k.seg} aria-label="View">
               <Link
                 href={hrefWith({ view: "board" })}
@@ -105,15 +104,14 @@ export default async function MarketingPage({
             >
               {UI.onlyMine}
             </Link>
-          </>
-        }
-      />
+      </div>
 
       {view === "board" ? (
         <BoardClient sections={sections} filterOptions={filterOptions} onlyMine={onlyMine} />
       ) : (
         <InboxClient sections={sections} filterOptions={filterOptions} onlyMine={onlyMine} />
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }

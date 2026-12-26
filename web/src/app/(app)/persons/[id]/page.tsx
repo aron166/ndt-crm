@@ -64,8 +64,7 @@ export default async function PersonDetailPage({
   if (!person) notFound();
 
   return (
-    <div className="mount" data-canvas>
-      <PersonDetailClient
+    <PersonDetailClient
         person={serializeDates(person)}
         contacts={serializeDates(contacts)}
         interactions={serializeDates(interactions)}
@@ -79,7 +78,6 @@ export default async function PersonDetailPage({
           <NewOpportunity person={{ id: person.id, name: fullName(person.firstName, person.lastName) }} companies={contacts.filter((c) => !c.endedAt && !c.company.deletedAt).map((c) => ({ id: c.companyId, name: c.company.name }))} />
         )} />
         <Jobs rows={jobs} />
-      </PersonDetailClient>
-    </div>
+    </PersonDetailClient>
   );
 }

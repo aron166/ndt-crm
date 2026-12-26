@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
-import { PageHeader, Seg } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Seg } from "@/components/frame/Seg";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import q from "../quotes/quotes.module.css";
 import { formatDate } from "@/lib/utils";
@@ -54,17 +56,10 @@ export default async function InvoicesPage({
   const totalAmount = Number(agg._sum.netAmount ?? 0);
 
   return (
-    <div className="mount">
-      <PageHeader
-        tab
-        title="Invoices"
-        eyebrow={
-          <>
-            {total.toLocaleString("en-GB")}
-            {totalAmount > 0 && <span className={k.num}> · {(totalAmount / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 1 })}M Ft</span>}
-          </>
-        }
-        views={
+    <>
+      <PageHeader at="/invoices" facts={<span className={k.num}>{total.toLocaleString("en-GB")} {total === 1 ? "invoice" : "invoices"}{totalAmount > 0 && `, ${(totalAmount / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 1 })}M Ft`}</span>} />
+      <Sheet pad>
+      <div className={k.tools}>
           <form method="GET">
             {yearFilter && <input type="hidden" name="year" value={yearFilter} />}
             <input
@@ -76,8 +71,6 @@ export default async function InvoicesPage({
               style={{ width: 200 }}
             />
           </form>
-        }
-        filters={
           <Seg
             label="Year"
             current={yearFilter ? String(yearFilter) : "all"}
@@ -90,8 +83,7 @@ export default async function InvoicesPage({
               })),
             ]}
           />
-        }
-      />
+      </div>
 
       <div className={k.tableWrap}>
         <table className={k.table}>
@@ -153,6 +145,7 @@ export default async function InvoicesPage({
           </div>
         </div>
       )}
-    </div>
+      </Sheet>
+    </>
   );
 }

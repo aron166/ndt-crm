@@ -1,0 +1,8 @@
+.field { display: flex; flex: 0 1 232px; align-items: center; gap: 8px; min-width: 0; box-sizing: border-box; height: var(--ui-control-h-sm); padding-inline: 10px; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-small); color: var(--ui-text-muted); cursor: text; }
+.field svg { flex: none; }
+.field:focus-within { outline: 2px solid var(--ui-focus); outline-offset: -1px; }
+.field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 14.5px; color: var(--ui-text); }
+.field input::placeholder { color: var(--ui-text-muted); }
+.field input::-webkit-search-cancel-button { display: none; }
+@container sheet (max-width: 639px) { .field { flex: 1 1 0; } }
+@media (pointer: coarse) { .field { height: var(--ui-control-h-touch); } .field input { font-size: 16px; } }

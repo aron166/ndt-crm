@@ -3,7 +3,8 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getActor } from "@/lib/actor";
-import { PageHeader } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import s from "../settings.module.css";
 import { SenderProfileForm } from "./SenderProfileForm";
@@ -27,11 +28,11 @@ export default async function SenderProfilePage() {
   const ts = (tenant?.settings ?? {}) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === "string" ? v : "");
   return (
-    <div className={`mount ${s.stack}`}>
-      <PageHeader
-        title="Sender profile"
-        help="The sender name and phone used in campaign emails. Pick the sender on the campaign's Launch tab."
-      />
+    <>
+      <PageHeader at="/settings/profile" />
+      <Sheet pad>
+      <div className={s.stack}>
+      <p className={k.muted}>The sender name and phone used in campaign emails. Pick the sender on the campaign's Launch tab.</p>
       <section className={k.card}>
         <SenderProfileForm name={me.name} phone={text(phone)} />
       </section>
@@ -39,6 +40,8 @@ export default async function SenderProfilePage() {
         <h2 className={k.h2}>Campaign emails</h2>
         <SettingsGate><CampaignEmailForm replyTo={text(ts.outreachReplyTo)} footer={text(ts.outreachFooter)} /></SettingsGate>
       </section>
-    </div>
+      </div>
+      </Sheet>
+    </>
   );
 }

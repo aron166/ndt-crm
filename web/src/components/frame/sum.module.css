@@ -1,0 +1,5 @@
+.sum { display: block; font-size: 46px; line-height: 50px; font-weight: 250; letter-spacing: -0.022em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sum[data-size="m"] { font-size: 40px; line-height: 44px; }
+.sum[data-size="s"] { font-size: 28px; line-height: 32px; font-weight: 300; }
+.sum small { font-size: 0.5em; font-weight: 400; letter-spacing: 0; }
+@media (max-width: 639px) { .sum { font-size: 38px; line-height: 44px; } .sum[data-size="m"] { font-size: 32px; line-height: 38px; } }

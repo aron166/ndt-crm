@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { en } from "@/lib/en";
 import { notFound } from "next/navigation";
-import { PageHeader, Seg } from "@/components/astryx/PageHeader";
+import { PageHeader } from "@/components/frame/PageHeader";
+import { Seg } from "@/components/frame/Seg";
+import { Sheet } from "@/components/frame/Sheet";
 import k from "@/components/astryx/page.module.css";
 import { getActor } from "@/lib/actor";
 import { campaignPage } from "@/lib/campaigns/hub";
@@ -59,13 +61,14 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const mailbox = { on: mb != null, user: mb?.user ?? null, dailyCap: mb?.dailyCap ?? null }; // never pass mb.pass to a client component
 
   return (
-    <div className="mount">
-      <Link href="/campaigns" className={k.back}>Campaigns</Link>
+    <>
       <PageHeader
-        title={c.name}
-        eyebrow={<span className={s.status} data-s={c.status}><span className={s.dot} aria-hidden />{kindLabel(c.kind)} · {statusLabel(c.status)}{d.owner ? ` · owner: ${d.owner}` : ""}</span>}
-        views={tabs.length > 1 ? <Seg label="Campaign view" current={tab} items={tabs.map((t) => ({ ...t, href: `/campaigns/${slug}?tab=${t.key}` }))} /> : undefined}
+        at="/campaigns"
+        record={c.name}
+        facts={<span className={s.status} data-s={c.status}><span className={s.dot} aria-hidden />{kindLabel(c.kind)}, {statusLabel(c.status).toLowerCase()}{d.owner ? `, ${d.owner}` : ""}</span>}
       />
+      <Sheet pad>
+      {tabs.length > 1 && <div className={k.tools}><Seg label="Campaign view" current={tab} items={tabs.map((t) => ({ ...t, href: `/campaigns/${slug}?tab=${t.key}` }))} /></div>}
 
       {d.stats && !contentOnly && c.status !== "draft" && (
         <RunningStrip title="Progress" rows={[{ campaign: { slug: c.slug, name: c.name, kind: c.kind }, stats: d.stats, revenue: d.revenue ?? undefined }]} />
@@ -138,7 +141,8 @@ export default async function CampaignPage({ params, searchParams }: { params: P
             missing={missingForSpec({ kind: c.kind, brief: c.brief, steps: c.steps })} openRequest={d.openSpecRequest} canRequest={c.status === "draft" || c.status === "paused"} />
         </div>
       </div>}
-    </div>
+      </Sheet>
+    </>
   );
 }
 
