@@ -102,6 +102,17 @@ describe.skipIf(!enabled)("the sale chain (integration)", () => {
     return quote(leadId);
   };
 
+  it("the offer of somebody who gave one name carries that name alone", async () => {
+    const { id } = await make({ status: "qualified" });
+    const person = (await db.contact.findUniqueOrThrow({ where: { id: contactId } })).personId;
+    await db.person.update({ where: { id: person }, data: { firstName: "Márton", lastName: "-" } });
+    const q = await draft(id, { template: "big_service", netHuf: 480_000 });
+    const { loadOfferPdfDoc } = await import("@/lib/offers/service");
+    const doc = await loadOfferPdfDoc(q.id, 1);
+    await db.person.update({ where: { id: person }, data: { lastName: MARK } }); // clean() finds them by it
+    expect(doc?.customer.contactName).toBe("Márton");
+  });
+
   it("first call to the yes, without leaving the lead page's own actions", async () => {
     const { id } = await make({ status: "new" });
     // 1. The call: they want an offer.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invoiceStats, isResting, paidSales, pastCustomers, pastGroup, type PastCompany, type PastContact } from "./past";
+import { groupToShow, invoiceStats, isResting, paidSales, pastCustomers, pastGroup, type PastCompany, type PastContact } from "./past";
 
 const now = new Date("2026-11-10T11:00:00Z");
 const none = { emails: new Set<string>(), domains: new Set<string>() };
@@ -92,6 +92,15 @@ describe("pastGroup", () => {
     ["F", "4120", "builders"], ["M", "7112", "builders"], ["C", "7120", "builders"], ["Építőipar", "2511", "builders"],
     ["C", "2511", "industry"], ["M", "7219", "other"], ["G", null, "other"], [null, null, "other"],
   ])("%s / %s -> %s", (industry, teaor, group) => expect(pastGroup(industry, teaor)).toBe(group));
+});
+
+describe("groupToShow", () => {
+  it("opens the first group with somebody in it, an asked one always", () => {
+    expect(groupToShow([{ group: "other" }], undefined).key).toBe("other");
+    expect(groupToShow([{ group: "other" }, { group: "industry" }], undefined).key).toBe("industry");
+    expect(groupToShow([{ group: "other" }], "builders").key).toBe("builders");
+    expect(groupToShow([], "nonsense").key).toBe("builders");
+  });
 });
 
 describe("pastCustomers after a call", () => {

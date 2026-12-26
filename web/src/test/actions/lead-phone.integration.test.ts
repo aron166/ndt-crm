@@ -53,6 +53,14 @@ describe.skipIf(!enabled)("the number a lead is dialled on (integration)", () =>
     return (await getQueueRows(userId, 1)).find((r) => r.id === id)?.phone;
   }
 
+  it("a name typed the Hungarian way is stored the right way round", async () => {
+    const { ingestLead } = await import("@/lib/leads/ingest");
+    const { leadIntakeSchema } = await import("@/lib/leads/schema");
+    const input = leadIntakeSchema.parse({ company_name: MARK, contact_name: "Szabó Márton", contact_email: MAIL, contact_phone: FIRST, source: "web_form" });
+    await db.$transaction((tx) => ingestLead(input, { tenantId: 1, appSlug: "it-telefonszam" }, tx));
+    expect(await db.person.findFirst({ where: { email: MAIL } })).toMatchObject({ lastName: "Szabó", firstName: "Márton" });
+  });
+
   it("a second form with the right number is dialled on that number", async () => {
     const first = await post(FIRST);
     const second = await post(SECOND);
